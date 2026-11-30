@@ -1,0 +1,22 @@
+# Python
+.venv
+__pycache__/
+*.pyc
+.pytest_cache/
+.ruff_cache/
+
+# Bears runtime state (not part of the scaffold)
+data/
+/app/state/
+*.db
+*.db-journal
+.env
+
+# Nix
+.direnv/
+
+# Editor / OS
+.DS_Store
+.vscode/*
+!.vscode/extensions.json
+.idea/

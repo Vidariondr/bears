@@ -1,0 +1,62 @@
+# Reference/dev stack: Bears alongside the sibling Navidrome and slskd containers it expects
+# to find on the network. Adjust image tags, credentials, and slskd's exact downloads-dir
+# config to match the versions you're actually running.
+services:
+  bears:
+    build: .
+    container_name: bears
+    restart: unless-stopped
+    ports:
+      - "8000:8000"
+    volumes:
+      - import_data:/data/import
+      - library_data:/data/library
+      - bears_state:/app/state
+    environment:
+      BEARS_NAVIDROME_URL: http://navidrome:4533
+      BEARS_NAVIDROME_USERNAME: ${NAVIDROME_USERNAME:-admin}
+      BEARS_NAVIDROME_PASSWORD: ${NAVIDROME_PASSWORD:-changeme}
+      BEARS_ACOUSTID_API_KEY: ${ACOUSTID_API_KEY:-}
+      BEARS_APP_CONTACT: ${APP_CONTACT:-}
+    depends_on:
+      - navidrome
+      - slskd
+
+  navidrome:
+    image: deluan/navidrome:latest
+    container_name: navidrome
+    restart: unless-stopped
+    ports:
+      - "4533:4533"
+    environment:
+      ND_MUSICFOLDER: /music
+      ND_DATAFOLDER: /data
+      # Navidrome's default PID.Track/PID.Album are already tag-based (see
+      # docs/navidrome-pid.md) and safe for Bears to edit against. Only set ND_PID_ALBUM /
+      # ND_PID_TRACK here if you've customized them, and mirror the same values into
+      # BEARS_PID_ALBUM_EXPR / BEARS_PID_TRACK_EXPR on the bears service.
+    volumes:
+      - library_data:/music:ro
+      - navidrome_data:/data
+
+  slskd:
+    image: slskd/slskd:latest
+    container_name: slskd
+    restart: unless-stopped
+    ports:
+      - "5030:5030"
+    environment:
+      SLSKD_SLSK_USERNAME: ${SOULSEEK_USERNAME:-}
+      SLSKD_SLSK_PASSWORD: ${SOULSEEK_PASSWORD:-}
+    volumes:
+      - slskd_data:/app
+      # slskd writes finished downloads here; mounting the same volume Bears watches as
+      # its import folder means a completed Soulseek download needs no extra copy step.
+      - import_data:/app/downloads
+
+volumes:
+  import_data:
+  library_data:
+  bears_state:
+  navidrome_data:
+  slskd_data:

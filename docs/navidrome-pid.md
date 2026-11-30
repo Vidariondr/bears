@@ -1,0 +1,64 @@
+# Navidrome Persistent IDs (PIDs) and Bears
+
+Navidrome assigns every track and album a Persistent ID (PID) that favorites, playlists,
+ratings, and play counts are linked to internally. Any Bears code that edits tags or moves
+library files must go through `bears.core.pid.check_pid_impact` first — this file is the
+research behind why, verified against Navidrome's own docs (not assumed from general
+Subsonic-server knowledge).
+
+## How it actually works (corrected from an earlier wrong assumption)
+
+The PID is **tag-based by default since Navidrome v0.55, not path-based**. Moving a file to a
+different folder does **not** change its PID by default.
+
+- **Track PID** default: `musicbrainz_trackid|albumid,discnumber,tracknumber,title`
+- **Album PID** default: `musicbrainz_albumid|albumartistid,album,albumversion`
+
+Expression syntax: `priority_field|fallback_field1,fallback_field2,...`. The priority field
+wins when present; otherwise the PID is derived from concatenating the fallback fields.
+
+A PID changes only when a tag referenced in its expression changes:
+
+- Editing `musicbrainz_trackid`/`musicbrainz_albumid` directly always changes the PID.
+- If the priority field is **absent**, editing any fallback field (e.g. `title`,
+  `tracknumber`, `album`) changes the PID.
+- If the priority field is **present** and untouched, editing fallback fields (even `title`)
+  does **not** change the PID.
+
+When a PID does change via a normal rescan, Navidrome generally carries over stars, ratings,
+playlists, and play counts to the new PID automatically.
+
+## The actual landmine: retag + move in the same scan
+
+Navidrome's own docs warn that **retagging and moving a file in the same scan cycle** can
+break this reconciliation — it can't distinguish "same track, moved and retagged" from "old
+track deleted, new track added," and treats it as delete+create, orphaning that track's
+favorite/playlist link.
+
+**Rule for `importer` and `tag_editor`**: when an operation needs both a tag edit and a file
+move/album change, sequence them — apply the tag edit, let a Navidrome scan settle, then do
+the move (or the reverse) — rather than doing both before Navidrome ever rescans.
+
+## Why PID expressions are configurable in Bears, not hardcoded
+
+Rather than hardcode Navidrome's current default (which has already changed once, in v0.65,
+when `releasedate` was dropped from the album expression to stop mixed-format albums
+splitting), Bears stores the user's actual `PID.Track`/`PID.Album` expression strings as
+settings (`pid_track_expr`, `pid_album_expr` in `bears/config.py`), defaulting to Navidrome's
+current default if the user hasn't customized theirs. `bears.core.pid.parse_pid_expression`
+parses whatever expression is configured — Navidrome default, legacy path-based, or a fully
+custom one (e.g. Discogs-ID-based) — so the impact check stays correct regardless of version
+or customization, with no version-specific logic to maintain.
+
+## One unrelated historical event, for context
+
+Navidrome v0.64 did a one-time internal ID-format rewrite (different from the PID tag
+formula above) that caused real data loss for some third-party tools that didn't adapt to it.
+That was a one-off migration event tied to that specific version, not an ongoing per-edit risk
+from the PID system itself.
+
+## Sources
+
+- [Customizing Persistent IDs in Navidrome](https://www.navidrome.org/docs/usage/configuration/persistent-ids/)
+- [Navidrome 0.65.0 release notes](https://freedom.tech/posts/2026-11-29-navidrome-0-65-0/)
+- [Keep your library data through Navidrome 0.64 — SUB/WAVE](https://www.getsubwave.com/news/surviving-the-navidrome-id-change)

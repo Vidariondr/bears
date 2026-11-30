@@ -1,0 +1,52 @@
+# Architecture
+
+## Module boundary rule
+
+`backend/bears/modules/*` may only import from `bears.core` and from their own package —
+never from another `modules/*` package. This is what lets discovery, downloader, importer,
+tag_editor, and audio_editor be built, tested, and (via config) disabled independently.
+
+Handoffs between modules happen through shared state, not direct calls:
+
+- **The filesystem**: `downloader` writes finished files into the import folder; `importer`'s
+  watcher picks them up from there. Neither imports the other.
+- **The jobs table** (`bears.core.jobs`): any module can enqueue a job type; whichever module
+  registered a handler for that type processes it.
+- **Shared `core` tables**: `Job` and `Setting` live in `bears.core.models`, owned by core, not
+  by any one module.
+
+Each module ships its own `README.md` describing what it does, its router prefix, and how to
+exercise it standalone (pointing it at a scratch folder, hitting its router directly) without
+the rest of the app running.
+
+`backend/bears/main.py` mounts each module's router behind a `BEARS_MODULE_<NAME>_ENABLED`
+config flag, so any module can be fully turned off.
+
+## Adding a new module
+
+1. Create `backend/bears/modules/<name>/` with `router.py`, `service.py`, `models.py`,
+   `README.md`.
+2. Add a `module_<name>_enabled` flag to `Settings` in `backend/bears/config.py`.
+3. Import and conditionally mount the router in `main.py`.
+4. If the frontend needs a page for it, add `frontend/src/modules/<name>/index.tsx` and a
+   route + nav entry in `frontend/src/app/`.
+5. Only depend on `bears.core` — not on another module's `service.py` or `models.py`.
+
+## Shared kernel (`bears/core`)
+
+| File | Purpose |
+|---|---|
+| `db.py` | Async SQLAlchemy engine/session for the SQLite app-state DB |
+| `models.py` | `Job` and `Setting` ORM models |
+| `jobs.py` | Persistent, in-process async job queue (no Redis/Celery) |
+| `pid.py` | Navidrome PID expression parser + impact checker — see `navidrome-pid.md` |
+| `navidrome_client.py` | Subsonic API client (ping, trigger scan, ...) |
+| `files.py` | Atomic file write/move helpers, `cover.jpg` writer |
+| `metadata_apis/` | Thin clients for AcoustID, MusicBrainz, iTunes, Deezer |
+
+## Why no Redis/Celery
+
+Bears is a single-user, single-container, self-hosted tool. A SQLite-backed jobs table plus
+one asyncio worker loop gives persistence across restarts without an extra service to run,
+back up, or reason about. Revisit this only if usage ever needs concurrent multi-worker
+processing, which a single-user tool shouldn't.

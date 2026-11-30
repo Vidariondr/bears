@@ -1,0 +1,30 @@
+@import "tailwindcss";
+
+@theme {
+  --color-bear-brown-50: #f5efe9;
+  --color-bear-brown-100: #e8d9c9;
+  --color-bear-brown-300: #b98a5e;
+  --color-bear-brown-500: #8a5a3b;
+  --color-bear-brown-700: #5c3d2e;
+  --color-bear-brown-900: #2e1f17;
+
+  --color-bear-yellow-100: #fdf0c7;
+  --color-bear-yellow-300: #f7cf5e;
+  --color-bear-yellow-500: #f0a500;
+  --color-bear-yellow-700: #b97b00;
+}
+
+:root {
+  color-scheme: light dark;
+}
+
+body {
+  margin: 0;
+  @apply bg-bear-brown-50 text-bear-brown-900;
+}
+
+@media (prefers-color-scheme: dark) {
+  body {
+    @apply bg-bear-brown-900 text-bear-brown-50;
+  }
+}
