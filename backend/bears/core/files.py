@@ -1,7 +1,9 @@
 """Atomic filesystem helpers. Used by the importer, tag editor, and audio editor so a crash
 or concurrent Navidrome scan never observes a half-written file."""
 
+import errno
 import os
+import shutil
 import tempfile
 from pathlib import Path
 
@@ -20,7 +22,29 @@ def atomic_write_bytes(path: Path, data: bytes) -> None:
 
 def atomic_move(src: Path, dst: Path) -> None:
     dst.parent.mkdir(parents=True, exist_ok=True)
-    os.replace(src, dst)
+    try:
+        os.replace(src, dst)
+    except OSError as exc:
+        if exc.errno != errno.EXDEV:
+            raise
+        _cross_device_move(src, dst)
+
+
+def _cross_device_move(src: Path, dst: Path) -> None:
+    """Fallback for os.replace's EXDEV: src and dst are on different filesystems (e.g. separate
+    Docker volumes for the import and library dirs), so a rename can't just repoint an inode.
+    Copy the bytes onto dst's filesystem via a temp file, then os.replace within that filesystem
+    so dst is never observed half-written, and only remove src once the copy is confirmed."""
+    fd, tmp_name = tempfile.mkstemp(dir=dst.parent, prefix=f".{dst.name}.")
+    try:
+        with os.fdopen(fd, "wb") as tmp_file:
+            with open(src, "rb") as src_file:
+                shutil.copyfileobj(src_file, tmp_file)
+        os.replace(tmp_name, dst)
+    except Exception:
+        os.unlink(tmp_name)
+        raise
+    os.unlink(src)
 
 
 def write_cover_jpg(album_dir: Path, image_bytes: bytes) -> Path:

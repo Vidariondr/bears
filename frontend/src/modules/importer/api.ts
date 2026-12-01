@@ -41,3 +41,7 @@ export function acceptPending(id: string, candidateIndex: number, force = false)
 export function rejectPending(id: string): Promise<PendingImport> {
   return apiPost<PendingImport>(`/importer/pending/${id}/reject`)
 }
+
+export function rescanImportFolder(): Promise<{ status: string }> {
+  return apiPost<{ status: string }>('/importer/rescan')
+}

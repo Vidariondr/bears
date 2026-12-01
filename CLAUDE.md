@@ -87,14 +87,26 @@ cd frontend && pnpm build   # TS type-check; no frontend test suite yet
   ranking/dedupe/degradation, service PID-collision branch), `pnpm build`, and a full manual
   run (synthetic FLAC → watcher → match → `GET /pending` → `accept` → file lands at the
   rendered library path, tags written, import folder empty).
+- First round of real-world testing fixes (2026-12-01): `core.files.atomic_move` now falls
+  back to copy+delete on `EXDEV` (`/data/import` and `/data/library` are separate Docker
+  volumes, so `os.replace`'s in-place rename can't cross them — this was crashing every
+  accept with a 500); added `.oga` to `matcher.AUDIO_EXTENSIONS`; added a manual
+  `POST /api/importer/rescan` (+ "Rescan folder" button on `/importer`) that calls
+  `ImportWatcher.poll_once()` directly instead of waiting for the 5s poll.
+- **To do**: `library_layout.sanitize_component` only strips path separators and null bytes.
+  A real match pulled in a title with embedded Unicode bidi/formatting control characters
+  (e.g. U+202C) from a metadata API, producing a mangled library filename. Didn't crash
+  anything but should be cleaned up — strip Unicode `Cf`/`Cc` categories (except whitespace
+  it already handles) in that function.
 
-**Next step**: improve `importer` based on real-world testing, before moving on to
-`tag_editor`. The user is going to exercise it by hand (real downloads, real metadata, real
-Navidrome instance) and report back what breaks or feels wrong — matching accuracy, the
-album-fit heuristic, the review UI, edge cases the synthetic end-to-end test didn't cover, etc.
-Treat whatever they report as the actual backlog for this module rather than guessing at
-polish up front. Known pre-existing gap to keep in mind: `musicbrainz_trackid`/
-`musicbrainz_albumid` are matched but not written back to file tags yet.
+**Next step**: continue improving `importer` based on real-world testing, before moving on
+to `tag_editor`. The user is exercising it by hand (real downloads, real metadata, real
+Navidrome instance) and reporting back what breaks or feels wrong — matching accuracy, the
+album-fit heuristic, the review UI, edge cases the synthetic end-to-end test didn't cover,
+etc. Treat whatever they report as the actual backlog for this module rather than guessing at
+polish up front. Known pre-existing gaps to keep in mind: `musicbrainz_trackid`/
+`musicbrainz_albumid` are matched but not written back to file tags yet, and the Unicode
+sanitizer gap noted above.
 
 `tag_editor` is still the module after that (see previous note: it's the more central
 consumer of `core.pid.check_pid_impact`, since moving an existing library track is exactly the

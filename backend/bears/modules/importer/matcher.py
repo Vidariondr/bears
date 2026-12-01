@@ -25,7 +25,7 @@ from bears.modules.importer.schemas import TrackCandidate
 
 logger = logging.getLogger(__name__)
 
-AUDIO_EXTENSIONS = {".mp3", ".flac", ".m4a", ".ogg", ".opus", ".wav", ".aiff", ".aif"}
+AUDIO_EXTENSIONS = {".mp3", ".flac", ".m4a", ".ogg", ".oga", ".opus", ".wav", ".aiff", ".aif"}
 
 
 def read_existing_tags(path: Path) -> dict[str, str]:

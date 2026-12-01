@@ -1,4 +1,4 @@
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Request
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from bears.core.db import get_session
@@ -12,6 +12,12 @@ router = APIRouter(prefix="/api/importer", tags=["importer"])
 @router.get("/status")
 async def status() -> dict[str, str]:
     return {"module": "importer", "status": "ok"}
+
+
+@router.post("/rescan")
+async def rescan(request: Request) -> dict[str, str]:
+    await request.app.state.import_watcher.poll_once()
+    return {"status": "ok"}
 
 
 @router.get("/pending")

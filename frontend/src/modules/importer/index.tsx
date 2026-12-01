@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react'
 import { ApiError } from '../../shared/api'
-import { acceptPending, listPending, rejectPending, type PendingImport } from './api'
+import { acceptPending, listPending, rejectPending, rescanImportFolder, type PendingImport } from './api'
 
 const POLL_INTERVAL_MS = 5000
 
@@ -8,6 +8,7 @@ export default function ImporterPage() {
   const [pending, setPending] = useState<PendingImport[] | null>(null)
   const [selectedCandidate, setSelectedCandidate] = useState<Record<string, number>>({})
   const [busyId, setBusyId] = useState<string | null>(null)
+  const [rescanning, setRescanning] = useState(false)
   const [error, setError] = useState<string | null>(null)
 
   const refresh = useCallback(async () => {
@@ -55,6 +56,19 @@ export default function ImporterPage() {
     }
   }
 
+  async function handleRescan() {
+    setRescanning(true)
+    setError(null)
+    try {
+      await rescanImportFolder()
+      await refresh()
+    } catch (err) {
+      setError(err instanceof Error ? err.message : String(err))
+    } finally {
+      setRescanning(false)
+    }
+  }
+
   if (pending === null) {
     return <p className="text-bear-brown-500">Loading…</p>
   }
@@ -63,7 +77,17 @@ export default function ImporterPage() {
 
   return (
     <section className="space-y-4">
-      <h1 className="text-2xl font-bold text-bear-brown-700 dark:text-bear-yellow-300">Importer</h1>
+      <div className="flex items-center justify-between gap-2">
+        <h1 className="text-2xl font-bold text-bear-brown-700 dark:text-bear-yellow-300">Importer</h1>
+        <button
+          type="button"
+          disabled={rescanning}
+          onClick={handleRescan}
+          className="rounded border border-bear-brown-300 px-2 py-1 text-xs hover:bg-bear-brown-100 disabled:opacity-50"
+        >
+          {rescanning ? 'Rescanning…' : 'Rescan folder'}
+        </button>
+      </div>
       <p className="text-bear-brown-500">
         Files detected in the import folder, matched against AcoustID/MusicBrainz/iTunes/Deezer.
         Review the proposed tags before accepting.

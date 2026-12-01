@@ -31,7 +31,7 @@ class ImportWatcher:
             result = await session.execute(select(PendingImport.source_path))
             return set(result.scalars())
 
-    async def _poll_once(self) -> None:
+    async def poll_once(self) -> None:
         import_dir = settings.import_dir
         if not import_dir.is_dir():
             return
@@ -76,7 +76,7 @@ class ImportWatcher:
     async def _loop(self) -> None:
         while True:
             try:
-                await self._poll_once()
+                await self.poll_once()
             except Exception:  # noqa: BLE001 - one bad poll must not kill the watcher
                 logger.exception("import watcher poll failed")
             await asyncio.sleep(self._poll_interval)
