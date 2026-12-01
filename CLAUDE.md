@@ -88,11 +88,18 @@ cd frontend && pnpm build   # TS type-check; no frontend test suite yet
   run (synthetic FLAC → watcher → match → `GET /pending` → `accept` → file lands at the
   rendered library path, tags written, import folder empty).
 
-**Next step**: `tag_editor` — browse the library, move a track between albums, hand-edit
-tags/artwork, genre lookup. This is the other real consumer of `core.pid.check_pid_impact`
-(more central to it than importer, since moving an existing library track is exactly the
-retag-or-move-not-both scenario `docs/navidrome-pid.md` warns about) and of
-`library.layout_template` when it moves a track to a different album.
+**Next step**: improve `importer` based on real-world testing, before moving on to
+`tag_editor`. The user is going to exercise it by hand (real downloads, real metadata, real
+Navidrome instance) and report back what breaks or feels wrong — matching accuracy, the
+album-fit heuristic, the review UI, edge cases the synthetic end-to-end test didn't cover, etc.
+Treat whatever they report as the actual backlog for this module rather than guessing at
+polish up front. Known pre-existing gap to keep in mind: `musicbrainz_trackid`/
+`musicbrainz_albumid` are matched but not written back to file tags yet.
+
+`tag_editor` is still the module after that (see previous note: it's the more central
+consumer of `core.pid.check_pid_impact`, since moving an existing library track is exactly the
+retag-or-move-not-both scenario `docs/navidrome-pid.md` warns about), but don't start it until
+the importer round of fixes is done.
 
 **Note for future sessions**: commit after each working increment. This file is the resume
 point after a break or a usage-limit cutoff — update the section above as modules get built.
