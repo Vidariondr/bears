@@ -5,10 +5,45 @@ export type ModuleStatus = {
   status: string
 }
 
-export async function getModuleStatus(apiPath: string): Promise<ModuleStatus> {
-  const response = await fetch(`${BASE_URL}/${apiPath}/status`)
+export class ApiError extends Error {
+  status: number
+
+  constructor(status: number, message: string) {
+    super(message)
+    this.status = status
+  }
+}
+
+async function request<T>(path: string, init?: RequestInit): Promise<T> {
+  const response = await fetch(`${BASE_URL}${path}`, {
+    ...init,
+    headers: { 'Content-Type': 'application/json', ...(init?.headers ?? {}) },
+  })
   if (!response.ok) {
-    throw new Error(`request to ${apiPath} failed: ${response.status}`)
+    const detail = await response.text()
+    throw new ApiError(response.status, detail || `request failed: ${response.status}`)
+  }
+  if (response.status === 204) {
+    return undefined as T
   }
   return response.json()
+}
+
+export async function getModuleStatus(apiPath: string): Promise<ModuleStatus> {
+  return request<ModuleStatus>(`/${apiPath}/status`)
+}
+
+export function apiGet<T>(path: string): Promise<T> {
+  return request<T>(path)
+}
+
+export function apiPost<T>(path: string, body?: unknown): Promise<T> {
+  return request<T>(path, {
+    method: 'POST',
+    body: body !== undefined ? JSON.stringify(body) : undefined,
+  })
+}
+
+export function apiPut<T>(path: string, body: unknown): Promise<T> {
+  return request<T>(path, { method: 'PUT', body: JSON.stringify(body) })
 }

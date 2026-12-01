@@ -1,0 +1,25 @@
+from datetime import UTC, datetime
+
+from sqlalchemy import DateTime, Integer, String, Text
+from sqlalchemy.orm import Mapped, mapped_column
+
+from bears.core.models import Base
+
+
+class PendingImport(Base):
+    """A file sitting in the import folder, somewhere between "the watcher noticed it" and
+    "the user accepted or rejected it". Owned by the importer module; no other module touches
+    this table."""
+
+    __tablename__ = "pending_imports"
+
+    id: Mapped[str] = mapped_column(String, primary_key=True)
+    source_path: Mapped[str] = mapped_column(String, unique=True, index=True)
+    status: Mapped[str] = mapped_column(String, default="scanning")
+    candidates_json: Mapped[str] = mapped_column(Text, default="[]")
+    chosen_index: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    error: Mapped[str | None] = mapped_column(Text, nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=lambda: datetime.now(UTC))
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime, default=lambda: datetime.now(UTC), onupdate=lambda: datetime.now(UTC)
+    )

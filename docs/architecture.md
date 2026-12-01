@@ -22,6 +22,15 @@ the rest of the app running.
 `backend/bears/main.py` mounts each module's router behind a `BEARS_MODULE_<NAME>_ENABLED`
 config flag, so any module can be fully turned off.
 
+## Cross-cutting routers vs. content modules
+
+Not everything that needs an HTTP endpoint is a content module. Settings (`core/settings_router.py`)
+is infrastructure shared by multiple modules — e.g. `importer`'s library file-layout template
+is something `tag_editor` will also need to read later — so it lives directly under
+`bears/core`, not under `modules/`, and is mounted **unconditionally** in `main.py` (no
+`BEARS_MODULE_*_ENABLED` flag), the same way `/healthz` is. The enable-flag + boundary rule
+only applies to the 5 content modules themselves.
+
 ## Adding a new module
 
 1. Create `backend/bears/modules/<name>/` with `router.py`, `service.py`, `models.py`,
@@ -42,6 +51,8 @@ config flag, so any module can be fully turned off.
 | `pid.py` | Navidrome PID expression parser + impact checker — see `navidrome-pid.md` |
 | `navidrome_client.py` | Subsonic API client (ping, trigger scan, ...) |
 | `files.py` | Atomic file write/move helpers, `cover.jpg` writer |
+| `library_layout.py` | Renders a library file path from a user-configurable template + tags, with path-escape sanitization |
+| `settings_store.py` / `settings_router.py` | Generic DB-backed settings get/set + `/api/settings` |
 | `metadata_apis/` | Thin clients for AcoustID, MusicBrainz, iTunes, Deezer |
 
 ## Why no Redis/Celery

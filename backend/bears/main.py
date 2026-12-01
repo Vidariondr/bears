@@ -7,20 +7,29 @@ from fastapi.staticfiles import StaticFiles
 from bears.config import settings
 from bears.core.db import init_models
 from bears.core.jobs import JobQueue
+from bears.core.settings_router import router as settings_router
 from bears.modules.audio_editor.router import router as audio_editor_router
 from bears.modules.discovery.router import router as discovery_router
 from bears.modules.downloader.router import router as downloader_router
+from bears.modules.importer.matcher import run_match_job
 from bears.modules.importer.router import router as importer_router
+from bears.modules.importer.watcher import ImportWatcher
 from bears.modules.tag_editor.router import router as tag_editor_router
 
 job_queue = JobQueue()
+job_queue.register("importer.match", run_match_job)
+import_watcher = ImportWatcher(job_queue)
 
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     await init_models()
     job_queue.start()
+    if settings.module_importer_enabled:
+        import_watcher.start()
     yield
+    if settings.module_importer_enabled:
+        await import_watcher.stop()
     await job_queue.stop()
 
 
@@ -42,6 +51,10 @@ for enabled, router in _MODULE_ROUTERS:
 @app.get("/healthz")
 async def healthz() -> dict[str, str]:
     return {"status": "ok"}
+
+
+# Cross-cutting, not a content module: no enable flag, same as /healthz.
+app.include_router(settings_router)
 
 
 # Populated by the frontend's `pnpm build`; absent in pure-backend dev, so only mount if present.

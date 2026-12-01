@@ -58,23 +58,41 @@ cd frontend && pnpm build   # TS type-check; no frontend test suite yet
 
 ## Current state / next steps
 
-**Scaffold only — no feature logic implemented yet.** What exists:
+**`importer` is implemented for real; the other 4 modules are still stubs.** What exists:
 
-- Repo structure, Nix dev shell, backend (FastAPI app factory, `core` kernel, 5 module
-  packages each with a real router mounted behind a config flag and a `/status` stub,
-  `service.py`/`models.py` placeholders), frontend (shell + nav + one page per module showing
-  live backend status), Dockerfile + docker-compose.yml, Alembic migration for `jobs`/
-  `settings` tables.
-- `bears.core.pid` is the one piece of real business logic already implemented and tested
-  (9 passing tests in `backend/bears/tests/core/test_pid.py`) — everything else is a stub.
-- Verified working: `uv run pytest`, `docker build` + container boot (serves `/healthz`, the
-  built frontend, and all 5 module `/status` endpoints), `pnpm build`, `pnpm dev` with the
-  `/api` proxy to a locally-running backend.
+- Scaffold (previous session): repo structure, Nix dev shell, FastAPI app factory, `core`
+  kernel, 5 module packages, frontend shell, Dockerfile + docker-compose.yml.
+- `bears.core.pid` — PID expression parser + impact checker (9 tests).
+- A cross-cutting, non-module settings layer: `bears.core.settings_store` /
+  `settings_router.py`, mounted unconditionally (not behind a module flag) since it's
+  infrastructure other modules read, not content any one module owns.
+  `GET/PUT /api/settings`. One setting so far: `library.layout_template`.
+- `bears.core.library_layout.render_library_path` — renders a library file path from that
+  template + tags, with path-escape sanitization (tested against traversal/absolute-path
+  injection via crafted tag values).
+- **`importer` module, fully implemented**: `watcher.py` polls the import folder (5s,
+  size-settle check so in-progress downloads aren't grabbed mid-write) and creates a
+  `PendingImport` row + enqueues an `importer.match` job per new file. `matcher.py` fingerprints
+  via AcoustID → MusicBrainz, supplements with iTunes/Deezer text search, dedupes, ranks, and
+  checks album-fit against the library folder directly — gracefully degrading to a
+  tags-only candidate if every external lookup fails. `service.py` handles accept/reject;
+  `accept` is the first real use of `core.pid.check_pid_impact` (only matters on a re-import
+  collision — a brand-new file has no existing PID to protect) and triggers a best-effort
+  Navidrome rescan. Frontend has a real review page (`/importer`) and a Settings page
+  (`/settings`, outside the module nav since it's cross-cutting).
+- Known gap in `importer`: `musicbrainz_trackid`/`musicbrainz_albumid` are matched but not
+  written back to file tags yet (mutagen's "easy" interfaces don't map them consistently
+  across formats) — flagged in `modules/importer/README.md`, not forgotten.
+- Verified working end-to-end: `uv run pytest` (23 tests — pid, library_layout, matcher
+  ranking/dedupe/degradation, service PID-collision branch), `pnpm build`, and a full manual
+  run (synthetic FLAC → watcher → match → `GET /pending` → `accept` → file lands at the
+  rendered library path, tags written, import folder empty).
 
-**Next step**: pick one module and implement its `service.py` for real — `tag_editor` or
-`importer` are the most foundational since `discovery`/`downloader` ultimately feed them.
-Start with `importer`: the import-folder watcher + AcoustID/MusicBrainz matching + the
-album-fit check, wired through the already-implemented `core.pid` safety check.
+**Next step**: `tag_editor` — browse the library, move a track between albums, hand-edit
+tags/artwork, genre lookup. This is the other real consumer of `core.pid.check_pid_impact`
+(more central to it than importer, since moving an existing library track is exactly the
+retag-or-move-not-both scenario `docs/navidrome-pid.md` warns about) and of
+`library.layout_template` when it moves a track to a different album.
 
 **Note for future sessions**: commit after each working increment. This file is the resume
 point after a break or a usage-limit cutoff — update the section above as modules get built.

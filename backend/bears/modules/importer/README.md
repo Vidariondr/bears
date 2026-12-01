@@ -1,20 +1,49 @@
 # importer
 
-Watches the import-folder mount for new files, matches them against AcoustID, MusicBrainz,
-iTunes, and Deezer (via `bears.core.metadata_apis`), checks whether the track fits an existing
-album before creating a new one, and waits for the user to manually accept the proposed tags.
-Before committing a tag write or file move, it calls `bears.core.pid.check_pid_impact` and
-surfaces a warning if the change would alter the track's/album's Navidrome PID.
+Watches the import-folder mount (polling every 5s, settling on files whose size is stable
+across two consecutive polls so an in-progress slskd/yt-dlp download isn't picked up mid-write).
+For each new file it enqueues an `importer.match` job (via the shared `bears.core.jobs.JobQueue`)
+that:
+
+1. Reads any existing tags (`matcher.read_existing_tags`).
+2. Fingerprints via AcoustID and resolves the match through MusicBrainz, if `BEARS_ACOUSTID_API_KEY`
+   is set.
+3. Supplements with iTunes/Deezer text search.
+4. Falls back to a low-confidence "tags-only" candidate if every external lookup fails or
+   returns nothing, so there's always something to review.
+5. Checks whether the candidate's album already exists in the library folder
+   (`matcher.check_album_fit`) to flag "this would add to an existing album."
+
+The result is a ranked list of candidates on a `PendingImport` row. The user reviews them via
+`GET /api/importer/pending`, optionally switches to an alternate candidate, then
+`POST /pending/{id}/accept` (or `/reject`, which leaves the source file untouched).
+
+`accept` renders the target library path from the `library.layout_template` setting (see
+`bears.core.settings_router` / the frontend Settings page), writes tags, and moves the file.
+If a file already exists at that target path — a re-import colliding with a track Navidrome
+may already have a Persistent ID for — it calls `bears.core.pid.check_pid_impact` first and
+returns `409` with the reason instead of silently overwriting, unless `force: true` is passed.
+A brand-new import has no existing PID to protect, so this is a no-op in the common case.
+
+Known limitation: `musicbrainz_trackid`/`musicbrainz_albumid` are matched but not yet written
+back to the file's tags (mutagen's "easy" tag interfaces don't map them consistently across
+formats) — a follow-up, not forgotten.
 
 Router prefix: `/api/importer`.
 
 ## Running standalone
 
-```
-mkdir -p /tmp/bears-import-test
-BEARS_IMPORT_DIR=/tmp/bears-import-test uv run uvicorn bears.main:app --reload --app-dir backend
-curl localhost:8000/api/importer/status
+```sh
+mkdir -p /tmp/bears-import-test/{import,library}
+BEARS_IMPORT_DIR=/tmp/bears-import-test/import \
+BEARS_LIBRARY_DIR=/tmp/bears-import-test/library \
+BEARS_DB_PATH=/tmp/bears-import-test/bears.db \
+uv run uvicorn bears.main:app --reload --app-dir backend
+
+# separate terminal: drop a real audio file in, then poll
+cp some-track.flac /tmp/bears-import-test/import/
+sleep 11  # two poll cycles for the size-settle check
+curl localhost:8000/api/importer/pending
 ```
 
-Drop a file into `BEARS_IMPORT_DIR` to exercise the watcher without running `tag_editor`,
-`audio_editor`, or `discovery`.
+Works without `tag_editor`, `audio_editor`, or `discovery` enabled.
