@@ -32,8 +32,16 @@ class ImportWatcher:
         self._poll_lock = asyncio.Lock()
 
     async def _known_source_paths(self) -> set[str]:
+        """Only rows still in flight count as "known" — once a path's row reaches a terminal
+        status (accepted/rejected/missing), a file reappearing at that same path (e.g. a
+        re-download with the same name, or the same fixture dropped in again) must be treated
+        as a new import, not silently skipped forever."""
         async with async_session() as session:
-            result = await session.execute(select(PendingImport.source_path))
+            result = await session.execute(
+                select(PendingImport.source_path).where(
+                    PendingImport.status.notin_(_TERMINAL_STATUSES)
+                )
+            )
             return set(result.scalars())
 
     async def poll_once(self) -> None:

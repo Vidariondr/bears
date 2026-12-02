@@ -14,7 +14,7 @@ class PendingImport(Base):
     __tablename__ = "pending_imports"
 
     id: Mapped[str] = mapped_column(String, primary_key=True)
-    source_path: Mapped[str] = mapped_column(String, unique=True, index=True)
+    source_path: Mapped[str] = mapped_column(String, index=True)
     status: Mapped[str] = mapped_column(String, default="scanning")
     candidates_json: Mapped[str] = mapped_column(Text, default="[]")
     chosen_index: Mapped[int | None] = mapped_column(Integer, nullable=True)
