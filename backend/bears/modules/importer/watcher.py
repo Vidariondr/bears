@@ -25,6 +25,7 @@ class ImportWatcher:
         self._poll_interval = poll_interval
         self._task: asyncio.Task | None = None
         self._last_seen_size: dict[Path, int] = {}
+        self._poll_lock = asyncio.Lock()
 
     async def _known_source_paths(self) -> set[str]:
         async with async_session() as session:
@@ -32,6 +33,12 @@ class ImportWatcher:
             return set(result.scalars())
 
     async def poll_once(self) -> None:
+        """Safe to call concurrently (background loop vs. manual rescan) — the lock serializes
+        the check-then-create sequence so the same settled file can't be enqueued twice."""
+        async with self._poll_lock:
+            await self._poll_once_locked()
+
+    async def _poll_once_locked(self) -> None:
         import_dir = settings.import_dir
         if not import_dir.is_dir():
             return

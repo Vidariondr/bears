@@ -93,6 +93,16 @@ cd frontend && pnpm build   # TS type-check; no frontend test suite yet
   accept with a 500); added `.oga` to `matcher.AUDIO_EXTENSIONS`; added a manual
   `POST /api/importer/rescan` (+ "Rescan folder" button on `/importer`) that calls
   `ImportWatcher.poll_once()` directly instead of waiting for the 5s poll.
+- Second round of fixes, caught by `/code-review` on the first round's diff (2026-12-02):
+  `core.files._cross_device_move` now calls `shutil.copymode` so the EXDEV copy+delete fallback
+  preserves the source file's permissions instead of leaving it at `mkstemp`'s owner-only 0600
+  (which could leave Navidrome, running as a different container user, unable to read newly
+  imported files); a failed `os.unlink(src)` after a successful copy now logs a warning instead
+  of raising past the point where `dst` already has the file, so `service.accept_pending` can
+  still commit `status = "accepted"` instead of 500ing with the track already duplicated into
+  the library; `ImportWatcher.poll_once` now holds an `asyncio.Lock` around its scan/enqueue
+  body so the background 5s loop and the manual `/rescan` endpoint can't race and double-enqueue
+  the same settled file.
 - **To do**: `library_layout.sanitize_component` only strips path separators and null bytes.
   A real match pulled in a title with embedded Unicode bidi/formatting control characters
   (e.g. U+202C) from a metadata API, producing a mangled library filename. Didn't crash

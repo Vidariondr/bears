@@ -2,10 +2,13 @@
 or concurrent Navidrome scan never observes a half-written file."""
 
 import errno
+import logging
 import os
 import shutil
 import tempfile
 from pathlib import Path
+
+logger = logging.getLogger(__name__)
 
 
 def atomic_write_bytes(path: Path, data: bytes) -> None:
@@ -40,11 +43,21 @@ def _cross_device_move(src: Path, dst: Path) -> None:
         with os.fdopen(fd, "wb") as tmp_file:
             with open(src, "rb") as src_file:
                 shutil.copyfileobj(src_file, tmp_file)
+        shutil.copymode(src, tmp_name)
         os.replace(tmp_name, dst)
     except Exception:
         os.unlink(tmp_name)
         raise
-    os.unlink(src)
+    try:
+        os.unlink(src)
+    except OSError:
+        logger.warning(
+            "Copied %s to %s across devices but failed to remove the source file; "
+            "it will be left behind as a duplicate.",
+            src,
+            dst,
+            exc_info=True,
+        )
 
 
 def write_cover_jpg(album_dir: Path, image_bytes: bytes) -> Path:
