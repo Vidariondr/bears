@@ -1,3 +1,4 @@
+import asyncio
 import json
 import logging
 from pathlib import Path
@@ -15,7 +16,14 @@ from bears.core.library_layout import render_library_path
 from bears.core.navidrome_client import NavidromeClient
 from bears.core.pid import check_pid_impact, parse_pid_expression
 from bears.core.settings_store import get_setting
-from bears.modules.importer.matcher import read_existing_tags
+from bears.modules.importer.matcher import (
+    check_album_fit,
+    dedupe_merge,
+    read_existing_tags,
+    search_deezer_candidates,
+    search_itunes_candidates,
+    search_musicbrainz_candidates,
+)
 from bears.modules.importer.models import PendingImport
 from bears.modules.importer.schemas import AcceptRequest, PendingImportOut, TrackCandidate
 
@@ -102,6 +110,29 @@ async def reject_pending(session: AsyncSession, pending_id: str) -> PendingImpor
     if pending is None:
         return None
     pending.status = "rejected"
+    await session.commit()
+    return _to_out(pending)
+
+
+async def search_candidates(session: AsyncSession, pending_id: str, query: str) -> PendingImportOut | None:
+    pending = await session.get(PendingImport, pending_id)
+    if pending is None:
+        return None
+
+    existing = [TrackCandidate(**c) for c in json.loads(pending.candidates_json)]
+    itunes_results, deezer_results, mb_results = await asyncio.gather(
+        search_itunes_candidates(query),
+        search_deezer_candidates(query),
+        search_musicbrainz_candidates(query),
+    )
+    new_candidates = itunes_results + deezer_results + mb_results
+    for candidate in new_candidates:
+        fits, track_count = check_album_fit(settings.library_dir, candidate.album_artist, candidate.album)
+        candidate.fits_existing_album = fits
+        candidate.existing_album_track_count = track_count
+
+    merged = dedupe_merge(existing, new_candidates)
+    pending.candidates_json = json.dumps([c.model_dump() for c in merged])
     await session.commit()
     return _to_out(pending)
 

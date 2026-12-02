@@ -6,6 +6,7 @@ import {
   listPending,
   rejectPending,
   rescanImportFolder,
+  searchCandidates,
   type PendingImport,
   type TagsOverride,
   type TrackCandidate,
@@ -90,6 +91,8 @@ export default function ImporterPage() {
   const [acoustidEnabled, setAcoustidEnabled] = useState<boolean | null>(null)
   const [editingId, setEditingId] = useState<string | null>(null)
   const [manualForm, setManualForm] = useState<Record<string, ManualFormState>>({})
+  const [searchOpenId, setSearchOpenId] = useState<string | null>(null)
+  const [searchQuery, setSearchQuery] = useState<Record<string, string>>({})
 
   const refresh = useCallback(async () => {
     setPending(await listPending())
@@ -163,6 +166,35 @@ export default function ImporterPage() {
   function openManualEdit(row: PendingImport, candidate: TrackCandidate | undefined) {
     setManualForm((prev) => ({ ...prev, [row.id]: formFromCandidate(candidate) }))
     setEditingId(row.id)
+    setSearchOpenId(null)
+  }
+
+  function openSearch(row: PendingImport) {
+    setSearchQuery((prev) => ({
+      ...prev,
+      [row.id]: [row.existing_tags.artist, row.existing_tags.title].filter(Boolean).join(' '),
+    }))
+    setEditingId(null)
+    setSearchOpenId(row.id)
+  }
+
+  async function handleSearch(row: PendingImport) {
+    const query = (searchQuery[row.id] ?? '').trim()
+    if (!query) return
+    const previousCount = row.candidates.length
+    setBusyId(row.id)
+    setError(null)
+    try {
+      const updated = await searchCandidates(row.id, query)
+      setPending((prev) => prev?.map((r) => (r.id === updated.id ? updated : r)) ?? prev)
+      if (updated.candidates.length > previousCount) {
+        setSelectedCandidate((prev) => ({ ...prev, [row.id]: previousCount }))
+      }
+    } catch (err) {
+      setError(err instanceof Error ? err.message : String(err))
+    } finally {
+      setBusyId(null)
+    }
   }
 
   if (pending === null) {
@@ -304,6 +336,36 @@ export default function ImporterPage() {
                 </div>
               )}
 
+              {searchOpenId === row.id && (
+                <div className="mt-2 flex gap-2 rounded border border-bear-brown-300 p-2">
+                  <input
+                    type="text"
+                    value={searchQuery[row.id] ?? ''}
+                    onChange={(e) => setSearchQuery((prev) => ({ ...prev, [row.id]: e.target.value }))}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter') handleSearch(row)
+                    }}
+                    placeholder="Search artist/title…"
+                    className="min-w-0 flex-1 rounded border border-bear-brown-300 bg-transparent px-1 py-0.5 text-sm text-bear-brown-900 dark:text-bear-yellow-100"
+                  />
+                  <button
+                    type="button"
+                    disabled={busyId === row.id}
+                    onClick={() => handleSearch(row)}
+                    className="rounded bg-bear-yellow-500 px-2 py-1 text-xs font-semibold text-bear-brown-900 hover:bg-bear-yellow-300 disabled:opacity-50"
+                  >
+                    Search
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setSearchOpenId(null)}
+                    className="rounded border border-bear-brown-300 px-2 py-1 text-xs hover:bg-bear-brown-100"
+                  >
+                    Cancel
+                  </button>
+                </div>
+              )}
+
               <div className="mt-2 flex gap-2">
                 {isEditing ? (
                   <>
@@ -348,6 +410,14 @@ export default function ImporterPage() {
                       className="rounded border border-bear-brown-300 px-2 py-1 text-xs hover:bg-bear-brown-100 disabled:opacity-50"
                     >
                       Edit manually
+                    </button>
+                    <button
+                      type="button"
+                      disabled={busyId === row.id}
+                      onClick={() => openSearch(row)}
+                      className="rounded border border-bear-brown-300 px-2 py-1 text-xs hover:bg-bear-brown-100 disabled:opacity-50"
+                    >
+                      Search
                     </button>
                   </>
                 )}

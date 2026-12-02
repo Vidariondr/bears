@@ -1,11 +1,11 @@
 from datetime import datetime
 from typing import Any
 
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 
 class TrackCandidate(BaseModel):
-    source: str  # "acoustid+musicbrainz" | "itunes" | "deezer" | "tags-only" | "filename"
+    source: str  # "acoustid+musicbrainz" | "itunes" | "deezer" | "musicbrainz" | "tags-only" | "filename"
     confidence: float
 
     title: str | None = None
@@ -39,3 +39,7 @@ class AcceptRequest(BaseModel):
     candidate_index: int | None = None
     tags_override: dict[str, Any] | None = None
     force: bool = False
+
+
+class SearchRequest(BaseModel):
+    query: str = Field(min_length=1)

@@ -86,6 +86,26 @@ async def test_accept_pending_proceeds_with_force(monkeypatch, tmp_path, session
     assert target_path.read_bytes() == b"fake-audio"
 
 
+async def test_search_candidates_appends_without_disturbing_existing_index(monkeypatch, tmp_path, session):
+    await _seed_pending(session, tmp_path, monkeypatch)
+
+    async def _itunes_search(_query: str, _limit: int = 10):
+        return [service.TrackCandidate(source="itunes", confidence=0.5, title="New Match", artist="New Artist")]
+
+    async def _empty(_query: str, _limit: int = 10):
+        return []
+
+    monkeypatch.setattr(service, "search_itunes_candidates", _itunes_search)
+    monkeypatch.setattr(service, "search_deezer_candidates", _empty)
+    monkeypatch.setattr(service, "search_musicbrainz_candidates", _empty)
+
+    result = await service.search_candidates(session, "p1", "new match")
+
+    assert len(result.candidates) == 2
+    assert result.candidates[0].title == "Wave of Mutilation"  # original candidate_index=0 still valid
+    assert result.candidates[1].title == "New Match"
+
+
 async def test_accept_pending_no_collision_when_target_is_new(monkeypatch, tmp_path, session):
     monkeypatch.setattr(service.settings, "library_dir", tmp_path)
     monkeypatch.setattr(service, "write_tags", lambda path, tags: None)

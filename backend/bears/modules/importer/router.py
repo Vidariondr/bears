@@ -4,7 +4,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from bears.config import settings
 from bears.core.db import get_session
 from bears.modules.importer import service
-from bears.modules.importer.schemas import AcceptRequest, PendingImportOut
+from bears.modules.importer.schemas import AcceptRequest, PendingImportOut, SearchRequest
 from bears.modules.importer.service import PidCollisionError
 
 router = APIRouter(prefix="/api/importer", tags=["importer"])
@@ -50,6 +50,16 @@ async def accept_pending(
         raise HTTPException(status_code=409, detail=exc.reason) from exc
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
+    if result is None:
+        raise HTTPException(status_code=404, detail="pending import not found")
+    return result
+
+
+@router.post("/pending/{pending_id}/search")
+async def search_pending(
+    pending_id: str, body: SearchRequest, session: AsyncSession = Depends(get_session)
+) -> PendingImportOut:
+    result = await service.search_candidates(session, pending_id, body.query)
     if result is None:
         raise HTTPException(status_code=404, detail="pending import not found")
     return result

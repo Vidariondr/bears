@@ -130,6 +130,53 @@ async def _acoustid_candidate(path: Path) -> TrackCandidate | None:
     )
 
 
+def _itunes_result_to_candidate(item: dict, confidence: float) -> TrackCandidate:
+    return TrackCandidate(
+        source="itunes",
+        confidence=confidence,
+        title=item.get("trackName"),
+        artist=item.get("artistName"),
+        album=item.get("collectionName"),
+        album_artist=item.get("artistName"),
+        track=item.get("trackNumber"),
+        disc=item.get("discNumber"),
+        year=_parse_year(item.get("releaseDate")),
+        cover_url=item.get("artworkUrl100"),
+    )
+
+
+def _deezer_result_to_candidate(item: dict, confidence: float) -> TrackCandidate:
+    album = item.get("album") or {}
+    artist = item.get("artist") or {}
+    return TrackCandidate(
+        source="deezer",
+        confidence=confidence,
+        title=item.get("title"),
+        artist=artist.get("name"),
+        album=album.get("title"),
+        album_artist=artist.get("name"),
+        cover_url=album.get("cover_medium") or album.get("cover"),
+    )
+
+
+def _musicbrainz_result_to_candidate(recording: dict) -> TrackCandidate:
+    artist_credit = recording.get("artist-credit") or []
+    artist = artist_credit[0].get("name") if artist_credit else None
+    releases = recording.get("releases") or []
+    album = releases[0].get("title") if releases else None
+    mb_albumid = releases[0].get("id") if releases else None
+    return TrackCandidate(
+        source="musicbrainz",
+        confidence=float(recording.get("score", 0)) / 100.0,
+        title=recording.get("title"),
+        artist=artist,
+        album=album,
+        album_artist=artist,
+        musicbrainz_trackid=recording.get("id"),
+        musicbrainz_albumid=mb_albumid,
+    )
+
+
 async def _itunes_candidate(query: str) -> TrackCandidate | None:
     try:
         response = await itunes_api.search(query)
@@ -139,19 +186,7 @@ async def _itunes_candidate(query: str) -> TrackCandidate | None:
     results = response.get("results") or []
     if not results:
         return None
-    top = results[0]
-    return TrackCandidate(
-        source="itunes",
-        confidence=0.5,
-        title=top.get("trackName"),
-        artist=top.get("artistName"),
-        album=top.get("collectionName"),
-        album_artist=top.get("artistName"),
-        track=top.get("trackNumber"),
-        disc=top.get("discNumber"),
-        year=_parse_year(top.get("releaseDate")),
-        cover_url=top.get("artworkUrl100"),
-    )
+    return _itunes_result_to_candidate(results[0], confidence=0.5)
 
 
 async def _deezer_candidate(query: str) -> TrackCandidate | None:
@@ -163,18 +198,43 @@ async def _deezer_candidate(query: str) -> TrackCandidate | None:
     results = response.get("data") or []
     if not results:
         return None
-    top = results[0]
-    album = top.get("album") or {}
-    artist = top.get("artist") or {}
-    return TrackCandidate(
-        source="deezer",
-        confidence=0.5,
-        title=top.get("title"),
-        artist=artist.get("name"),
-        album=album.get("title"),
-        album_artist=artist.get("name"),
-        cover_url=album.get("cover_medium") or album.get("cover"),
-    )
+    return _deezer_result_to_candidate(results[0], confidence=0.5)
+
+
+async def search_itunes_candidates(query: str, limit: int = 10) -> list[TrackCandidate]:
+    try:
+        response = await itunes_api.search(query)
+    except Exception as exc:
+        logger.warning("iTunes search failed: %s", exc)
+        return []
+    results = (response.get("results") or [])[:limit]
+    return [
+        _itunes_result_to_candidate(item, confidence=0.5 - 0.01 * rank)
+        for rank, item in enumerate(results)
+    ]
+
+
+async def search_deezer_candidates(query: str, limit: int = 10) -> list[TrackCandidate]:
+    try:
+        response = await deezer_api.search_track(query)
+    except Exception as exc:
+        logger.warning("Deezer search failed: %s", exc)
+        return []
+    results = (response.get("data") or [])[:limit]
+    return [
+        _deezer_result_to_candidate(item, confidence=0.5 - 0.01 * rank)
+        for rank, item in enumerate(results)
+    ]
+
+
+async def search_musicbrainz_candidates(query: str, limit: int = 10) -> list[TrackCandidate]:
+    try:
+        response = await musicbrainz_api.search_recordings(query, limit)
+    except Exception as exc:
+        logger.warning("MusicBrainz search failed: %s", exc)
+        return []
+    recordings = (response.get("recordings") or [])[:limit]
+    return [_musicbrainz_result_to_candidate(recording) for recording in recordings]
 
 
 def _tags_only_candidate(existing_tags: dict[str, str]) -> TrackCandidate:
@@ -222,6 +282,21 @@ def _dedupe_key(candidate: TrackCandidate) -> tuple[str, str, str]:
         (candidate.artist or "").strip().lower(),
         (candidate.album or "").strip().lower(),
     )
+
+
+def dedupe_merge(existing: list[TrackCandidate], new: list[TrackCandidate]) -> list[TrackCandidate]:
+    # Manual search results are appended, never used to re-sort `existing` — callers may already
+    # hold a candidate_index into that list (selected in the UI, or mid-flight in an accept
+    # request), and resorting here would silently repoint it at a different candidate.
+    seen = {_dedupe_key(c) for c in existing}
+    merged = list(existing)
+    for candidate in new:
+        key = _dedupe_key(candidate)
+        if key != ("", "", "") and key in seen:
+            continue
+        seen.add(key)
+        merged.append(candidate)
+    return merged
 
 
 def check_album_fit(

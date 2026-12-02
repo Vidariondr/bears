@@ -78,9 +78,13 @@ cd frontend && pnpm build   # TS type-check; no frontend test suite yet
   `musicbrainz_trackid`/`albumid`, with TXXX/freeform-atom registration for MP3/M4A), triggers a
   best-effort Navidrome rescan, and moves the file into the library (with an `EXDEV` copy+delete
   fallback for cross-volume moves in Docker). Frontend has a review page (`/importer` — tag
-  comparison, cover art, candidate picker, manual tag-edit overrides, manual rescan button) and
-  a Settings page (`/settings`, outside the module nav since it's cross-cutting).
-- Verified working end-to-end: `uv run pytest` (41 tests), `pnpm build`, and manual runs against
+  comparison, cover art, candidate picker, manual tag-edit overrides, on-demand manual search
+  against iTunes/Deezer/MusicBrainz, manual rescan button) and a Settings page (`/settings`,
+  outside the module nav since it's cross-cutting). Manual search (`matcher.search_*_candidates`
+  + `matcher.dedupe_merge`, `POST /api/importer/pending/{id}/search`) appends results to a
+  row's existing candidates without ever re-sorting them, since `accept` indexes into that list
+  by raw position.
+- Verified working end-to-end: `uv run pytest` (51 tests), `pnpm build`, and manual runs against
   real downloads/metadata/Navidrome. Known pre-existing limitation: WAVE/AIFF get no easy tag
   wrapper from mutagen regardless of field.
 

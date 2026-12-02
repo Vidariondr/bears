@@ -68,6 +68,10 @@ export function rejectPending(id: string): Promise<PendingImport> {
   return apiPost<PendingImport>(`/importer/pending/${id}/reject`)
 }
 
+export function searchCandidates(id: string, query: string): Promise<PendingImport> {
+  return apiPost<PendingImport>(`/importer/pending/${id}/search`, { query })
+}
+
 export function rescanImportFolder(): Promise<{ status: string }> {
   return apiPost<{ status: string }>('/importer/rescan')
 }

@@ -19,3 +19,13 @@ async def lookup_recording(mbid: str) -> dict:
         )
         response.raise_for_status()
         return response.json()
+
+
+async def search_recordings(query: str, limit: int = 10) -> dict:
+    async with httpx.AsyncClient(timeout=10, headers={"User-Agent": _user_agent()}) as client:
+        response = await client.get(
+            f"{MUSICBRAINZ_BASE_URL}/recording",
+            params={"query": query, "limit": limit, "fmt": "json"},
+        )
+        response.raise_for_status()
+        return response.json()

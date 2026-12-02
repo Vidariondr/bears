@@ -252,3 +252,128 @@ async def test_filename_candidate_outranks_tags_only_with_no_identifying_tag(mon
     candidates = await matcher.gather_candidates(path)
 
     assert candidates[0].source == "filename"
+
+
+async def test_search_itunes_candidates_returns_multiple_ranked_results(monkeypatch):
+    async def _itunes_search(_query: str) -> dict:
+        return {
+            "results": [
+                {"trackName": "Wave of Mutilation", "artistName": "Pixies"},
+                {"trackName": "Wave of Mutilation (UK Surf)", "artistName": "Pixies"},
+            ]
+        }
+
+    monkeypatch.setattr(matcher.itunes_api, "search", _itunes_search)
+
+    candidates = await matcher.search_itunes_candidates("wave of mutilation")
+
+    assert [c.title for c in candidates] == ["Wave of Mutilation", "Wave of Mutilation (UK Surf)"]
+    assert candidates[0].confidence > candidates[1].confidence
+    assert all(c.source == "itunes" for c in candidates)
+
+
+async def test_search_itunes_candidates_empty_on_provider_failure(monkeypatch):
+    async def _raise(_query: str) -> dict:
+        raise RuntimeError("network down")
+
+    monkeypatch.setattr(matcher.itunes_api, "search", _raise)
+
+    assert await matcher.search_itunes_candidates("whatever") == []
+
+
+async def test_search_deezer_candidates_returns_multiple_results(monkeypatch):
+    async def _deezer_search(_query: str) -> dict:
+        return {
+            "data": [
+                {"title": "Wave of Mutilation", "artist": {"name": "Pixies"}, "album": {"title": "Doolittle"}},
+                {"title": "Wave of Mutilation (Live)", "artist": {"name": "Pixies"}, "album": {}},
+            ]
+        }
+
+    monkeypatch.setattr(matcher.deezer_api, "search_track", _deezer_search)
+
+    candidates = await matcher.search_deezer_candidates("wave of mutilation")
+
+    assert len(candidates) == 2
+    assert all(c.source == "deezer" for c in candidates)
+
+
+async def test_search_deezer_candidates_empty_on_provider_failure(monkeypatch):
+    async def _raise(_query: str) -> dict:
+        raise RuntimeError("network down")
+
+    monkeypatch.setattr(matcher.deezer_api, "search_track", _raise)
+
+    assert await matcher.search_deezer_candidates("whatever") == []
+
+
+async def test_search_musicbrainz_candidates_maps_score_and_fields(monkeypatch):
+    async def _search_recordings(_query: str, _limit: int) -> dict:
+        return {
+            "recordings": [
+                {
+                    "id": "mb-track-1",
+                    "title": "Wave of Mutilation",
+                    "score": 95,
+                    "artist-credit": [{"name": "Pixies"}],
+                    "releases": [{"id": "mb-album-1", "title": "Doolittle"}],
+                }
+            ]
+        }
+
+    monkeypatch.setattr(matcher.musicbrainz_api, "search_recordings", _search_recordings)
+
+    candidates = await matcher.search_musicbrainz_candidates("wave of mutilation")
+
+    assert len(candidates) == 1
+    top = candidates[0]
+    assert top.source == "musicbrainz"
+    assert top.confidence == pytest.approx(0.95)
+    assert top.artist == "Pixies"
+    assert top.album == "Doolittle"
+    assert top.musicbrainz_trackid == "mb-track-1"
+    assert top.musicbrainz_albumid == "mb-album-1"
+
+
+async def test_search_musicbrainz_candidates_empty_on_provider_failure(monkeypatch):
+    async def _raise(_query: str, _limit: int) -> dict:
+        raise RuntimeError("network down")
+
+    monkeypatch.setattr(matcher.musicbrainz_api, "search_recordings", _raise)
+
+    assert await matcher.search_musicbrainz_candidates("whatever") == []
+
+
+def test_dedupe_merge_appends_without_resorting_existing():
+    existing = [
+        matcher.TrackCandidate(source="tags-only", confidence=0.1, title="Old", artist="Old Artist"),
+    ]
+    new = [
+        matcher.TrackCandidate(source="itunes", confidence=0.9, title="New", artist="New Artist"),
+    ]
+
+    merged = matcher.dedupe_merge(existing, new)
+
+    assert [c.title for c in merged] == ["Old", "New"]
+
+
+def test_dedupe_merge_skips_duplicate_of_existing():
+    existing = [
+        matcher.TrackCandidate(source="tags-only", confidence=0.1, title="Wave", artist="Pixies", album="Doolittle"),
+    ]
+    new = [
+        matcher.TrackCandidate(source="itunes", confidence=0.5, title="Wave", artist="Pixies", album="Doolittle"),
+    ]
+
+    merged = matcher.dedupe_merge(existing, new)
+
+    assert len(merged) == 1
+
+
+def test_dedupe_merge_keeps_multiple_all_blank_candidates():
+    existing = [matcher.TrackCandidate(source="tags-only", confidence=0.0)]
+    new = [matcher.TrackCandidate(source="tags-only", confidence=0.0)]
+
+    merged = matcher.dedupe_merge(existing, new)
+
+    assert len(merged) == 2
