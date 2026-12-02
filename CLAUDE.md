@@ -117,6 +117,28 @@ cd frontend && pnpm build   # TS type-check; no frontend test suite yet
   `service.py` so they use the same TXXX/freeform-atom mappings Picard does (so other taggers
   and players recognize them). Confirmed WAVE/AIFF never get an easy tag wrapper at all from
   mutagen regardless of field — a pre-existing limitation predating this change, not fixed here.
+- Fifth round, review UI + matching improvements (2026-12-02): when every external lookup fails
+  and tags are unreliable, `matcher.gather_candidates` now also folds in a `"filename"` candidate
+  parsed from the artist/title pattern in the filename itself (stripping bracketed junk like
+  `(Official Video)`), ranked above the bare tags-only fallback. iTunes/Deezer candidates now
+  carry `cover_url`. `GET /importer/status` reports `acoustid_enabled` so the frontend can warn
+  when AcoustID isn't configured. The `/importer` review page now shows a current-vs-proposed
+  tag comparison table (via the new `existing_tags` field on `PendingImportOut`), cover art
+  preview, a candidate picker when a file matched more than one source, and a manual tag-edit
+  form that overrides the chosen candidate before accept. `/code-review` on this diff then
+  caught and fixed 6 issues: `_tags_only_candidate` was scoring any tag (even a bare `date`) as
+  confidence 0.1, letting it outrank a genuinely useful filename guess — now gated on an actual
+  title/artist; `_BRACKETED_JUNK` didn't pair bracket types, so mixed groups like
+  `(Live [2020])` left a stray `)` in the parsed title — now each bracket type is matched by its
+  own alternative; `_filename_candidate` re-parsed the filename it had already parsed earlier in
+  `gather_candidates`, now reused; `service._to_out` was doing a blocking tag-file read for
+  every historical pending row on every 5s frontend poll — now skipped for rows no longer
+  `needs_review`; the frontend's `CoverArt` never reset its broken-image flag when switching
+  candidates, so a bad cover on one candidate permanently hid a good one on another — now reset
+  on `url` change; and the manual-edit form's `buildOverride` only sent non-empty fields, so
+  clearing a field to remove it was silently dropped in favor of the candidate's original value
+  — now every field is sent explicitly (`null` when blanked). 2 new regression tests added for
+  the confidence and bracket fixes (41 total).
 
 **Next step**: continue improving `importer` based on real-world testing, before moving on
 to `tag_editor`. The user is exercising it by hand (real downloads, real metadata, real

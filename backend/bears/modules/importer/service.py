@@ -67,6 +67,10 @@ def write_tags(path: Path, tags: dict[str, Any]) -> None:
 
 def _to_out(pending: PendingImport) -> PendingImportOut:
     candidates = [TrackCandidate(**c) for c in json.loads(pending.candidates_json)]
+    # Only rows still awaiting review are rendered with existing_tags by the frontend; skip the
+    # blocking file read for accepted/rejected/missing/error rows, whose source_path may not
+    # even exist on disk any more.
+    existing_tags = read_existing_tags(Path(pending.source_path)) if pending.status == "needs_review" else {}
     return PendingImportOut(
         id=pending.id,
         source_path=pending.source_path,
@@ -74,6 +78,7 @@ def _to_out(pending: PendingImport) -> PendingImportOut:
         candidates=candidates,
         chosen_index=pending.chosen_index,
         error=pending.error,
+        existing_tags=existing_tags,
         created_at=pending.created_at,
         updated_at=pending.updated_at,
     )

@@ -1,6 +1,7 @@
 from fastapi import APIRouter, Depends, HTTPException, Request
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from bears.config import settings
 from bears.core.db import get_session
 from bears.modules.importer import service
 from bears.modules.importer.schemas import AcceptRequest, PendingImportOut
@@ -10,8 +11,12 @@ router = APIRouter(prefix="/api/importer", tags=["importer"])
 
 
 @router.get("/status")
-async def status() -> dict[str, str]:
-    return {"module": "importer", "status": "ok"}
+async def status() -> dict[str, str | bool]:
+    return {
+        "module": "importer",
+        "status": "ok",
+        "acoustid_enabled": bool(settings.acoustid_api_key),
+    }
 
 
 @router.post("/rescan")

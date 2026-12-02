@@ -8,6 +8,7 @@ something to review."""
 import asyncio
 import json
 import logging
+import re
 from pathlib import Path
 
 import acoustid
@@ -74,6 +75,7 @@ def _fingerprint_file(path: Path) -> tuple[int, str] | None:
 
 async def _acoustid_candidate(path: Path) -> TrackCandidate | None:
     if not settings.acoustid_api_key:
+        logger.debug("AcoustID not configured, skipping fingerprint match for %s", path)
         return None
 
     fingerprinted = await asyncio.to_thread(_fingerprint_file, path)
@@ -148,6 +150,7 @@ async def _itunes_candidate(query: str) -> TrackCandidate | None:
         track=top.get("trackNumber"),
         disc=top.get("discNumber"),
         year=_parse_year(top.get("releaseDate")),
+        cover_url=top.get("artworkUrl100"),
     )
 
 
@@ -170,13 +173,15 @@ async def _deezer_candidate(query: str) -> TrackCandidate | None:
         artist=artist.get("name"),
         album=album.get("title"),
         album_artist=artist.get("name"),
+        cover_url=album.get("cover_medium") or album.get("cover"),
     )
 
 
 def _tags_only_candidate(existing_tags: dict[str, str]) -> TrackCandidate:
+    has_identifying_tag = bool(existing_tags.get("title") or existing_tags.get("artist"))
     return TrackCandidate(
         source="tags-only",
-        confidence=0.1 if existing_tags else 0.0,
+        confidence=0.1 if has_identifying_tag else 0.0,
         title=existing_tags.get("title"),
         artist=existing_tags.get("artist"),
         album=existing_tags.get("album"),
@@ -185,6 +190,30 @@ def _tags_only_candidate(existing_tags: dict[str, str]) -> TrackCandidate:
         disc=_parse_leading_int(existing_tags.get("discnumber")),
         year=_parse_year(existing_tags.get("date")),
     )
+
+
+# Common junk in YouTube-rip filenames, e.g. "(Official Video)", "[Lyrics]" — stripped rather
+# than keyword-matched since wording varies endlessly but the bracket pattern doesn't. Each
+# alternative pairs its own bracket type so mixed groups like "(Live [2020])" don't leave a
+# stray closing bracket behind.
+_BRACKETED_JUNK = re.compile(r"\([^()]*\)|\[[^\[\]]*\]")
+
+
+def _parse_filename(path: Path) -> tuple[str | None, str | None]:
+    stem = _BRACKETED_JUNK.sub(" ", path.stem.replace("_", " "))
+    stem = " ".join(stem.split())
+    if not stem:
+        return None, None
+    parts = re.split(r"\s+-\s+", stem, maxsplit=1)
+    if len(parts) == 2 and parts[0] and parts[1]:
+        return parts[0].strip(), parts[1].strip()
+    return None, stem
+
+
+def _filename_candidate(artist: str | None, title: str | None) -> TrackCandidate | None:
+    if not title:
+        return None
+    return TrackCandidate(source="filename", confidence=0.05, title=title, artist=artist, album_artist=artist)
 
 
 def _dedupe_key(candidate: TrackCandidate) -> tuple[str, str, str]:
@@ -216,15 +245,28 @@ async def gather_candidates(path: Path) -> list[TrackCandidate]:
     if acoustid_candidate is not None:
         candidates.append(acoustid_candidate)
 
+    # Tags empty and AcoustID gave nothing — the filename is the only signal left, so fold it
+    # into the search query as a last resort rather than leaving iTunes/Deezer with nothing.
+    tags_unreliable = not existing_tags.get("artist") and not existing_tags.get("title")
+    filename_artist, filename_title = (
+        _parse_filename(path) if tags_unreliable and acoustid_candidate is None else (None, None)
+    )
+
     query = " ".join(
         p
         for p in (
-            existing_tags.get("artist") or (acoustid_candidate.artist if acoustid_candidate else None),
-            existing_tags.get("title") or (acoustid_candidate.title if acoustid_candidate else None),
+            existing_tags.get("artist")
+            or (acoustid_candidate.artist if acoustid_candidate else None)
+            or filename_artist,
+            existing_tags.get("title")
+            or (acoustid_candidate.title if acoustid_candidate else None)
+            or filename_title,
         )
         if p
     )
 
+    itunes_candidate: TrackCandidate | None = None
+    deezer_candidate: TrackCandidate | None = None
     if query:
         itunes_candidate = await _itunes_candidate(query)
         if itunes_candidate is not None:
@@ -233,6 +275,11 @@ async def gather_candidates(path: Path) -> list[TrackCandidate]:
         deezer_candidate = await _deezer_candidate(query)
         if deezer_candidate is not None:
             candidates.append(deezer_candidate)
+
+    if tags_unreliable and acoustid_candidate is None and itunes_candidate is None and deezer_candidate is None:
+        filename_candidate = _filename_candidate(filename_artist, filename_title)
+        if filename_candidate is not None:
+            candidates.append(filename_candidate)
 
     candidates.append(_tags_only_candidate(existing_tags))
 

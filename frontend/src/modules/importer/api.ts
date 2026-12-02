@@ -12,6 +12,7 @@ export type TrackCandidate = {
   year?: number | null
   musicbrainz_trackid?: string | null
   musicbrainz_albumid?: string | null
+  cover_url?: string | null
   fits_existing_album: boolean
   existing_album_track_count?: number | null
 }
@@ -23,18 +24,43 @@ export type PendingImport = {
   candidates: TrackCandidate[]
   chosen_index: number | null
   error: string | null
+  existing_tags: Record<string, string>
   created_at: string
   updated_at: string
+}
+
+export type ImporterStatus = {
+  module: string
+  status: string
+  acoustid_enabled: boolean
+}
+
+export type TagsOverride = {
+  title?: string | null
+  artist?: string | null
+  album?: string | null
+  album_artist?: string | null
+  track?: number | null
+  year?: number | null
 }
 
 export function listPending(): Promise<PendingImport[]> {
   return apiGet<PendingImport[]>('/importer/pending')
 }
 
-export function acceptPending(id: string, candidateIndex: number, force = false): Promise<PendingImport> {
+export function getImporterStatus(): Promise<ImporterStatus> {
+  return apiGet<ImporterStatus>('/importer/status')
+}
+
+export function acceptPending(
+  id: string,
+  candidateIndex: number | null,
+  opts: { force?: boolean; tagsOverride?: TagsOverride } = {},
+): Promise<PendingImport> {
   return apiPost<PendingImport>(`/importer/pending/${id}/accept`, {
     candidate_index: candidateIndex,
-    force,
+    force: opts.force ?? false,
+    tags_override: opts.tagsOverride,
   })
 }
 

@@ -52,6 +52,7 @@ async def test_text_search_candidates_rank_above_tags_only(monkeypatch):
                     "trackNumber": 3,
                     "discNumber": 1,
                     "releaseDate": "1989-04-17T00:00:00Z",
+                    "artworkUrl100": "https://example/100x100bb.jpg",
                 }
             ]
         }
@@ -64,6 +65,30 @@ async def test_text_search_candidates_rank_above_tags_only(monkeypatch):
     assert candidates[0].source == "itunes"
     assert candidates[-1].source == "tags-only"
     assert candidates[0].confidence >= candidates[-1].confidence
+    assert candidates[0].cover_url == "https://example/100x100bb.jpg"
+
+
+async def test_deezer_candidate_includes_cover_url(monkeypatch):
+    monkeypatch.setattr(matcher, "read_existing_tags", lambda path: {"title": "Wave", "artist": "Pixies"})
+    monkeypatch.setattr(matcher.itunes_api, "search", _empty_itunes)
+
+    async def _deezer_search(_query: str) -> dict:
+        return {
+            "data": [
+                {
+                    "title": "Wave of Mutilation",
+                    "artist": {"name": "Pixies"},
+                    "album": {"title": "Doolittle", "cover_medium": "https://example/cover.jpg"},
+                }
+            ]
+        }
+
+    monkeypatch.setattr(matcher.deezer_api, "search_track", _deezer_search)
+
+    candidates = await matcher.gather_candidates(Path("/does/not/matter.mp3"))
+
+    assert candidates[0].source == "deezer"
+    assert candidates[0].cover_url == "https://example/cover.jpg"
 
 
 async def test_dedupe_collapses_identical_itunes_and_deezer_matches(monkeypatch):
@@ -156,3 +181,74 @@ def test_check_album_fit_false_when_no_matching_folder(tmp_path):
     fits, count = matcher.check_album_fit(tmp_path, "Nobody", "Nothing")
     assert fits is False
     assert count is None
+
+
+async def test_filename_candidate_used_as_last_resort(monkeypatch):
+    monkeypatch.setattr(matcher, "read_existing_tags", lambda path: {})
+    monkeypatch.setattr(matcher.itunes_api, "search", _empty_itunes)
+    monkeypatch.setattr(matcher.deezer_api, "search_track", _empty_deezer)
+
+    path = Path("Artist Name - Cool Song (Official Video).mp3")
+    candidates = await matcher.gather_candidates(path)
+
+    assert candidates[0].source == "filename"
+    assert candidates[0].title == "Cool Song"
+    assert candidates[0].artist == "Artist Name"
+    assert candidates[0].confidence > candidates[-1].confidence
+    assert candidates[-1].source == "tags-only"
+
+
+async def test_filename_not_used_when_tags_present(monkeypatch):
+    monkeypatch.setattr(matcher, "read_existing_tags", lambda path: {"title": "Wave", "artist": "Pixies"})
+    monkeypatch.setattr(matcher.itunes_api, "search", _empty_itunes)
+    monkeypatch.setattr(matcher.deezer_api, "search_track", _empty_deezer)
+
+    path = Path("Garbage Name That Should Be Ignored.mp3")
+    candidates = await matcher.gather_candidates(path)
+
+    assert "filename" not in {c.source for c in candidates}
+
+
+async def test_filename_seeds_search_query_when_tags_empty(monkeypatch):
+    monkeypatch.setattr(matcher, "read_existing_tags", lambda path: {})
+    monkeypatch.setattr(matcher.deezer_api, "search_track", _empty_deezer)
+
+    seen_queries: list[str] = []
+
+    async def _itunes_search(query: str) -> dict:
+        seen_queries.append(query)
+        return {"results": [{"trackName": "Cool Song", "artistName": "Artist Name"}]}
+
+    monkeypatch.setattr(matcher.itunes_api, "search", _itunes_search)
+
+    path = Path("Artist Name - Cool Song (Official Video).mp3")
+    candidates = await matcher.gather_candidates(path)
+
+    assert seen_queries == ["Artist Name Cool Song"]
+    assert "filename" not in {c.source for c in candidates}
+    assert candidates[0].source == "itunes"
+
+
+@pytest.mark.parametrize(
+    ("filename", "expected"),
+    [
+        ("Artist_-_Title.mp3", ("Artist", "Title")),
+        ("Just A Title.mp3", (None, "Just A Title")),
+        ("A - B - C.mp3", ("A", "B - C")),
+        ("Artist - Song (Live [2020]).mp3", ("Artist", "Song")),
+    ],
+)
+def test_parse_filename(filename, expected):
+    assert matcher._parse_filename(Path(filename)) == expected
+
+
+async def test_filename_candidate_outranks_tags_only_with_no_identifying_tag(monkeypatch):
+    # A stray non-identifying tag (e.g. date) shouldn't make tags-only beat a real filename guess.
+    monkeypatch.setattr(matcher, "read_existing_tags", lambda path: {"date": "2020"})
+    monkeypatch.setattr(matcher.itunes_api, "search", _empty_itunes)
+    monkeypatch.setattr(matcher.deezer_api, "search_track", _empty_deezer)
+
+    path = Path("Artist Name - Cool Song.mp3")
+    candidates = await matcher.gather_candidates(path)
+
+    assert candidates[0].source == "filename"

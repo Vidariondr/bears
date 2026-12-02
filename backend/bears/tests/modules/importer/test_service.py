@@ -57,6 +57,14 @@ async def _seed_pending(session, tmp_path, monkeypatch):
     return source_path, target_path
 
 
+async def test_get_pending_includes_existing_tags_from_source_file(monkeypatch, tmp_path, session):
+    await _seed_pending(session, tmp_path, monkeypatch)
+
+    result = await service.get_pending(session, "p1")
+
+    assert result.existing_tags == {"title": "Old Title"}
+
+
 async def test_accept_pending_blocks_on_pid_collision_without_force(monkeypatch, tmp_path, session):
     source_path, target_path = await _seed_pending(session, tmp_path, monkeypatch)
 
