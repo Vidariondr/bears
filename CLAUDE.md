@@ -80,9 +80,6 @@ cd frontend && pnpm build   # TS type-check; no frontend test suite yet
   collision — a brand-new file has no existing PID to protect) and triggers a best-effort
   Navidrome rescan. Frontend has a real review page (`/importer`) and a Settings page
   (`/settings`, outside the module nav since it's cross-cutting).
-- Known gap in `importer`: `musicbrainz_trackid`/`musicbrainz_albumid` are matched but not
-  written back to file tags yet (mutagen's "easy" interfaces don't map them consistently
-  across formats) — flagged in `modules/importer/README.md`, not forgotten.
 - Verified working end-to-end: `uv run pytest` (23 tests — pid, library_layout, matcher
   ranking/dedupe/degradation, service PID-collision branch), `pnpm build`, and a full manual
   run (synthetic FLAC → watcher → match → `GET /pending` → `accept` → file lands at the
@@ -112,14 +109,21 @@ cd frontend && pnpm build   # TS type-check; no frontend test suite yet
   flagged below: `library_layout.sanitize_component` now strips Unicode `Cf`/`Cc` categories
   (control/format chars, e.g. bidi control U+202C), skipping actual whitespace so `.strip()`
   still owns that job. 3 new watcher tests + 2 new sanitizer tests (31 total).
+- Fourth round of fixes, closing a previously-known gap (2026-12-02): `service.write_tags` now
+  writes `musicbrainz_trackid`/`musicbrainz_albumid` when the match found one (frequently absent
+  — not every recording/release exists in MusicBrainz — and simply omitted, same as any other
+  missing tag field, not cleared). FLAC/OGG/Opus already accept arbitrary Vorbis comment keys;
+  MP3 and M4A needed `EasyID3.RegisterTXXXKey`/`EasyMP4Tags.RegisterFreeformKey` registered in
+  `service.py` so they use the same TXXX/freeform-atom mappings Picard does (so other taggers
+  and players recognize them). Confirmed WAVE/AIFF never get an easy tag wrapper at all from
+  mutagen regardless of field — a pre-existing limitation predating this change, not fixed here.
 
 **Next step**: continue improving `importer` based on real-world testing, before moving on
 to `tag_editor`. The user is exercising it by hand (real downloads, real metadata, real
 Navidrome instance) and reporting back what breaks or feels wrong — matching accuracy, the
 album-fit heuristic, the review UI, edge cases the synthetic end-to-end test didn't cover,
 etc. Treat whatever they report as the actual backlog for this module rather than guessing at
-polish up front. Known pre-existing gap to keep in mind: `musicbrainz_trackid`/
-`musicbrainz_albumid` are matched but not written back to file tags yet.
+polish up front.
 
 `tag_editor` is still the module after that (see previous note: it's the more central
 consumer of `core.pid.check_pid_impact`, since moving an existing library track is exactly the

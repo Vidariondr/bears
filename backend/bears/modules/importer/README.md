@@ -25,9 +25,12 @@ may already have a Persistent ID for — it calls `bears.core.pid.check_pid_impa
 returns `409` with the reason instead of silently overwriting, unless `force: true` is passed.
 A brand-new import has no existing PID to protect, so this is a no-op in the common case.
 
-Known limitation: `musicbrainz_trackid`/`musicbrainz_albumid` are matched but not yet written
-back to the file's tags (mutagen's "easy" tag interfaces don't map them consistently across
-formats) — a follow-up, not forgotten.
+`musicbrainz_trackid`/`musicbrainz_albumid` are written back to file tags when the match
+produced one (not every recording/release exists in MusicBrainz, so these are frequently absent
+and simply omitted). FLAC/OGG/Opus take them as plain Vorbis comments; MP3 and M4A use the same
+TXXX / freeform-atom mappings Picard uses, registered in `service.py`. WAVE/AIFF don't get any
+easy-interface tag writes at all (title included) — mutagen never gives those two containers an
+easy wrapper, a pre-existing limitation unrelated to MusicBrainz IDs specifically.
 
 Router prefix: `/api/importer`.
 

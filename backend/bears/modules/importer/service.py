@@ -4,6 +4,8 @@ from pathlib import Path
 from typing import Any
 
 import mutagen
+from mutagen.easyid3 import EasyID3
+from mutagen.easymp4 import EasyMP4Tags
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -19,9 +21,20 @@ from bears.modules.importer.schemas import AcceptRequest, PendingImportOut, Trac
 
 logger = logging.getLogger(__name__)
 
-# EasyID3/EasyMP4/... "easy" tag keys we know how to write. musicbrainz_trackid/albumid are
-# deliberately not included yet: mutagen's easy interfaces don't map them consistently across
-# formats, and getting that wrong silently is worse than not writing them — follow-up work.
+# Vorbis comments (FLAC/OGG/Opus) accept arbitrary string keys natively, so
+# "musicbrainz_trackid"/"musicbrainz_albumid" already round-trip there with no extra setup. ID3
+# (MP3) and MP4 restrict the easy interface to a known key set, so register the same freeform
+# mappings Picard uses — TXXX:"MusicBrainz Track/Album Id" for ID3, and the matching
+# "----:com.apple.iTunes:..." freeform atom for MP4 — so other taggers/players recognize them.
+# Registration is idempotent, safe to call at import time.
+EasyID3.RegisterTXXXKey("musicbrainz_trackid", "MusicBrainz Track Id")
+EasyID3.RegisterTXXXKey("musicbrainz_albumid", "MusicBrainz Album Id")
+EasyMP4Tags.RegisterFreeformKey("musicbrainz_trackid", "MusicBrainz Track Id")
+EasyMP4Tags.RegisterFreeformKey("musicbrainz_albumid", "MusicBrainz Album Id")
+
+# EasyID3/EasyMP4/... "easy" tag keys we know how to write. WAVE/AIFF aren't included here:
+# mutagen never gives them an easy wrapper (see mutagen._file.File), so `easy=True` is a no-op
+# for those two containers — a pre-existing limitation, not specific to these fields.
 _WRITABLE_EASY_KEYS = {
     "title": "title",
     "artist": "artist",
@@ -30,6 +43,8 @@ _WRITABLE_EASY_KEYS = {
     "track": "tracknumber",
     "disc": "discnumber",
     "year": "date",
+    "musicbrainz_trackid": "musicbrainz_trackid",
+    "musicbrainz_albumid": "musicbrainz_albumid",
 }
 
 
