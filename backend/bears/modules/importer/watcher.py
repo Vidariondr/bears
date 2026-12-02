@@ -18,6 +18,10 @@ from bears.modules.importer.models import PendingImport
 
 logger = logging.getLogger(__name__)
 
+# Statuses that mean "nothing further happens to this row" — anything else is still active and
+# should be reconciled against the filesystem on every poll.
+_TERMINAL_STATUSES = {"accepted", "rejected", "missing"}
+
 
 class ImportWatcher:
     def __init__(self, job_queue: JobQueue, poll_interval: float = 5.0) -> None:
@@ -69,6 +73,26 @@ class ImportWatcher:
         for path in list(self._last_seen_size):
             if path not in seen_this_poll:
                 del self._last_seen_size[path]
+
+        await self._mark_missing_files()
+
+    async def _mark_missing_files(self) -> None:
+        """A row whose source file vanished without going through accept/reject (e.g. the user
+        deleted it by hand) must stop showing up as awaiting review."""
+        async with async_session() as session:
+            result = await session.execute(
+                select(PendingImport).where(PendingImport.status.notin_(_TERMINAL_STATUSES))
+            )
+            rows = list(result.scalars())
+            if not rows:
+                return
+            changed = False
+            for pending in rows:
+                if not Path(pending.source_path).exists():
+                    pending.status = "missing"
+                    changed = True
+            if changed:
+                await session.commit()
 
     async def _create_pending_import(self, path: Path) -> None:
         pending_id = str(uuid.uuid4())

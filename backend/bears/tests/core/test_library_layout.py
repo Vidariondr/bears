@@ -47,3 +47,25 @@ def test_rejects_absolute_path_injection_via_tag(tmp_path: Path) -> None:
 def test_custom_template_without_pipe_separators(tmp_path: Path) -> None:
     result = render_library_path(tmp_path, "{album}/{title}.{ext}", {"album": "X", "title": "Y", "ext": "ogg"})
     assert result == (tmp_path / "X" / "Y.ogg").resolve()
+
+
+def test_strips_unicode_bidi_control_characters_from_tag_value(tmp_path: Path) -> None:
+    # U+202C (POP DIRECTIONAL FORMATTING) has shown up in real metadata-API titles and mangled
+    # the rendered filename without tripping the path-escape check.
+    title = "Wave‬ of Mutilation"
+    result = render_library_path(
+        tmp_path,
+        TEMPLATE,
+        {"album_artist": "Pixies", "album": "Doolittle", "track": 3, "title": title, "ext": "flac"},
+    )
+    assert "‬" not in str(result)
+    assert result == (tmp_path / "Pixies" / "Doolittle" / "03 - Wave of Mutilation.flac").resolve()
+
+
+def test_keeps_internal_whitespace_in_tag_value(tmp_path: Path) -> None:
+    result = render_library_path(
+        tmp_path,
+        TEMPLATE,
+        {"album_artist": "Pixies", "album": "Doolittle", "track": 3, "title": "Wave of\tMutilation", "ext": "flac"},
+    )
+    assert "\t" in result.name

@@ -5,14 +5,24 @@ interpolated directly into a filesystem path, so a crafted value must not be abl
 `library_dir`."""
 
 import re
+import unicodedata
 from pathlib import Path
 from typing import Any
 
 _UNSAFE_CHARS = re.compile(r"[\\/\x00]")
 
+# Unicode "format" (e.g. bidi control U+202C) and "control" characters are invisible, carry no
+# filesystem meaning, and have shown up in real metadata-API responses — they don't escape
+# library_dir like path separators do, but they produce mangled, hard-to-debug filenames. Leave
+# whitespace alone even where it technically falls in Cc (e.g. tab) since collapsing it is
+# `.strip()`'s job, not this filter's.
+def _is_stray_control_char(char: str) -> bool:
+    return unicodedata.category(char) in ("Cf", "Cc") and not char.isspace()
+
 
 def sanitize_component(value: str) -> str:
     value = _UNSAFE_CHARS.sub("_", value)
+    value = "".join(c for c in value if not _is_stray_control_char(c))
     value = value.strip().strip(".")
     return value or "_"
 

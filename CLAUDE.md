@@ -103,20 +103,23 @@ cd frontend && pnpm build   # TS type-check; no frontend test suite yet
   the library; `ImportWatcher.poll_once` now holds an `asyncio.Lock` around its scan/enqueue
   body so the background 5s loop and the manual `/rescan` endpoint can't race and double-enqueue
   the same settled file.
-- **To do**: `library_layout.sanitize_component` only strips path separators and null bytes.
-  A real match pulled in a title with embedded Unicode bidi/formatting control characters
-  (e.g. U+202C) from a metadata API, producing a mangled library filename. Didn't crash
-  anything but should be cleaned up — strip Unicode `Cf`/`Cc` categories (except whitespace
-  it already handles) in that function.
+- Third round of fixes, from real-world testing (2026-12-02): `ImportWatcher` only ever
+  created `PendingImport` rows — it never reconciled a row against the filesystem afterwards,
+  so a file the user deleted by hand (outside accept/reject) stayed in the `/importer` review
+  list forever. `poll_once` now also marks any row not in a terminal status (`accepted`,
+  `rejected`, `missing`) as `"missing"` once its `source_path` no longer exists on disk, which
+  drops it out of the frontend's `needs_review` filter. Also closed the Unicode-sanitizer gap
+  flagged below: `library_layout.sanitize_component` now strips Unicode `Cf`/`Cc` categories
+  (control/format chars, e.g. bidi control U+202C), skipping actual whitespace so `.strip()`
+  still owns that job. 3 new watcher tests + 2 new sanitizer tests (31 total).
 
 **Next step**: continue improving `importer` based on real-world testing, before moving on
 to `tag_editor`. The user is exercising it by hand (real downloads, real metadata, real
 Navidrome instance) and reporting back what breaks or feels wrong — matching accuracy, the
 album-fit heuristic, the review UI, edge cases the synthetic end-to-end test didn't cover,
 etc. Treat whatever they report as the actual backlog for this module rather than guessing at
-polish up front. Known pre-existing gaps to keep in mind: `musicbrainz_trackid`/
-`musicbrainz_albumid` are matched but not written back to file tags yet, and the Unicode
-sanitizer gap noted above.
+polish up front. Known pre-existing gap to keep in mind: `musicbrainz_trackid`/
+`musicbrainz_albumid` are matched but not written back to file tags yet.
 
 `tag_editor` is still the module after that (see previous note: it's the more central
 consumer of `core.pid.check_pid_impact`, since moving an existing library track is exactly the
