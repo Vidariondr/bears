@@ -3,6 +3,9 @@ from pathlib import Path
 
 from fastapi import FastAPI
 from fastapi.staticfiles import StaticFiles
+from starlette.exceptions import HTTPException
+from starlette.responses import Response
+from starlette.types import Scope
 
 from bears.config import settings
 from bears.core.db import init_models
@@ -58,7 +61,20 @@ async def healthz() -> dict[str, str]:
 app.include_router(settings_router)
 
 
+class SPAStaticFiles(StaticFiles):
+    """Falls back to index.html for unmatched paths, so react-router's
+    BrowserRouter routes survive a hard refresh/direct navigation."""
+
+    async def get_response(self, path: str, scope: Scope) -> Response:
+        try:
+            return await super().get_response(path, scope)
+        except HTTPException as exc:
+            if exc.status_code != 404:
+                raise
+            return await super().get_response("index.html", scope)
+
+
 # Populated by the frontend's `pnpm build`; absent in pure-backend dev, so only mount if present.
 _frontend_dist = Path(__file__).resolve().parent.parent.parent / "frontend" / "dist"
 if _frontend_dist.is_dir():
-    app.mount("/", StaticFiles(directory=_frontend_dist, html=True), name="frontend")
+    app.mount("/", SPAStaticFiles(directory=_frontend_dist, html=True), name="frontend")
