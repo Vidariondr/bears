@@ -101,3 +101,17 @@ the importer round of fixes is done.
 **Note for future sessions**: commit after each working increment. This file is the resume
 point after a break or a usage-limit cutoff — update the section above as modules get built,
 but keep it a snapshot of current state, not a changelog (git history already has that).
+
+## Agent skills
+
+### Issue tracker
+
+Issues are local markdown files under `.scratch/<feature>/` (no remote tracker). See `docs/agents/issue-tracker.md`.
+
+### Triage labels
+
+Default vocabulary: `needs-triage`, `needs-info`, `ready-for-agent`, `ready-for-human`, `wontfix`, recorded as a `Status:` line in each issue file. See `docs/agents/triage-labels.md`.
+
+### Domain docs
+
+Single-context: one `GLOSSARY.md` and `docs/adr/` at the repo root, created lazily. See `docs/agents/domain.md`.
