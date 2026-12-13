@@ -86,12 +86,11 @@ cd frontend && pnpm build   # TS type-check; no frontend test suite yet
   - Accept: inline "already in your library" warning with the PID verdict (changes / doesn't
     change / unknown); any collision at the target path is a 409 until "Replace anyway"
     (`force`). Writes tags, moves into the library, best-effort Navidrome rescan, records final
-    tags + library path. WAVE/AIFF accept → 422 (mutagen has no easy tags for them).
+    tags + library path. WAV/AIFF can't be accepted (no writable tags): the UI hides Accept, the API returns 422.
   - Reject (awaiting review or error only) moves the file to `<import>/.rejected/`, purged after
     7 days; Undo restores it. Recently handled lists accepts/rejects from the last 7 days.
-- Verified: `uv run pytest` (125 tests), `pnpm build`. The reworked review UI (branch
-  `importer-ui-rework`) has not yet been exercised by hand in a browser against real
-  downloads/Navidrome — that's the first thing to do.
+- Verified: `uv run pytest` (125 tests), `pnpm build`, and by hand in a browser against real
+  downloads/Navidrome.
 
 **Next step**: continue improving `importer` based on real-world testing, before moving on to
 `tag_editor`. The user exercises it by hand against a real Navidrome instance and reports back

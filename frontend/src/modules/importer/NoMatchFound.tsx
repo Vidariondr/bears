@@ -3,7 +3,8 @@ import { BUTTON_PRIMARY, BUTTON_SECONDARY, INPUT } from './tagFields'
 
 type Props = {
   busy: boolean
-  onEnterManually: () => void
+  /** Omitted when the file can't be accepted (WAV/AIFF), which hides the button. */
+  onEnterManually?: () => void
   onSearch: (query: string) => Promise<void>
 }
 
@@ -46,9 +47,11 @@ export function NoMatchFound({ busy, onEnterManually, onSearch }: Props) {
           {busy ? 'Searching…' : 'Search'}
         </button>
       </form>
-      <button type="button" disabled={busy} onClick={onEnterManually} className={BUTTON_SECONDARY}>
-        Enter tags manually
-      </button>
+      {onEnterManually && (
+        <button type="button" disabled={busy} onClick={onEnterManually} className={BUTTON_SECONDARY}>
+          Enter tags manually
+        </button>
+      )}
     </div>
   )
 }

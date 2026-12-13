@@ -1,16 +1,15 @@
 import { useEffect, useRef, useState } from 'react'
 import { pendingAudioUrl, type PendingImport } from './api'
 import { BUTTON_SECONDARY } from './tagFields'
-
-/** Browsers can't decode AIFF, so don't render a player that would just sit there silent. */
-const UNPLAYABLE_EXTENSIONS = ['.aif', '.aiff', '.aifc']
+import { isPreviewable } from './formats'
 
 const VOLUME_KEY = 'bears.importer.volume'
 
 function loadVolume(): number {
   try {
-    const v = Number(localStorage.getItem(VOLUME_KEY))
-    return localStorage.getItem(VOLUME_KEY) !== null && v >= 0 && v <= 1 ? v : 1
+    const stored = localStorage.getItem(VOLUME_KEY)
+    const v = Number(stored)
+    return stored !== null && v >= 0 && v <= 1 ? v : 1
   } catch {
     return 1
   }
@@ -22,11 +21,6 @@ function saveVolume(v: number) {
   } catch {
     // Private mode or blocked storage: volume just won't be remembered.
   }
-}
-
-function isPreviewable(sourcePath: string): boolean {
-  const lower = sourcePath.toLowerCase()
-  return !UNPLAYABLE_EXTENSIONS.some((ext) => lower.endsWith(ext))
 }
 
 function formatTime(seconds: number): string {

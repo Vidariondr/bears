@@ -9,6 +9,7 @@ import {
 } from './api'
 import { CandidateList } from './CandidateList'
 import { ExistingAlbumDetails } from './ExistingAlbumDetails'
+import { isAcceptable } from './formats'
 import { isNoMatchFound } from './incomingOrder'
 import { LibraryTargetWarning } from './LibraryTargetWarning'
 import { ManualEditForm } from './ManualEditForm'
@@ -52,6 +53,7 @@ export function ReviewPanel({ track, selectedIndex, onSelectCandidate, onTrackUp
 
   const candidate = track.candidates[selectedIndex]
   const noMatch = isNoMatchFound(track)
+  const acceptable = isAcceptable(track.source_path)
 
   async function accept(opts: AcceptOpts, force = false) {
     const candidateIndex = track.candidates.length > 0 ? selectedIndex : null
@@ -104,7 +106,7 @@ export function ReviewPanel({ track, selectedIndex, onSelectCandidate, onTrackUp
   return (
     <div className="space-y-3">
       {noMatch && !editing && !conflict && (
-        <NoMatchFound busy={busy} onEnterManually={() => setEditing(true)} onSearch={search} />
+        <NoMatchFound busy={busy} onEnterManually={acceptable ? () => setEditing(true) : undefined} onSearch={search} />
       )}
 
       <CandidateList
@@ -122,7 +124,7 @@ export function ReviewPanel({ track, selectedIndex, onSelectCandidate, onTrackUp
 
       <ExistingAlbumDetails candidate={candidate} />
 
-      {candidate && (
+      {candidate && acceptable && (
         <LibraryTargetWarning
           trackId={track.id}
           candidateIndex={selectedIndex}
@@ -151,15 +153,24 @@ export function ReviewPanel({ track, selectedIndex, onSelectCandidate, onTrackUp
           onChange={setEditOverride}
         />
       ) : (
+        <div className="space-y-2">
+          {!acceptable && (
+            <p className="text-sm text-bear-brown-500 dark:text-bear-brown-300">
+              WAV and AIFF files can't hold tags, so they can't be added to your library. Convert it to
+              FLAC and drop it back in the import folder, or Reject it.
+            </p>
+          )}
         <div className="flex flex-wrap gap-2">
-          <button
-            type="button"
-            disabled={busy || !candidate}
-            onClick={() => accept({})}
-            className={noMatch ? BUTTON_SECONDARY : BUTTON_PRIMARY}
-          >
-            Accept
-          </button>
+          {acceptable && (
+            <button
+              type="button"
+              disabled={busy || !candidate}
+              onClick={() => accept({})}
+              className={noMatch ? BUTTON_SECONDARY : BUTTON_PRIMARY}
+            >
+              Accept
+            </button>
+          )}
           <button
             type="button"
             disabled={busy}
@@ -169,9 +180,12 @@ export function ReviewPanel({ track, selectedIndex, onSelectCandidate, onTrackUp
           >
             Reject
           </button>
-          <button type="button" disabled={busy} onClick={() => setEditing(true)} className={BUTTON_SECONDARY}>
-            Edit manually
-          </button>
+          {acceptable && (
+            <button type="button" disabled={busy} onClick={() => setEditing(true)} className={BUTTON_SECONDARY}>
+              Edit manually
+            </button>
+          )}
+        </div>
         </div>
       )}
     </div>
