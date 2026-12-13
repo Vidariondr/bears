@@ -27,15 +27,15 @@ export const FORM_FIELDS = [
   ['year', 'Year'],
 ] as const
 
-// Maps a Candidate's field to the raw mutagen-style key `existing_tags` uses, so the tag
+// `existing_tags` uses the Candidate field names (core.tags vocabulary), so the tag
 // comparison can show "what's in the file now" next to "what accepting will write".
-export const FIELD_MAP: { label: string; candidateKey: keyof TrackCandidate; tagKey: string }[] = [
-  { label: 'Title', candidateKey: 'title', tagKey: 'title' },
-  { label: 'Artist', candidateKey: 'artist', tagKey: 'artist' },
-  { label: 'Album', candidateKey: 'album', tagKey: 'album' },
-  { label: 'Album artist', candidateKey: 'album_artist', tagKey: 'albumartist' },
-  { label: 'Track', candidateKey: 'track', tagKey: 'tracknumber' },
-  { label: 'Year', candidateKey: 'year', tagKey: 'date' },
+export const FIELD_MAP: { label: string; candidateKey: keyof TrackCandidate }[] = [
+  { label: 'Title', candidateKey: 'title' },
+  { label: 'Artist', candidateKey: 'artist' },
+  { label: 'Album', candidateKey: 'album' },
+  { label: 'Album artist', candidateKey: 'album_artist' },
+  { label: 'Track', candidateKey: 'track' },
+  { label: 'Year', candidateKey: 'year' },
 ]
 
 export function formFromCandidate(candidate: TrackCandidate | undefined): ManualFormState {

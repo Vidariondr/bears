@@ -2,6 +2,7 @@ from pathlib import Path
 
 import pytest
 
+from bears.core.tags import TrackTags, write_tags
 from bears.modules.importer import matcher
 
 
@@ -9,6 +10,19 @@ from bears.modules.importer import matcher
 def _isolated_settings(tmp_path, monkeypatch):
     monkeypatch.setattr(matcher.settings, "library_dir", tmp_path)
     monkeypatch.setattr(matcher.settings, "acoustid_api_key", "")
+
+
+@pytest.fixture
+def incoming(tmp_path, audio_file):
+    """A real audio file in the import folder carrying the given tags (none by default)."""
+
+    def _make(name: str = "matter.mp3", **tags) -> Path:
+        path = audio_file(name.rsplit(".", 1)[1], tmp_path / "import" / name)
+        if tags:
+            write_tags(path, TrackTags(**tags))
+        return path
+
+    return _make
 
 
 async def _empty_itunes(_query: str) -> dict:
@@ -19,12 +33,7 @@ async def _empty_deezer(_query: str) -> dict:
     return {"data": []}
 
 
-async def test_tags_only_fallback_when_everything_else_fails(monkeypatch):
-    monkeypatch.setattr(
-        matcher,
-        "read_existing_tags",
-        lambda path: {"title": "Wave", "artist": "Pixies", "album": "Doolittle"},
-    )
+async def test_tags_only_fallback_when_everything_else_fails(monkeypatch, incoming):
 
     async def _raise(_query: str) -> dict:
         raise RuntimeError("network down")
@@ -32,15 +41,14 @@ async def test_tags_only_fallback_when_everything_else_fails(monkeypatch):
     monkeypatch.setattr(matcher.itunes_api, "search", _raise)
     monkeypatch.setattr(matcher.deezer_api, "search_track", _raise)
 
-    candidates = await matcher.gather_candidates(Path("/does/not/matter.mp3"))
+    candidates = await matcher.gather_candidates(incoming(title="Wave", artist="Pixies", album="Doolittle"))
 
     assert len(candidates) == 1
     assert candidates[0].source == "tags-only"
     assert candidates[0].title == "Wave"
 
 
-async def test_text_search_candidates_rank_above_tags_only(monkeypatch):
-    monkeypatch.setattr(matcher, "read_existing_tags", lambda path: {"title": "Wave", "artist": "Pixies"})
+async def test_text_search_candidates_rank_above_tags_only(monkeypatch, incoming):
 
     async def _itunes_search(_query: str) -> dict:
         return {
@@ -60,7 +68,7 @@ async def test_text_search_candidates_rank_above_tags_only(monkeypatch):
     monkeypatch.setattr(matcher.itunes_api, "search", _itunes_search)
     monkeypatch.setattr(matcher.deezer_api, "search_track", _empty_deezer)
 
-    candidates = await matcher.gather_candidates(Path("/does/not/matter.mp3"))
+    candidates = await matcher.gather_candidates(incoming(title="Wave", artist="Pixies"))
 
     assert candidates[0].source == "itunes"
     assert candidates[-1].source == "tags-only"
@@ -68,8 +76,7 @@ async def test_text_search_candidates_rank_above_tags_only(monkeypatch):
     assert candidates[0].cover_url == "https://example/100x100bb.jpg"
 
 
-async def test_deezer_candidate_includes_cover_url(monkeypatch):
-    monkeypatch.setattr(matcher, "read_existing_tags", lambda path: {"title": "Wave", "artist": "Pixies"})
+async def test_deezer_candidate_includes_cover_url(monkeypatch, incoming):
     monkeypatch.setattr(matcher.itunes_api, "search", _empty_itunes)
 
     async def _deezer_search(_query: str) -> dict:
@@ -85,14 +92,13 @@ async def test_deezer_candidate_includes_cover_url(monkeypatch):
 
     monkeypatch.setattr(matcher.deezer_api, "search_track", _deezer_search)
 
-    candidates = await matcher.gather_candidates(Path("/does/not/matter.mp3"))
+    candidates = await matcher.gather_candidates(incoming(title="Wave", artist="Pixies"))
 
     assert candidates[0].source == "deezer"
     assert candidates[0].cover_url == "https://example/cover.jpg"
 
 
-async def test_dedupe_collapses_identical_itunes_and_deezer_matches(monkeypatch):
-    monkeypatch.setattr(matcher, "read_existing_tags", lambda path: {"title": "Wave", "artist": "Pixies"})
+async def test_dedupe_collapses_identical_itunes_and_deezer_matches(monkeypatch, incoming):
 
     async def _itunes_search(_query: str) -> dict:
         return {
@@ -111,16 +117,15 @@ async def test_dedupe_collapses_identical_itunes_and_deezer_matches(monkeypatch)
     monkeypatch.setattr(matcher.itunes_api, "search", _itunes_search)
     monkeypatch.setattr(matcher.deezer_api, "search_track", _deezer_search)
 
-    candidates = await matcher.gather_candidates(Path("/does/not/matter.mp3"))
+    candidates = await matcher.gather_candidates(incoming(title="Wave", artist="Pixies"))
 
     # itunes + deezer agree exactly -> deduped to one, plus the tags-only fallback = 2 total
     assert len(candidates) == 2
 
 
-async def test_acoustid_candidate_used_when_key_configured(monkeypatch):
+async def test_acoustid_candidate_used_when_key_configured(monkeypatch, incoming):
     monkeypatch.setattr(matcher.settings, "acoustid_api_key", "testkey")
     monkeypatch.setattr(matcher, "_fingerprint_file", lambda path: (180, "fake-fingerprint"))
-    monkeypatch.setattr(matcher, "read_existing_tags", lambda path: {})
 
     async def _lookup_fingerprint(_fingerprint: str, _duration: int) -> dict:
         return {
@@ -147,7 +152,7 @@ async def test_acoustid_candidate_used_when_key_configured(monkeypatch):
     monkeypatch.setattr(matcher.itunes_api, "search", _empty_itunes)
     monkeypatch.setattr(matcher.deezer_api, "search_track", _empty_deezer)
 
-    candidates = await matcher.gather_candidates(Path("/does/not/matter.mp3"))
+    candidates = await matcher.gather_candidates(incoming())
 
     top = candidates[0]
     assert top.source == "acoustid+musicbrainz"
@@ -156,21 +161,16 @@ async def test_acoustid_candidate_used_when_key_configured(monkeypatch):
     assert top.musicbrainz_albumid == "mb-album-1"
 
 
-async def test_album_fit_detected_when_library_folder_already_exists(monkeypatch, tmp_path):
+async def test_album_fit_detected_when_library_folder_already_exists(monkeypatch, tmp_path, incoming):
     album_dir = tmp_path / "Pixies" / "Doolittle"
     album_dir.mkdir(parents=True)
     (album_dir / "01 - Debaser.flac").write_bytes(b"fake")
     (album_dir / "02 - Tame.flac").write_bytes(b"fake")
 
-    monkeypatch.setattr(
-        matcher,
-        "read_existing_tags",
-        lambda path: {"title": "Wave", "artist": "Pixies", "album": "Doolittle", "albumartist": "Pixies"},
-    )
     monkeypatch.setattr(matcher.itunes_api, "search", _empty_itunes)
     monkeypatch.setattr(matcher.deezer_api, "search_track", _empty_deezer)
 
-    candidates = await matcher.gather_candidates(Path("/does/not/matter.mp3"))
+    candidates = await matcher.gather_candidates(incoming(title="Wave", artist="Pixies", album="Doolittle", album_artist="Pixies"))
 
     assert len(candidates) == 1
     assert candidates[0].fits_existing_album is True
@@ -183,12 +183,11 @@ def test_check_album_fit_false_when_no_matching_folder(tmp_path):
     assert count is None
 
 
-async def test_filename_candidate_used_as_last_resort(monkeypatch):
-    monkeypatch.setattr(matcher, "read_existing_tags", lambda path: {})
+async def test_filename_candidate_used_as_last_resort(monkeypatch, incoming):
     monkeypatch.setattr(matcher.itunes_api, "search", _empty_itunes)
     monkeypatch.setattr(matcher.deezer_api, "search_track", _empty_deezer)
 
-    path = Path("Artist Name - Cool Song (Official Video).mp3")
+    path = incoming("Artist Name - Cool Song (Official Video).mp3")
     candidates = await matcher.gather_candidates(path)
 
     assert candidates[0].source == "filename"
@@ -198,19 +197,17 @@ async def test_filename_candidate_used_as_last_resort(monkeypatch):
     assert candidates[-1].source == "tags-only"
 
 
-async def test_filename_not_used_when_tags_present(monkeypatch):
-    monkeypatch.setattr(matcher, "read_existing_tags", lambda path: {"title": "Wave", "artist": "Pixies"})
+async def test_filename_not_used_when_tags_present(monkeypatch, incoming):
     monkeypatch.setattr(matcher.itunes_api, "search", _empty_itunes)
     monkeypatch.setattr(matcher.deezer_api, "search_track", _empty_deezer)
 
-    path = Path("Garbage Name That Should Be Ignored.mp3")
+    path = incoming("Garbage Name That Should Be Ignored.mp3", title="Wave", artist="Pixies")
     candidates = await matcher.gather_candidates(path)
 
     assert "filename" not in {c.source for c in candidates}
 
 
-async def test_filename_seeds_search_query_when_tags_empty(monkeypatch):
-    monkeypatch.setattr(matcher, "read_existing_tags", lambda path: {})
+async def test_filename_seeds_search_query_when_tags_empty(monkeypatch, incoming):
     monkeypatch.setattr(matcher.deezer_api, "search_track", _empty_deezer)
 
     seen_queries: list[str] = []
@@ -221,7 +218,7 @@ async def test_filename_seeds_search_query_when_tags_empty(monkeypatch):
 
     monkeypatch.setattr(matcher.itunes_api, "search", _itunes_search)
 
-    path = Path("Artist Name - Cool Song (Official Video).mp3")
+    path = incoming("Artist Name - Cool Song (Official Video).mp3")
     candidates = await matcher.gather_candidates(path)
 
     assert seen_queries == ["Artist Name Cool Song"]
@@ -242,13 +239,12 @@ def test_parse_filename(filename, expected):
     assert matcher._parse_filename(Path(filename)) == expected
 
 
-async def test_filename_candidate_outranks_tags_only_with_no_identifying_tag(monkeypatch):
+async def test_filename_candidate_outranks_tags_only_with_no_identifying_tag(monkeypatch, incoming):
     # A stray non-identifying tag (e.g. date) shouldn't make tags-only beat a real filename guess.
-    monkeypatch.setattr(matcher, "read_existing_tags", lambda path: {"date": "2020"})
     monkeypatch.setattr(matcher.itunes_api, "search", _empty_itunes)
     monkeypatch.setattr(matcher.deezer_api, "search_track", _empty_deezer)
 
-    path = Path("Artist Name - Cool Song.mp3")
+    path = incoming("Artist Name - Cool Song.mp3", year=2020)
     candidates = await matcher.gather_candidates(path)
 
     assert candidates[0].source == "filename"

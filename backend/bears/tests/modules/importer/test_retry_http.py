@@ -57,7 +57,7 @@ async def test_retry_on_errored_incoming_track_rematches_it(
 ) -> None:
     await _seed(session_maker, tmp_path, "error", "AcoustID lookup timed out")
 
-    async def fake_gather(path):
+    async def fake_gather(path, record_step=None):
         return [TrackCandidate(source="itunes", confidence=0.9, title="Wave of Mutilation")]
 
     monkeypatch.setattr(matcher_module, "gather_candidates", fake_gather)

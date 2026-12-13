@@ -33,7 +33,7 @@ class PendingImportOut(BaseModel):
     # "fingerprinting" | "acoustid_lookup" | "musicbrainz_lookup" | "itunes_search" |
     # "deezer_search" while matching runs; None otherwise.
     matching_step: str | None = None
-    existing_tags: dict[str, str] = {}
+    existing_tags: dict[str, Any] = {}  # core.tags.TrackTags field names (= Candidate field names)
     created_at: datetime
     updated_at: datetime
 

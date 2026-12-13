@@ -6,7 +6,7 @@ export function TagComparison({
   existingTags,
   candidate,
 }: {
-  existingTags: Record<string, string>
+  existingTags: Record<string, string | number>
   candidate: TrackCandidate | undefined
 }) {
   return (
@@ -19,8 +19,8 @@ export function TagComparison({
         </tr>
       </thead>
       <tbody>
-        {FIELD_MAP.map(({ label, candidateKey, tagKey }) => {
-          const current = existingTags[tagKey] ?? '—'
+        {FIELD_MAP.map(({ label, candidateKey }) => {
+          const current = existingTags[candidateKey] ?? '—'
           const proposedRaw = candidate?.[candidateKey]
           const proposed = proposedRaw != null && proposedRaw !== '' ? String(proposedRaw) : '—'
           const willChange = proposed !== '—' && proposed !== current

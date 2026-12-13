@@ -25,7 +25,7 @@ export type PendingImport = {
   chosen_index: number | null
   error: string | null
   matching_step: string | null
-  existing_tags: Record<string, string>
+  existing_tags: Record<string, string | number>
   created_at: string
   updated_at: string
 }
