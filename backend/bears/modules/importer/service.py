@@ -16,8 +16,8 @@ from bears.core.library_layout import render_library_path
 from bears.core.navidrome_client import NavidromeClient
 from bears.core.pid import check_pid_impact, parse_pid_expression
 from bears.core.settings_store import get_setting
+from bears.modules.importer.existing_album import annotate_existing_album, layout_tags
 from bears.modules.importer.matcher import (
-    check_album_fit,
     dedupe_merge,
     read_existing_tags,
     search_deezer_candidates,
@@ -73,8 +73,13 @@ def write_tags(path: Path, tags: dict[str, Any]) -> None:
     audio.save()
 
 
-def _to_out(pending: PendingImport) -> PendingImportOut:
+async def _layout_template(session: AsyncSession) -> str:
+    return await get_setting(session, "library.layout_template")
+
+
+def _to_out(pending: PendingImport, layout_template: str) -> PendingImportOut:
     candidates = [TrackCandidate(**c) for c in json.loads(pending.candidates_json)]
+    annotate_existing_album(candidates, settings.library_dir, layout_template, Path(pending.source_path))
     # Only rows still awaiting review are rendered with existing_tags by the frontend; skip the
     # blocking file read for accepted/rejected/missing/error rows, whose source_path may not
     # even exist on disk any more.
@@ -97,12 +102,13 @@ async def list_pending(session: AsyncSession, status: str | None = None) -> list
     if status is not None:
         query = query.where(PendingImport.status == status)
     result = await session.execute(query)
-    return [_to_out(row) for row in result.scalars()]
+    layout_template = await _layout_template(session)
+    return [_to_out(row, layout_template) for row in result.scalars()]
 
 
 async def get_pending(session: AsyncSession, pending_id: str) -> PendingImportOut | None:
     pending = await session.get(PendingImport, pending_id)
-    return _to_out(pending) if pending is not None else None
+    return _to_out(pending, await _layout_template(session)) if pending is not None else None
 
 
 async def reject_pending(session: AsyncSession, pending_id: str) -> PendingImportOut | None:
@@ -111,7 +117,7 @@ async def reject_pending(session: AsyncSession, pending_id: str) -> PendingImpor
         return None
     pending.status = "rejected"
     await session.commit()
-    return _to_out(pending)
+    return _to_out(pending, await _layout_template(session))
 
 
 async def search_candidates(session: AsyncSession, pending_id: str, query: str) -> PendingImportOut | None:
@@ -126,15 +132,11 @@ async def search_candidates(session: AsyncSession, pending_id: str, query: str) 
         search_musicbrainz_candidates(query),
     )
     new_candidates = itunes_results + deezer_results + mb_results
-    for candidate in new_candidates:
-        fits, track_count = check_album_fit(settings.library_dir, candidate.album_artist, candidate.album)
-        candidate.fits_existing_album = fits
-        candidate.existing_album_track_count = track_count
 
     merged = dedupe_merge(existing, new_candidates)
     pending.candidates_json = json.dumps([c.model_dump() for c in merged])
     await session.commit()
-    return _to_out(pending)
+    return _to_out(pending, await _layout_template(session))
 
 
 async def accept_pending(
@@ -156,20 +158,9 @@ async def accept_pending(
     final_tags: dict[str, Any] = {**base, **(body.tags_override or {})}
 
     source_path = Path(pending.source_path)
-    ext = source_path.suffix.lstrip(".").lower()
 
-    layout_template = await get_setting(session, "library.layout_template")
-    target_path = render_library_path(
-        settings.library_dir,
-        layout_template,
-        {
-            "album_artist": final_tags.get("album_artist") or "Unknown Artist",
-            "album": final_tags.get("album") or "Unknown Album",
-            "track": final_tags.get("track") or 0,
-            "title": final_tags.get("title") or source_path.stem,
-            "ext": ext,
-        },
-    )
+    layout_template = await _layout_template(session)
+    target_path = render_library_path(settings.library_dir, layout_template, layout_tags(final_tags, source_path))
 
     if target_path.exists():
         # A file already sits at the rendered target path, i.e. this looks like a re-import of
@@ -205,4 +196,4 @@ async def accept_pending(
     except Exception as exc:  # noqa: BLE001 - Navidrome being unreachable must not fail the accept
         logger.warning("Navidrome rescan trigger failed (non-fatal): %s", exc)
 
-    return _to_out(pending)
+    return _to_out(pending, await _layout_template(session))

@@ -156,33 +156,6 @@ async def test_acoustid_candidate_used_when_key_configured(monkeypatch):
     assert top.musicbrainz_albumid == "mb-album-1"
 
 
-async def test_album_fit_detected_when_library_folder_already_exists(monkeypatch, tmp_path):
-    album_dir = tmp_path / "Pixies" / "Doolittle"
-    album_dir.mkdir(parents=True)
-    (album_dir / "01 - Debaser.flac").write_bytes(b"fake")
-    (album_dir / "02 - Tame.flac").write_bytes(b"fake")
-
-    monkeypatch.setattr(
-        matcher,
-        "read_existing_tags",
-        lambda path: {"title": "Wave", "artist": "Pixies", "album": "Doolittle", "albumartist": "Pixies"},
-    )
-    monkeypatch.setattr(matcher.itunes_api, "search", _empty_itunes)
-    monkeypatch.setattr(matcher.deezer_api, "search_track", _empty_deezer)
-
-    candidates = await matcher.gather_candidates(Path("/does/not/matter.mp3"))
-
-    assert len(candidates) == 1
-    assert candidates[0].fits_existing_album is True
-    assert candidates[0].existing_album_track_count == 2
-
-
-def test_check_album_fit_false_when_no_matching_folder(tmp_path):
-    fits, count = matcher.check_album_fit(tmp_path, "Nobody", "Nothing")
-    assert fits is False
-    assert count is None
-
-
 async def test_filename_candidate_used_as_last_resort(monkeypatch):
     monkeypatch.setattr(matcher, "read_existing_tags", lambda path: {})
     monkeypatch.setattr(matcher.itunes_api, "search", _empty_itunes)
