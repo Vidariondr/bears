@@ -10,9 +10,10 @@ docs/navidrome-pid.md): call it before `write_tags` on any file that is, or is a
 a library track.
 """
 
+from collections.abc import Mapping
 from dataclasses import asdict, dataclass, fields, replace
 from pathlib import Path
-from typing import Any, Mapping
+from typing import Any
 
 import mutagen
 from mutagen.aiff import AIFF
@@ -102,7 +103,7 @@ def _leading_int(value: str) -> int | None:
 def _open(path: Path) -> Any:
     try:
         audio = mutagen.File(path, easy=True)
-    except Exception as exc:  # noqa: BLE001 - mutagen raises many unrelated error types
+    except Exception as exc:
         raise UnsupportedTagFormatError(f"cannot read audio file {path}: {exc}") from exc
     if audio is None:
         raise UnsupportedTagFormatError(f"unsupported or unreadable audio file: {path}")

@@ -11,8 +11,8 @@ from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 
 from bears.core.db import get_session
 from bears.core.models import Base
-from bears.core.tags import TrackTags, write_tags
 from bears.core.settings_router import router as settings_router
+from bears.core.tags import TrackTags, write_tags
 from bears.modules.importer import matcher, service
 from bears.modules.importer.models import PendingImport
 from bears.modules.importer.router import router as importer_router

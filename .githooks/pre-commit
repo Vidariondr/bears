@@ -1,0 +1,22 @@
+#!/usr/bin/env bash
+# Guardrail run on every commit. Enabled per clone with: git config core.hooksPath .githooks
+set -euo pipefail
+
+# Tools only exist inside the Nix dev shell; re-enter it when committing from outside.
+if [ -z "${BEARS_DEV_SHELL:-}" ]; then
+  exec nix develop --quiet -c "$0" "$@"
+fi
+
+cd "$(git rev-parse --show-toplevel)"
+
+echo "pre-commit: conflict markers / whitespace"
+git diff --cached --check
+
+echo "pre-commit: ruff"
+ruff check backend   # nixpkgs ruff; `uv run ruff` can't run on NixOS
+
+echo "pre-commit: pytest"
+uv run pytest -q
+
+echo "pre-commit: oxlint + type-check"
+(cd frontend && pnpm --silent lint && pnpm --silent build >/dev/null)

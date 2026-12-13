@@ -1,7 +1,5 @@
 from pathlib import Path
 
-import pytest
-
 from bears.core.library_layout import render_library_path
 
 TEMPLATE = "{album_artist}/{album}/{track:02d} - {title}.{ext}"

@@ -26,7 +26,7 @@ class NavidromeClient:
 
     def _auth_params(self) -> dict[str, str]:
         salt = secrets.token_hex(8)
-        token = hashlib.md5((self.password + salt).encode()).hexdigest()  # noqa: S324 - required by Subsonic API
+        token = hashlib.md5((self.password + salt).encode()).hexdigest()
         return {
             "u": self.username,
             "t": token,

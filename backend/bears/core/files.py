@@ -40,9 +40,8 @@ def _cross_device_move(src: Path, dst: Path) -> None:
     so dst is never observed half-written, and only remove src once the copy is confirmed."""
     fd, tmp_name = tempfile.mkstemp(dir=dst.parent, prefix=f".{dst.name}.")
     try:
-        with os.fdopen(fd, "wb") as tmp_file:
-            with open(src, "rb") as src_file:
-                shutil.copyfileobj(src_file, tmp_file)
+        with os.fdopen(fd, "wb") as tmp_file, open(src, "rb") as src_file:
+            shutil.copyfileobj(src_file, tmp_file)
         shutil.copymode(src, tmp_name)
         os.replace(tmp_name, dst)
     except Exception:

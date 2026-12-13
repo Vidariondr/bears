@@ -117,7 +117,7 @@ class ImportWatcher:
         while True:
             try:
                 await self.poll_once()
-            except Exception:  # noqa: BLE001 - one bad poll must not kill the watcher
+            except Exception:
                 logger.exception("import watcher poll failed")
             await asyncio.sleep(self._poll_interval)
 

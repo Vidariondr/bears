@@ -1,8 +1,8 @@
 import asyncio
 import json
+import logging
 from dataclasses import dataclass
 from datetime import UTC, datetime
-import logging
 from pathlib import Path
 from typing import Any
 
@@ -26,7 +26,6 @@ from bears.modules.importer.matcher import (
 )
 from bears.modules.importer.models import PendingImport
 from bears.modules.importer.rejected_area import RETENTION, mark_rejected_now, rejected_location
-from bears.modules.importer.status import HANDLED_STATUSES, REJECTABLE_STATUSES, IncomingStatus
 from bears.modules.importer.schemas import (
     AcceptRequest,
     LibraryTargetOut,
@@ -34,6 +33,7 @@ from bears.modules.importer.schemas import (
     PendingImportOut,
     TrackCandidate,
 )
+from bears.modules.importer.status import HANDLED_STATUSES, REJECTABLE_STATUSES, IncomingStatus
 
 logger = logging.getLogger(__name__)
 
@@ -314,7 +314,7 @@ async def accept_pending(
 
     try:
         await NavidromeClient().start_scan()
-    except Exception as exc:  # noqa: BLE001 - Navidrome being unreachable must not fail the accept
+    except Exception as exc:
         logger.warning("Navidrome rescan trigger failed (non-fatal): %s", exc)
 
     return _to_out(pending, await _layout_template(session))

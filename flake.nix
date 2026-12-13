@@ -20,6 +20,7 @@
           ffmpeg
           chromaprint # provides fpcalc, needed by pyacoustid
           sqlite
+          ruff # nixpkgs build: the pip wheel `uv run ruff` installs can't run on NixOS
         ];
 
         shellHook = ''

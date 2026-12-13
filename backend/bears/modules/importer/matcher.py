@@ -371,7 +371,7 @@ async def run_match_job(payload: dict) -> None:
             candidates = await gather_candidates(source_path, record_step)
             pending.candidates_json = json.dumps([c.model_dump() for c in candidates])
             pending.status = IncomingStatus.NEEDS_REVIEW
-        except Exception as exc:  # noqa: BLE001 - a match failure must not crash the worker
+        except Exception as exc:
             logger.exception("matching failed for %s", source_path)
             pending.status = IncomingStatus.ERROR
             pending.error = str(exc)

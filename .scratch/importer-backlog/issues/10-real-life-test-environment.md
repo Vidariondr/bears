@@ -12,4 +12,5 @@ Today this is done by hand with untracked `test_import/`, `test_lib/` and a copi
 - [ ] Sample tracks cover the cases worth testing: good match, no match, a track already in the library, one that adds to an Existing album, WAV/AIFF
 - [ ] A reset command puts everything back to the starting state after a round of Accept/Reject
 - [ ] Generated data and local config stay out of git (gitignored); only the setup script/config is tracked, if anything
+- [ ] A browser smoke check runs against it (Playwright or the Chrome extension): load `/importer`, switch between two Incoming tracks, and fail on console errors or more than one audio player. This is the check that would have caught the duplicate React key bug.
 - Decided: runs via docker compose. The user provides the sample audio (the setup copies it in from a folder they point it at; the audio itself is never committed).

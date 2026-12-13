@@ -53,8 +53,12 @@ docker compose up --build
 
 ```sh
 uv run pytest
-cd frontend && pnpm build   # TS type-check; no frontend test suite yet
+ruff check backend          # nixpkgs ruff from the dev shell; `uv run ruff` can't run on NixOS
+cd frontend && pnpm lint && pnpm build   # oxlint + TS type-check; no frontend test suite yet
 ```
+
+All of these run on commit via `.githooks/pre-commit`; enable it per clone with
+`git config core.hooksPath .githooks`.
 
 ## Current state / next steps
 

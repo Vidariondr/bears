@@ -49,7 +49,7 @@ class JobQueue:
                     raise ValueError(f"no handler registered for job type '{job.type}'")
                 await handler(json.loads(job.payload))
                 job.status = "done"
-            except Exception as exc:  # noqa: BLE001 - job failures must not crash the worker
+            except Exception as exc:
                 job.status = "failed"
                 job.error = str(exc)
             job.updated_at = datetime.now(UTC)

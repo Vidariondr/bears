@@ -5,16 +5,15 @@ Revises: c39d3214cba1
 Create Date: 2026-12-01 20:23:42.952457
 
 """
-from typing import Sequence, Union
+from collections.abc import Sequence
 
-from alembic import op
 import sqlalchemy as sa
-
+from alembic import op
 
 revision: str = '95d33a205473'
-down_revision: Union[str, None] = 'c39d3214cba1'
-branch_labels: Union[str, Sequence[str], None] = None
-depends_on: Union[str, Sequence[str], None] = None
+down_revision: str | None = 'c39d3214cba1'
+branch_labels: str | Sequence[str] | None = None
+depends_on: str | Sequence[str] | None = None
 
 
 def upgrade() -> None:
