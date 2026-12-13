@@ -1,13 +1,33 @@
+from pathlib import Path
+
 from fastapi import APIRouter, Depends, HTTPException, Request
+from fastapi.responses import FileResponse
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from bears.config import settings
 from bears.core.db import get_session
 from bears.modules.importer import service
+from bears.modules.importer.models import PendingImport
 from bears.modules.importer.schemas import AcceptRequest, PendingImportOut, SearchRequest
 from bears.modules.importer.service import PidCollisionError, RetryNotAllowedError
 
 router = APIRouter(prefix="/api/importer", tags=["importer"])
+
+# Explicit rather than `mimetypes`, whose answers vary with the host's /etc/mime.types.
+_AUDIO_CONTENT_TYPES = {
+    ".mp3": "audio/mpeg",
+    ".flac": "audio/flac",
+    ".m4a": "audio/mp4",
+    ".mp4": "audio/mp4",
+    ".aac": "audio/aac",
+    ".ogg": "audio/ogg",
+    ".oga": "audio/ogg",
+    ".opus": "audio/ogg",
+    ".wav": "audio/wav",
+    ".aif": "audio/aiff",
+    ".aiff": "audio/aiff",
+    ".wma": "audio/x-ms-wma",
+}
 
 
 @router.get("/status")
@@ -86,3 +106,20 @@ async def retry_pending(
     if result is None:
         raise HTTPException(status_code=404, detail="pending import not found")
     return result
+
+
+@router.get("/pending/{pending_id}/audio")
+async def stream_pending_audio(
+    pending_id: str, session: AsyncSession = Depends(get_session)
+) -> FileResponse:
+    """Streams an Incoming track's file for in-browser preview. The path comes only from the
+    row, never the request, and must still sit inside the import folder; FileResponse handles
+    Range requests (206) so the player can seek."""
+    pending = await session.get(PendingImport, pending_id)
+    if pending is None:
+        raise HTTPException(status_code=404, detail="pending import not found")
+    path = Path(pending.source_path).resolve()
+    if not path.is_relative_to(settings.import_dir.resolve()) or not path.is_file():
+        raise HTTPException(status_code=404, detail="audio file not found")
+    media_type = _AUDIO_CONTENT_TYPES.get(path.suffix.lower(), "application/octet-stream")
+    return FileResponse(path, media_type=media_type)
