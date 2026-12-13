@@ -38,6 +38,7 @@ async def lifespan(app: FastAPI):
 
 app = FastAPI(title="Bears", lifespan=lifespan)
 app.state.import_watcher = import_watcher
+app.state.job_queue = job_queue
 
 _MODULE_ROUTERS = [
     (settings.module_discovery_enabled, discovery_router),

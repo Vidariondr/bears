@@ -1,13 +1,45 @@
+from pathlib import Path
+
 from fastapi import APIRouter, Depends, HTTPException, Request
+from fastapi.responses import FileResponse
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from bears.config import settings
 from bears.core.db import get_session
+from bears.core.tags import UnsupportedTagFormatError
 from bears.modules.importer import service
-from bears.modules.importer.schemas import AcceptRequest, PendingImportOut, SearchRequest
-from bears.modules.importer.service import PidCollisionError
+from bears.modules.importer.models import PendingImport
+from bears.modules.importer.schemas import (
+    AcceptRequest,
+    LibraryTargetOut,
+    LibraryTargetRequest,
+    PendingImportOut,
+    SearchRequest,
+)
+from bears.modules.importer.service import (
+    PidCollisionError,
+    RejectNotAllowedError,
+    RetryNotAllowedError,
+    UndoRejectError,
+)
 
 router = APIRouter(prefix="/api/importer", tags=["importer"])
+
+# Explicit rather than `mimetypes`, whose answers vary with the host's /etc/mime.types.
+_AUDIO_CONTENT_TYPES = {
+    ".mp3": "audio/mpeg",
+    ".flac": "audio/flac",
+    ".m4a": "audio/mp4",
+    ".mp4": "audio/mp4",
+    ".aac": "audio/aac",
+    ".ogg": "audio/ogg",
+    ".oga": "audio/ogg",
+    ".opus": "audio/ogg",
+    ".wav": "audio/wav",
+    ".aif": "audio/aiff",
+    ".aiff": "audio/aiff",
+    ".wma": "audio/x-ms-wma",
+}
 
 
 @router.get("/status")
@@ -36,7 +68,21 @@ async def list_pending(
 async def get_pending(pending_id: str, session: AsyncSession = Depends(get_session)) -> PendingImportOut:
     result = await service.get_pending(session, pending_id)
     if result is None:
-        raise HTTPException(status_code=404, detail="pending import not found")
+        raise HTTPException(status_code=404, detail="Incoming track not found")
+    return result
+
+
+@router.post("/pending/{pending_id}/library-target")
+async def check_library_target(
+    pending_id: str, body: LibraryTargetRequest, session: AsyncSession = Depends(get_session)
+) -> LibraryTargetOut:
+    """Pre-Accept "already in library" check for the selected Candidate / manual-edit tags."""
+    try:
+        result = await service.check_library_target(session, pending_id, body)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    if result is None:
+        raise HTTPException(status_code=404, detail="Incoming track not found")
     return result
 
 
@@ -48,10 +94,12 @@ async def accept_pending(
         result = await service.accept_pending(session, pending_id, body)
     except PidCollisionError as exc:
         raise HTTPException(status_code=409, detail=exc.reason) from exc
+    except UnsupportedTagFormatError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
     if result is None:
-        raise HTTPException(status_code=404, detail="pending import not found")
+        raise HTTPException(status_code=404, detail="Incoming track not found")
     return result
 
 
@@ -61,7 +109,7 @@ async def search_pending(
 ) -> PendingImportOut:
     result = await service.search_candidates(session, pending_id, body.query)
     if result is None:
-        raise HTTPException(status_code=404, detail="pending import not found")
+        raise HTTPException(status_code=404, detail="Incoming track not found")
     return result
 
 
@@ -69,7 +117,57 @@ async def search_pending(
 async def reject_pending(
     pending_id: str, session: AsyncSession = Depends(get_session)
 ) -> PendingImportOut:
-    result = await service.reject_pending(session, pending_id)
+    try:
+        result = await service.reject_pending(session, pending_id)
+    except RejectNotAllowedError as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
     if result is None:
-        raise HTTPException(status_code=404, detail="pending import not found")
+        raise HTTPException(status_code=404, detail="Incoming track not found")
     return result
+
+
+@router.post("/pending/{pending_id}/retry")
+async def retry_pending(
+    pending_id: str, request: Request, session: AsyncSession = Depends(get_session)
+) -> PendingImportOut:
+    try:
+        result = await service.retry_pending(session, pending_id, request.app.state.job_queue)
+    except RetryNotAllowedError as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
+    if result is None:
+        raise HTTPException(status_code=404, detail="Incoming track not found")
+    return result
+
+
+@router.post("/pending/{pending_id}/undo-reject")
+async def undo_reject(pending_id: str, session: AsyncSession = Depends(get_session)) -> PendingImportOut:
+    try:
+        result = await service.undo_reject(session, pending_id)
+    except UndoRejectError as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
+    if result is None:
+        raise HTTPException(status_code=404, detail="Incoming track not found")
+    return result
+
+
+@router.get("/handled")
+async def list_recently_handled(session: AsyncSession = Depends(get_session)) -> list[PendingImportOut]:
+    """Recently handled: Incoming tracks accepted or rejected in the last 7 days."""
+    return await service.list_recently_handled(session)
+
+
+@router.get("/pending/{pending_id}/audio")
+async def stream_pending_audio(
+    pending_id: str, session: AsyncSession = Depends(get_session)
+) -> FileResponse:
+    """Streams an Incoming track's file for in-browser preview. The path comes only from the
+    row, never the request, and must still sit inside the import folder; FileResponse handles
+    Range requests (206) so the player can seek."""
+    pending = await session.get(PendingImport, pending_id)
+    if pending is None:
+        raise HTTPException(status_code=404, detail="Incoming track not found")
+    path = Path(pending.source_path).resolve()
+    if not path.is_relative_to(settings.import_dir.resolve()) or not path.is_file():
+        raise HTTPException(status_code=404, detail="audio file not found")
+    media_type = _AUDIO_CONTENT_TYPES.get(path.suffix.lower(), "application/octet-stream")
+    return FileResponse(path, media_type=media_type)

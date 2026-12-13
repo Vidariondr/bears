@@ -15,6 +15,15 @@ export type TrackCandidate = {
   cover_url?: string | null
   fits_existing_album: boolean
   existing_album_track_count?: number | null
+  existing_album_tracks?: ExistingAlbumTrack[] | null
+  track_number_taken?: boolean
+}
+
+export type ExistingAlbumTrack = {
+  disc?: number | null
+  track?: number | null
+  title: string
+  filename: string
 }
 
 export type PendingImport = {
@@ -24,7 +33,16 @@ export type PendingImport = {
   candidates: TrackCandidate[]
   chosen_index: number | null
   error: string | null
-  existing_tags: Record<string, string>
+  matching_step: string | null
+  existing_tags: Record<string, string | number>
+  /** Where Reject moved the file (the import folder's rejected area); null otherwise. */
+  rejected_path: string | null
+  /** The final tags Accept wrote (Candidate field names); null unless accepted, or if not recorded. */
+  final_tags: Record<string, string | number> | null
+  /** The library path Accept moved the file to; null unless accepted, or if not recorded. */
+  library_path: string | null
+  /** When it was accepted/rejected; null while in flight or if not recorded. */
+  handled_at: string | null
   created_at: string
   updated_at: string
 }
@@ -68,10 +86,51 @@ export function rejectPending(id: string): Promise<PendingImport> {
   return apiPost<PendingImport>(`/importer/pending/${id}/reject`)
 }
 
+/** Undo a Reject: moves the file back and makes the Incoming track reviewable again. */
+export function undoReject(id: string): Promise<PendingImport> {
+  return apiPost<PendingImport>(`/importer/pending/${id}/undo-reject`)
+}
+
+/** Recently handled: Incoming tracks accepted or rejected in the last 7 days, newest first. */
+export function listRecentlyHandled(): Promise<PendingImport[]> {
+  return apiGet<PendingImport[]>('/importer/handled')
+}
+
+/** Re-run matching for an errored Incoming track; it goes back to still-matching. */
+export function retryPending(id: string): Promise<PendingImport> {
+  return apiPost<PendingImport>(`/importer/pending/${id}/retry`)
+}
+
 export function searchCandidates(id: string, query: string): Promise<PendingImport> {
   return apiPost<PendingImport>(`/importer/pending/${id}/search`, { query })
 }
 
 export function rescanImportFolder(): Promise<{ status: string }> {
   return apiPost<{ status: string }>('/importer/rescan')
+}
+
+/** URL the player streams an Incoming track from (supports range requests for seeking). */
+export function pendingAudioUrl(id: string): string {
+  return `/api/importer/pending/${encodeURIComponent(id)}/audio`
+}
+
+/** Where Accept would put an Incoming track, and whether that replaces a library track. */
+export type LibraryTarget = {
+  target_path: string
+  exists: boolean
+  /** Navidrome PID verdict for replacing the existing file; null when nothing exists there. */
+  pid_changes: boolean | null
+  pid_reason: string | null
+}
+
+/** Pre-Accept "already in library" check for the selected Candidate / manual-edit tags. */
+export function checkLibraryTarget(
+  id: string,
+  candidateIndex: number | null,
+  tagsOverride?: TagsOverride,
+): Promise<LibraryTarget> {
+  return apiPost<LibraryTarget>(`/importer/pending/${id}/library-target`, {
+    candidate_index: candidateIndex,
+    tags_override: tagsOverride,
+  })
 }

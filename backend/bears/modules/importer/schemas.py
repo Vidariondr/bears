@@ -4,6 +4,15 @@ from typing import Any
 from pydantic import BaseModel, Field
 
 
+class ExistingAlbumTrack(BaseModel):
+    """A track already in an Existing album folder (tags, falling back to the filename)."""
+
+    disc: int | None = None
+    track: int | None = None
+    title: str
+    filename: str
+
+
 class TrackCandidate(BaseModel):
     source: str  # "acoustid+musicbrainz" | "itunes" | "deezer" | "musicbrainz" | "tags-only" | "filename"
     confidence: float
@@ -21,6 +30,9 @@ class TrackCandidate(BaseModel):
 
     fits_existing_album: bool = False
     existing_album_track_count: int | None = None
+    # Both computed at serve time; None/False when the Candidate doesn't add to an Existing album.
+    existing_album_tracks: list[ExistingAlbumTrack] | None = None
+    track_number_taken: bool = False
 
 
 class PendingImportOut(BaseModel):
@@ -30,15 +42,42 @@ class PendingImportOut(BaseModel):
     candidates: list[TrackCandidate]
     chosen_index: int | None
     error: str | None
-    existing_tags: dict[str, str] = {}
+    # "fingerprinting" | "acoustid_lookup" | "musicbrainz_lookup" | "itunes_search" |
+    # "deezer_search" while matching runs; None otherwise.
+    matching_step: str | None = None
+    existing_tags: dict[str, Any] = {}  # core.tags.TrackTags field names (= Candidate field names)
+    # Where Reject moved the file (inside the import folder's rejected area); None otherwise.
+    rejected_path: str | None = None
+    # The final tags Accept wrote (TrackTags field names) and the library path it moved the file
+    # to; None unless accepted, and for rows accepted before these were recorded.
+    final_tags: dict[str, Any] | None = None
+    library_path: str | None = None
+    # When it was accepted/rejected; None while in flight or if not recorded.
+    handled_at: datetime | None = None
     created_at: datetime
     updated_at: datetime
 
 
-class AcceptRequest(BaseModel):
+class LibraryTargetRequest(BaseModel):
+    """The selected Candidate (None = the first) plus any manual-edit overrides."""
+
     candidate_index: int | None = None
     tags_override: dict[str, Any] | None = None
+
+
+class AcceptRequest(LibraryTargetRequest):
     force: bool = False
+
+
+class LibraryTargetOut(BaseModel):
+    """Where Accept would put an Incoming track, and whether that replaces a library track."""
+
+    target_path: str
+    exists: bool
+    # Navidrome PID verdict for replacing the existing file; None when nothing exists there, or
+    # when a file exists but its tags can't be read (verdict unknown; pid_reason says so).
+    pid_changes: bool | None = None
+    pid_reason: str | None = None
 
 
 class SearchRequest(BaseModel):

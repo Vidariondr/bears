@@ -1,13 +1,29 @@
 import json
 
+import httpx
 import pytest
+from fastapi import FastAPI
 from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 
+from bears.core.db import get_session
 from bears.core.models import Base
+from bears.core.tags import TrackTags, read_tags, write_tags
 from bears.modules.importer import service
 from bears.modules.importer.models import PendingImport
+from bears.modules.importer.router import router
 from bears.modules.importer.schemas import AcceptRequest
 from bears.modules.importer.service import PidCollisionError
+
+MB_TRACK_ID = "9a2a7e8c-0000-4000-8000-000000000001"
+
+LIBRARY_TAGS = TrackTags(
+    title="Wave of Mutilation",
+    artist="Pixies",
+    album="Doolittle",
+    album_artist="Pixies",
+    track=3,
+    musicbrainz_trackid=MB_TRACK_ID,
+)
 
 
 @pytest.fixture
@@ -21,20 +37,27 @@ async def session():
     await engine.dispose()
 
 
-async def _seed_pending(session, tmp_path, monkeypatch):
-    monkeypatch.setattr(service.settings, "library_dir", tmp_path)
-    monkeypatch.setattr(service, "write_tags", lambda path, tags: None)
+@pytest.fixture(autouse=True)
+def _no_navidrome(monkeypatch):
+    async def _start_scan(self):
+        return None
 
-    source_path = tmp_path / "import" / "track.mp3"
-    source_path.parent.mkdir(parents=True)
-    source_path.write_bytes(b"fake-audio")
+    monkeypatch.setattr(service.NavidromeClient, "start_scan", _start_scan)
 
-    target_path = tmp_path / "Pixies" / "Doolittle" / "03 - Wave of Mutilation.mp3"
-    target_path.parent.mkdir(parents=True)
-    target_path.write_bytes(b"existing-audio")
 
-    monkeypatch.setattr(service, "read_existing_tags", lambda path: {"title": "Old Title"})
-    monkeypatch.setattr(service, "render_library_path", lambda library_dir, template, tags: target_path)
+async def _seed_pending(
+    session, tmp_path, monkeypatch, audio_file, candidate_overrides=None, library_tags=None
+):
+    """An Incoming track whose candidate renders (default layout template) onto a file that
+    already exists in the library."""
+    monkeypatch.setattr(service.settings, "library_dir", tmp_path / "library")
+
+    source_path = audio_file("mp3", tmp_path / "import" / "track.mp3")
+    write_tags(source_path, TrackTags(title="Old Title"))
+
+    target_path = tmp_path / "library" / "Pixies" / "Doolittle" / "03 - Wave of Mutilation.mp3"
+    audio_file("mp3", target_path)
+    write_tags(target_path, library_tags or TrackTags(title="Old Title", album="Doolittle", track=3))
 
     candidate = {
         "source": "tags-only",
@@ -44,6 +67,7 @@ async def _seed_pending(session, tmp_path, monkeypatch):
         "album": "Doolittle",
         "album_artist": "Pixies",
         "track": 3,
+        **(candidate_overrides or {}),
     }
     pending = PendingImport(
         id="p1",
@@ -57,37 +81,38 @@ async def _seed_pending(session, tmp_path, monkeypatch):
     return source_path, target_path
 
 
-async def test_get_pending_includes_existing_tags_from_source_file(monkeypatch, tmp_path, session):
-    await _seed_pending(session, tmp_path, monkeypatch)
+async def test_get_pending_includes_existing_tags_from_source_file(monkeypatch, tmp_path, session, audio_file):
+    await _seed_pending(session, tmp_path, monkeypatch, audio_file)
 
     result = await service.get_pending(session, "p1")
 
     assert result.existing_tags == {"title": "Old Title"}
 
 
-async def test_accept_pending_blocks_on_pid_collision_without_force(monkeypatch, tmp_path, session):
-    source_path, target_path = await _seed_pending(session, tmp_path, monkeypatch)
+async def test_accept_pending_blocks_on_pid_collision_without_force(monkeypatch, tmp_path, session, audio_file):
+    source_path, target_path = await _seed_pending(session, tmp_path, monkeypatch, audio_file)
 
     with pytest.raises(PidCollisionError):
         await service.accept_pending(session, "p1", AcceptRequest(candidate_index=0))
 
     # Nothing should have moved: the file write happens after the PID check, not before.
     assert source_path.exists()
-    assert target_path.read_bytes() == b"existing-audio"
+    assert read_tags(source_path) == TrackTags(title="Old Title")
+    assert read_tags(target_path).title == "Old Title"
 
 
-async def test_accept_pending_proceeds_with_force(monkeypatch, tmp_path, session):
-    source_path, target_path = await _seed_pending(session, tmp_path, monkeypatch)
+async def test_accept_pending_proceeds_with_force(monkeypatch, tmp_path, session, audio_file):
+    source_path, target_path = await _seed_pending(session, tmp_path, monkeypatch, audio_file)
 
     result = await service.accept_pending(session, "p1", AcceptRequest(candidate_index=0, force=True))
 
     assert result.status == "accepted"
     assert not source_path.exists()
-    assert target_path.read_bytes() == b"fake-audio"
+    assert read_tags(target_path).title == "Wave of Mutilation"
 
 
-async def test_search_candidates_appends_without_disturbing_existing_index(monkeypatch, tmp_path, session):
-    await _seed_pending(session, tmp_path, monkeypatch)
+async def test_search_candidates_appends_without_disturbing_existing_index(monkeypatch, tmp_path, session, audio_file):
+    await _seed_pending(session, tmp_path, monkeypatch, audio_file)
 
     async def _itunes_search(_query: str, _limit: int = 10):
         return [service.TrackCandidate(source="itunes", confidence=0.5, title="New Match", artist="New Artist")]
@@ -106,25 +131,23 @@ async def test_search_candidates_appends_without_disturbing_existing_index(monke
     assert result.candidates[1].title == "New Match"
 
 
-async def test_accept_pending_no_collision_when_target_is_new(monkeypatch, tmp_path, session):
-    monkeypatch.setattr(service.settings, "library_dir", tmp_path)
-    monkeypatch.setattr(service, "write_tags", lambda path, tags: None)
-
-    source_path = tmp_path / "import" / "track.mp3"
-    source_path.parent.mkdir(parents=True)
-    source_path.write_bytes(b"fake-audio")
-
-    target_path = tmp_path / "Pixies" / "Doolittle" / "03 - Wave of Mutilation.mp3"
-    monkeypatch.setattr(service, "render_library_path", lambda library_dir, template, tags: target_path)
+async def test_accept_writes_the_candidate_tags_and_moves_into_the_library(monkeypatch, tmp_path, session, audio_file):
+    monkeypatch.setattr(service.settings, "library_dir", tmp_path / "library")
+    source_path = audio_file("flac", tmp_path / "import" / "track.flac")
+    target_path = tmp_path / "library" / "Pixies" / "Doolittle" / "03 - Wave of Mutilation.flac"
 
     candidate = {
-        "source": "tags-only",
-        "confidence": 0.1,
+        "source": "itunes",
+        "confidence": 0.8,
         "title": "Wave of Mutilation",
         "artist": "Pixies",
         "album": "Doolittle",
         "album_artist": "Pixies",
         "track": 3,
+        "year": 1989,
+        "musicbrainz_trackid": MB_TRACK_ID,
+        "cover_url": "https://example/cover.jpg",
+        "fits_existing_album": False,
     }
     pending = PendingImport(
         id="p2",
@@ -138,5 +161,93 @@ async def test_accept_pending_no_collision_when_target_is_new(monkeypatch, tmp_p
     result = await service.accept_pending(session, "p2", AcceptRequest(candidate_index=0))
 
     assert result.status == "accepted"
-    assert target_path.exists()
     assert not source_path.exists()
+    assert read_tags(target_path) == TrackTags(
+        title="Wave of Mutilation",
+        artist="Pixies",
+        album="Doolittle",
+        album_artist="Pixies",
+        track=3,
+        year=1989,
+        musicbrainz_trackid=MB_TRACK_ID,
+    )
+
+
+async def test_reimport_with_a_changed_musicbrainz_track_id_is_a_pid_collision(
+    monkeypatch, tmp_path, session, audio_file
+):
+    source_path, target_path = await _seed_pending(
+        session,
+        tmp_path,
+        monkeypatch,
+        audio_file,
+        candidate_overrides={"musicbrainz_trackid": "ffffffff-0000-4000-8000-00000000000f"},
+        library_tags=LIBRARY_TAGS,
+    )
+
+    with pytest.raises(PidCollisionError):
+        await service.accept_pending(session, "p1", AcceptRequest(candidate_index=0))
+
+    assert source_path.exists()
+    assert read_tags(target_path) == LIBRARY_TAGS
+
+
+async def test_reimport_changing_only_the_title_of_a_musicbrainz_tagged_track_is_allowed(
+    monkeypatch, tmp_path, session, audio_file
+):
+    source_path, target_path = await _seed_pending(
+        session,
+        tmp_path,
+        monkeypatch,
+        audio_file,
+        candidate_overrides={"musicbrainz_trackid": MB_TRACK_ID},
+        library_tags=LIBRARY_TAGS,
+    )
+
+    # The library path is rendered from the final tags, so pin it to the existing file to
+    # simulate a re-import that lands on it with a corrected title.
+    monkeypatch.setattr(service, "render_library_path", lambda library_dir, template, tags: target_path)
+
+    body = AcceptRequest(candidate_index=0, tags_override={"title": "Wave of Mutilation (UK Surf)"})
+
+    target = await service.check_library_target(session, "p1", body)
+    assert target.exists is True
+    assert target.pid_changes is False
+
+    # A library track is still being replaced, so Accept asks for confirmation first.
+    with pytest.raises(PidCollisionError):
+        await service.accept_pending(session, "p1", body)
+
+    result = await service.accept_pending(session, "p1", body.model_copy(update={"force": True}))
+
+    assert result.status == "accepted"
+    assert not source_path.exists()
+    assert read_tags(target_path).title == "Wave of Mutilation (UK Surf)"
+
+
+async def test_accepting_a_wave_file_fails_explicitly_and_leaves_it_in_the_import_folder(
+    monkeypatch, tmp_path, session, audio_file
+):
+    monkeypatch.setattr(service.settings, "library_dir", tmp_path / "library")
+    source_path = audio_file("wav", tmp_path / "import" / "track.wav")
+    session.add(
+        PendingImport(
+            id="w1",
+            source_path=str(source_path),
+            status="needs_review",
+            candidates_json=json.dumps([{"source": "itunes", "confidence": 0.8, "title": "Wave"}]),
+        )
+    )
+    await session.commit()
+
+    app = FastAPI()
+    app.include_router(router)
+    app.dependency_overrides[get_session] = lambda: session
+    transport = httpx.ASGITransport(app=app)
+    async with httpx.AsyncClient(transport=transport, base_url="http://test") as client:
+        response = await client.post("/api/importer/pending/w1/accept", json={"candidate_index": 0})
+
+    assert response.status_code == 422
+    assert "WAVE" in response.json()["detail"]
+    assert source_path.exists()
+    assert not (tmp_path / "library").exists()
