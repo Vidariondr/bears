@@ -4,6 +4,15 @@ from typing import Any
 from pydantic import BaseModel, Field
 
 
+class ExistingAlbumTrack(BaseModel):
+    """A track already in an Existing album folder (tags, falling back to the filename)."""
+
+    disc: int | None = None
+    track: int | None = None
+    title: str
+    filename: str
+
+
 class TrackCandidate(BaseModel):
     source: str  # "acoustid+musicbrainz" | "itunes" | "deezer" | "musicbrainz" | "tags-only" | "filename"
     confidence: float
@@ -21,6 +30,9 @@ class TrackCandidate(BaseModel):
 
     fits_existing_album: bool = False
     existing_album_track_count: int | None = None
+    # Both computed at serve time; None/False when the Candidate doesn't add to an Existing album.
+    existing_album_tracks: list[ExistingAlbumTrack] | None = None
+    track_number_taken: bool = False
 
 
 class PendingImportOut(BaseModel):

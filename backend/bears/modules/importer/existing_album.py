@@ -7,12 +7,16 @@ detection follows the template (and its sanitization) exactly instead of assumin
 correct after the template changes or other tracks are accepted into the album.
 """
 
+import re
 from pathlib import Path
 from typing import Any
 
 from bears.core.library_layout import render_library_path
+from bears.core.tags import TrackTags, UnsupportedTagFormatError, read_tags
 from bears.modules.importer.matcher import AUDIO_EXTENSIONS
-from bears.modules.importer.schemas import TrackCandidate
+from bears.modules.importer.schemas import ExistingAlbumTrack, TrackCandidate
+
+_LEADING_NUMBER = re.compile(r"^\s*(\d+)")
 
 
 def layout_tags(tags: dict[str, Any], source_path: Path) -> dict[str, Any]:
@@ -50,15 +54,48 @@ def existing_album_dir(
     return album_dir
 
 
+def album_tracks(album_dir: Path) -> list[ExistingAlbumTrack]:
+    """The audio tracks already in an album folder, ordered by disc, track number, then filename.
+    Track number and title come from each file's tags; a file whose tags are missing or
+    unreadable falls back to its filename (title = stem, track = its leading number)."""
+    tracks = []
+    for path in album_dir.iterdir():
+        if not path.is_file() or path.suffix.lower() not in AUDIO_EXTENSIONS:
+            continue
+        try:
+            tags = read_tags(path)
+        except UnsupportedTagFormatError:
+            tags = TrackTags()
+        leading = _LEADING_NUMBER.match(path.stem)
+        tracks.append(
+            ExistingAlbumTrack(
+                disc=tags.disc,
+                track=tags.track if tags.track is not None else (int(leading.group(1)) if leading else None),
+                title=tags.title or path.stem,
+                filename=path.name,
+            )
+        )
+    tracks.sort(key=lambda t: (t.disc or 1, t.track is None, t.track or 0, t.filename))
+    return tracks
+
+
 def annotate_existing_album(
     candidates: list[TrackCandidate], library_dir: Path, template: str, source_path: Path
 ) -> None:
     """Set each Candidate's Existing album fields in place. Never reorders the list."""
     for candidate in candidates:
         album_dir = existing_album_dir(library_dir, template, candidate, source_path)
-        candidate.fits_existing_album = album_dir is not None
-        candidate.existing_album_track_count = (
-            sum(1 for f in album_dir.iterdir() if f.suffix.lower() in AUDIO_EXTENSIONS)
-            if album_dir is not None
-            else None
-        )
+        tracks = album_tracks(album_dir) if album_dir is not None else None
+        candidate.fits_existing_album = tracks is not None
+        candidate.existing_album_track_count = len(tracks) if tracks is not None else None
+        candidate.existing_album_tracks = tracks
+        candidate.track_number_taken = tracks is not None and track_number_taken(candidate, tracks)
+
+
+def track_number_taken(candidate: TrackCandidate, tracks: list[ExistingAlbumTrack]) -> bool:
+    """Whether another track in the album already has the Candidate's disc + track number. A
+    missing disc number counts as disc 1 on both sides."""
+    if candidate.track is None:
+        return False
+    disc = candidate.disc or 1
+    return any(t.track == candidate.track and (t.disc or 1) == disc for t in tracks)

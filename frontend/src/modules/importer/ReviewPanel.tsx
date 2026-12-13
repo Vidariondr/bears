@@ -8,6 +8,7 @@ import {
   type TagsOverride,
 } from './api'
 import { CandidateList } from './CandidateList'
+import { ExistingAlbumDetails } from './ExistingAlbumDetails'
 import { isNoMatchFound } from './incomingOrder'
 import { ManualEditForm } from './ManualEditForm'
 import { NoMatchFound } from './NoMatchFound'
@@ -116,7 +117,7 @@ export function ReviewPanel({ track, selectedIndex, onSelectCandidate, onTrackUp
 
       <TagComparison existingTags={track.existing_tags} candidate={candidate} />
 
-      {/* Ticket 09: Existing album details (track list, track-number warning). */}
+      <ExistingAlbumDetails candidate={candidate} />
 
       {/* Ticket 10: inline "already in your library" warning with PID verdict. */}
 
