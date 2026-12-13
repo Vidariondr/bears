@@ -11,6 +11,24 @@ type Props = {
   busy: boolean
 }
 
+/** Prominent marker that Accepting this Candidate would add to an Existing album. */
+function ExistingAlbumBadge({ candidate }: { candidate: TrackCandidate }) {
+  const count = candidate.existing_album_track_count
+  const already = count != null ? ` (${count} ${count === 1 ? 'track' : 'tracks'} already)` : ''
+  return (
+    <span
+      className="mt-1 inline-flex max-w-full items-center gap-1 rounded-full bg-bear-yellow-300 px-2 py-0.5 text-xs font-semibold text-bear-brown-900"
+      title="This Candidate's album folder already exists in your library"
+    >
+      <span aria-hidden="true">★</span>
+      <span className="truncate">
+        Adds to <em>{candidate.album}</em>
+        {already}
+      </span>
+    </span>
+  )
+}
+
 function CandidateRow({
   candidate,
   selected,
@@ -46,7 +64,7 @@ function CandidateRow({
           {candidate.album ?? 'no album'}
           {meta && ` · ${meta}`}
         </span>
-        {/* Ticket 08: Existing album badge goes here. */}
+        {candidate.fits_existing_album && <ExistingAlbumBadge candidate={candidate} />}
       </span>
       <span className="shrink-0 text-right text-xs text-bear-brown-500 dark:text-bear-brown-300">
         <span className="block">{candidate.source}</span>

@@ -1,6 +1,7 @@
 """The `importer.match` job: fingerprint a newly-arrived file, look it up against AcoustID/
-MusicBrainz, supplement with iTunes/Deezer text search, rank the candidates, and check whether
-each candidate's album already exists in the library. Every external lookup is wrapped so a
+MusicBrainz, supplement with iTunes/Deezer text search, and rank the candidates. (Whether a
+candidate adds to an Existing album is resolved when the row is served — see
+`existing_album.py`.) Every external lookup is wrapped so a
 single flaky/unconfigured API can't fail the whole job — if everything fails, the file's own
 existing tags (if any) become a last-resort, low-confidence candidate so the user always has
 something to review."""
@@ -16,7 +17,6 @@ import acoustid
 
 from bears.config import settings
 from bears.core.db import async_session
-from bears.core.library_layout import sanitize_component
 from bears.core.metadata_apis import acoustid as acoustid_api
 from bears.core.metadata_apis import deezer as deezer_api
 from bears.core.metadata_apis import itunes as itunes_api
@@ -291,18 +291,6 @@ def dedupe_merge(existing: list[TrackCandidate], new: list[TrackCandidate]) -> l
     return merged
 
 
-def check_album_fit(
-    library_dir: Path, album_artist: str | None, album: str | None
-) -> tuple[bool, int | None]:
-    if not album_artist or not album:
-        return False, None
-    album_dir = library_dir / sanitize_component(album_artist) / sanitize_component(album)
-    if not album_dir.is_dir():
-        return False, None
-    track_count = sum(1 for f in album_dir.iterdir() if f.suffix.lower() in AUDIO_EXTENSIONS)
-    return True, track_count
-
-
 async def gather_candidates(path: Path, on_step: StepCallback = _no_step) -> list[TrackCandidate]:
     existing_tags = read_existing_tags(path)
 
@@ -360,11 +348,6 @@ async def gather_candidates(path: Path, on_step: StepCallback = _no_step) -> lis
             continue
         seen.add(key)
         deduped.append(candidate)
-
-    for candidate in deduped:
-        fits, track_count = check_album_fit(settings.library_dir, candidate.album_artist, candidate.album)
-        candidate.fits_existing_album = fits
-        candidate.existing_album_track_count = track_count
 
     return deduped
 

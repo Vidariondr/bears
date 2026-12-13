@@ -11,8 +11,9 @@ that:
 3. Supplements with iTunes/Deezer text search.
 4. Falls back to a low-confidence "tags-only" candidate if every external lookup fails or
    returns nothing, so there's always something to review.
-5. Checks whether the candidate's album already exists in the library folder
-   (`matcher.check_album_fit`) to flag "this would add to an existing album."
+5. When a row is served, each candidate is checked against the library for an Existing album
+   (`existing_album.py`): the album folder is the directory part of the path the layout
+   template would render, so it follows a customised template.
 
 The result is a ranked list of candidates on a `PendingImport` row. The user reviews them via
 `GET /api/importer/pending`, optionally switches to an alternate candidate, then
