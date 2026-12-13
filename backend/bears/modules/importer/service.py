@@ -5,7 +5,7 @@ import logging
 from pathlib import Path
 from typing import Any
 
-from sqlalchemy import select
+from sqlalchemy import func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from bears.config import settings
@@ -74,6 +74,8 @@ def _to_out(pending: PendingImport, layout_template: str) -> PendingImportOut:
         matching_step=pending.matching_step,
         existing_tags=existing_tags,
         rejected_path=pending.rejected_path,
+        final_tags=json.loads(pending.final_tags_json) if pending.final_tags_json else None,
+        library_path=pending.library_path,
         handled_at=pending.handled_at,
         created_at=pending.created_at,
         updated_at=pending.updated_at,
@@ -91,16 +93,18 @@ async def list_pending(session: AsyncSession, status: str | None = None) -> list
 
 async def list_recently_handled(session: AsyncSession) -> list[PendingImportOut]:
     """Incoming tracks accepted or rejected within the retention window, newest first. Status
-    tells the entries apart; rows with no recorded handled_at never show up here."""
+    tells the entries apart. Rows accepted before handled_at was recorded fall back to their
+    last update time, so they still show up (as "details not recorded")."""
     cutoff = datetime.now(UTC) - RETENTION
+    handled_at = func.coalesce(PendingImport.handled_at, PendingImport.updated_at)
     query = (
         select(PendingImport)
         .where(
             PendingImport.status.in_(HANDLED_STATUSES),
-            PendingImport.handled_at.is_not(None),
-            PendingImport.handled_at >= cutoff,
+            or_(PendingImport.handled_at.is_not(None), PendingImport.status == "accepted"),
+            handled_at >= cutoff,
         )
-        .order_by(PendingImport.handled_at.desc())
+        .order_by(handled_at.desc())
     )
     result = await session.execute(query)
     layout_template = await _layout_template(session)
@@ -264,6 +268,9 @@ async def accept_pending(
 
     pending.status = "accepted"
     pending.chosen_index = body.candidate_index
+    pending.final_tags_json = json.dumps(final_tags.as_dict())
+    pending.library_path = str(target_path)
+    pending.handled_at = datetime.now(UTC)
     await session.commit()
 
     try:

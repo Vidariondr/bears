@@ -48,6 +48,10 @@ class PendingImportOut(BaseModel):
     existing_tags: dict[str, Any] = {}  # core.tags.TrackTags field names (= Candidate field names)
     # Where Reject moved the file (inside the import folder's rejected area); None otherwise.
     rejected_path: str | None = None
+    # The final tags Accept wrote (TrackTags field names) and the library path it moved the file
+    # to; None unless accepted, and for rows accepted before these were recorded.
+    final_tags: dict[str, Any] | None = None
+    library_path: str | None = None
     # When it was accepted/rejected; None while in flight or if not recorded.
     handled_at: datetime | None = None
     created_at: datetime

@@ -37,6 +37,10 @@ export type PendingImport = {
   existing_tags: Record<string, string | number>
   /** Where Reject moved the file (the import folder's rejected area); null otherwise. */
   rejected_path: string | null
+  /** The final tags Accept wrote (Candidate field names); null unless accepted, or if not recorded. */
+  final_tags: Record<string, string | number> | null
+  /** The library path Accept moved the file to; null unless accepted, or if not recorded. */
+  library_path: string | null
   /** When it was accepted/rejected; null while in flight or if not recorded. */
   handled_at: string | null
   created_at: string

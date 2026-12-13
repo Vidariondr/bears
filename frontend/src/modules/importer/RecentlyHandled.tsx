@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { undoReject, type PendingImport } from './api'
-import { BUTTON_SECONDARY } from './tagFields'
+import { BUTTON_SECONDARY, FIELD_MAP } from './tagFields'
 
 type Props = {
   /** Incoming tracks accepted or rejected in the last 7 days, newest first. */
@@ -64,7 +64,7 @@ export function RecentlyHandled({ tracks, onRestored }: Props) {
           ) : (
             <ul className="divide-y divide-bear-brown-100 dark:divide-bear-brown-800">
               {tracks.map((t) => (
-                <li key={t.id} className="flex items-center justify-between gap-2 py-2">
+                <li key={t.id} className="flex items-start justify-between gap-2 py-2">
                   <div className="min-w-0">
                     <p className="truncate text-sm" title={t.source_path}>
                       {fileName(t.source_path)}
@@ -73,6 +73,7 @@ export function RecentlyHandled({ tracks, onRestored }: Props) {
                       {statusLabel(t.status)}
                       {t.handled_at && ` · ${formatHandledAt(t.handled_at)}`}
                     </p>
+                    {t.status === 'accepted' && <AcceptedDetails track={t} />}
                   </div>
                   {t.status === 'rejected' && (
                     <button
@@ -91,6 +92,31 @@ export function RecentlyHandled({ tracks, onRestored }: Props) {
           )}
         </div>
       )}
+    </div>
+  )
+}
+
+/** The final tags Accept wrote and the library path it moved the file to. No Undo: changes to
+ * library files belong to the tag editor. */
+function AcceptedDetails({ track }: { track: PendingImport }) {
+  if (!track.final_tags || !track.library_path) {
+    return <p className="text-xs italic text-bear-brown-300">Details not recorded</p>
+  }
+  const tags = track.final_tags
+  const fields = FIELD_MAP.filter(({ candidateKey }) => tags[candidateKey] != null && tags[candidateKey] !== '')
+  return (
+    <div className="mt-1 space-y-1">
+      <p className="break-all text-xs text-bear-brown-500 dark:text-bear-brown-200" title="Library path">
+        → {track.library_path}
+      </p>
+      <dl className="grid grid-cols-[auto_1fr] gap-x-2 text-xs">
+        {fields.map(({ label, candidateKey }) => (
+          <div key={candidateKey} className="contents">
+            <dt className="text-bear-brown-300">{label}</dt>
+            <dd className="truncate">{String(tags[candidateKey])}</dd>
+          </div>
+        ))}
+      </dl>
     </div>
   )
 }

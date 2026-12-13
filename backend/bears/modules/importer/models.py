@@ -24,6 +24,11 @@ class PendingImport(Base):
     matching_step: Mapped[str | None] = mapped_column(String, nullable=True)
     # Where Reject moved the file (inside the import folder's rejected area); None otherwise.
     rejected_path: Mapped[str | None] = mapped_column(String, nullable=True)
+    # What Accept wrote and where: the final tags (core.tags.TrackTags field names, as JSON) and
+    # the library path the file was moved to. None for unaccepted rows and for rows accepted
+    # before this was recorded ("details not recorded").
+    final_tags_json: Mapped[str | None] = mapped_column(Text, nullable=True)
+    library_path: Mapped[str | None] = mapped_column(String, nullable=True)
     # When the Incoming track was last accepted or rejected; drives the Recently handled list.
     # None for rows still in flight and for rows handled before this was recorded.
     handled_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
