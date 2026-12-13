@@ -6,7 +6,7 @@ Today this is done by hand with untracked `test_import/`, `test_lib/` and a copi
 
 **Blocked by:** None (can start immediately)
 
-**Status:** ready-for-agent
+**Status:** wontfix — the user sets up test environments by hand instead (2026-12-13)
 
 - [ ] One command (re)creates the environment from scratch: an import folder seeded with sample tracks, a library folder with a few existing albums, a fresh database, and a Navidrome pointed at that library
 - [ ] Sample tracks cover the cases worth testing: good match, no match, a track already in the library, one that adds to an Existing album, WAV/AIFF

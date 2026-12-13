@@ -96,7 +96,8 @@ All of these run on commit via `.githooks/pre-commit`; enable it per clone with
 - Verified: `uv run pytest` (125 tests), `pnpm build`, and by hand in a browser against real
   downloads/Navidrome.
 
-**Next step**: build the one-command "real-life" test environment (`.scratch/importer-backlog/issues/10-real-life-test-environment.md`), then continue improving `importer` based on real-world testing, before moving on to
+**Next step**: continue improving `importer` based on real-world testing (the user sets up the
+test environment by hand; issue 10 is wontfix), before moving on to
 `tag_editor`. The user exercises it by hand against a real Navidrome instance and reports back
 what breaks or feels wrong — treat that feedback as the actual backlog rather than guessing at
 polish up front. Known follow-ups live in `.scratch/importer-backlog/`.
