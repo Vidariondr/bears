@@ -68,6 +68,11 @@ export function rejectPending(id: string): Promise<PendingImport> {
   return apiPost<PendingImport>(`/importer/pending/${id}/reject`)
 }
 
+/** Re-run matching for an errored Incoming track; it goes back to still-matching. */
+export function retryPending(id: string): Promise<PendingImport> {
+  return apiPost<PendingImport>(`/importer/pending/${id}/retry`)
+}
+
 export function searchCandidates(id: string, query: string): Promise<PendingImport> {
   return apiPost<PendingImport>(`/importer/pending/${id}/search`, { query })
 }

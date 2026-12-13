@@ -1,5 +1,6 @@
 import type { PendingImport } from './api'
 import { displayName, incomingState } from './incomingOrder'
+import { ErrorPanel } from './ErrorPanel'
 import { ReviewPanel } from './ReviewPanel'
 
 type Props = {
@@ -35,9 +36,8 @@ export function DetailPanel({ track, selectedCandidate, onSelectCandidate, onTra
         />
       )}
 
-      {/* Ticket 04: error state gets Retry/Reject. */}
       {state === 'error' && (
-        <p className="text-sm text-red-700 dark:text-red-400">Matching failed: {track.error ?? 'unknown error'}</p>
+        <ErrorPanel key={track.id} track={track} onTrackUpdated={onTrackUpdated} onHandled={onHandled} />
       )}
 
       {/* Ticket 03: show the current matching step. */}

@@ -38,6 +38,14 @@ export function nextAwaitingReview(ordered: PendingImport[], handledId: string |
   return (after ?? awaiting.find((t) => t.id !== handledId))?.id ?? null
 }
 
+// Candidate sources that only read back the file's own tags/filename, not a real lookup.
+const FALLBACK_SOURCES = new Set(['tags-only', 'filename'])
+
+/** "No match found": no Candidate came from a real source (only tags-only/filename fallbacks). */
+export function isNoMatchFound(track: PendingImport): boolean {
+  return !track.candidates.some((c) => !FALLBACK_SOURCES.has(c.source))
+}
+
 export function displayName(track: PendingImport): string {
   return track.source_path.split(/[\\/]/).pop() ?? track.source_path
 }
