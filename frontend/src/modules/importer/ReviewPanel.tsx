@@ -1,0 +1,155 @@
+import { useState } from 'react'
+import { ApiError } from '../../shared/api'
+import {
+  acceptPending,
+  rejectPending,
+  searchCandidates,
+  type PendingImport,
+  type TagsOverride,
+} from './api'
+import { CandidateList } from './CandidateList'
+import { ManualEditForm } from './ManualEditForm'
+import { ReplaceConfirmation } from './ReplaceConfirmation'
+import { TagComparison } from './TagComparison'
+import { BUTTON_PRIMARY, BUTTON_SECONDARY } from './tagFields'
+
+type Props = {
+  track: PendingImport
+  selectedIndex: number
+  onSelectCandidate: (index: number) => void
+  /** A search appended Candidates; the page swaps in the updated Incoming track. */
+  onTrackUpdated: (track: PendingImport) => void
+  /** The Incoming track was accepted or rejected; the page advances to the next one. */
+  onHandled: () => void
+}
+
+// FastAPI errors come back as `{"detail": "..."}`; fall back to the raw text.
+function errorDetail(err: unknown): string {
+  if (!(err instanceof Error)) return String(err)
+  try {
+    const parsed = JSON.parse(err.message)
+    if (typeof parsed?.detail === 'string') return parsed.detail
+  } catch {
+    // not JSON
+  }
+  return err.message
+}
+
+type AcceptOpts = { tagsOverride?: TagsOverride }
+
+/** Detail panel body for an Incoming track awaiting review. Remount (via `key`) per track. */
+export function ReviewPanel({ track, selectedIndex, onSelectCandidate, onTrackUpdated, onHandled }: Props) {
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+  const [editing, setEditing] = useState(false)
+  const [conflict, setConflict] = useState<{ reason: string; opts: AcceptOpts } | null>(null)
+
+  const candidate = track.candidates[selectedIndex]
+
+  async function accept(opts: AcceptOpts, force = false) {
+    const candidateIndex = track.candidates.length > 0 ? selectedIndex : null
+    setBusy(true)
+    setError(null)
+    try {
+      await acceptPending(track.id, candidateIndex, { ...opts, force })
+      setConflict(null)
+      onHandled()
+    } catch (err) {
+      if (err instanceof ApiError && err.status === 409 && !force) {
+        setConflict({ reason: errorDetail(err), opts })
+      } else {
+        setError(errorDetail(err))
+      }
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  async function reject() {
+    setBusy(true)
+    setError(null)
+    try {
+      await rejectPending(track.id)
+      onHandled()
+    } catch (err) {
+      setError(errorDetail(err))
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  async function search(query: string) {
+    const previousCount = track.candidates.length
+    setBusy(true)
+    setError(null)
+    try {
+      const updated = await searchCandidates(track.id, query)
+      onTrackUpdated(updated)
+      // Results are appended, so existing indexes stay valid; jump to the first new Candidate.
+      if (updated.candidates.length > previousCount) onSelectCandidate(previousCount)
+    } catch (err) {
+      setError(errorDetail(err))
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  return (
+    <div className="space-y-3">
+      {/* Ticket 04: "No match found" state when only tags-only/filename fallbacks exist. */}
+
+      <CandidateList
+        candidates={track.candidates}
+        selectedIndex={selectedIndex}
+        onSelect={(i) => {
+          onSelectCandidate(i)
+          setConflict(null)
+        }}
+        onSearch={search}
+        busy={busy}
+      />
+
+      <TagComparison existingTags={track.existing_tags} candidate={candidate} />
+
+      {/* Ticket 09: Existing album details (track list, track-number warning). */}
+
+      {/* Ticket 10: inline "already in your library" warning with PID verdict. */}
+
+      {error && <p className="text-sm text-red-700 dark:text-red-400">{error}</p>}
+
+      {conflict ? (
+        <ReplaceConfirmation
+          reason={conflict.reason}
+          busy={busy}
+          onReplace={() => accept(conflict.opts, true)}
+          onCancel={() => setConflict(null)}
+        />
+      ) : editing ? (
+        <ManualEditForm
+          seed={candidate}
+          busy={busy}
+          onSaveAndAccept={(override) => accept({ tagsOverride: override })}
+          onCancel={() => setEditing(false)}
+        />
+      ) : (
+        <div className="flex flex-wrap gap-2">
+          <button type="button" disabled={busy || !candidate} onClick={() => accept({})} className={BUTTON_PRIMARY}>
+            Accept
+          </button>
+          <button
+            type="button"
+            disabled={busy}
+            onClick={reject}
+            title="Not the right song, or a bad rip"
+            className={BUTTON_SECONDARY}
+          >
+            Reject
+          </button>
+          <button type="button" disabled={busy} onClick={() => setEditing(true)} className={BUTTON_SECONDARY}>
+            Edit manually
+          </button>
+        </div>
+      )}
+    </div>
+  )
+}
