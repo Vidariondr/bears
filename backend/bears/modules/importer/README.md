@@ -17,7 +17,10 @@ that:
 
 The result is a ranked list of candidates on a `PendingImport` row. The user reviews them via
 `GET /api/importer/pending`, optionally switches to an alternate candidate, then
-`POST /pending/{id}/accept` (or `/reject`, which leaves the source file untouched).
+`POST /pending/{id}/accept` or `/reject`. Reject means "wrong file": it moves the file into
+`<import_dir>/.rejected/<id>/` (the watcher ignores dot-directories and purges rejected files
+older than 7 days). `POST /pending/{id}/undo-reject` moves it back for review;
+`GET /api/importer/handled` lists Recently handled Incoming tracks (last 7 days).
 
 `accept` renders the target library path from the `library.layout_template` setting (see
 `bears.core.settings_router` / the frontend Settings page), writes tags, and moves the file.

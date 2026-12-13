@@ -1,5 +1,6 @@
 import asyncio
 import json
+from datetime import UTC, datetime
 import logging
 from pathlib import Path
 from typing import Any
@@ -24,6 +25,7 @@ from bears.modules.importer.matcher import (
     search_musicbrainz_candidates,
 )
 from bears.modules.importer.models import PendingImport
+from bears.modules.importer.rejected_area import RETENTION, mark_rejected_now, rejected_location
 from bears.modules.importer.schemas import (
     AcceptRequest,
     LibraryTargetOut,
@@ -37,6 +39,10 @@ logger = logging.getLogger(__name__)
 
 class RetryNotAllowedError(Exception):
     """Retry was asked for an Incoming track whose matching didn't error."""
+
+
+# Statuses listed in Recently handled.
+HANDLED_STATUSES = ("accepted", "rejected")
 
 
 class PidCollisionError(Exception):
@@ -67,6 +73,8 @@ def _to_out(pending: PendingImport, layout_template: str) -> PendingImportOut:
         error=pending.error,
         matching_step=pending.matching_step,
         existing_tags=existing_tags,
+        rejected_path=pending.rejected_path,
+        handled_at=pending.handled_at,
         created_at=pending.created_at,
         updated_at=pending.updated_at,
     )
@@ -81,6 +89,24 @@ async def list_pending(session: AsyncSession, status: str | None = None) -> list
     return [_to_out(row, layout_template) for row in result.scalars()]
 
 
+async def list_recently_handled(session: AsyncSession) -> list[PendingImportOut]:
+    """Incoming tracks accepted or rejected within the retention window, newest first. Status
+    tells the entries apart; rows with no recorded handled_at never show up here."""
+    cutoff = datetime.now(UTC) - RETENTION
+    query = (
+        select(PendingImport)
+        .where(
+            PendingImport.status.in_(HANDLED_STATUSES),
+            PendingImport.handled_at.is_not(None),
+            PendingImport.handled_at >= cutoff,
+        )
+        .order_by(PendingImport.handled_at.desc())
+    )
+    result = await session.execute(query)
+    layout_template = await _layout_template(session)
+    return [_to_out(row, layout_template) for row in result.scalars()]
+
+
 async def get_pending(session: AsyncSession, pending_id: str) -> PendingImportOut | None:
     pending = await session.get(PendingImport, pending_id)
     return _to_out(pending, await _layout_template(session)) if pending is not None else None
@@ -90,7 +116,45 @@ async def reject_pending(session: AsyncSession, pending_id: str) -> PendingImpor
     pending = await session.get(PendingImport, pending_id)
     if pending is None:
         return None
+    source = Path(pending.source_path)
+    if source.is_file():
+        destination = rejected_location(settings.import_dir, pending.id, source)
+        atomic_move(source, destination)
+        mark_rejected_now(destination)
+        pending.rejected_path = str(destination)
     pending.status = "rejected"
+    pending.handled_at = datetime.now(UTC)
+    await session.commit()
+    return _to_out(pending, await _layout_template(session))
+
+
+class UndoRejectError(Exception):
+    pass
+
+
+async def undo_reject(session: AsyncSession, pending_id: str) -> PendingImportOut | None:
+    """Moves a rejected Incoming track's file back to where it was in the import folder and puts
+    it back up for review with its existing Candidates (or back in error, if it had errored)."""
+    pending = await session.get(PendingImport, pending_id)
+    if pending is None:
+        return None
+    if pending.status != "rejected":
+        raise UndoRejectError("only a rejected Incoming track can be restored")
+    if pending.rejected_path is None or not Path(pending.rejected_path).is_file():
+        raise UndoRejectError("the rejected file is gone (deleted or purged after 7 days)")
+    rejected = Path(pending.rejected_path)
+    destination = Path(pending.source_path)
+    if destination.exists():
+        raise UndoRejectError(f"another file now sits at {destination}")
+
+    atomic_move(rejected, destination)
+    try:
+        rejected.parent.rmdir()  # the per-track folder in the rejected area, now empty
+    except OSError:
+        pass
+    pending.status = "error" if pending.error else "needs_review"
+    pending.rejected_path = None
+    pending.handled_at = None
     await session.commit()
     return _to_out(pending, await _layout_template(session))
 

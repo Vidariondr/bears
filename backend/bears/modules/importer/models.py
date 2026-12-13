@@ -22,6 +22,11 @@ class PendingImport(Base):
     # The matching step running right now ("fingerprinting", "acoustid_lookup", ...), so the
     # review page can show progress as text. None once matching finishes or errors.
     matching_step: Mapped[str | None] = mapped_column(String, nullable=True)
+    # Where Reject moved the file (inside the import folder's rejected area); None otherwise.
+    rejected_path: Mapped[str | None] = mapped_column(String, nullable=True)
+    # When the Incoming track was last accepted or rejected; drives the Recently handled list.
+    # None for rows still in flight and for rows handled before this was recorded.
+    handled_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime, default=lambda: datetime.now(UTC))
     updated_at: Mapped[datetime] = mapped_column(
         DateTime, default=lambda: datetime.now(UTC), onupdate=lambda: datetime.now(UTC)
