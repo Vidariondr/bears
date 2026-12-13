@@ -8,6 +8,7 @@ import {
   type TagsOverride,
 } from './api'
 import { CandidateList } from './CandidateList'
+import { ExistingAlbumDetails } from './ExistingAlbumDetails'
 import { isNoMatchFound } from './incomingOrder'
 import { LibraryTargetWarning } from './LibraryTargetWarning'
 import { ManualEditForm } from './ManualEditForm'
@@ -119,7 +120,7 @@ export function ReviewPanel({ track, selectedIndex, onSelectCandidate, onTrackUp
 
       <TagComparison existingTags={track.existing_tags} candidate={candidate} />
 
-      {/* Ticket 09: Existing album details (track list, track-number warning). */}
+      <ExistingAlbumDetails candidate={candidate} />
 
       {candidate && (
         <LibraryTargetWarning

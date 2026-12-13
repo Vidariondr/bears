@@ -11,6 +11,7 @@ from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 
 from bears.core.db import get_session
 from bears.core.models import Base
+from bears.core.tags import TrackTags, write_tags
 from bears.core.settings_router import router as settings_router
 from bears.modules.importer import matcher, service
 from bears.modules.importer.models import PendingImport
@@ -174,3 +175,53 @@ async def test_candidate_without_album_never_reported_as_existing_album(client, 
     candidates = (await client.get("/api/importer/pending/p1")).json()["candidates"]
 
     assert candidates[0]["fits_existing_album"] is False
+
+
+def _tagged_track(audio_file, album_dir, name, **tags):
+    path = audio_file("flac", album_dir / name)
+    write_tags(path, TrackTags(**tags))
+    return path
+
+
+async def test_existing_album_lists_its_tracks_with_filename_fallback(
+    client, maker, tmp_path, library_dir, audio_file
+):
+    album_dir = library_dir / "Pixies" / "Doolittle"
+    _tagged_track(audio_file, album_dir, "b.flac", title="Hey", track=5)
+    _tagged_track(audio_file, album_dir, "a.flac", title="Debaser", track=1)
+    _tagged_track(audio_file, album_dir, "07 - Untagged Song.flac")
+    (album_dir / "cover.jpg").write_bytes(b"not a track")
+    await _seed(maker, tmp_path, [SURFER_ROSA, DOOLITTLE])
+
+    candidates = (await client.get("/api/importer/pending/p1")).json()["candidates"]
+
+    assert candidates[0]["existing_album_tracks"] is None
+    assert candidates[1]["existing_album_tracks"] == [
+        {"disc": None, "track": 1, "title": "Debaser", "filename": "a.flac"},
+        {"disc": None, "track": 5, "title": "Hey", "filename": "b.flac"},
+        {"disc": None, "track": 7, "title": "07 - Untagged Song", "filename": "07 - Untagged Song.flac"},
+    ]
+
+
+async def test_candidate_track_number_taken_in_existing_album_is_flagged(
+    client, maker, tmp_path, library_dir, audio_file
+):
+    album_dir = library_dir / "Pixies" / "Doolittle"
+    _tagged_track(audio_file, album_dir, "x.flac", title="Some Other Song", track=3)
+    track_two = {**DOOLITTLE, "source": "deezer", "title": "Dead", "track": 2}
+    no_number = {**DOOLITTLE, "source": "tags-only", "track": None}
+    await _seed(maker, tmp_path, [DOOLITTLE, track_two, no_number, SURFER_ROSA])
+
+    candidates = (await client.get("/api/importer/pending/p1")).json()["candidates"]
+
+    assert [c["track_number_taken"] for c in candidates] == [True, False, False, False]
+
+
+async def test_track_number_on_another_disc_is_free(client, maker, tmp_path, library_dir, audio_file):
+    album_dir = library_dir / "Pixies" / "Doolittle"
+    _tagged_track(audio_file, album_dir, "x.flac", title="Some Other Song", track=3, disc=2)
+    await _seed(maker, tmp_path, [{**DOOLITTLE, "disc": 1}, {**DOOLITTLE, "disc": 2}])
+
+    candidates = (await client.get("/api/importer/pending/p1")).json()["candidates"]
+
+    assert [c["track_number_taken"] for c in candidates] == [False, True]

@@ -15,6 +15,15 @@ export type TrackCandidate = {
   cover_url?: string | null
   fits_existing_album: boolean
   existing_album_track_count?: number | null
+  existing_album_tracks?: ExistingAlbumTrack[] | null
+  track_number_taken?: boolean
+}
+
+export type ExistingAlbumTrack = {
+  disc?: number | null
+  track?: number | null
+  title: string
+  filename: string
 }
 
 export type PendingImport = {
