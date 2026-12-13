@@ -16,12 +16,9 @@ from bears.core.jobs import JobQueue
 from bears.modules.importer.matcher import AUDIO_EXTENSIONS
 from bears.modules.importer.models import PendingImport
 from bears.modules.importer.rejected_area import is_ignored, purge_expired
+from bears.modules.importer.status import TERMINAL_STATUSES, IncomingStatus
 
 logger = logging.getLogger(__name__)
-
-# Statuses that mean "nothing further happens to this row" — anything else is still active and
-# should be reconciled against the filesystem on every poll.
-_TERMINAL_STATUSES = {"accepted", "rejected", "missing"}
 
 
 class ImportWatcher:
@@ -40,7 +37,7 @@ class ImportWatcher:
         async with async_session() as session:
             result = await session.execute(
                 select(PendingImport.source_path).where(
-                    PendingImport.status.notin_(_TERMINAL_STATUSES)
+                    PendingImport.status.notin_(TERMINAL_STATUSES)
                 )
             )
             return set(result.scalars())
@@ -93,7 +90,7 @@ class ImportWatcher:
         deleted it by hand) must stop showing up as awaiting review."""
         async with async_session() as session:
             result = await session.execute(
-                select(PendingImport).where(PendingImport.status.notin_(_TERMINAL_STATUSES))
+                select(PendingImport).where(PendingImport.status.notin_(TERMINAL_STATUSES))
             )
             rows = list(result.scalars())
             if not rows:
@@ -101,7 +98,7 @@ class ImportWatcher:
             changed = False
             for pending in rows:
                 if not Path(pending.source_path).exists():
-                    pending.status = "missing"
+                    pending.status = IncomingStatus.MISSING
                     changed = True
             if changed:
                 await session.commit()
@@ -109,7 +106,7 @@ class ImportWatcher:
     async def _create_pending_import(self, path: Path) -> None:
         pending_id = str(uuid.uuid4())
         async with async_session() as session:
-            session.add(PendingImport(id=pending_id, source_path=str(path), status="scanning"))
+            session.add(PendingImport(id=pending_id, source_path=str(path), status=IncomingStatus.SCANNING))
             await session.commit()
         await self._job_queue.enqueue(
             "importer.match", {"pending_import_id": pending_id, "source_path": str(path)}

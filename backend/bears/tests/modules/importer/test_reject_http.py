@@ -90,6 +90,42 @@ async def test_undo_is_refused_when_the_rejected_file_is_gone(client):
     assert (await client.get("/api/importer/pending/p1")).json()["status"] == "rejected"
 
 
+async def _set_status(client, status, error=None):
+    async with client.session_maker() as s:
+        row = await s.get(PendingImport, "p1")
+        row.status = status
+        row.error = error
+        await s.commit()
+
+
+@pytest.mark.parametrize("status", ["scanning", "accepted"])
+async def test_reject_is_refused_unless_the_track_awaits_review_or_errored(client, status):
+    await _set_status(client, status)
+
+    resp = await client.post("/api/importer/pending/p1/reject")
+
+    assert resp.status_code == 409
+    assert client.source.exists()
+    assert (await client.get("/api/importer/pending/p1")).json()["status"] == status
+
+
+async def test_reject_is_allowed_for_an_errored_track(client):
+    await _set_status(client, "error", "AcoustID lookup timed out")
+
+    resp = await client.post("/api/importer/pending/p1/reject")
+
+    assert resp.status_code == 200
+    assert resp.json()["status"] == "rejected"
+    assert not client.source.exists()
+
+
+async def test_reject_on_unknown_incoming_track_is_not_found(client):
+    resp = await client.post("/api/importer/pending/nope/reject")
+
+    assert resp.status_code == 404
+    assert resp.json()["detail"] == "Incoming track not found"
+
+
 async def test_undo_is_refused_for_an_incoming_track_that_was_not_rejected(client):
     resp = await client.post("/api/importer/pending/p1/undo-reject")
 

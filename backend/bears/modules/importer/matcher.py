@@ -24,6 +24,7 @@ from bears.core.metadata_apis import musicbrainz as musicbrainz_api
 from bears.core.tags import TrackTags, UnsupportedTagFormatError, read_tags
 from bears.modules.importer.models import PendingImport
 from bears.modules.importer.schemas import TrackCandidate
+from bears.modules.importer.status import IncomingStatus
 
 logger = logging.getLogger(__name__)
 
@@ -369,10 +370,10 @@ async def run_match_job(payload: dict) -> None:
         try:
             candidates = await gather_candidates(source_path, record_step)
             pending.candidates_json = json.dumps([c.model_dump() for c in candidates])
-            pending.status = "needs_review"
+            pending.status = IncomingStatus.NEEDS_REVIEW
         except Exception as exc:  # noqa: BLE001 - a match failure must not crash the worker
             logger.exception("matching failed for %s", source_path)
-            pending.status = "error"
+            pending.status = IncomingStatus.ERROR
             pending.error = str(exc)
         pending.matching_step = None
         await session.commit()

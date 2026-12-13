@@ -49,6 +49,7 @@ only applies to the 5 content modules themselves.
 | `models.py` | `Job` and `Setting` ORM models |
 | `jobs.py` | Persistent, in-process async job queue (no Redis/Celery) |
 | `pid.py` | Navidrome PID expression parser + impact checker — see `navidrome-pid.md` |
+| `tags.py` | `TrackTags` + reading/writing a file's tags via mutagen (incl. MusicBrainz IDs) and `pid_impact` — the Navidrome PID verdict for writing new tags onto an existing file |
 | `navidrome_client.py` | Subsonic API client (ping, trigger scan, ...) |
 | `files.py` | Atomic file write/move helpers, `cover.jpg` writer |
 | `library_layout.py` | Renders a library file path from a user-configurable template + tags, with path-escape sanitization |

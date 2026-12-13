@@ -39,11 +39,17 @@ async def client(session_maker):
         yield c
 
 
-async def _seed(session_maker, tmp_path, status: str, error: str | None = None) -> None:
+async def _seed(
+    session_maker, tmp_path, status: str, error: str | None = None, matching_step: str | None = None
+) -> None:
     source = tmp_path / "track.mp3"
     source.write_bytes(b"fake-audio")
     async with session_maker() as session:
-        session.add(PendingImport(id="p1", source_path=str(source), status=status, error=error))
+        session.add(
+            PendingImport(
+                id="p1", source_path=str(source), status=status, error=error, matching_step=matching_step
+            )
+        )
         await session.commit()
 
 
@@ -55,7 +61,7 @@ async def _drain_jobs() -> None:
 async def test_retry_on_errored_incoming_track_rematches_it(
     monkeypatch, tmp_path, session_maker, client
 ) -> None:
-    await _seed(session_maker, tmp_path, "error", "AcoustID lookup timed out")
+    await _seed(session_maker, tmp_path, "error", "AcoustID lookup timed out", matching_step="acoustid_lookup")
 
     async def fake_gather(path, record_step=None):
         return [TrackCandidate(source="itunes", confidence=0.9, title="Wave of Mutilation")]
@@ -68,6 +74,7 @@ async def test_retry_on_errored_incoming_track_rematches_it(
     body = response.json()
     assert body["status"] == "scanning"
     assert body["error"] is None
+    assert body["matching_step"] is None
 
     await _drain_jobs()
 

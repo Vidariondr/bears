@@ -39,14 +39,21 @@ export function LibraryTargetWarning({ trackId, candidateIndex, tagsOverride }: 
 
   if (!target?.exists) return null
 
-  const pidChanges = target.pid_changes === true
+  // pid_changes is null when the existing file's tags can't be read: the verdict is unknown.
+  const pidSafe = target.pid_changes === false
+  const verdict =
+    target.pid_changes === true
+      ? 'Replacing it would change its Navidrome PID, which can orphan favorites and playlists: '
+      : target.pid_changes === false
+        ? 'Replacing it keeps its Navidrome PID, so favorites and playlists are kept: '
+        : 'Whether replacing it changes its Navidrome PID is unknown: '
   return (
     <div
       role="status"
       className={`space-y-1 rounded border p-2 text-sm ${
-        pidChanges
-          ? 'border-red-700 text-red-700 dark:border-red-400 dark:text-red-400'
-          : 'border-bear-yellow-500 text-bear-brown-700 dark:border-bear-yellow-300 dark:text-bear-brown-100'
+        pidSafe
+          ? 'border-bear-yellow-500 text-bear-brown-700 dark:border-bear-yellow-300 dark:text-bear-brown-100'
+          : 'border-red-700 text-red-700 dark:border-red-400 dark:text-red-400'
       }`}
     >
       <p>
@@ -54,11 +61,10 @@ export function LibraryTargetWarning({ trackId, candidateIndex, tagsOverride }: 
         <code className="break-all text-xs">{target.target_path}</code>
       </p>
       <p className="text-xs">
-        {pidChanges
-          ? 'Replacing it would change its Navidrome PID, which can orphan favorites and playlists: '
-          : 'Replacing it keeps its Navidrome PID, so favorites and playlists are kept: '}
+        {verdict}
         {target.pid_reason}
       </p>
+      <p className="text-xs">Accept will ask you to confirm replacing it.</p>
     </div>
   )
 }

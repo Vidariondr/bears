@@ -1,5 +1,6 @@
 import asyncio
 import json
+from dataclasses import dataclass
 from datetime import UTC, datetime
 import logging
 from pathlib import Path
@@ -14,7 +15,6 @@ from bears.core.jobs import JobQueue
 from bears.core.library_layout import render_library_path
 from bears.core.navidrome_client import NavidromeClient
 from bears.core.settings_store import get_setting
-from bears.core.pid import PidImpact
 from bears.core.tags import TrackTags, UnsupportedTagFormatError, pid_impact, write_tags
 from bears.modules.importer.existing_album import annotate_existing_album, layout_tags
 from bears.modules.importer.matcher import (
@@ -26,6 +26,7 @@ from bears.modules.importer.matcher import (
 )
 from bears.modules.importer.models import PendingImport
 from bears.modules.importer.rejected_area import RETENTION, mark_rejected_now, rejected_location
+from bears.modules.importer.status import HANDLED_STATUSES, REJECTABLE_STATUSES, IncomingStatus
 from bears.modules.importer.schemas import (
     AcceptRequest,
     LibraryTargetOut,
@@ -41,11 +42,14 @@ class RetryNotAllowedError(Exception):
     """Retry was asked for an Incoming track whose matching didn't error."""
 
 
-# Statuses listed in Recently handled.
-HANDLED_STATUSES = ("accepted", "rejected")
+class RejectNotAllowedError(Exception):
+    """Reject was asked for an Incoming track that isn't awaiting review or errored."""
 
 
 class PidCollisionError(Exception):
+    """Accept would replace a file already in the library and wasn't forced. `reason` names the
+    target path and the Navidrome PID verdict (changes / doesn't change / unknown)."""
+
     def __init__(self, reason: str) -> None:
         self.reason = reason
         super().__init__(reason)
@@ -57,13 +61,13 @@ async def _layout_template(session: AsyncSession) -> str:
 
 def _to_out(pending: PendingImport, layout_template: str) -> PendingImportOut:
     candidates = [TrackCandidate(**c) for c in json.loads(pending.candidates_json)]
-    annotate_existing_album(candidates, settings.library_dir, layout_template, Path(pending.source_path))
-    # Only rows still awaiting review are rendered with existing_tags by the frontend; skip the
-    # blocking file read for accepted/rejected/missing/error rows, whose source_path may not
-    # even exist on disk any more.
-    existing_tags = (
-        read_existing_tags(Path(pending.source_path)).as_dict() if pending.status == "needs_review" else {}
-    )
+    # Existing album details and existing_tags only matter while a row awaits review; skip the
+    # blocking library-folder and file reads for every other row, whose source_path may not even
+    # exist on disk any more.
+    existing_tags: dict[str, Any] = {}
+    if pending.status == IncomingStatus.NEEDS_REVIEW:
+        annotate_existing_album(candidates, settings.library_dir, layout_template, Path(pending.source_path))
+        existing_tags = read_existing_tags(Path(pending.source_path)).as_dict()
     return PendingImportOut(
         id=pending.id,
         source_path=pending.source_path,
@@ -101,7 +105,7 @@ async def list_recently_handled(session: AsyncSession) -> list[PendingImportOut]
         select(PendingImport)
         .where(
             PendingImport.status.in_(HANDLED_STATUSES),
-            or_(PendingImport.handled_at.is_not(None), PendingImport.status == "accepted"),
+            or_(PendingImport.handled_at.is_not(None), PendingImport.status == IncomingStatus.ACCEPTED),
             handled_at >= cutoff,
         )
         .order_by(handled_at.desc())
@@ -120,13 +124,17 @@ async def reject_pending(session: AsyncSession, pending_id: str) -> PendingImpor
     pending = await session.get(PendingImport, pending_id)
     if pending is None:
         return None
+    if pending.status not in REJECTABLE_STATUSES:
+        raise RejectNotAllowedError(
+            f"only Incoming tracks awaiting review or errored can be rejected (status is '{pending.status}')"
+        )
     source = Path(pending.source_path)
     if source.is_file():
         destination = rejected_location(settings.import_dir, pending.id, source)
         atomic_move(source, destination)
         mark_rejected_now(destination)
         pending.rejected_path = str(destination)
-    pending.status = "rejected"
+    pending.status = IncomingStatus.REJECTED
     pending.handled_at = datetime.now(UTC)
     await session.commit()
     return _to_out(pending, await _layout_template(session))
@@ -142,7 +150,7 @@ async def undo_reject(session: AsyncSession, pending_id: str) -> PendingImportOu
     pending = await session.get(PendingImport, pending_id)
     if pending is None:
         return None
-    if pending.status != "rejected":
+    if pending.status != IncomingStatus.REJECTED:
         raise UndoRejectError("only a rejected Incoming track can be restored")
     if pending.rejected_path is None or not Path(pending.rejected_path).is_file():
         raise UndoRejectError("the rejected file is gone (deleted or purged after 7 days)")
@@ -156,7 +164,7 @@ async def undo_reject(session: AsyncSession, pending_id: str) -> PendingImportOu
         rejected.parent.rmdir()  # the per-track folder in the rejected area, now empty
     except OSError:
         pass
-    pending.status = "error" if pending.error else "needs_review"
+    pending.status = IncomingStatus.ERROR if pending.error else IncomingStatus.NEEDS_REVIEW
     pending.rejected_path = None
     pending.handled_at = None
     await session.commit()
@@ -169,10 +177,11 @@ async def retry_pending(session: AsyncSession, pending_id: str, job_queue: JobQu
     pending = await session.get(PendingImport, pending_id)
     if pending is None:
         return None
-    if pending.status != "error":
+    if pending.status != IncomingStatus.ERROR:
         raise RetryNotAllowedError(f"only errored Incoming tracks can be retried (status is '{pending.status}')")
-    pending.status = "scanning"
+    pending.status = IncomingStatus.SCANNING
     pending.error = None
+    pending.matching_step = None
     await session.commit()
     await job_queue.enqueue(
         "importer.match", {"pending_import_id": pending.id, "source_path": pending.source_path}
@@ -199,9 +208,28 @@ async def search_candidates(session: AsyncSession, pending_id: str, query: str) 
     return _to_out(pending, await _layout_template(session))
 
 
+@dataclass(frozen=True)
+class LibraryCollision:
+    """A library file already sits where Accept would put the Incoming track. `pid_changes` is
+    the Navidrome PID verdict for replacing it: True / False, or None when unknown (the existing
+    file's tags can't be read)."""
+
+    target_path: Path
+    pid_changes: bool | None
+    pid_reason: str
+
+    def message(self) -> str:
+        verdict = {
+            True: "replacing it changes its Navidrome PID",
+            False: "replacing it doesn't change its Navidrome PID",
+            None: "whether replacing it changes its Navidrome PID is unknown",
+        }[self.pid_changes]
+        return f"A track already exists in your library at {self.target_path}; {verdict} ({self.pid_reason})."
+
+
 async def _resolve_library_target(
     session: AsyncSession, pending: PendingImport, body: LibraryTargetRequest
-) -> tuple[TrackTags, Path, PidImpact | None]:
+) -> tuple[TrackTags, Path, LibraryCollision | None]:
     """The final tags, rendered library path, and (if a file already sits there) the Navidrome
     PID verdict for replacing it. Shared by the pre-Accept check and Accept itself so the
     warning the user sees and the conflict Accept raises can never disagree."""
@@ -226,12 +254,14 @@ async def _resolve_library_target(
     # have a Persistent ID for (Navidrome PID rule, CLAUDE.md).
     try:
         impact = pid_impact(target_path, final_tags)
+        collision = LibraryCollision(target_path, impact.changes, impact.reason)
     except UnsupportedTagFormatError as exc:
-        impact = PidImpact(
-            changes=True,
-            reason=f"can't read the existing library file's tags to check its Navidrome PID: {exc}",
+        collision = LibraryCollision(
+            target_path,
+            None,
+            f"unknown: can't read the existing library file's tags to check its Navidrome PID ({exc})",
         )
-    return final_tags, target_path, impact
+    return final_tags, target_path, collision
 
 
 async def check_library_target(
@@ -242,12 +272,12 @@ async def check_library_target(
     pending = await session.get(PendingImport, pending_id)
     if pending is None:
         return None
-    _, target_path, impact = await _resolve_library_target(session, pending, body)
+    _, target_path, collision = await _resolve_library_target(session, pending, body)
     return LibraryTargetOut(
         target_path=str(target_path),
-        exists=impact is not None,
-        pid_changes=impact.changes if impact is not None else None,
-        pid_reason=impact.reason if impact is not None else None,
+        exists=collision is not None,
+        pid_changes=collision.pid_changes if collision is not None else None,
+        pid_reason=collision.pid_reason if collision is not None else None,
     )
 
 
@@ -259,14 +289,16 @@ async def accept_pending(
         return None
 
     source_path = Path(pending.source_path)
-    final_tags, target_path, impact = await _resolve_library_target(session, pending, body)
-    if impact is not None and impact.changes and not body.force:
-        raise PidCollisionError(impact.reason)
+    final_tags, target_path, collision = await _resolve_library_target(session, pending, body)
+    # Replacing a library track always needs explicit confirmation, whatever the PID verdict:
+    # the inline warning can be missed (spec story 40).
+    if collision is not None and not body.force:
+        raise PidCollisionError(collision.message())
 
     write_tags(source_path, final_tags)
     atomic_move(source_path, target_path)
 
-    pending.status = "accepted"
+    pending.status = IncomingStatus.ACCEPTED
     pending.chosen_index = body.candidate_index
     pending.final_tags_json = json.dumps(final_tags.as_dict())
     pending.library_path = str(target_path)

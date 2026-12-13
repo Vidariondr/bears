@@ -4,6 +4,7 @@ from sqlalchemy import DateTime, Integer, String, Text
 from sqlalchemy.orm import Mapped, mapped_column
 
 from bears.core.models import Base
+from bears.modules.importer.status import IncomingStatus
 
 
 class PendingImport(Base):
@@ -15,7 +16,7 @@ class PendingImport(Base):
 
     id: Mapped[str] = mapped_column(String, primary_key=True)
     source_path: Mapped[str] = mapped_column(String, index=True)
-    status: Mapped[str] = mapped_column(String, default="scanning")
+    status: Mapped[str] = mapped_column(String, default=IncomingStatus.SCANNING)
     candidates_json: Mapped[str] = mapped_column(Text, default="[]")
     chosen_index: Mapped[int | None] = mapped_column(Integer, nullable=True)
     error: Mapped[str | None] = mapped_column(Text, nullable=True)

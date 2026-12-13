@@ -16,7 +16,12 @@ from bears.modules.importer.schemas import (
     PendingImportOut,
     SearchRequest,
 )
-from bears.modules.importer.service import PidCollisionError, RetryNotAllowedError, UndoRejectError
+from bears.modules.importer.service import (
+    PidCollisionError,
+    RejectNotAllowedError,
+    RetryNotAllowedError,
+    UndoRejectError,
+)
 
 router = APIRouter(prefix="/api/importer", tags=["importer"])
 
@@ -63,7 +68,7 @@ async def list_pending(
 async def get_pending(pending_id: str, session: AsyncSession = Depends(get_session)) -> PendingImportOut:
     result = await service.get_pending(session, pending_id)
     if result is None:
-        raise HTTPException(status_code=404, detail="pending import not found")
+        raise HTTPException(status_code=404, detail="Incoming track not found")
     return result
 
 
@@ -77,7 +82,7 @@ async def check_library_target(
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
     if result is None:
-        raise HTTPException(status_code=404, detail="pending import not found")
+        raise HTTPException(status_code=404, detail="Incoming track not found")
     return result
 
 
@@ -94,7 +99,7 @@ async def accept_pending(
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
     if result is None:
-        raise HTTPException(status_code=404, detail="pending import not found")
+        raise HTTPException(status_code=404, detail="Incoming track not found")
     return result
 
 
@@ -104,7 +109,7 @@ async def search_pending(
 ) -> PendingImportOut:
     result = await service.search_candidates(session, pending_id, body.query)
     if result is None:
-        raise HTTPException(status_code=404, detail="pending import not found")
+        raise HTTPException(status_code=404, detail="Incoming track not found")
     return result
 
 
@@ -112,9 +117,12 @@ async def search_pending(
 async def reject_pending(
     pending_id: str, session: AsyncSession = Depends(get_session)
 ) -> PendingImportOut:
-    result = await service.reject_pending(session, pending_id)
+    try:
+        result = await service.reject_pending(session, pending_id)
+    except RejectNotAllowedError as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
     if result is None:
-        raise HTTPException(status_code=404, detail="pending import not found")
+        raise HTTPException(status_code=404, detail="Incoming track not found")
     return result
 
 
@@ -127,7 +135,7 @@ async def retry_pending(
     except RetryNotAllowedError as exc:
         raise HTTPException(status_code=409, detail=str(exc)) from exc
     if result is None:
-        raise HTTPException(status_code=404, detail="pending import not found")
+        raise HTTPException(status_code=404, detail="Incoming track not found")
     return result
 
 
@@ -138,7 +146,7 @@ async def undo_reject(pending_id: str, session: AsyncSession = Depends(get_sessi
     except UndoRejectError as exc:
         raise HTTPException(status_code=409, detail=str(exc)) from exc
     if result is None:
-        raise HTTPException(status_code=404, detail="pending import not found")
+        raise HTTPException(status_code=404, detail="Incoming track not found")
     return result
 
 
@@ -157,7 +165,7 @@ async def stream_pending_audio(
     Range requests (206) so the player can seek."""
     pending = await session.get(PendingImport, pending_id)
     if pending is None:
-        raise HTTPException(status_code=404, detail="pending import not found")
+        raise HTTPException(status_code=404, detail="Incoming track not found")
     path = Path(pending.source_path).resolve()
     if not path.is_relative_to(settings.import_dir.resolve()) or not path.is_file():
         raise HTTPException(status_code=404, detail="audio file not found")

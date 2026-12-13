@@ -208,9 +208,17 @@ async def test_reimport_changing_only_the_title_of_a_musicbrainz_tagged_track_is
     # simulate a re-import that lands on it with a corrected title.
     monkeypatch.setattr(service, "render_library_path", lambda library_dir, template, tags: target_path)
 
-    result = await service.accept_pending(
-        session, "p1", AcceptRequest(candidate_index=0, tags_override={"title": "Wave of Mutilation (UK Surf)"})
-    )
+    body = AcceptRequest(candidate_index=0, tags_override={"title": "Wave of Mutilation (UK Surf)"})
+
+    target = await service.check_library_target(session, "p1", body)
+    assert target.exists is True
+    assert target.pid_changes is False
+
+    # A library track is still being replaced, so Accept asks for confirmation first.
+    with pytest.raises(PidCollisionError):
+        await service.accept_pending(session, "p1", body)
+
+    result = await service.accept_pending(session, "p1", body.model_copy(update={"force": True}))
 
     assert result.status == "accepted"
     assert not source_path.exists()

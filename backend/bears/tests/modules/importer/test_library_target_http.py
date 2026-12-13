@@ -186,3 +186,64 @@ async def test_unknown_incoming_track_is_not_found(client):
     response = await _check(client, candidate_index=0)
 
     assert response.status_code == 404
+    assert response.json()["detail"] == "Incoming track not found"
+
+
+async def test_accept_on_a_pid_safe_collision_still_needs_confirmation(client, incoming, library_track):
+    # Year isn't part of the default track PID expression, so the PID is safe, but a library
+    # track is still being replaced: Accept must not do that without force.
+    body = {"candidate_index": 1, "tags_override": {"year": 1989}}
+
+    conflict = await client.post("/api/importer/pending/p1/accept", json=body)
+    assert conflict.status_code == 409
+    detail = conflict.json()["detail"]
+    assert str(library_track) in detail
+    assert "doesn't change" in detail
+    assert incoming.exists()
+    assert read_tags(library_track) == LIBRARY_TAGS
+
+    forced = await client.post("/api/importer/pending/p1/accept", json={**body, "force": True})
+    assert forced.status_code == 200
+    assert not incoming.exists()
+    assert read_tags(library_track).year == 1989
+
+
+async def test_accept_conflict_detail_says_when_the_pid_changes(client, incoming, library_track):
+    body = {"candidate_index": 1, "tags_override": {"musicbrainz_trackid": OTHER_MB_TRACK_ID}}
+
+    conflict = await client.post("/api/importer/pending/p1/accept", json=body)
+
+    detail = conflict.json()["detail"]
+    assert str(library_track) in detail
+    assert "changes" in detail
+    assert "doesn't change" not in detail
+
+
+async def test_unreadable_library_file_gives_an_unknown_pid_verdict(client, incoming, library_dir):
+    target = library_dir / "Pixies" / "Doolittle" / "03 - Wave of Mutilation.mp3"
+    target.parent.mkdir(parents=True)
+    target.write_bytes(b"not really audio")
+
+    check = (await _check(client, candidate_index=1)).json()
+    assert check["exists"] is True
+    assert check["pid_changes"] is None
+    assert "unknown" in check["pid_reason"]
+    assert "would change" not in check["pid_reason"]
+
+    conflict = await client.post("/api/importer/pending/p1/accept", json={"candidate_index": 1})
+    assert conflict.status_code == 409
+    assert "unknown" in conflict.json()["detail"]
+    assert incoming.exists()
+
+
+async def test_handled_tracks_are_served_without_existing_album_details(client, incoming, library_track):
+    # After Accept the Candidate's album folder exists, but a handled row is no longer being
+    # reviewed, so it isn't annotated with Existing album details (no library folder reads).
+    await client.post("/api/importer/pending/p1/accept", json={"candidate_index": 1, "force": True})
+
+    handled = (await client.get("/api/importer/handled")).json()
+
+    assert [t["id"] for t in handled] == ["p1"]
+    candidate = handled[0]["candidates"][1]
+    assert candidate["fits_existing_album"] is False
+    assert candidate["existing_album_tracks"] is None

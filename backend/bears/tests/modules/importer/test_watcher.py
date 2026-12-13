@@ -104,6 +104,8 @@ async def test_rejected_file_is_not_redetected(monkeypatch, tmp_path, session_ma
     [row] = await _rows(session_maker)
 
     async with session_maker() as session:
+        (await session.get(PendingImport, row.id)).status = "needs_review"  # matching finished
+        await session.commit()
         await service.reject_pending(session, row.id)
 
     for _ in range(3):

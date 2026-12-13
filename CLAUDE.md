@@ -68,30 +68,34 @@ cd frontend && pnpm build   # TS type-check; no frontend test suite yet
   `library.layout_template`.
 - `bears.core.library_layout.render_library_path` — renders a library file path from that
   template + tags, with path-escape sanitization.
-- **`importer` module, fully implemented**: `watcher.py` polls the import folder and creates a
-  `PendingImport` row + enqueues an `importer.match` job per new settled file, and reconciles
-  rows whose source file disappeared to `"missing"`. `matcher.py` fingerprints via AcoustID →
-  MusicBrainz, supplements with iTunes/Deezer text search (with cover art), falls back to a
-  filename-parsed candidate, and finally a tags-only candidate, checking album-fit against the
-  library folder directly. `service.py` handles accept/reject — `accept` uses
-  `core.pid.check_pid_impact` on re-import collisions, writes tags (including
-  `musicbrainz_trackid`/`albumid`, with TXXX/freeform-atom registration for MP3/M4A), triggers a
-  best-effort Navidrome rescan, and moves the file into the library (with an `EXDEV` copy+delete
-  fallback for cross-volume moves in Docker). Frontend has a review page (`/importer` — tag
-  comparison, cover art, candidate picker, manual tag-edit overrides, on-demand manual search
-  against iTunes/Deezer/MusicBrainz, manual rescan button) and a Settings page (`/settings`,
-  outside the module nav since it's cross-cutting). Manual search (`matcher.search_*_candidates`
-  + `matcher.dedupe_merge`, `POST /api/importer/pending/{id}/search`) appends results to a
-  row's existing candidates without ever re-sorting them, since `accept` indexes into that list
-  by raw position.
-- Verified working end-to-end: `uv run pytest` (51 tests), `pnpm build`, and manual runs against
-  real downloads/metadata/Navidrome. Known pre-existing limitation: WAVE/AIFF get no easy tag
-  wrapper from mutagen regardless of field.
+- `bears.core.tags` — `TrackTags` (Candidate field names), `read_tags`/`write_tags` (incl.
+  MusicBrainz IDs) and `pid_impact`, which feeds real file tags into `core.pid` (this fixed the
+  old importer bug where the MBID was never read, so PID verdicts were wrong).
+- **`importer` module** (terms in `GLOSSARY.md`; Incoming track states in
+  `modules/importer/status.py`):
+  - `watcher.py` polls the import folder, creates an Incoming track (`PendingImport` row) per
+    settled file + enqueues `importer.match`, marks rows whose file vanished `missing`, ignores
+    and purges the rejected area.
+  - `matcher.py`: AcoustID → MusicBrainz, iTunes/Deezer text search, filename and tags-only
+    fallbacks; records the current matching step (shown while matching). Manual search appends
+    to the Candidate list, which is never re-sorted (Accept indexes it by position).
+  - Review UI (`/importer`): list + detail, Candidate list with Existing album badge, tag
+    comparison, manual edit, cover art, in-browser playback, No match / error states with Retry.
+  - Existing album: the Candidate's album folder per the layout template, with its track list
+    and a track-number-taken warning (computed at serve time, only for rows awaiting review).
+  - Accept: inline "already in your library" warning with the PID verdict (changes / doesn't
+    change / unknown); any collision at the target path is a 409 until "Replace anyway"
+    (`force`). Writes tags, moves into the library, best-effort Navidrome rescan, records final
+    tags + library path. WAVE/AIFF accept → 422 (mutagen has no easy tags for them).
+  - Reject (awaiting review or error only) moves the file to `<import>/.rejected/`, purged after
+    7 days; Undo restores it. Recently handled lists accepts/rejects from the last 7 days.
+- Verified: `uv run pytest` (125 tests), `pnpm build`, manual runs against real
+  downloads/Navidrome.
 
 **Next step**: continue improving `importer` based on real-world testing, before moving on to
 `tag_editor`. The user exercises it by hand against a real Navidrome instance and reports back
 what breaks or feels wrong — treat that feedback as the actual backlog rather than guessing at
-polish up front.
+polish up front. Known follow-ups live in `.scratch/importer-backlog/`.
 
 `tag_editor` is the module after that — it's the more central consumer of
 `core.pid.check_pid_impact`, since moving an existing library track is exactly the
