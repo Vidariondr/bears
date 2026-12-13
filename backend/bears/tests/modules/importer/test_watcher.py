@@ -80,3 +80,72 @@ async def test_poll_does_not_touch_terminal_status_rows(monkeypatch, tmp_path, s
     async with session_maker() as session:
         row = await session.get(PendingImport, "p3")
         assert row.status == "rejected"
+
+
+async def _rows(session_maker) -> list[PendingImport]:
+    from sqlalchemy import select
+
+    async with session_maker() as session:
+        return list((await session.execute(select(PendingImport))).scalars())
+
+
+async def test_rejected_file_is_not_redetected(monkeypatch, tmp_path, session_maker) -> None:
+    from bears.core import jobs as jobs_module
+    from bears.modules.importer import service
+
+    monkeypatch.setattr(watcher_module, "async_session", session_maker)
+    monkeypatch.setattr(jobs_module, "async_session", session_maker)
+    monkeypatch.setattr(watcher_module.settings, "import_dir", tmp_path)
+    (tmp_path / "wrong-song.mp3").write_bytes(b"fake-audio")
+
+    watcher = ImportWatcher(JobQueue())
+    await watcher.poll_once()
+    await watcher.poll_once()  # size settled -> Incoming track created
+    [row] = await _rows(session_maker)
+
+    async with session_maker() as session:
+        await service.reject_pending(session, row.id)
+
+    for _ in range(3):
+        await watcher.poll_once()
+
+    rows = await _rows(session_maker)
+    assert [(r.id, r.status) for r in rows] == [(row.id, "rejected")]
+
+
+async def test_files_in_the_rejected_area_are_ignored(monkeypatch, tmp_path, session_maker) -> None:
+    monkeypatch.setattr(watcher_module, "async_session", session_maker)
+    monkeypatch.setattr(watcher_module.settings, "import_dir", tmp_path)
+    rejected = tmp_path / ".rejected" / "abc" / "bad-rip.flac"
+    rejected.parent.mkdir(parents=True)
+    rejected.write_bytes(b"fake-audio")
+
+    watcher = ImportWatcher(JobQueue())
+    for _ in range(3):
+        await watcher.poll_once()
+
+    assert await _rows(session_maker) == []
+    assert rejected.exists()
+
+
+async def test_rejected_files_older_than_7_days_are_deleted(monkeypatch, tmp_path, session_maker) -> None:
+    import os
+    import time
+
+    monkeypatch.setattr(watcher_module, "async_session", session_maker)
+    monkeypatch.setattr(watcher_module.settings, "import_dir", tmp_path)
+    old = tmp_path / ".rejected" / "old" / "old.flac"
+    recent = tmp_path / ".rejected" / "recent" / "recent.flac"
+    for path in (old, recent):
+        path.parent.mkdir(parents=True)
+        path.write_bytes(b"fake-audio")
+    eight_days_ago = time.time() - 8 * 24 * 3600
+    os.utime(old, (eight_days_ago, eight_days_ago))
+    six_days_ago = time.time() - 6 * 24 * 3600
+    os.utime(recent, (six_days_ago, six_days_ago))
+
+    await ImportWatcher(JobQueue()).poll_once()
+
+    assert not old.exists()
+    assert not old.parent.exists()
+    assert recent.exists()

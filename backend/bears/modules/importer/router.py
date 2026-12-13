@@ -9,7 +9,7 @@ from bears.core.db import get_session
 from bears.modules.importer import service
 from bears.modules.importer.models import PendingImport
 from bears.modules.importer.schemas import AcceptRequest, PendingImportOut, SearchRequest
-from bears.modules.importer.service import PidCollisionError
+from bears.modules.importer.service import PidCollisionError, UndoRejectError
 
 router = APIRouter(prefix="/api/importer", tags=["importer"])
 
@@ -93,6 +93,23 @@ async def reject_pending(
     if result is None:
         raise HTTPException(status_code=404, detail="pending import not found")
     return result
+
+
+@router.post("/pending/{pending_id}/undo-reject")
+async def undo_reject(pending_id: str, session: AsyncSession = Depends(get_session)) -> PendingImportOut:
+    try:
+        result = await service.undo_reject(session, pending_id)
+    except UndoRejectError as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
+    if result is None:
+        raise HTTPException(status_code=404, detail="pending import not found")
+    return result
+
+
+@router.get("/handled")
+async def list_recently_handled(session: AsyncSession = Depends(get_session)) -> list[PendingImportOut]:
+    """Recently handled: Incoming tracks accepted or rejected in the last 7 days."""
+    return await service.list_recently_handled(session)
 
 
 @router.get("/pending/{pending_id}/audio")

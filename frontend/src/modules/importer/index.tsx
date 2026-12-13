@@ -1,14 +1,22 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import { getImporterStatus, listPending, rescanImportFolder, type PendingImport } from './api'
+import {
+  getImporterStatus,
+  listPending,
+  listRecentlyHandled,
+  rescanImportFolder,
+  type PendingImport,
+} from './api'
 import { DetailPanel } from './DetailPanel'
 import { IncomingList } from './IncomingList'
 import { incomingState, nextAwaitingReview, orderIncoming } from './incomingOrder'
+import { RecentlyHandled } from './RecentlyHandled'
 import { BUTTON_SECONDARY } from './tagFields'
 
 const POLL_INTERVAL_MS = 5000
 
 export default function ImporterPage() {
   const [pending, setPending] = useState<PendingImport[] | null>(null)
+  const [handled, setHandled] = useState<PendingImport[]>([])
   const [selectedId, setSelectedId] = useState<string | null>(null)
   // Selected Candidate index per Incoming track; safe to keep across refreshes because the
   // Candidate list is append-only.
@@ -19,7 +27,9 @@ export default function ImporterPage() {
 
   const refresh = useCallback(async () => {
     try {
-      setPending(await listPending())
+      const [pendingList, handledList] = await Promise.all([listPending(), listRecentlyHandled()])
+      setPending(pendingList)
+      setHandled(handledList)
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err))
     }
@@ -115,7 +125,7 @@ export default function ImporterPage() {
         )}
       </div>
 
-      {/* Ticket 05: collapsible "Recently handled" section goes here. */}
+      <RecentlyHandled tracks={handled} onRestored={refresh} />
     </section>
   )
 }
