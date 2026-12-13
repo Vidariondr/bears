@@ -24,6 +24,7 @@ export type PendingImport = {
   candidates: TrackCandidate[]
   chosen_index: number | null
   error: string | null
+  matching_step: string | null
   existing_tags: Record<string, string>
   created_at: string
   updated_at: string
