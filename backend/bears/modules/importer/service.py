@@ -12,6 +12,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from bears.config import settings
 from bears.core.files import atomic_move
+from bears.core.jobs import JobQueue
 from bears.core.library_layout import render_library_path
 from bears.core.navidrome_client import NavidromeClient
 from bears.core.pid import check_pid_impact, parse_pid_expression
@@ -54,6 +55,10 @@ _WRITABLE_EASY_KEYS = {
     "musicbrainz_trackid": "musicbrainz_trackid",
     "musicbrainz_albumid": "musicbrainz_albumid",
 }
+
+
+class RetryNotAllowedError(Exception):
+    """Retry was asked for an Incoming track whose matching didn't error."""
 
 
 class PidCollisionError(Exception):
@@ -112,6 +117,23 @@ async def reject_pending(session: AsyncSession, pending_id: str) -> PendingImpor
         return None
     pending.status = "rejected"
     await session.commit()
+    return _to_out(pending)
+
+
+async def retry_pending(session: AsyncSession, pending_id: str, job_queue: JobQueue) -> PendingImportOut | None:
+    """Re-run matching for an errored Incoming track: clears the error, puts it back to
+    still-matching, and re-enqueues the match job. Refused for any other state."""
+    pending = await session.get(PendingImport, pending_id)
+    if pending is None:
+        return None
+    if pending.status != "error":
+        raise RetryNotAllowedError(f"only errored Incoming tracks can be retried (status is '{pending.status}')")
+    pending.status = "scanning"
+    pending.error = None
+    await session.commit()
+    await job_queue.enqueue(
+        "importer.match", {"pending_import_id": pending.id, "source_path": pending.source_path}
+    )
     return _to_out(pending)
 
 
