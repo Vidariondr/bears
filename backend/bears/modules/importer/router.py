@@ -5,7 +5,7 @@ from bears.config import settings
 from bears.core.db import get_session
 from bears.modules.importer import service
 from bears.modules.importer.schemas import AcceptRequest, PendingImportOut, SearchRequest
-from bears.modules.importer.service import PidCollisionError
+from bears.modules.importer.service import PidCollisionError, RetryNotAllowedError
 
 router = APIRouter(prefix="/api/importer", tags=["importer"])
 
@@ -70,6 +70,19 @@ async def reject_pending(
     pending_id: str, session: AsyncSession = Depends(get_session)
 ) -> PendingImportOut:
     result = await service.reject_pending(session, pending_id)
+    if result is None:
+        raise HTTPException(status_code=404, detail="pending import not found")
+    return result
+
+
+@router.post("/pending/{pending_id}/retry")
+async def retry_pending(
+    pending_id: str, request: Request, session: AsyncSession = Depends(get_session)
+) -> PendingImportOut:
+    try:
+        result = await service.retry_pending(session, pending_id, request.app.state.job_queue)
+    except RetryNotAllowedError as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
     if result is None:
         raise HTTPException(status_code=404, detail="pending import not found")
     return result
