@@ -1,4 +1,5 @@
 import type { PendingImport } from './api'
+import { AudioPlayer } from './AudioPlayer'
 import { displayName, incomingState } from './incomingOrder'
 import { ReviewPanel } from './ReviewPanel'
 
@@ -22,7 +23,7 @@ export function DetailPanel({ track, selectedCandidate, onSelectCandidate, onTra
         </p>
       </header>
 
-      {/* Ticket 07: audio player for the Incoming track goes here. */}
+      <AudioPlayer key={track.id} track={track} />
 
       {state === 'awaiting_review' && (
         <ReviewPanel
