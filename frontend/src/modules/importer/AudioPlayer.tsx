@@ -5,6 +5,25 @@ import { BUTTON_SECONDARY } from './tagFields'
 /** Browsers can't decode AIFF, so don't render a player that would just sit there silent. */
 const UNPLAYABLE_EXTENSIONS = ['.aif', '.aiff', '.aifc']
 
+const VOLUME_KEY = 'bears.importer.volume'
+
+function loadVolume(): number {
+  try {
+    const v = Number(localStorage.getItem(VOLUME_KEY))
+    return localStorage.getItem(VOLUME_KEY) !== null && v >= 0 && v <= 1 ? v : 1
+  } catch {
+    return 1
+  }
+}
+
+function saveVolume(v: number) {
+  try {
+    localStorage.setItem(VOLUME_KEY, String(v))
+  } catch {
+    // Private mode or blocked storage: volume just won't be remembered.
+  }
+}
+
 function isPreviewable(sourcePath: string): boolean {
   const lower = sourcePath.toLowerCase()
   return !UNPLAYABLE_EXTENSIONS.some((ext) => lower.endsWith(ext))
@@ -20,9 +39,9 @@ function formatTime(seconds: number): string {
 type Props = { track: PendingImport }
 
 /**
- * Play/pause + seek bar for an Incoming track. Render it with `key={track.id}`: switching
- * Incoming track then remounts it, and the unmount cleanup pauses the old element (a detached
- * <audio> would otherwise keep playing).
+ * Play/pause, seek and volume for an Incoming track. DetailPanel is keyed by track id, so switching
+ * Incoming track remounts this, and the unmount cleanup pauses the old element (a detached <audio>
+ * would otherwise keep playing). Volume is remembered across tracks.
  */
 export function AudioPlayer({ track }: Props) {
   const audioRef = useRef<HTMLAudioElement>(null)
@@ -30,6 +49,11 @@ export function AudioPlayer({ track }: Props) {
   const [currentTime, setCurrentTime] = useState(0)
   const [duration, setDuration] = useState(0)
   const [failed, setFailed] = useState(false)
+  const [volume, setVolume] = useState(loadVolume)
+
+  useEffect(() => {
+    if (audioRef.current) audioRef.current.volume = volume
+  }, [volume])
 
   useEffect(() => {
     const audio = audioRef.current
@@ -91,6 +115,21 @@ export function AudioPlayer({ track }: Props) {
         }}
       />
       <span className="w-10 text-xs tabular-nums text-bear-brown-300">{formatTime(duration)}</span>
+      <input
+        type="range"
+        aria-label="Volume"
+        title="Volume"
+        className="w-20 accent-bear-yellow-500"
+        min={0}
+        max={1}
+        step={0.05}
+        value={volume}
+        onChange={(e) => {
+          const v = Number(e.target.value)
+          setVolume(v)
+          saveVolume(v)
+        }}
+      />
     </div>
   )
 }

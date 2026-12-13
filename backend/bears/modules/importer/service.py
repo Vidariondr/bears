@@ -219,12 +219,19 @@ class LibraryCollision:
     pid_reason: str
 
     def message(self) -> str:
+        """User-facing text for the 409; the technical `pid_reason` stays out of it."""
         verdict = {
-            True: "replacing it changes its Navidrome PID",
-            False: "replacing it doesn't change its Navidrome PID",
-            None: "whether replacing it changes its Navidrome PID is unknown",
+            True: (
+                "Replacing it makes Navidrome treat it as a new track, so its favorites, ratings and "
+                "playlist entries will be lost."
+            ),
+            False: "Replacing it is safe: favorites, ratings and playlists carry over.",
+            None: (
+                "Bears couldn't read the existing file, so it can't tell whether favorites, ratings and "
+                "playlists will carry over."
+            ),
         }[self.pid_changes]
-        return f"A track already exists in your library at {self.target_path}; {verdict} ({self.pid_reason})."
+        return f"This track is already in your library at {self.target_path}. {verdict}"
 
 
 async def _resolve_library_target(

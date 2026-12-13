@@ -97,8 +97,7 @@ export default function ImporterPage() {
         </button>
       </div>
       <p className="text-bear-brown-500">
-        Incoming tracks from the import folder, matched against AcoustID/MusicBrainz/iTunes/Deezer. Pick a
-        Candidate and check the proposed tags before you Accept.
+        New tracks from your import folder. Listen, pick the right tags, and add them to your library.
       </p>
 
       {acoustidEnabled === false && (
@@ -114,6 +113,7 @@ export default function ImporterPage() {
         <IncomingList tracks={incoming} selectedId={selected?.id ?? null} onSelect={setSelectedId} />
         {selected ? (
           <DetailPanel
+            key={selected.id}
             track={selected}
             selectedCandidate={selectedCandidate[selected.id] ?? 0}
             onSelectCandidate={(i) => setSelectedCandidate((prev) => ({ ...prev, [selected.id]: i }))}

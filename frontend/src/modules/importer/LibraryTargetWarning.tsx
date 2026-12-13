@@ -10,8 +10,8 @@ type Props = {
 
 /**
  * Inline "already in your library" warning shown before Accept, with the Navidrome PID verdict
- * for replacing the existing file. Accept itself still refuses PID-changing replacements until
- * the user confirms "Replace anyway"; this makes the collision visible while choosing.
+ * for replacing the existing file in plain words (the technical reason is a tooltip). Accept itself
+ * still asks for "Replace anyway"; this makes the collision visible while choosing.
  */
 export function LibraryTargetWarning({ trackId, candidateIndex, tagsOverride }: Props) {
   const [target, setTarget] = useState<LibraryTarget | null>(null)
@@ -43,10 +43,10 @@ export function LibraryTargetWarning({ trackId, candidateIndex, tagsOverride }: 
   const pidSafe = target.pid_changes === false
   const verdict =
     target.pid_changes === true
-      ? 'Replacing it would change its Navidrome PID, which can orphan favorites and playlists: '
+      ? 'Replacing it makes Navidrome treat it as a new track, so its favorites, ratings and playlist entries will be lost.'
       : target.pid_changes === false
-        ? 'Replacing it keeps its Navidrome PID, so favorites and playlists are kept: '
-        : 'Whether replacing it changes its Navidrome PID is unknown: '
+        ? 'Replacing it is safe: favorites, ratings and playlists carry over.'
+        : "Bears couldn't read the existing file, so it can't tell whether favorites, ratings and playlists will carry over."
   return (
     <div
       role="status"
@@ -57,14 +57,12 @@ export function LibraryTargetWarning({ trackId, candidateIndex, tagsOverride }: 
       }`}
     >
       <p>
-        This track already exists in your library at{' '}
+        This track is already in your library at{' '}
         <code className="break-all text-xs">{target.target_path}</code>
       </p>
-      <p className="text-xs">
+      <p className="text-xs" title={target.pid_reason ?? undefined}>
         {verdict}
-        {target.pid_reason}
       </p>
-      <p className="text-xs">Accept will ask you to confirm replacing it.</p>
     </div>
   )
 }

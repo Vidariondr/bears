@@ -25,11 +25,10 @@ export function DetailPanel({ track, selectedCandidate, onSelectCandidate, onTra
         </p>
       </header>
 
-      <AudioPlayer key={track.id} track={track} />
+      <AudioPlayer track={track} />
 
       {state === 'awaiting_review' && (
         <ReviewPanel
-          key={track.id}
           track={track}
           selectedIndex={selectedCandidate}
           onSelectCandidate={onSelectCandidate}
@@ -39,7 +38,7 @@ export function DetailPanel({ track, selectedCandidate, onSelectCandidate, onTra
       )}
 
       {state === 'error' && (
-        <ErrorPanel key={track.id} track={track} onTrackUpdated={onTrackUpdated} onHandled={onHandled} />
+        <ErrorPanel track={track} onTrackUpdated={onTrackUpdated} onHandled={onHandled} />
       )}
 
       {state === 'matching' && <p className="text-sm text-bear-brown-300">{matchingStepText(track)}</p>}

@@ -198,7 +198,7 @@ async def test_accept_on_a_pid_safe_collision_still_needs_confirmation(client, i
     assert conflict.status_code == 409
     detail = conflict.json()["detail"]
     assert str(library_track) in detail
-    assert "doesn't change" in detail
+    assert "is safe" in detail
     assert incoming.exists()
     assert read_tags(library_track) == LIBRARY_TAGS
 
@@ -215,8 +215,8 @@ async def test_accept_conflict_detail_says_when_the_pid_changes(client, incoming
 
     detail = conflict.json()["detail"]
     assert str(library_track) in detail
-    assert "changes" in detail
-    assert "doesn't change" not in detail
+    assert "will be lost" in detail
+    assert "is safe" not in detail
 
 
 async def test_unreadable_library_file_gives_an_unknown_pid_verdict(client, incoming, library_dir):
@@ -232,7 +232,7 @@ async def test_unreadable_library_file_gives_an_unknown_pid_verdict(client, inco
 
     conflict = await client.post("/api/importer/pending/p1/accept", json={"candidate_index": 1})
     assert conflict.status_code == 409
-    assert "unknown" in conflict.json()["detail"]
+    assert "couldn't read" in conflict.json()["detail"]
     assert incoming.exists()
 
 
