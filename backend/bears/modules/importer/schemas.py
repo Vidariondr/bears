@@ -30,6 +30,9 @@ class PendingImportOut(BaseModel):
     candidates: list[TrackCandidate]
     chosen_index: int | None
     error: str | None
+    # "fingerprinting" | "acoustid_lookup" | "musicbrainz_lookup" | "itunes_search" |
+    # "deezer_search" while matching runs; None otherwise.
+    matching_step: str | None = None
     existing_tags: dict[str, str] = {}
     created_at: datetime
     updated_at: datetime

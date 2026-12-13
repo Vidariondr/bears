@@ -10,6 +10,7 @@ import asyncio
 import json
 import logging
 import re
+from collections.abc import Awaitable, Callable
 from pathlib import Path
 
 import acoustid
@@ -25,6 +26,15 @@ from bears.modules.importer.models import PendingImport
 from bears.modules.importer.schemas import TrackCandidate
 
 logger = logging.getLogger(__name__)
+
+# Reports the matching step about to run (see PendingImportOut.matching_step). Only steps that
+# actually run are reported, so a skipped one (e.g. AcoustID unconfigured) never shows up.
+StepCallback = Callable[[str], Awaitable[None]]
+
+
+async def _no_step(_step: str) -> None:
+    return None
+
 
 AUDIO_EXTENSIONS = {".mp3", ".flac", ".m4a", ".ogg", ".oga", ".opus", ".wav", ".aiff", ".aif"}
 
@@ -73,16 +83,18 @@ def _fingerprint_file(path: Path) -> tuple[int, str] | None:
     return int(duration), fingerprint
 
 
-async def _acoustid_candidate(path: Path) -> TrackCandidate | None:
+async def _acoustid_candidate(path: Path, on_step: StepCallback = _no_step) -> TrackCandidate | None:
     if not settings.acoustid_api_key:
         logger.debug("AcoustID not configured, skipping fingerprint match for %s", path)
         return None
 
+    await on_step("fingerprinting")
     fingerprinted = await asyncio.to_thread(_fingerprint_file, path)
     if fingerprinted is None:
         return None
     duration, fingerprint = fingerprinted
 
+    await on_step("acoustid_lookup")
     try:
         response = await acoustid_api.lookup_fingerprint(fingerprint, duration)
     except Exception as exc:
@@ -109,6 +121,7 @@ async def _acoustid_candidate(path: Path) -> TrackCandidate | None:
         album = releasegroups[0].get("title")
 
     if mb_trackid:
+        await on_step("musicbrainz_lookup")
         try:
             mb_data = await musicbrainz_api.lookup_recording(mb_trackid)
             releases = mb_data.get("releases") or []
@@ -299,12 +312,12 @@ def dedupe_merge(existing: list[TrackCandidate], new: list[TrackCandidate]) -> l
     return merged
 
 
-async def gather_candidates(path: Path) -> list[TrackCandidate]:
+async def gather_candidates(path: Path, on_step: StepCallback = _no_step) -> list[TrackCandidate]:
     existing_tags = read_existing_tags(path)
 
     candidates: list[TrackCandidate] = []
 
-    acoustid_candidate = await _acoustid_candidate(path)
+    acoustid_candidate = await _acoustid_candidate(path, on_step)
     if acoustid_candidate is not None:
         candidates.append(acoustid_candidate)
 
@@ -331,10 +344,12 @@ async def gather_candidates(path: Path) -> list[TrackCandidate]:
     itunes_candidate: TrackCandidate | None = None
     deezer_candidate: TrackCandidate | None = None
     if query:
+        await on_step("itunes_search")
         itunes_candidate = await _itunes_candidate(query)
         if itunes_candidate is not None:
             candidates.append(itunes_candidate)
 
+        await on_step("deezer_search")
         deezer_candidate = await _deezer_candidate(query)
         if deezer_candidate is not None:
             candidates.append(deezer_candidate)
@@ -366,12 +381,19 @@ async def run_match_job(payload: dict) -> None:
         pending = await session.get(PendingImport, pending_import_id)
         if pending is None:
             return
+
+        async def record_step(step: str) -> None:
+            # Commit each step so the review page (a different session) sees it mid-match.
+            pending.matching_step = step
+            await session.commit()
+
         try:
-            candidates = await gather_candidates(source_path)
+            candidates = await gather_candidates(source_path, record_step)
             pending.candidates_json = json.dumps([c.model_dump() for c in candidates])
             pending.status = "needs_review"
         except Exception as exc:  # noqa: BLE001 - a match failure must not crash the worker
             logger.exception("matching failed for %s", source_path)
             pending.status = "error"
             pending.error = str(exc)
+        pending.matching_step = None
         await session.commit()

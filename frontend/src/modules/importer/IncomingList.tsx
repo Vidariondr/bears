@@ -1,6 +1,7 @@
 import type { PendingImport } from './api'
 import { CoverArt } from './CoverArt'
 import { displayName, incomingState, type IncomingState } from './incomingOrder'
+import { matchingStepText } from './matchingStep'
 
 const STATE_LABEL: Record<IncomingState, string> = {
   error: 'Error',
@@ -14,9 +15,9 @@ const STATE_CLASS: Record<IncomingState, string> = {
   matching: 'text-bear-brown-300',
 }
 
-// Ticket 03 replaces the generic "Matching…" with the current matching step.
 function stateText(track: PendingImport): string {
-  return STATE_LABEL[incomingState(track)]
+  const state = incomingState(track)
+  return state === 'matching' ? matchingStepText(track) : STATE_LABEL[state]
 }
 
 type Props = {

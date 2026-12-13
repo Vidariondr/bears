@@ -19,6 +19,9 @@ class PendingImport(Base):
     candidates_json: Mapped[str] = mapped_column(Text, default="[]")
     chosen_index: Mapped[int | None] = mapped_column(Integer, nullable=True)
     error: Mapped[str | None] = mapped_column(Text, nullable=True)
+    # The matching step running right now ("fingerprinting", "acoustid_lookup", ...), so the
+    # review page can show progress as text. None once matching finishes or errors.
+    matching_step: Mapped[str | None] = mapped_column(String, nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime, default=lambda: datetime.now(UTC))
     updated_at: Mapped[datetime] = mapped_column(
         DateTime, default=lambda: datetime.now(UTC), onupdate=lambda: datetime.now(UTC)

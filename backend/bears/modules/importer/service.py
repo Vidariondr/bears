@@ -91,6 +91,7 @@ def _to_out(pending: PendingImport, layout_template: str) -> PendingImportOut:
         candidates=candidates,
         chosen_index=pending.chosen_index,
         error=pending.error,
+        matching_step=pending.matching_step,
         existing_tags=existing_tags,
         created_at=pending.created_at,
         updated_at=pending.updated_at,
