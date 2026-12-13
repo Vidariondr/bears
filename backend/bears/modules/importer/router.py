@@ -6,10 +6,11 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from bears.config import settings
 from bears.core.db import get_session
+from bears.core.tags import UnsupportedTagFormatError
 from bears.modules.importer import service
 from bears.modules.importer.models import PendingImport
 from bears.modules.importer.schemas import AcceptRequest, PendingImportOut, SearchRequest
-from bears.modules.importer.service import PidCollisionError, UndoRejectError
+from bears.modules.importer.service import PidCollisionError, RetryNotAllowedError, UndoRejectError
 
 router = APIRouter(prefix="/api/importer", tags=["importer"])
 
@@ -68,6 +69,8 @@ async def accept_pending(
         result = await service.accept_pending(session, pending_id, body)
     except PidCollisionError as exc:
         raise HTTPException(status_code=409, detail=exc.reason) from exc
+    except UnsupportedTagFormatError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
     if result is None:
@@ -90,6 +93,19 @@ async def reject_pending(
     pending_id: str, session: AsyncSession = Depends(get_session)
 ) -> PendingImportOut:
     result = await service.reject_pending(session, pending_id)
+    if result is None:
+        raise HTTPException(status_code=404, detail="pending import not found")
+    return result
+
+
+@router.post("/pending/{pending_id}/retry")
+async def retry_pending(
+    pending_id: str, request: Request, session: AsyncSession = Depends(get_session)
+) -> PendingImportOut:
+    try:
+        result = await service.retry_pending(session, pending_id, request.app.state.job_queue)
+    except RetryNotAllowedError as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
     if result is None:
         raise HTTPException(status_code=404, detail="pending import not found")
     return result

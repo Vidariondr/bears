@@ -8,7 +8,9 @@ import {
   type TagsOverride,
 } from './api'
 import { CandidateList } from './CandidateList'
+import { isNoMatchFound } from './incomingOrder'
 import { ManualEditForm } from './ManualEditForm'
+import { NoMatchFound } from './NoMatchFound'
 import { ReplaceConfirmation } from './ReplaceConfirmation'
 import { TagComparison } from './TagComparison'
 import { BUTTON_PRIMARY, BUTTON_SECONDARY } from './tagFields'
@@ -24,7 +26,7 @@ type Props = {
 }
 
 // FastAPI errors come back as `{"detail": "..."}`; fall back to the raw text.
-function errorDetail(err: unknown): string {
+export function errorDetail(err: unknown): string {
   if (!(err instanceof Error)) return String(err)
   try {
     const parsed = JSON.parse(err.message)
@@ -45,6 +47,7 @@ export function ReviewPanel({ track, selectedIndex, onSelectCandidate, onTrackUp
   const [conflict, setConflict] = useState<{ reason: string; opts: AcceptOpts } | null>(null)
 
   const candidate = track.candidates[selectedIndex]
+  const noMatch = isNoMatchFound(track)
 
   async function accept(opts: AcceptOpts, force = false) {
     const candidateIndex = track.candidates.length > 0 ? selectedIndex : null
@@ -96,7 +99,9 @@ export function ReviewPanel({ track, selectedIndex, onSelectCandidate, onTrackUp
 
   return (
     <div className="space-y-3">
-      {/* Ticket 04: "No match found" state when only tags-only/filename fallbacks exist. */}
+      {noMatch && !editing && !conflict && (
+        <NoMatchFound busy={busy} onEnterManually={() => setEditing(true)} onSearch={search} />
+      )}
 
       <CandidateList
         candidates={track.candidates}
@@ -133,7 +138,12 @@ export function ReviewPanel({ track, selectedIndex, onSelectCandidate, onTrackUp
         />
       ) : (
         <div className="flex flex-wrap gap-2">
-          <button type="button" disabled={busy || !candidate} onClick={() => accept({})} className={BUTTON_PRIMARY}>
+          <button
+            type="button"
+            disabled={busy || !candidate}
+            onClick={() => accept({})}
+            className={noMatch ? BUTTON_SECONDARY : BUTTON_PRIMARY}
+          >
             Accept
           </button>
           <button

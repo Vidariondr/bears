@@ -1,6 +1,7 @@
 """The `importer.match` job: fingerprint a newly-arrived file, look it up against AcoustID/
-MusicBrainz, supplement with iTunes/Deezer text search, rank the candidates, and check whether
-each candidate's album already exists in the library. Every external lookup is wrapped so a
+MusicBrainz, supplement with iTunes/Deezer text search, and rank the candidates. (Whether a
+candidate adds to an Existing album is resolved when the row is served — see
+`existing_album.py`.) Every external lookup is wrapped so a
 single flaky/unconfigured API can't fail the whole job — if everything fails, the file's own
 existing tags (if any) become a last-resort, low-confidence candidate so the user always has
 something to review."""
@@ -13,15 +14,14 @@ from collections.abc import Awaitable, Callable
 from pathlib import Path
 
 import acoustid
-import mutagen
 
 from bears.config import settings
 from bears.core.db import async_session
-from bears.core.library_layout import sanitize_component
 from bears.core.metadata_apis import acoustid as acoustid_api
 from bears.core.metadata_apis import deezer as deezer_api
 from bears.core.metadata_apis import itunes as itunes_api
 from bears.core.metadata_apis import musicbrainz as musicbrainz_api
+from bears.core.tags import TrackTags, UnsupportedTagFormatError, read_tags
 from bears.modules.importer.models import PendingImport
 from bears.modules.importer.schemas import TrackCandidate
 
@@ -39,28 +39,13 @@ async def _no_step(_step: str) -> None:
 AUDIO_EXTENSIONS = {".mp3", ".flac", ".m4a", ".ogg", ".oga", ".opus", ".wav", ".aiff", ".aif"}
 
 
-def read_existing_tags(path: Path) -> dict[str, str]:
+def read_existing_tags(path: Path) -> TrackTags:
+    """The Incoming track's current tags, or none if they can't be read (WAVE/AIFF, a file
+    mutagen doesn't recognize) — matching then relies on fingerprint/filename instead."""
     try:
-        audio = mutagen.File(path, easy=True)
-    except Exception:
-        return {}
-    if audio is None:
-        return {}
-    tags: dict[str, str] = {}
-    for key in ("title", "artist", "album", "albumartist", "tracknumber", "discnumber", "date"):
-        values = audio.get(key)
-        if values:
-            tags[key] = str(values[0])
-    return tags
-
-
-def _parse_leading_int(value: str | None) -> int | None:
-    if not value:
-        return None
-    try:
-        return int(value.split("/")[0])
-    except ValueError:
-        return None
+        return read_tags(path)
+    except UnsupportedTagFormatError:
+        return TrackTags()
 
 
 def _parse_year(value: str | None) -> int | None:
@@ -250,18 +235,12 @@ async def search_musicbrainz_candidates(query: str, limit: int = 10) -> list[Tra
     return [_musicbrainz_result_to_candidate(recording) for recording in recordings]
 
 
-def _tags_only_candidate(existing_tags: dict[str, str]) -> TrackCandidate:
-    has_identifying_tag = bool(existing_tags.get("title") or existing_tags.get("artist"))
+def _tags_only_candidate(existing_tags: TrackTags) -> TrackCandidate:
+    has_identifying_tag = bool(existing_tags.title or existing_tags.artist)
     return TrackCandidate(
         source="tags-only",
         confidence=0.1 if has_identifying_tag else 0.0,
-        title=existing_tags.get("title"),
-        artist=existing_tags.get("artist"),
-        album=existing_tags.get("album"),
-        album_artist=existing_tags.get("albumartist") or existing_tags.get("artist"),
-        track=_parse_leading_int(existing_tags.get("tracknumber")),
-        disc=_parse_leading_int(existing_tags.get("discnumber")),
-        year=_parse_year(existing_tags.get("date")),
+        **{**existing_tags.as_dict(), "album_artist": existing_tags.album_artist or existing_tags.artist},
     )
 
 
@@ -312,18 +291,6 @@ def dedupe_merge(existing: list[TrackCandidate], new: list[TrackCandidate]) -> l
     return merged
 
 
-def check_album_fit(
-    library_dir: Path, album_artist: str | None, album: str | None
-) -> tuple[bool, int | None]:
-    if not album_artist or not album:
-        return False, None
-    album_dir = library_dir / sanitize_component(album_artist) / sanitize_component(album)
-    if not album_dir.is_dir():
-        return False, None
-    track_count = sum(1 for f in album_dir.iterdir() if f.suffix.lower() in AUDIO_EXTENSIONS)
-    return True, track_count
-
-
 async def gather_candidates(path: Path, on_step: StepCallback = _no_step) -> list[TrackCandidate]:
     existing_tags = read_existing_tags(path)
 
@@ -335,7 +302,7 @@ async def gather_candidates(path: Path, on_step: StepCallback = _no_step) -> lis
 
     # Tags empty and AcoustID gave nothing — the filename is the only signal left, so fold it
     # into the search query as a last resort rather than leaving iTunes/Deezer with nothing.
-    tags_unreliable = not existing_tags.get("artist") and not existing_tags.get("title")
+    tags_unreliable = not existing_tags.artist and not existing_tags.title
     filename_artist, filename_title = (
         _parse_filename(path) if tags_unreliable and acoustid_candidate is None else (None, None)
     )
@@ -343,10 +310,10 @@ async def gather_candidates(path: Path, on_step: StepCallback = _no_step) -> lis
     query = " ".join(
         p
         for p in (
-            existing_tags.get("artist")
+            existing_tags.artist
             or (acoustid_candidate.artist if acoustid_candidate else None)
             or filename_artist,
-            existing_tags.get("title")
+            existing_tags.title
             or (acoustid_candidate.title if acoustid_candidate else None)
             or filename_title,
         )
@@ -381,11 +348,6 @@ async def gather_candidates(path: Path, on_step: StepCallback = _no_step) -> lis
             continue
         seen.add(key)
         deduped.append(candidate)
-
-    for candidate in deduped:
-        fits, track_count = check_album_fit(settings.library_dir, candidate.album_artist, candidate.album)
-        candidate.fits_existing_album = fits
-        candidate.existing_album_track_count = track_count
 
     return deduped
 

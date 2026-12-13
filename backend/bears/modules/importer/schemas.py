@@ -33,7 +33,7 @@ class PendingImportOut(BaseModel):
     # "fingerprinting" | "acoustid_lookup" | "musicbrainz_lookup" | "itunes_search" |
     # "deezer_search" while matching runs; None otherwise.
     matching_step: str | None = None
-    existing_tags: dict[str, str] = {}
+    existing_tags: dict[str, Any] = {}  # core.tags.TrackTags field names (= Candidate field names)
     # Where Reject moved the file (inside the import folder's rejected area); None otherwise.
     rejected_path: str | None = None
     # When it was accepted/rejected; None while in flight or if not recorded.

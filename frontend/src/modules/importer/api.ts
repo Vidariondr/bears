@@ -25,7 +25,7 @@ export type PendingImport = {
   chosen_index: number | null
   error: string | null
   matching_step: string | null
-  existing_tags: Record<string, string>
+  existing_tags: Record<string, string | number>
   /** Where Reject moved the file (the import folder's rejected area); null otherwise. */
   rejected_path: string | null
   /** When it was accepted/rejected; null while in flight or if not recorded. */
@@ -81,6 +81,11 @@ export function undoReject(id: string): Promise<PendingImport> {
 /** Recently handled: Incoming tracks accepted or rejected in the last 7 days, newest first. */
 export function listRecentlyHandled(): Promise<PendingImport[]> {
   return apiGet<PendingImport[]>('/importer/handled')
+}
+
+/** Re-run matching for an errored Incoming track; it goes back to still-matching. */
+export function retryPending(id: string): Promise<PendingImport> {
+  return apiPost<PendingImport>(`/importer/pending/${id}/retry`)
 }
 
 export function searchCandidates(id: string, query: string): Promise<PendingImport> {

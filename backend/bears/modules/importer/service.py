@@ -5,20 +5,18 @@ import logging
 from pathlib import Path
 from typing import Any
 
-import mutagen
-from mutagen.easyid3 import EasyID3
-from mutagen.easymp4 import EasyMP4Tags
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from bears.config import settings
 from bears.core.files import atomic_move
+from bears.core.jobs import JobQueue
 from bears.core.library_layout import render_library_path
 from bears.core.navidrome_client import NavidromeClient
-from bears.core.pid import check_pid_impact, parse_pid_expression
 from bears.core.settings_store import get_setting
+from bears.core.tags import TrackTags, UnsupportedTagFormatError, pid_impact, write_tags
+from bears.modules.importer.existing_album import annotate_existing_album, layout_tags
 from bears.modules.importer.matcher import (
-    check_album_fit,
     dedupe_merge,
     read_existing_tags,
     search_deezer_candidates,
@@ -31,31 +29,9 @@ from bears.modules.importer.schemas import AcceptRequest, PendingImportOut, Trac
 
 logger = logging.getLogger(__name__)
 
-# Vorbis comments (FLAC/OGG/Opus) accept arbitrary string keys natively, so
-# "musicbrainz_trackid"/"musicbrainz_albumid" already round-trip there with no extra setup. ID3
-# (MP3) and MP4 restrict the easy interface to a known key set, so register the same freeform
-# mappings Picard uses — TXXX:"MusicBrainz Track/Album Id" for ID3, and the matching
-# "----:com.apple.iTunes:..." freeform atom for MP4 — so other taggers/players recognize them.
-# Registration is idempotent, safe to call at import time.
-EasyID3.RegisterTXXXKey("musicbrainz_trackid", "MusicBrainz Track Id")
-EasyID3.RegisterTXXXKey("musicbrainz_albumid", "MusicBrainz Album Id")
-EasyMP4Tags.RegisterFreeformKey("musicbrainz_trackid", "MusicBrainz Track Id")
-EasyMP4Tags.RegisterFreeformKey("musicbrainz_albumid", "MusicBrainz Album Id")
 
-# EasyID3/EasyMP4/... "easy" tag keys we know how to write. WAVE/AIFF aren't included here:
-# mutagen never gives them an easy wrapper (see mutagen._file.File), so `easy=True` is a no-op
-# for those two containers — a pre-existing limitation, not specific to these fields.
-_WRITABLE_EASY_KEYS = {
-    "title": "title",
-    "artist": "artist",
-    "album": "album",
-    "album_artist": "albumartist",
-    "track": "tracknumber",
-    "disc": "discnumber",
-    "year": "date",
-    "musicbrainz_trackid": "musicbrainz_trackid",
-    "musicbrainz_albumid": "musicbrainz_albumid",
-}
+class RetryNotAllowedError(Exception):
+    """Retry was asked for an Incoming track whose matching didn't error."""
 
 
 # Statuses listed in Recently handled.
@@ -68,23 +44,19 @@ class PidCollisionError(Exception):
         super().__init__(reason)
 
 
-def write_tags(path: Path, tags: dict[str, Any]) -> None:
-    audio = mutagen.File(path, easy=True)
-    if audio is None:
-        raise ValueError(f"unsupported or unreadable audio file: {path}")
-    for field, easy_key in _WRITABLE_EASY_KEYS.items():
-        value = tags.get(field)
-        if value is not None:
-            audio[easy_key] = str(value)
-    audio.save()
+async def _layout_template(session: AsyncSession) -> str:
+    return await get_setting(session, "library.layout_template")
 
 
-def _to_out(pending: PendingImport) -> PendingImportOut:
+def _to_out(pending: PendingImport, layout_template: str) -> PendingImportOut:
     candidates = [TrackCandidate(**c) for c in json.loads(pending.candidates_json)]
+    annotate_existing_album(candidates, settings.library_dir, layout_template, Path(pending.source_path))
     # Only rows still awaiting review are rendered with existing_tags by the frontend; skip the
     # blocking file read for accepted/rejected/missing/error rows, whose source_path may not
     # even exist on disk any more.
-    existing_tags = read_existing_tags(Path(pending.source_path)) if pending.status == "needs_review" else {}
+    existing_tags = (
+        read_existing_tags(Path(pending.source_path)).as_dict() if pending.status == "needs_review" else {}
+    )
     return PendingImportOut(
         id=pending.id,
         source_path=pending.source_path,
@@ -106,7 +78,8 @@ async def list_pending(session: AsyncSession, status: str | None = None) -> list
     if status is not None:
         query = query.where(PendingImport.status == status)
     result = await session.execute(query)
-    return [_to_out(row) for row in result.scalars()]
+    layout_template = await _layout_template(session)
+    return [_to_out(row, layout_template) for row in result.scalars()]
 
 
 async def list_recently_handled(session: AsyncSession) -> list[PendingImportOut]:
@@ -123,12 +96,13 @@ async def list_recently_handled(session: AsyncSession) -> list[PendingImportOut]
         .order_by(PendingImport.handled_at.desc())
     )
     result = await session.execute(query)
-    return [_to_out(row) for row in result.scalars()]
+    layout_template = await _layout_template(session)
+    return [_to_out(row, layout_template) for row in result.scalars()]
 
 
 async def get_pending(session: AsyncSession, pending_id: str) -> PendingImportOut | None:
     pending = await session.get(PendingImport, pending_id)
-    return _to_out(pending) if pending is not None else None
+    return _to_out(pending, await _layout_template(session)) if pending is not None else None
 
 
 async def reject_pending(session: AsyncSession, pending_id: str) -> PendingImportOut | None:
@@ -144,7 +118,7 @@ async def reject_pending(session: AsyncSession, pending_id: str) -> PendingImpor
     pending.status = "rejected"
     pending.handled_at = datetime.now(UTC)
     await session.commit()
-    return _to_out(pending)
+    return _to_out(pending, await _layout_template(session))
 
 
 class UndoRejectError(Exception):
@@ -175,7 +149,24 @@ async def undo_reject(session: AsyncSession, pending_id: str) -> PendingImportOu
     pending.rejected_path = None
     pending.handled_at = None
     await session.commit()
-    return _to_out(pending)
+    return _to_out(pending, await _layout_template(session))
+
+
+async def retry_pending(session: AsyncSession, pending_id: str, job_queue: JobQueue) -> PendingImportOut | None:
+    """Re-run matching for an errored Incoming track: clears the error, puts it back to
+    still-matching, and re-enqueues the match job. Refused for any other state."""
+    pending = await session.get(PendingImport, pending_id)
+    if pending is None:
+        return None
+    if pending.status != "error":
+        raise RetryNotAllowedError(f"only errored Incoming tracks can be retried (status is '{pending.status}')")
+    pending.status = "scanning"
+    pending.error = None
+    await session.commit()
+    await job_queue.enqueue(
+        "importer.match", {"pending_import_id": pending.id, "source_path": pending.source_path}
+    )
+    return _to_out(pending, await _layout_template(session))
 
 
 async def search_candidates(session: AsyncSession, pending_id: str, query: str) -> PendingImportOut | None:
@@ -190,15 +181,11 @@ async def search_candidates(session: AsyncSession, pending_id: str, query: str) 
         search_musicbrainz_candidates(query),
     )
     new_candidates = itunes_results + deezer_results + mb_results
-    for candidate in new_candidates:
-        fits, track_count = check_album_fit(settings.library_dir, candidate.album_artist, candidate.album)
-        candidate.fits_existing_album = fits
-        candidate.existing_album_track_count = track_count
 
     merged = dedupe_merge(existing, new_candidates)
     pending.candidates_json = json.dumps([c.model_dump() for c in merged])
     await session.commit()
-    return _to_out(pending)
+    return _to_out(pending, await _layout_template(session))
 
 
 async def accept_pending(
@@ -217,44 +204,26 @@ async def accept_pending(
     elif candidates:
         base = candidates[0]
 
-    final_tags: dict[str, Any] = {**base, **(body.tags_override or {})}
+    final_tags = TrackTags.from_mapping({**base, **(body.tags_override or {})})
 
     source_path = Path(pending.source_path)
-    ext = source_path.suffix.lstrip(".").lower()
 
-    layout_template = await get_setting(session, "library.layout_template")
+    layout_template = await _layout_template(session)
     target_path = render_library_path(
-        settings.library_dir,
-        layout_template,
-        {
-            "album_artist": final_tags.get("album_artist") or "Unknown Artist",
-            "album": final_tags.get("album") or "Unknown Album",
-            "track": final_tags.get("track") or 0,
-            "title": final_tags.get("title") or source_path.stem,
-            "ext": ext,
-        },
+        settings.library_dir, layout_template, layout_tags(final_tags.as_dict(), source_path)
     )
 
-    if target_path.exists():
+    if target_path.exists() and not body.force:
         # A file already sits at the rendered target path, i.e. this looks like a re-import of
         # a track Navidrome may already have a Persistent ID for. A brand-new import has
         # nothing to protect, so this is the only branch where the PID check is meaningful.
-        current_tags = read_existing_tags(target_path)
-        proposed = {
-            "title": final_tags.get("title"),
-            "artist": final_tags.get("artist"),
-            "album": final_tags.get("album"),
-            "tracknumber": str(final_tags["track"]) if final_tags.get("track") is not None else None,
-            "discnumber": str(final_tags["disc"]) if final_tags.get("disc") is not None else None,
-        }
-        edited_fields = {
-            field
-            for field, value in proposed.items()
-            if value is not None and current_tags.get(field) != value
-        }
-        expr = parse_pid_expression(settings.pid_track_expr)
-        impact = check_pid_impact(expr, current_tags, edited_fields)
-        if impact.changes and not body.force:
+        try:
+            impact = pid_impact(target_path, final_tags)
+        except UnsupportedTagFormatError as exc:
+            raise PidCollisionError(
+                f"can't read the existing library file's tags to check its Navidrome PID: {exc}"
+            ) from exc
+        if impact.changes:
             raise PidCollisionError(impact.reason)
 
     write_tags(source_path, final_tags)
@@ -269,4 +238,4 @@ async def accept_pending(
     except Exception as exc:  # noqa: BLE001 - Navidrome being unreachable must not fail the accept
         logger.warning("Navidrome rescan trigger failed (non-fatal): %s", exc)
 
-    return _to_out(pending)
+    return _to_out(pending, await _layout_template(session))

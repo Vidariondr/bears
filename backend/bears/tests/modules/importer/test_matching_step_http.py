@@ -144,9 +144,9 @@ async def test_matching_step_cleared_when_matching_errors(maker, client, tmp_pat
     monkeypatch.setattr(matcher.deezer_api, "search_track", deezer)
 
     def _boom(*_args, **_kwargs):
-        raise RuntimeError("album folder unreadable")
+        raise RuntimeError("tags-only fallback failed")
 
-    monkeypatch.setattr(matcher, "check_album_fit", _boom)
+    monkeypatch.setattr(matcher, "_tags_only_candidate", _boom)
 
     job = asyncio.create_task(matcher.run_match_job({"pending_import_id": "p1", "source_path": source}))
     await asyncio.wait_for(itunes.entered.wait(), 2)

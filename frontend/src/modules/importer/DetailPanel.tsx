@@ -1,6 +1,7 @@
 import type { PendingImport } from './api'
 import { AudioPlayer } from './AudioPlayer'
 import { displayName, incomingState } from './incomingOrder'
+import { ErrorPanel } from './ErrorPanel'
 import { matchingStepText } from './matchingStep'
 import { ReviewPanel } from './ReviewPanel'
 
@@ -37,9 +38,8 @@ export function DetailPanel({ track, selectedCandidate, onSelectCandidate, onTra
         />
       )}
 
-      {/* Ticket 04: error state gets Retry/Reject. */}
       {state === 'error' && (
-        <p className="text-sm text-red-700 dark:text-red-400">Matching failed: {track.error ?? 'unknown error'}</p>
+        <ErrorPanel key={track.id} track={track} onTrackUpdated={onTrackUpdated} onHandled={onHandled} />
       )}
 
       {state === 'matching' && <p className="text-sm text-bear-brown-300">{matchingStepText(track)}</p>}
