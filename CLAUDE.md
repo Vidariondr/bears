@@ -89,8 +89,9 @@ cd frontend && pnpm build   # TS type-check; no frontend test suite yet
     tags + library path. WAVE/AIFF accept → 422 (mutagen has no easy tags for them).
   - Reject (awaiting review or error only) moves the file to `<import>/.rejected/`, purged after
     7 days; Undo restores it. Recently handled lists accepts/rejects from the last 7 days.
-- Verified: `uv run pytest` (125 tests), `pnpm build`, manual runs against real
-  downloads/Navidrome.
+- Verified: `uv run pytest` (125 tests), `pnpm build`. The reworked review UI (branch
+  `importer-ui-rework`) has not yet been exercised by hand in a browser against real
+  downloads/Navidrome — that's the first thing to do.
 
 **Next step**: continue improving `importer` based on real-world testing, before moving on to
 `tag_editor`. The user exercises it by hand against a real Navidrome instance and reports back

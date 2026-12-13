@@ -6,7 +6,7 @@ See spec: `.scratch/importer-ui-rework/spec.md`, slices 3–4.
 
 **Blocked by:** 02 (List + detail layout with the Candidate list)
 
-**Status:** ready-for-agent
+**Status:** resolved
 
 - [ ] Streaming endpoint keyed by Incoming track id, with correct content type and range (206) support
 - [ ] Unknown id → 404; no path parameter that could escape the import folder

@@ -1,6 +1,6 @@
 # Spec: Importer review rework
 
-Status: ready-for-agent
+Status: resolved
 
 ## Problem Statement
 

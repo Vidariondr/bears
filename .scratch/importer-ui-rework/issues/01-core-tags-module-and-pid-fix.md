@@ -6,7 +6,7 @@ This is the prefactor for the rest of the rework and for the future tag editor (
 
 **Blocked by:** None (can start immediately)
 
-**Status:** ready-for-agent
+**Status:** resolved
 
 - [ ] Tiny silent audio fixtures (FLAC, MP3, M4A, OGG; ~1–2 KB each) generated once with ffmpeg and committed; tests don't need ffmpeg to run
 - [ ] Core tags module tested against real fixture files in every supported container: read, write, round-trip of MusicBrainz IDs

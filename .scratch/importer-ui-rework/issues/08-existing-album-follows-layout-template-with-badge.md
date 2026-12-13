@@ -6,7 +6,7 @@ See spec: `.scratch/importer-ui-rework/spec.md`, slices 3–4. Glossary: Existin
 
 **Blocked by:** 02 (List + detail layout with the Candidate list)
 
-**Status:** ready-for-agent
+**Status:** resolved
 
 - [ ] Detection derives the album folder from the layout template (directory part of the rendered path), with the same sanitization as accept
 - [ ] Works for both automatic and manually searched Candidates

@@ -6,7 +6,7 @@ Uses the existing endpoints only. UI wording follows `GLOSSARY.md` (Incoming tra
 
 **Blocked by:** None (can start immediately)
 
-**Status:** ready-for-agent
+**Status:** resolved
 
 - [ ] List shows every non-terminal Incoming track in the agreed order; still-matching and errored ones are visible (detail for those can be minimal until 03/04)
 - [ ] Selecting a list row opens its detail panel; selection survives the periodic refresh

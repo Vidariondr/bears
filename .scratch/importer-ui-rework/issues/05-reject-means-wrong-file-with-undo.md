@@ -8,7 +8,7 @@ See spec: `.scratch/importer-ui-rework/spec.md`, slice 2.
 
 **Blocked by:** 02 (List + detail layout with the Candidate list)
 
-**Status:** ready-for-agent
+**Status:** resolved
 
 - [ ] Reject moves the file into the rejected area and stores its location on the Incoming track
 - [ ] Watcher ignores the rejected area; a rejected Incoming track is never re-detected

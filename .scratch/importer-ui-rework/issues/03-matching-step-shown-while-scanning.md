@@ -6,7 +6,7 @@ See spec: `.scratch/importer-ui-rework/spec.md`, slice 3.
 
 **Blocked by:** 02 (List + detail layout with the Candidate list)
 
-**Status:** ready-for-agent
+**Status:** resolved
 
 - [ ] Matching records its current step at each stage (steps that are skipped, e.g. AcoustID when unconfigured, are never shown)
 - [ ] Step is exposed on the Incoming track in the API and cleared once matching finishes or errors

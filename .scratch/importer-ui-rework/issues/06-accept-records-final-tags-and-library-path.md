@@ -6,7 +6,7 @@ See spec: `.scratch/importer-ui-rework/spec.md`, slice 2.
 
 **Blocked by:** 05 (Reject means "wrong file", with Undo) — it introduces the Recently handled section
 
-**Status:** ready-for-agent
+**Status:** resolved
 
 - [ ] Accept persists final tags and library path on the Incoming track
 - [ ] Recently handled lists accepted + rejected Incoming tracks from the last 7 days, newest first

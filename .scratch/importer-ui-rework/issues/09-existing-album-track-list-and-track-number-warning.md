@@ -6,7 +6,7 @@ See spec: `.scratch/importer-ui-rework/spec.md`, slices 3–4.
 
 **Blocked by:** 08 (Existing album follows the layout template, with a prominent badge)
 
-**Status:** ready-for-agent
+**Status:** resolved
 
 - [ ] API exposes the Existing album's current tracks for a Candidate (track number, title; filename fallback)
 - [ ] Track-number-taken flag for the selected Candidate

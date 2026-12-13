@@ -6,7 +6,7 @@ See spec: `.scratch/importer-ui-rework/spec.md`, slices 3–4.
 
 **Blocked by:** 02 (List + detail layout with the Candidate list)
 
-**Status:** ready-for-agent
+**Status:** resolved
 
 - [ ] "No match found" state shown iff no Candidate comes from a real source (only tags-only/filename)
 - [ ] Error state shows the stored error message, Retry, and Reject

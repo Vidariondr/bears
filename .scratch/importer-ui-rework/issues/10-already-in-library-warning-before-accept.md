@@ -6,7 +6,7 @@ Navidrome PID rule (CLAUDE.md) applies. See spec: `.scratch/importer-ui-rework/s
 
 **Blocked by:** 01 (Core tags module and PID fix), 02 (List + detail layout with the Candidate list)
 
-**Status:** ready-for-agent
+**Status:** resolved
 
 - [ ] API gives, for an Incoming track + selected Candidate (or override tags), the target library path, whether a file exists there, and the PID verdict
 - [ ] Inline warning in the detail panel, updated when the selected Candidate changes
