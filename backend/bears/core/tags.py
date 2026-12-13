@@ -15,8 +15,10 @@ from pathlib import Path
 from typing import Any, Mapping
 
 import mutagen
+from mutagen.aiff import AIFF
 from mutagen.easyid3 import EasyID3
 from mutagen.easymp4 import EasyMP4Tags
+from mutagen.wave import WAVE
 
 from bears.config import settings
 from bears.core.pid import PidImpact, check_pid_impact, parse_pid_expression
@@ -104,18 +106,11 @@ def _open(path: Path) -> Any:
         raise UnsupportedTagFormatError(f"cannot read audio file {path}: {exc}") from exc
     if audio is None:
         raise UnsupportedTagFormatError(f"unsupported or unreadable audio file: {path}")
-    if not _has_easy_interface(audio):
+    if isinstance(audio, (WAVE, AIFF)):
         raise UnsupportedTagFormatError(
             f"{type(audio).__name__} files have no supported tag interface: {path}"
         )
     return audio
-
-
-def _has_easy_interface(audio: Any) -> bool:
-    from mutagen.aiff import AIFF
-    from mutagen.wave import WAVE
-
-    return not isinstance(audio, (WAVE, AIFF))
 
 
 def read_tags(path: Path) -> TrackTags:

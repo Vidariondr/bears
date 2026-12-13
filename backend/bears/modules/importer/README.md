@@ -5,7 +5,7 @@ across two consecutive polls so an in-progress slskd/yt-dlp download isn't picke
 For each new file it enqueues an `importer.match` job (via the shared `bears.core.jobs.JobQueue`)
 that:
 
-1. Reads any existing tags (`matcher.read_existing_tags`).
+1. Reads any existing tags (`bears.core.tags.read_tags`, via `matcher.read_existing_tags`).
 2. Fingerprints via AcoustID and resolves the match through MusicBrainz, if `BEARS_ACOUSTID_API_KEY`
    is set.
 3. Supplements with iTunes/Deezer text search.
@@ -21,16 +21,15 @@ The result is a ranked list of candidates on a `PendingImport` row. The user rev
 `accept` renders the target library path from the `library.layout_template` setting (see
 `bears.core.settings_router` / the frontend Settings page), writes tags, and moves the file.
 If a file already exists at that target path — a re-import colliding with a track Navidrome
-may already have a Persistent ID for — it calls `bears.core.pid.check_pid_impact` first and
-returns `409` with the reason instead of silently overwriting, unless `force: true` is passed.
-A brand-new import has no existing PID to protect, so this is a no-op in the common case.
+may already have a Persistent ID for — it calls `bears.core.tags.pid_impact` first (which reads
+the library file's real tags, MusicBrainz IDs included) and returns `409` with the reason instead
+of silently overwriting, unless `force: true` is passed. A brand-new import has no existing PID
+to protect, so this is a no-op in the common case.
 
-`musicbrainz_trackid`/`musicbrainz_albumid` are written back to file tags when the match
-produced one (not every recording/release exists in MusicBrainz, so these are frequently absent
-and simply omitted). FLAC/OGG/Opus take them as plain Vorbis comments; MP3 and M4A use the same
-TXXX / freeform-atom mappings Picard uses, registered in `service.py`. WAVE/AIFF don't get any
-easy-interface tag writes at all (title included) — mutagen never gives those two containers an
-easy wrapper, a pre-existing limitation unrelated to MusicBrainz IDs specifically.
+All tag reading/writing, field naming, and the MusicBrainz ID TXXX / freeform-atom registration
+live in `bears.core.tags`; the importer never maps tag field names itself. WAVE/AIFF have no
+easy tag interface in mutagen, so `accept` on one fails with `422` and leaves the file in the
+import folder rather than silently importing it untagged.
 
 Router prefix: `/api/importer`.
 

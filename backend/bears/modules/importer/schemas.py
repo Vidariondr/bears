@@ -30,7 +30,7 @@ class PendingImportOut(BaseModel):
     candidates: list[TrackCandidate]
     chosen_index: int | None
     error: str | None
-    existing_tags: dict[str, str] = {}
+    existing_tags: dict[str, Any] = {}  # core.tags.TrackTags field names (= Candidate field names)
     created_at: datetime
     updated_at: datetime
 

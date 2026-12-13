@@ -4,9 +4,6 @@ import logging
 from pathlib import Path
 from typing import Any
 
-import mutagen
-from mutagen.easyid3 import EasyID3
-from mutagen.easymp4 import EasyMP4Tags
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -14,8 +11,8 @@ from bears.config import settings
 from bears.core.files import atomic_move
 from bears.core.library_layout import render_library_path
 from bears.core.navidrome_client import NavidromeClient
-from bears.core.pid import check_pid_impact, parse_pid_expression
 from bears.core.settings_store import get_setting
+from bears.core.tags import TrackTags, UnsupportedTagFormatError, pid_impact, write_tags
 from bears.modules.importer.matcher import (
     check_album_fit,
     dedupe_merge,
@@ -29,32 +26,6 @@ from bears.modules.importer.schemas import AcceptRequest, PendingImportOut, Trac
 
 logger = logging.getLogger(__name__)
 
-# Vorbis comments (FLAC/OGG/Opus) accept arbitrary string keys natively, so
-# "musicbrainz_trackid"/"musicbrainz_albumid" already round-trip there with no extra setup. ID3
-# (MP3) and MP4 restrict the easy interface to a known key set, so register the same freeform
-# mappings Picard uses — TXXX:"MusicBrainz Track/Album Id" for ID3, and the matching
-# "----:com.apple.iTunes:..." freeform atom for MP4 — so other taggers/players recognize them.
-# Registration is idempotent, safe to call at import time.
-EasyID3.RegisterTXXXKey("musicbrainz_trackid", "MusicBrainz Track Id")
-EasyID3.RegisterTXXXKey("musicbrainz_albumid", "MusicBrainz Album Id")
-EasyMP4Tags.RegisterFreeformKey("musicbrainz_trackid", "MusicBrainz Track Id")
-EasyMP4Tags.RegisterFreeformKey("musicbrainz_albumid", "MusicBrainz Album Id")
-
-# EasyID3/EasyMP4/... "easy" tag keys we know how to write. WAVE/AIFF aren't included here:
-# mutagen never gives them an easy wrapper (see mutagen._file.File), so `easy=True` is a no-op
-# for those two containers — a pre-existing limitation, not specific to these fields.
-_WRITABLE_EASY_KEYS = {
-    "title": "title",
-    "artist": "artist",
-    "album": "album",
-    "album_artist": "albumartist",
-    "track": "tracknumber",
-    "disc": "discnumber",
-    "year": "date",
-    "musicbrainz_trackid": "musicbrainz_trackid",
-    "musicbrainz_albumid": "musicbrainz_albumid",
-}
-
 
 class PidCollisionError(Exception):
     def __init__(self, reason: str) -> None:
@@ -62,23 +33,14 @@ class PidCollisionError(Exception):
         super().__init__(reason)
 
 
-def write_tags(path: Path, tags: dict[str, Any]) -> None:
-    audio = mutagen.File(path, easy=True)
-    if audio is None:
-        raise ValueError(f"unsupported or unreadable audio file: {path}")
-    for field, easy_key in _WRITABLE_EASY_KEYS.items():
-        value = tags.get(field)
-        if value is not None:
-            audio[easy_key] = str(value)
-    audio.save()
-
-
 def _to_out(pending: PendingImport) -> PendingImportOut:
     candidates = [TrackCandidate(**c) for c in json.loads(pending.candidates_json)]
     # Only rows still awaiting review are rendered with existing_tags by the frontend; skip the
     # blocking file read for accepted/rejected/missing/error rows, whose source_path may not
     # even exist on disk any more.
-    existing_tags = read_existing_tags(Path(pending.source_path)) if pending.status == "needs_review" else {}
+    existing_tags = (
+        read_existing_tags(Path(pending.source_path)).as_dict() if pending.status == "needs_review" else {}
+    )
     return PendingImportOut(
         id=pending.id,
         source_path=pending.source_path,
@@ -153,7 +115,7 @@ async def accept_pending(
     elif candidates:
         base = candidates[0]
 
-    final_tags: dict[str, Any] = {**base, **(body.tags_override or {})}
+    final_tags = TrackTags.from_mapping({**base, **(body.tags_override or {})})
 
     source_path = Path(pending.source_path)
     ext = source_path.suffix.lstrip(".").lower()
@@ -163,34 +125,25 @@ async def accept_pending(
         settings.library_dir,
         layout_template,
         {
-            "album_artist": final_tags.get("album_artist") or "Unknown Artist",
-            "album": final_tags.get("album") or "Unknown Album",
-            "track": final_tags.get("track") or 0,
-            "title": final_tags.get("title") or source_path.stem,
+            "album_artist": final_tags.album_artist or "Unknown Artist",
+            "album": final_tags.album or "Unknown Album",
+            "track": final_tags.track or 0,
+            "title": final_tags.title or source_path.stem,
             "ext": ext,
         },
     )
 
-    if target_path.exists():
+    if target_path.exists() and not body.force:
         # A file already sits at the rendered target path, i.e. this looks like a re-import of
         # a track Navidrome may already have a Persistent ID for. A brand-new import has
         # nothing to protect, so this is the only branch where the PID check is meaningful.
-        current_tags = read_existing_tags(target_path)
-        proposed = {
-            "title": final_tags.get("title"),
-            "artist": final_tags.get("artist"),
-            "album": final_tags.get("album"),
-            "tracknumber": str(final_tags["track"]) if final_tags.get("track") is not None else None,
-            "discnumber": str(final_tags["disc"]) if final_tags.get("disc") is not None else None,
-        }
-        edited_fields = {
-            field
-            for field, value in proposed.items()
-            if value is not None and current_tags.get(field) != value
-        }
-        expr = parse_pid_expression(settings.pid_track_expr)
-        impact = check_pid_impact(expr, current_tags, edited_fields)
-        if impact.changes and not body.force:
+        try:
+            impact = pid_impact(target_path, final_tags)
+        except UnsupportedTagFormatError as exc:
+            raise PidCollisionError(
+                f"can't read the existing library file's tags to check its Navidrome PID: {exc}"
+            ) from exc
+        if impact.changes:
             raise PidCollisionError(impact.reason)
 
     write_tags(source_path, final_tags)

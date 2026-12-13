@@ -3,6 +3,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from bears.config import settings
 from bears.core.db import get_session
+from bears.core.tags import UnsupportedTagFormatError
 from bears.modules.importer import service
 from bears.modules.importer.schemas import AcceptRequest, PendingImportOut, SearchRequest
 from bears.modules.importer.service import PidCollisionError
@@ -48,6 +49,8 @@ async def accept_pending(
         result = await service.accept_pending(session, pending_id, body)
     except PidCollisionError as exc:
         raise HTTPException(status_code=409, detail=exc.reason) from exc
+    except UnsupportedTagFormatError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
     if result is None:
