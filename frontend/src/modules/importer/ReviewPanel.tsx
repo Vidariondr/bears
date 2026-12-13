@@ -9,6 +9,7 @@ import {
 } from './api'
 import { CandidateList } from './CandidateList'
 import { isNoMatchFound } from './incomingOrder'
+import { LibraryTargetWarning } from './LibraryTargetWarning'
 import { ManualEditForm } from './ManualEditForm'
 import { NoMatchFound } from './NoMatchFound'
 import { ReplaceConfirmation } from './ReplaceConfirmation'
@@ -45,6 +46,8 @@ export function ReviewPanel({ track, selectedIndex, onSelectCandidate, onTrackUp
   const [error, setError] = useState<string | null>(null)
   const [editing, setEditing] = useState(false)
   const [conflict, setConflict] = useState<{ reason: string; opts: AcceptOpts } | null>(null)
+  // Live manual-edit tags, so the "already in your library" warning follows the form.
+  const [editOverride, setEditOverride] = useState<TagsOverride | null>(null)
 
   const candidate = track.candidates[selectedIndex]
   const noMatch = isNoMatchFound(track)
@@ -118,7 +121,13 @@ export function ReviewPanel({ track, selectedIndex, onSelectCandidate, onTrackUp
 
       {/* Ticket 09: Existing album details (track list, track-number warning). */}
 
-      {/* Ticket 10: inline "already in your library" warning with PID verdict. */}
+      {candidate && (
+        <LibraryTargetWarning
+          trackId={track.id}
+          candidateIndex={selectedIndex}
+          tagsOverride={editing ? (editOverride ?? undefined) : undefined}
+        />
+      )}
 
       {error && <p className="text-sm text-red-700 dark:text-red-400">{error}</p>}
 
@@ -134,7 +143,11 @@ export function ReviewPanel({ track, selectedIndex, onSelectCandidate, onTrackUp
           seed={candidate}
           busy={busy}
           onSaveAndAccept={(override) => accept({ tagsOverride: override })}
-          onCancel={() => setEditing(false)}
+          onCancel={() => {
+            setEditing(false)
+            setEditOverride(null)
+          }}
+          onChange={setEditOverride}
         />
       ) : (
         <div className="flex flex-wrap gap-2">

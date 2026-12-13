@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import type { TagsOverride, TrackCandidate } from './api'
 import { BUTTON_PRIMARY, BUTTON_SECONDARY, FORM_FIELDS, INPUT, buildOverride, formFromCandidate } from './tagFields'
 
@@ -8,11 +8,16 @@ type Props = {
   busy: boolean
   onSaveAndAccept: (override: TagsOverride) => void
   onCancel: () => void
+  /** Called with the current override whenever the form changes (and once on open). */
+  onChange?: (override: TagsOverride) => void
 }
 
 /** "Edit manually": hand-edit the selected Candidate's tags; editing means committing. */
-export function ManualEditForm({ seed, busy, onSaveAndAccept, onCancel }: Props) {
+export function ManualEditForm({ seed, busy, onSaveAndAccept, onCancel, onChange }: Props) {
   const [form, setForm] = useState(() => formFromCandidate(seed))
+  useEffect(() => {
+    onChange?.(buildOverride(form))
+  }, [form]) // only when the form changes, not when the parent re-renders the callback
   return (
     <form
       className="space-y-2 rounded border border-bear-brown-300 p-2"

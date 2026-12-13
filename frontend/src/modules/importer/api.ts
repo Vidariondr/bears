@@ -86,3 +86,24 @@ export function rescanImportFolder(): Promise<{ status: string }> {
 export function pendingAudioUrl(id: string): string {
   return `/api/importer/pending/${encodeURIComponent(id)}/audio`
 }
+
+/** Where Accept would put an Incoming track, and whether that replaces a library track. */
+export type LibraryTarget = {
+  target_path: string
+  exists: boolean
+  /** Navidrome PID verdict for replacing the existing file; null when nothing exists there. */
+  pid_changes: boolean | null
+  pid_reason: string | null
+}
+
+/** Pre-Accept "already in library" check for the selected Candidate / manual-edit tags. */
+export function checkLibraryTarget(
+  id: string,
+  candidateIndex: number | null,
+  tagsOverride?: TagsOverride,
+): Promise<LibraryTarget> {
+  return apiPost<LibraryTarget>(`/importer/pending/${id}/library-target`, {
+    candidate_index: candidateIndex,
+    tags_override: tagsOverride,
+  })
+}
