@@ -9,7 +9,13 @@ from bears.core.db import get_session
 from bears.core.tags import UnsupportedTagFormatError
 from bears.modules.importer import service
 from bears.modules.importer.models import PendingImport
-from bears.modules.importer.schemas import AcceptRequest, PendingImportOut, SearchRequest
+from bears.modules.importer.schemas import (
+    AcceptRequest,
+    LibraryTargetOut,
+    LibraryTargetRequest,
+    PendingImportOut,
+    SearchRequest,
+)
 from bears.modules.importer.service import PidCollisionError, RetryNotAllowedError
 
 router = APIRouter(prefix="/api/importer", tags=["importer"])
@@ -56,6 +62,20 @@ async def list_pending(
 @router.get("/pending/{pending_id}")
 async def get_pending(pending_id: str, session: AsyncSession = Depends(get_session)) -> PendingImportOut:
     result = await service.get_pending(session, pending_id)
+    if result is None:
+        raise HTTPException(status_code=404, detail="pending import not found")
+    return result
+
+
+@router.post("/pending/{pending_id}/library-target")
+async def check_library_target(
+    pending_id: str, body: LibraryTargetRequest, session: AsyncSession = Depends(get_session)
+) -> LibraryTargetOut:
+    """Pre-Accept "already in library" check for the selected Candidate / manual-edit tags."""
+    try:
+        result = await service.check_library_target(session, pending_id, body)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
     if result is None:
         raise HTTPException(status_code=404, detail="pending import not found")
     return result

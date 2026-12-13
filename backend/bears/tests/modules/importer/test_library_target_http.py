@@ -1,0 +1,188 @@
+"""The "already in library" check before Accept, driven through the importer's HTTP endpoints
+(seam 1): for an Incoming track plus the selected Candidate (or manual-edit overrides), where in
+the library it would land, whether a file already exists there, and the Navidrome PID verdict."""
+
+import json
+
+import httpx
+import pytest
+from fastapi import FastAPI
+from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
+
+from bears.core.db import get_session
+from bears.core.models import Base
+from bears.core.tags import TrackTags, read_tags, write_tags
+from bears.modules.importer import service
+from bears.modules.importer.models import PendingImport
+from bears.modules.importer.router import router as importer_router
+
+MB_TRACK_ID = "9a2a7e8c-0000-4000-8000-000000000001"
+OTHER_MB_TRACK_ID = "ffffffff-0000-4000-8000-00000000000f"
+
+LIBRARY_TAGS = TrackTags(
+    title="Wave of Mutilation",
+    artist="Pixies",
+    album="Doolittle",
+    album_artist="Pixies",
+    track=3,
+    musicbrainz_trackid=MB_TRACK_ID,
+)
+
+CANDIDATE = {
+    "source": "itunes",
+    "confidence": 0.6,
+    "title": "Wave of Mutilation",
+    "artist": "Pixies",
+    "album": "Doolittle",
+    "album_artist": "Pixies",
+    "track": 3,
+    "musicbrainz_trackid": MB_TRACK_ID,
+}
+OTHER_ALBUM = {**CANDIDATE, "source": "deezer", "album": "Surfer Rosa"}
+
+
+@pytest.fixture
+async def maker():
+    engine = create_async_engine("sqlite+aiosqlite:///:memory:")
+    async with engine.begin() as conn:
+        await conn.run_sync(Base.metadata.create_all)
+    yield async_sessionmaker(engine, expire_on_commit=False)
+    await engine.dispose()
+
+
+@pytest.fixture
+def library_dir(tmp_path, monkeypatch):
+    library = tmp_path / "library"
+    library.mkdir()
+    monkeypatch.setattr(service.settings, "library_dir", library)
+    return library
+
+
+@pytest.fixture(autouse=True)
+def _no_navidrome(monkeypatch):
+    async def _start_scan(self):
+        return None
+
+    monkeypatch.setattr(service.NavidromeClient, "start_scan", _start_scan)
+
+
+@pytest.fixture
+async def client(maker, library_dir):
+    app = FastAPI()
+    app.include_router(importer_router)
+
+    async def _session():
+        async with maker() as s:
+            yield s
+
+    app.dependency_overrides[get_session] = _session
+    async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://test") as c:
+        yield c
+
+
+@pytest.fixture
+async def incoming(maker, tmp_path, audio_file):
+    source = audio_file("mp3", tmp_path / "import" / "track.mp3")
+    write_tags(source, TrackTags(title="Old Title"))
+    async with maker() as s:
+        s.add(
+            PendingImport(
+                id="p1",
+                source_path=str(source),
+                status="needs_review",
+                candidates_json=json.dumps([OTHER_ALBUM, CANDIDATE]),
+            )
+        )
+        await s.commit()
+    return source
+
+
+@pytest.fixture
+def library_track(library_dir, audio_file):
+    target = library_dir / "Pixies" / "Doolittle" / "03 - Wave of Mutilation.mp3"
+    audio_file("mp3", target)
+    write_tags(target, LIBRARY_TAGS)
+    return target
+
+
+async def _check(client, **body):
+    return await client.post("/api/importer/pending/p1/library-target", json=body)
+
+
+async def test_no_collision_reports_the_target_path_and_no_existing_file(client, incoming, library_track, library_dir):
+    response = await _check(client, candidate_index=0)
+
+    assert response.status_code == 200
+    assert response.json() == {
+        "target_path": str(library_dir / "Pixies" / "Surfer Rosa" / "03 - Wave of Mutilation.mp3"),
+        "exists": False,
+        "pid_changes": None,
+        "pid_reason": None,
+    }
+
+
+async def test_collision_with_a_pid_safe_change(client, incoming, library_track):
+    # Year isn't part of the default track PID expression.
+    response = await _check(client, candidate_index=1, tags_override={"year": 1989})
+
+    body = response.json()
+    assert response.status_code == 200
+    assert body["target_path"] == str(library_track)
+    assert body["exists"] is True
+    assert body["pid_changes"] is False
+    assert body["pid_reason"]
+
+
+async def test_collision_with_a_changed_musicbrainz_track_id(client, incoming, library_track):
+    response = await _check(
+        client, candidate_index=1, tags_override={"musicbrainz_trackid": OTHER_MB_TRACK_ID}
+    )
+
+    body = response.json()
+    assert response.status_code == 200
+    assert body["target_path"] == str(library_track)
+    assert body["exists"] is True
+    assert body["pid_changes"] is True
+    assert "musicbrainz_trackid" in body["pid_reason"]
+
+
+async def test_override_tags_move_the_target(client, incoming, library_track, library_dir):
+    response = await _check(client, candidate_index=1, tags_override={"album": "Bossanova"})
+
+    body = response.json()
+    assert body["target_path"] == str(library_dir / "Pixies" / "Bossanova" / "03 - Wave of Mutilation.mp3")
+    assert body["exists"] is False
+
+
+async def test_check_writes_and_moves_nothing(client, incoming, library_track):
+    await _check(client, candidate_index=1, tags_override={"musicbrainz_trackid": OTHER_MB_TRACK_ID})
+
+    assert incoming.exists()
+    assert read_tags(incoming).title == "Old Title"
+    assert read_tags(library_track) == LIBRARY_TAGS
+
+
+async def test_accept_without_force_still_conflicts_and_force_replaces(client, incoming, library_track):
+    body = {"candidate_index": 1, "tags_override": {"musicbrainz_trackid": OTHER_MB_TRACK_ID}}
+
+    conflict = await client.post("/api/importer/pending/p1/accept", json=body)
+    assert conflict.status_code == 409
+    assert incoming.exists()
+    assert read_tags(library_track) == LIBRARY_TAGS
+
+    forced = await client.post("/api/importer/pending/p1/accept", json={**body, "force": True})
+    assert forced.status_code == 200
+    assert not incoming.exists()
+    assert read_tags(library_track).musicbrainz_trackid == OTHER_MB_TRACK_ID
+
+
+async def test_out_of_range_candidate_is_a_bad_request(client, incoming):
+    response = await _check(client, candidate_index=5)
+
+    assert response.status_code == 400
+
+
+async def test_unknown_incoming_track_is_not_found(client):
+    response = await _check(client, candidate_index=0)
+
+    assert response.status_code == 404

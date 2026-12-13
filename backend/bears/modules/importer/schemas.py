@@ -38,10 +38,25 @@ class PendingImportOut(BaseModel):
     updated_at: datetime
 
 
-class AcceptRequest(BaseModel):
+class LibraryTargetRequest(BaseModel):
+    """The selected Candidate (None = the first) plus any manual-edit overrides."""
+
     candidate_index: int | None = None
     tags_override: dict[str, Any] | None = None
+
+
+class AcceptRequest(LibraryTargetRequest):
     force: bool = False
+
+
+class LibraryTargetOut(BaseModel):
+    """Where Accept would put an Incoming track, and whether that replaces a library track."""
+
+    target_path: str
+    exists: bool
+    # Navidrome PID verdict for replacing the existing file; None when nothing exists there.
+    pid_changes: bool | None = None
+    pid_reason: str | None = None
 
 
 class SearchRequest(BaseModel):

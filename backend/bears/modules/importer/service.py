@@ -13,6 +13,7 @@ from bears.core.jobs import JobQueue
 from bears.core.library_layout import render_library_path
 from bears.core.navidrome_client import NavidromeClient
 from bears.core.settings_store import get_setting
+from bears.core.pid import PidImpact
 from bears.core.tags import TrackTags, UnsupportedTagFormatError, pid_impact, write_tags
 from bears.modules.importer.existing_album import annotate_existing_album, layout_tags
 from bears.modules.importer.matcher import (
@@ -23,7 +24,13 @@ from bears.modules.importer.matcher import (
     search_musicbrainz_candidates,
 )
 from bears.modules.importer.models import PendingImport
-from bears.modules.importer.schemas import AcceptRequest, PendingImportOut, TrackCandidate
+from bears.modules.importer.schemas import (
+    AcceptRequest,
+    LibraryTargetOut,
+    LibraryTargetRequest,
+    PendingImportOut,
+    TrackCandidate,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -124,13 +131,12 @@ async def search_candidates(session: AsyncSession, pending_id: str, query: str) 
     return _to_out(pending, await _layout_template(session))
 
 
-async def accept_pending(
-    session: AsyncSession, pending_id: str, body: AcceptRequest
-) -> PendingImportOut | None:
-    pending = await session.get(PendingImport, pending_id)
-    if pending is None:
-        return None
-
+async def _resolve_library_target(
+    session: AsyncSession, pending: PendingImport, body: LibraryTargetRequest
+) -> tuple[TrackTags, Path, PidImpact | None]:
+    """The final tags, rendered library path, and (if a file already sits there) the Navidrome
+    PID verdict for replacing it. Shared by the pre-Accept check and Accept itself so the
+    warning the user sees and the conflict Accept raises can never disagree."""
     candidates = json.loads(pending.candidates_json)
     base: dict[str, Any] = {}
     if body.candidate_index is not None:
@@ -141,26 +147,53 @@ async def accept_pending(
         base = candidates[0]
 
     final_tags = TrackTags.from_mapping({**base, **(body.tags_override or {})})
-
     source_path = Path(pending.source_path)
-
-    layout_template = await _layout_template(session)
     target_path = render_library_path(
-        settings.library_dir, layout_template, layout_tags(final_tags.as_dict(), source_path)
+        settings.library_dir, await _layout_template(session), layout_tags(final_tags.as_dict(), source_path)
+    )
+    if not target_path.exists():
+        # A brand-new import has no Navidrome PID to protect.
+        return final_tags, target_path, None
+    # A file already sits at the target, i.e. a re-import of a track Navidrome may already
+    # have a Persistent ID for (Navidrome PID rule, CLAUDE.md).
+    try:
+        impact = pid_impact(target_path, final_tags)
+    except UnsupportedTagFormatError as exc:
+        impact = PidImpact(
+            changes=True,
+            reason=f"can't read the existing library file's tags to check its Navidrome PID: {exc}",
+        )
+    return final_tags, target_path, impact
+
+
+async def check_library_target(
+    session: AsyncSession, pending_id: str, body: LibraryTargetRequest
+) -> LibraryTargetOut | None:
+    """What Accept would do with these tags, without doing it: target path, whether a library
+    track already exists there, and the PID verdict for replacing it."""
+    pending = await session.get(PendingImport, pending_id)
+    if pending is None:
+        return None
+    _, target_path, impact = await _resolve_library_target(session, pending, body)
+    return LibraryTargetOut(
+        target_path=str(target_path),
+        exists=impact is not None,
+        pid_changes=impact.changes if impact is not None else None,
+        pid_reason=impact.reason if impact is not None else None,
     )
 
-    if target_path.exists() and not body.force:
-        # A file already sits at the rendered target path, i.e. this looks like a re-import of
-        # a track Navidrome may already have a Persistent ID for. A brand-new import has
-        # nothing to protect, so this is the only branch where the PID check is meaningful.
-        try:
-            impact = pid_impact(target_path, final_tags)
-        except UnsupportedTagFormatError as exc:
-            raise PidCollisionError(
-                f"can't read the existing library file's tags to check its Navidrome PID: {exc}"
-            ) from exc
-        if impact.changes:
-            raise PidCollisionError(impact.reason)
+
+async def accept_pending(
+    session: AsyncSession, pending_id: str, body: AcceptRequest
+) -> PendingImportOut | None:
+    pending = await session.get(PendingImport, pending_id)
+    if pending is None:
+        return None
+
+    source_path = Path(pending.source_path)
+    final_tags, target_path, impact = await _resolve_library_target(session, pending, body)
+    if impact is not None and impact.changes and not body.force:
+        raise PidCollisionError(impact.reason)
 
     write_tags(source_path, final_tags)
     atomic_move(source_path, target_path)
