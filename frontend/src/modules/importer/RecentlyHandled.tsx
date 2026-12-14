@@ -19,6 +19,12 @@ function formatHandledAt(iso: string): string {
   return new Date(hasZone ? iso : `${iso}Z`).toLocaleString()
 }
 
+/** True when the pointer is outside the dialog's box, i.e. on its backdrop. */
+function isOutside(dialog: HTMLElement, e: { clientX: number; clientY: number }): boolean {
+  const r = dialog.getBoundingClientRect()
+  return e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom
+}
+
 function statusLabel(status: string): string {
   if (status === 'rejected') return 'Rejected'
   if (status === 'accepted') return 'Accepted'
@@ -32,6 +38,7 @@ function statusLabel(status: string): string {
  */
 export function RecentlyHandled({ tracks, onRestored }: Props) {
   const dialogRef = useRef<HTMLDialogElement>(null)
+  const pressedOutside = useRef(false)
   const [busyId, setBusyId] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
 
@@ -61,10 +68,15 @@ export function RecentlyHandled({ tracks, onRestored }: Props) {
       <dialog
         ref={dialogRef}
         aria-labelledby="recently-handled-title"
-        // The dialog box itself has no padding, so a click whose target is the <dialog> landed on
-        // the backdrop outside it.
+        // Close only when the press and the release both land outside the dialog box. Checking
+        // `e.target` alone would also close on a click on the dialog's scrollbar, or on a text
+        // selection dragged out onto the backdrop.
+        onPointerDown={(e) => {
+          pressedOutside.current = isOutside(e.currentTarget, e)
+        }}
         onClick={(e) => {
-          if (e.target === e.currentTarget) e.currentTarget.close()
+          if (pressedOutside.current && isOutside(e.currentTarget, e)) e.currentTarget.close()
+          pressedOutside.current = false
         }}
         className="m-auto max-h-[85vh] w-[min(40rem,calc(100vw-2rem))] rounded border border-line bg-raised p-0 text-fg shadow-lg backdrop:bg-surface/80 backdrop:backdrop-blur-sm"
       >
