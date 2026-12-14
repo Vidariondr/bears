@@ -1,0 +1,7 @@
+/* "console" look: IBM Plex Sans (engineered, calm, clear figures), default Tailwind density. */
+@import '@fontsource-variable/ibm-plex-sans';
+
+:root[data-look='console'] {
+  --font-sans: 'IBM Plex Sans Variable', ui-sans-serif, system-ui, sans-serif;
+  font-variant-numeric: tabular-nums;
+}
