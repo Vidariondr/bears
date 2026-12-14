@@ -52,8 +52,8 @@ export function LibraryTargetWarning({ trackId, candidateIndex, tagsOverride }: 
       role="status"
       className={`space-y-1 rounded border p-2 text-sm ${
         pidSafe
-          ? 'border-bear-yellow-500 text-bear-brown-700 dark:border-bear-yellow-300 dark:text-bear-brown-100'
-          : 'border-red-700 text-red-700 dark:border-red-400 dark:text-red-400'
+          ? 'border-warning/60 bg-warning/10 text-fg'
+          : 'border-danger/60 bg-danger/10 text-danger'
       }`}
     >
       <p>

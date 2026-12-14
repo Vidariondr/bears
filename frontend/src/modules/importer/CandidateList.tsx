@@ -17,7 +17,7 @@ function ExistingAlbumBadge({ candidate }: { candidate: TrackCandidate }) {
   const already = count != null ? ` (${count} ${count === 1 ? 'track' : 'tracks'} already)` : ''
   return (
     <span
-      className="mt-1 inline-flex max-w-full items-center gap-1 rounded-full bg-bear-yellow-300 px-2 py-0.5 text-xs font-semibold text-bear-brown-900"
+      className="mt-1 inline-flex max-w-full items-center gap-1 rounded-full bg-fg/10 px-2 py-0.5 text-xs font-semibold text-fg"
       title="This Candidate's album folder already exists in your library"
     >
       <span aria-hidden="true">★</span>
@@ -49,24 +49,24 @@ function CandidateRow({
       type="button"
       onClick={onClick}
       aria-pressed={selected}
-      className={`flex w-full items-center gap-2 px-2 py-1.5 text-left ${
+      className={`flex w-full items-center gap-2 px-2 py-1.5 text-left focus-visible:-outline-offset-2 ${
         selected
-          ? 'bg-bear-yellow-100 dark:bg-bear-brown-700'
-          : 'hover:bg-bear-brown-100 dark:hover:bg-bear-brown-700/50'
+          ? 'bg-fg/10 shadow-[inset_3px_0_0_var(--color-accent)]'
+          : 'hover:bg-fg/5'
       }`}
     >
       <CoverArt url={candidate.cover_url} />
       <span className="min-w-0 flex-1">
         <span className="block truncate text-sm">
-          {candidate.title ?? '?'} <span className="text-bear-brown-500 dark:text-bear-brown-300">— {candidate.artist ?? '?'}</span>
+          {candidate.title ?? '?'} <span className="text-muted">— {candidate.artist ?? '?'}</span>
         </span>
-        <span className="block truncate text-xs text-bear-brown-500 dark:text-bear-brown-300">
+        <span className="block truncate text-xs text-muted">
           {candidate.album ?? 'no album'}
           {meta && ` · ${meta}`}
         </span>
         {candidate.fits_existing_album && <ExistingAlbumBadge candidate={candidate} />}
       </span>
-      <span className="shrink-0 text-right text-xs text-bear-brown-500 dark:text-bear-brown-300">
+      <span className="shrink-0 text-right text-xs text-muted">
         <span className="block">{candidate.source}</span>
         <span className="block">{Math.round(candidate.confidence * 100)}%</span>
       </span>
@@ -88,17 +88,17 @@ export function CandidateList({ candidates, selectedIndex, onSelect, onSearch, b
   }
 
   return (
-    <div className="rounded border border-bear-brown-300">
-      <ul className="max-h-80 divide-y divide-bear-brown-100 overflow-y-auto dark:divide-bear-brown-700">
+    <div className="rounded border border-line">
+      <ul className="max-h-80 divide-y divide-line overflow-y-auto ">
         {candidates.map((candidate, i) => (
           <li key={i}>
             <CandidateRow candidate={candidate} selected={i === selectedIndex} onClick={() => onSelect(i)} />
           </li>
         ))}
-        {candidates.length === 0 && <li className="px-2 py-1.5 text-sm text-bear-brown-300">No Candidates.</li>}
+        {candidates.length === 0 && <li className="px-2 py-1.5 text-sm text-muted">No Candidates.</li>}
       </ul>
       <form
-        className="flex gap-2 border-t border-bear-brown-300 p-2"
+        className="flex gap-2 border-t border-line p-2"
         onSubmit={(e) => {
           e.preventDefault()
           submit()

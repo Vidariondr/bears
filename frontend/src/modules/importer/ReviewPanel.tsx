@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { ApiError } from '../../shared/api'
 import {
   acceptPending,
@@ -8,6 +8,7 @@ import {
   type TagsOverride,
 } from './api'
 import { CandidateList } from './CandidateList'
+import { BandPortal, type BandSlots } from './DetailBand'
 import { ExistingAlbumDetails } from './ExistingAlbumDetails'
 import { isAcceptable } from './formats'
 import { isNoMatchFound } from './incomingOrder'
@@ -20,6 +21,9 @@ import { BUTTON_PRIMARY, BUTTON_SECONDARY } from './tagFields'
 
 type Props = {
   track: PendingImport
+  /** The detail panel's header band (the actions) and the notices right under it (their warnings,
+   * the Replace confirmation and the manual edit form). */
+  slots: BandSlots
   selectedIndex: number
   onSelectCandidate: (index: number) => void
   /** A search appended Candidates; the page swaps in the updated Incoming track. */
@@ -43,13 +47,21 @@ export function errorDetail(err: unknown): string {
 type AcceptOpts = { tagsOverride?: TagsOverride }
 
 /** Detail panel body for an Incoming track awaiting review. Remount (via `key`) per track. */
-export function ReviewPanel({ track, selectedIndex, onSelectCandidate, onTrackUpdated, onHandled }: Props) {
+export function ReviewPanel({ track, slots, selectedIndex, onSelectCandidate, onTrackUpdated, onHandled }: Props) {
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [editing, setEditing] = useState(false)
   const [conflict, setConflict] = useState<{ reason: string; opts: AcceptOpts } | null>(null)
   // Live manual-edit tags, so the "already in your library" warning follows the form.
   const [editOverride, setEditOverride] = useState<TagsOverride | null>(null)
+
+  // These open under the band in answer to a band action, which may have been clicked while
+  // scrolled down: bring them into view. Not the "already in your library" warning, which follows
+  // Candidate clicks in the body and shouldn't yank the page.
+  const { revealNotices } = slots
+  useEffect(() => {
+    if (error || editing || conflict) revealNotices()
+  }, [error, editing, conflict, revealNotices])
 
   const candidate = track.candidates[selectedIndex]
   const noMatch = isNoMatchFound(track)
@@ -104,90 +116,108 @@ export function ReviewPanel({ track, selectedIndex, onSelectCandidate, onTrackUp
   }
 
   return (
-    <div className="space-y-3">
-      {noMatch && !editing && !conflict && (
-        <NoMatchFound busy={busy} onEnterManually={acceptable ? () => setEditing(true) : undefined} onSearch={search} />
-      )}
+    <>
+      <BandPortal slot={slots.actions}>
+        {!conflict && !editing && (
+          <>
+            {acceptable && (
+              <button
+                type="button"
+                disabled={busy || !candidate}
+                onClick={() => accept({})}
+                className={noMatch ? BUTTON_SECONDARY : BUTTON_PRIMARY}
+              >
+                Accept
+              </button>
+            )}
+            <button
+              type="button"
+              disabled={busy}
+              onClick={reject}
+              title="Not the right song, or a bad rip"
+              className={BUTTON_SECONDARY}
+            >
+              Reject
+            </button>
+            {acceptable && (
+              <button type="button" disabled={busy} onClick={() => setEditing(true)} className={BUTTON_SECONDARY}>
+                Edit manually
+              </button>
+            )}
+          </>
+        )}
+      </BandPortal>
 
-      <CandidateList
-        candidates={track.candidates}
-        selectedIndex={selectedIndex}
-        onSelect={(i) => {
-          onSelectCandidate(i)
-          setConflict(null)
-        }}
-        onSearch={search}
-        busy={busy}
-      />
+      <BandPortal slot={slots.notices}>
+        {candidate && acceptable && (
+          <LibraryTargetWarning
+            trackId={track.id}
+            candidateIndex={selectedIndex}
+            tagsOverride={editing ? (editOverride ?? undefined) : undefined}
+          />
+        )}
 
-      <TagComparison existingTags={track.existing_tags} candidate={candidate} />
+        {error && <p className="text-sm text-danger">{error}</p>}
 
-      <ExistingAlbumDetails candidate={candidate} />
-
-      {candidate && acceptable && (
-        <LibraryTargetWarning
-          trackId={track.id}
-          candidateIndex={selectedIndex}
-          tagsOverride={editing ? (editOverride ?? undefined) : undefined}
-        />
-      )}
-
-      {error && <p className="text-sm text-red-700 dark:text-red-400">{error}</p>}
-
-      {conflict ? (
-        <ReplaceConfirmation
-          reason={conflict.reason}
-          busy={busy}
-          onReplace={() => accept(conflict.opts, true)}
-          onCancel={() => setConflict(null)}
-        />
-      ) : editing ? (
-        <ManualEditForm
-          seed={candidate}
-          busy={busy}
-          onSaveAndAccept={(override) => accept({ tagsOverride: override })}
-          onCancel={() => {
-            setEditing(false)
-            setEditOverride(null)
-          }}
-          onChange={setEditOverride}
-        />
-      ) : (
-        <div className="space-y-2">
-          {!acceptable && (
-            <p className="text-sm text-bear-brown-500 dark:text-bear-brown-300">
+        {conflict ? (
+          <ReplaceConfirmation
+            reason={conflict.reason}
+            busy={busy}
+            onReplace={() => accept(conflict.opts, true)}
+            onCancel={() => setConflict(null)}
+          />
+        ) : editing ? (
+          <ManualEditForm
+            seed={candidate}
+            busy={busy}
+            onSaveAndAccept={(override) => accept({ tagsOverride: override })}
+            onCancel={() => {
+              setEditing(false)
+              setEditOverride(null)
+            }}
+            onChange={setEditOverride}
+          />
+        ) : (
+          !acceptable && (
+            <p className="text-sm text-muted">
               WAV and AIFF files can't hold tags, so they can't be added to your library. Convert it to
               FLAC and drop it back in the import folder, or Reject it.
             </p>
-          )}
-        <div className="flex flex-wrap gap-2">
-          {acceptable && (
-            <button
-              type="button"
-              disabled={busy || !candidate}
-              onClick={() => accept({})}
-              className={noMatch ? BUTTON_SECONDARY : BUTTON_PRIMARY}
-            >
-              Accept
-            </button>
-          )}
-          <button
-            type="button"
-            disabled={busy}
-            onClick={reject}
-            title="Not the right song, or a bad rip"
-            className={BUTTON_SECONDARY}
-          >
-            Reject
-          </button>
-          {acceptable && (
-            <button type="button" disabled={busy} onClick={() => setEditing(true)} className={BUTTON_SECONDARY}>
-              Edit manually
-            </button>
-          )}
+          )
+        )}
+      </BandPortal>
+
+      {/* Two columns once the detail body itself is wide enough: a container query, since the
+          Incoming list already takes part of the page width. */}
+      <div className="@container">
+        <div className="grid grid-cols-1 gap-3 @2xl:grid-cols-2 @2xl:items-start">
+          <div className="min-w-0 space-y-3">
+            {noMatch && !editing && !conflict && (
+              <NoMatchFound
+                busy={busy}
+                onEnterManually={acceptable ? () => setEditing(true) : undefined}
+                onSearch={search}
+              />
+            )}
+
+            <CandidateList
+              candidates={track.candidates}
+              selectedIndex={selectedIndex}
+              onSelect={(i) => {
+                onSelectCandidate(i)
+                setConflict(null)
+              }}
+              onSearch={search}
+              busy={busy}
+            />
+          </div>
+
+          <div className="min-w-0 space-y-3">
+            <TagComparison existingTags={track.existing_tags} candidate={candidate} />
+            <ExistingAlbumDetails candidate={candidate} />
+          </div>
         </div>
-        </div>
-      )}
-    </div>
+      </div>
+    </>
   )
 }

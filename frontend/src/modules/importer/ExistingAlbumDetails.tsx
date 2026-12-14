@@ -18,7 +18,7 @@ export function ExistingAlbumDetails({ candidate }: { candidate: TrackCandidate 
   const multiDisc = tracks.some((t) => (t.disc ?? 1) !== 1) || (candidate.disc ?? 1) !== 1
 
   return (
-    <section className="rounded border border-bear-brown-300 p-2 text-xs">
+    <section className="rounded border border-line p-2 text-xs">
       <h3 className="mb-1 font-semibold">
         Already in <em>{candidate.album}</em> ({tracks.length} {tracks.length === 1 ? 'track' : 'tracks'})
       </h3>
@@ -26,7 +26,7 @@ export function ExistingAlbumDetails({ candidate }: { candidate: TrackCandidate 
       {candidate.track_number_taken && (
         <p
           role="alert"
-          className="mb-2 rounded bg-red-100 px-2 py-1 font-semibold text-red-800 dark:bg-red-900/40 dark:text-red-300"
+          className="mb-2 rounded bg-danger/10 px-2 py-1 font-semibold text-danger"
         >
           Track {trackLabel(candidate, multiDisc)} is already taken in this album.
         </p>
@@ -39,9 +39,9 @@ export function ExistingAlbumDetails({ candidate }: { candidate: TrackCandidate 
             <li
               key={t.filename}
               title={t.filename}
-              className={`flex gap-2 ${clash ? 'font-semibold text-red-800 dark:text-red-300' : ''}`}
+              className={`flex gap-2 ${clash ? 'font-semibold text-danger' : ''}`}
             >
-              <span className="w-10 shrink-0 text-right tabular-nums text-bear-brown-500 dark:text-bear-brown-300">
+              <span className="w-10 shrink-0 text-right tabular-nums text-muted">
                 {trackLabel(t, multiDisc)}
               </span>
               <span className="truncate">{t.title}</span>

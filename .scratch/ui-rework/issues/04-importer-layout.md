@@ -12,14 +12,16 @@ The user isn't sure about the header band that stays visible while you scroll; k
 
 **Blocked by:** 01
 
-**Status:** ready-for-agent
+**Status:** resolved
 
-- [ ] Accept and Reject stay visible while scrolling a long Candidate list
-- [ ] The seekbar never exceeds about 20rem, even on a wide monitor
-- [ ] Two columns on wide screens, one on narrow screens, and no sideways scrolling at phone width
-- [ ] Every Incoming list row shows a thumbnail and a status dot matching its state
-- [ ] Recently handled is only reachable through the modal; Undo from the modal restores the track for review
-- [ ] Every existing flow still works when walked through in the browser: select/switch track, switch Candidate, play, manual search, manual edit, Accept, Replace anyway, Reject, Retry, Rescan
-- [ ] Never more than one audio player on the page after switching tracks
-- [ ] Screenshots in light and dark, desktop and narrow, show no regressions; no console errors
-- [ ] `pnpm lint` and `pnpm build` pass
+- [x] Accept and Reject stay visible while scrolling a long Candidate list
+- [x] The seekbar never exceeds about 20rem, even on a wide monitor
+- [x] Two columns on wide screens, one on narrow screens, and no sideways scrolling at phone width
+  (the importer itself fits at 390px; the module nav row in the app header still overflows by
+  ~26px there, left for the header/nav work in 06)
+- [x] Every Incoming list row shows a thumbnail and a status dot matching its state
+- [x] Recently handled is only reachable through the modal; Undo from the modal restores the track for review
+- [x] Every existing flow still works when walked through in the browser: select/switch track, switch Candidate, play, manual search, manual edit, Accept, Replace anyway, Reject, Retry, Rescan
+- [x] Never more than one audio player on the page after switching tracks
+- [x] Screenshots in light and dark, desktop and narrow, show no regressions; no console errors
+- [x] `pnpm lint` and `pnpm build` pass

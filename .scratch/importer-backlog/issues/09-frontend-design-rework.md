@@ -4,12 +4,13 @@
 
 **Blocked by:** None (can start immediately)
 
-**Status:** needs-triage
+**Status:** resolved (see `.scratch/ui-rework/spec.md`)
 
-- [ ] Neutral backgrounds (near-white light / dark grey dark) instead of brown
-- [ ] Yellow used only as the accent: primary button, selected item, focus rings, sliders; body text stays neutral
-- [ ] Applied across all pages, not just the importer
+- [x] Neutral backgrounds (near-white light / dark grey dark) instead of brown
+- [x] Yellow used only as the accent: primary button, selected item, focus rings, sliders; body text stays neutral
+- [x] Applied across all pages, not just the importer
 
 ## Comments
 
 - 2026-12-14: Grilled and broken down into `.scratch/ui-rework/` (spec + tickets 01–06). Resolve this when ticket 06 is done.
+- 2026-12-14: Resolved by `.scratch/ui-rework/spec.md`: ticket 06 applied the chosen `rail` look to every page.

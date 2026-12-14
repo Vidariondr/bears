@@ -1,65 +1,134 @@
 import { useEffect, useState } from 'react'
 import { apiGet, apiPut } from '../shared/api'
+import { errorDetail } from '../shared/errorDetail'
+
+const LAYOUT_FIELDS = ['album_artist', 'album', 'track', 'title', 'ext']
 
 export default function SettingsPage() {
   const [settings, setSettings] = useState<Record<string, string> | null>(null)
   const [layoutTemplate, setLayoutTemplate] = useState('')
   const [saving, setSaving] = useState(false)
   const [savedAt, setSavedAt] = useState<number | null>(null)
+  const [loadError, setLoadError] = useState<string | null>(null)
+  const [saveError, setSaveError] = useState<string | null>(null)
+  // Bumped by Retry to run the load again.
+  const [loadAttempt, setLoadAttempt] = useState(0)
 
   useEffect(() => {
-    apiGet<Record<string, string>>('/settings').then((data) => {
-      setSettings(data)
-      setLayoutTemplate(data['library.layout_template'] ?? '')
-    })
-  }, [])
+    let cancelled = false
+    apiGet<Record<string, string>>('/settings')
+      .then((data) => {
+        if (cancelled) return
+        setSettings(data)
+        setLayoutTemplate(data['library.layout_template'] ?? '')
+      })
+      .catch((err) => {
+        if (!cancelled) setLoadError(errorDetail(err))
+      })
+    return () => {
+      cancelled = true
+    }
+  }, [loadAttempt])
+
+  function retryLoad() {
+    setLoadError(null)
+    setLoadAttempt((n) => n + 1)
+  }
 
   async function handleSave() {
     setSaving(true)
+    setSavedAt(null)
+    setSaveError(null)
     try {
       const updated = await apiPut<Record<string, string>>('/settings/library.layout_template', {
         value: layoutTemplate,
       })
       setSettings(updated)
       setSavedAt(Date.now())
+    } catch (err) {
+      setSaveError(errorDetail(err))
     } finally {
       setSaving(false)
     }
   }
 
-  if (settings === null) {
-    return <p className="text-bear-brown-500">Loading settings…</p>
-  }
-
   return (
-    <section className="max-w-xl space-y-4">
-      <h1 className="text-2xl font-bold text-bear-brown-700 dark:text-bear-yellow-300">Settings</h1>
-
+    <section className="max-w-3xl space-y-4">
       <div className="space-y-1">
-        <label className="block text-sm font-medium" htmlFor="layout-template">
-          Library file layout
-        </label>
-        <input
-          id="layout-template"
-          className="w-full rounded border border-bear-brown-300 bg-transparent px-2 py-1 font-mono text-sm"
-          value={layoutTemplate}
-          onChange={(e) => setLayoutTemplate(e.target.value)}
-        />
-        <p className="text-xs text-bear-brown-500">
-          Available fields: album_artist, album, track, title, ext. Controls where the importer
-          and (later) the tag editor place accepted tracks in the library.
+        <h1 className="text-2xl font-bold text-fg">Settings</h1>
+        <p className="text-muted">
+          Shared by every browser that uses this Bears server. Light or dark mode is chosen per
+          browser, with the control in the navigation.
         </p>
       </div>
 
-      <button
-        type="button"
-        onClick={handleSave}
-        disabled={saving}
-        className="rounded bg-bear-yellow-500 px-3 py-1.5 text-sm font-semibold text-bear-brown-900 hover:bg-bear-yellow-300 disabled:opacity-50"
-      >
-        {saving ? 'Saving…' : 'Save'}
-      </button>
-      {savedAt !== null && <span className="ml-2 text-xs text-bear-brown-500">Saved</span>}
+      {loadError !== null ? (
+        <div role="alert" className="flex flex-wrap items-center gap-3 rounded border border-danger/60 bg-danger/10 p-3 text-sm text-danger">
+          <p className="min-w-0 flex-1 break-words">Couldn't load settings: {loadError}</p>
+          <button
+            type="button"
+            onClick={retryLoad}
+            className="rounded border border-line bg-raised px-3 py-1 text-sm text-fg hover:bg-fg/5"
+          >
+            Retry
+          </button>
+        </div>
+      ) : settings === null ? (
+        <p className="text-muted">Loading settings…</p>
+      ) : (
+        <div className="rounded border border-line bg-raised">
+          <h2 className="border-b border-line px-4 py-2 text-sm font-semibold">Library</h2>
+
+          <div className="grid gap-x-6 gap-y-2 px-4 py-4 md:grid-cols-[13rem_minmax(0,1fr)]">
+            <div className="space-y-1">
+              <label className="block text-sm font-semibold" htmlFor="layout-template">
+                File layout
+              </label>
+              <p className="text-xs text-muted">
+                Where the importer, and later the tag editor, place accepted tracks in the library.
+              </p>
+            </div>
+            <div className="min-w-0 space-y-2">
+              <input
+                id="layout-template"
+                spellCheck={false}
+                className="w-full rounded border border-line bg-surface px-2 py-1.5 font-mono text-sm text-fg"
+                value={layoutTemplate}
+                onChange={(e) => setLayoutTemplate(e.target.value)}
+              />
+              <p className="flex flex-wrap items-center gap-1 text-xs text-muted">
+                <span className="mr-0.5">Fields:</span>
+                {LAYOUT_FIELDS.map((field) => (
+                  <code key={field} className="rounded bg-fg/5 px-1 py-0.5 font-mono text-fg">
+                    {`{${field}}`}
+                  </code>
+                ))}
+              </p>
+            </div>
+          </div>
+
+          <div className="flex items-center justify-end gap-3 border-t border-line px-4 py-2">
+            {saveError !== null && (
+              <span role="alert" className="min-w-0 break-words text-xs text-danger">
+                Couldn't save: {saveError}
+              </span>
+            )}
+            {savedAt !== null && !saving && (
+              <span role="status" className="text-xs text-success">
+                Saved
+              </span>
+            )}
+            <button
+              type="button"
+              onClick={handleSave}
+              disabled={saving}
+              className="rounded bg-accent px-3 py-1 text-sm font-semibold text-accent-fg hover:brightness-110 disabled:bg-line disabled:text-muted"
+            >
+              {saving ? 'Saving…' : 'Save'}
+            </button>
+          </div>
+        </div>
+      )}
     </section>
   )
 }

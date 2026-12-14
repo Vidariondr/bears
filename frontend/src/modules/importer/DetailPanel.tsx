@@ -1,6 +1,7 @@
+import { useCallback, useState } from 'react'
 import type { PendingImport } from './api'
-import { AudioPlayer } from './AudioPlayer'
-import { displayName, incomingState } from './incomingOrder'
+import { DetailBand, type BandSlots } from './DetailBand'
+import { incomingState } from './incomingOrder'
 import { ErrorPanel } from './ErrorPanel'
 import { matchingStepText } from './matchingStep'
 import { ReviewPanel } from './ReviewPanel'
@@ -13,35 +14,46 @@ type Props = {
   onHandled: () => void
 }
 
-/** Everything about the selected Incoming track: header, player, then a body per state. */
+/** Everything about the selected Incoming track: the header band, then a body per state. */
 export function DetailPanel({ track, selectedCandidate, onSelectCandidate, onTrackUpdated, onHandled }: Props) {
   const state = incomingState(track)
+  const [band, setBand] = useState<HTMLElement | null>(null)
+  const [actions, setActions] = useState<HTMLElement | null>(null)
+  const [notices, setNotices] = useState<HTMLElement | null>(null)
+  const revealNotices = useCallback(() => {
+    if (!band || !notices) return
+    // Negative when the notices' top is hidden under the stuck band: scroll up just that far.
+    const hidden = notices.getBoundingClientRect().top - band.getBoundingClientRect().bottom
+    if (hidden < 0) window.scrollBy({ top: hidden, behavior: 'smooth' })
+  }, [band, notices])
+  const slots: BandSlots = { actions, notices, revealNotices }
   return (
-    <div className="space-y-3 rounded border border-bear-brown-300 p-3">
-      <header className="min-w-0">
-        <h2 className="truncate font-semibold">{displayName(track)}</h2>
-        <p className="truncate text-xs text-bear-brown-300" title={track.source_path}>
-          {track.source_path}
-        </p>
-      </header>
+    // No overflow-hidden here: it would stop the band from sticking.
+    <div className="min-w-0 rounded border border-line">
+      <DetailBand
+        track={track}
+        coverUrl={track.candidates[selectedCandidate]?.cover_url}
+        onSlots={{ band: setBand, actions: setActions, notices: setNotices }}
+      />
 
-      <AudioPlayer track={track} />
+      <div className="p-3">
+        {state === 'awaiting_review' && (
+          <ReviewPanel
+            track={track}
+            slots={slots}
+            selectedIndex={selectedCandidate}
+            onSelectCandidate={onSelectCandidate}
+            onTrackUpdated={onTrackUpdated}
+            onHandled={onHandled}
+          />
+        )}
 
-      {state === 'awaiting_review' && (
-        <ReviewPanel
-          track={track}
-          selectedIndex={selectedCandidate}
-          onSelectCandidate={onSelectCandidate}
-          onTrackUpdated={onTrackUpdated}
-          onHandled={onHandled}
-        />
-      )}
+        {state === 'error' && (
+          <ErrorPanel track={track} slots={slots} onTrackUpdated={onTrackUpdated} onHandled={onHandled} />
+        )}
 
-      {state === 'error' && (
-        <ErrorPanel track={track} onTrackUpdated={onTrackUpdated} onHandled={onHandled} />
-      )}
-
-      {state === 'matching' && <p className="text-sm text-bear-brown-300">{matchingStepText(track)}</p>}
+        {state === 'matching' && <p className="text-sm text-muted">{matchingStepText(track)}</p>}
+      </div>
     </div>
   )
 }

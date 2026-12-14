@@ -2,8 +2,10 @@
 
 Self-hosted music discovery, download, and library management tool that sits alongside an
 existing Navidrome server: ListenBrainz/Deezer discovery, slskd/yt-dlp downloading, import with
-metadata matching, a manual tag editor, and an audio trimmer. Brown/yellow bear-with-headphones
-theme. No login currently (may add later).
+metadata matching, a manual tag editor, and an audio trimmer. Look: warm-grey surfaces with
+yellow only as the accent, a left icon rail (bottom tab bar on phones), Atkinson Hyperlegible
+Next, System/Light/Dark per browser; colors are named tokens in `frontend/src/index.css`. The
+brown bear-with-yellow-headphones SVG mark is the logo. No login currently (may add later).
 
 ## Stack
 
@@ -67,6 +69,7 @@ All of these run on commit via `.githooks/pre-commit`; enable it per clone with
 - Built: the scaffold, the whole `core` kernel (table in `docs/architecture.md`), the settings
   layer (one setting so far: `library.layout_template`), and the `importer`, covering watching,
   matching, the review UI, Accept and Reject. How the importer behaves: `docs/importer.md`.
+  The frontend has its final look (theme line above; spec `.scratch/ui-rework/spec.md`).
 - Verified: `uv run pytest` (125 tests), `pnpm build`, and by hand in a browser against real
   downloads/Navidrome.
 
