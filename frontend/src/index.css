@@ -4,39 +4,36 @@
  * Named color tokens. Components use only these names (bg-surface, text-muted, border-line,
  * bg-accent text-accent-fg, text-danger, ...), never a fixed palette, so a color change is a
  * one-line edit here. Neutrals are warm greys close to Tailwind's `stone`; yellow is only the
- * accent (primary button, selected item, focus rings, seekbar). Light values here, dark values
- * below.
+ * accent (primary button, selected item, focus rings, seekbar). Each token is
+ * light-dark(<light value>, <dark value>), resolved by the root `color-scheme` below.
  */
 @theme {
-  --color-surface: #fafaf9; /* page background */
-  --color-raised: #ffffff; /* header, panels, inputs */
-  --color-fg: #1c1917; /* body text */
-  --color-muted: #6b6560; /* secondary text */
-  --color-line: #e7e5e4; /* borders, dividers */
-  --color-accent: #f0a500;
+  --color-surface: light-dark(#fafaf9, #1c1917); /* page background */
+  --color-raised: light-dark(#ffffff, #292524); /* header, panels, inputs */
+  --color-fg: light-dark(#1c1917, #f5f5f4); /* body text */
+  --color-muted: light-dark(#6b6560, #a8a29e); /* secondary text */
+  --color-line: light-dark(#e7e5e4, #44403c); /* borders, dividers */
+  --color-accent: light-dark(#f0a500, #f5b82e);
   --color-accent-fg: #1c1917; /* text on an accent background */
-  --color-danger: #b91c1c;
-  --color-warning: #c2410c;
-  --color-success: #15803d;
+  --color-danger: light-dark(#b91c1c, #f87171);
+  --color-warning: light-dark(#c2410c, #fb923c);
+  --color-success: light-dark(#15803d, #4ade80);
 }
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --color-surface: #1c1917;
-    --color-raised: #292524;
-    --color-fg: #f5f5f4;
-    --color-muted: #a8a29e;
-    --color-line: #44403c;
-    --color-accent: #f5b82e;
-    --color-accent-fg: #1c1917;
-    --color-danger: #f87171;
-    --color-warning: #fb923c;
-    --color-success: #4ade80;
-  }
-}
-
+/*
+ * Theme choice (see shared/theme.ts): no data-theme follows the OS; data-theme="light"/"dark"
+ * forces one. `color-scheme` picks the light-dark() side and also themes native controls
+ * (scrollbars, the audio player). The inline script in index.html sets the attribute before
+ * first paint.
+ */
 :root {
   color-scheme: light dark;
+}
+:root[data-theme='light'] {
+  color-scheme: light;
+}
+:root[data-theme='dark'] {
+  color-scheme: dark;
 }
 
 body {
