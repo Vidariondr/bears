@@ -94,7 +94,7 @@ export function AudioPlayer({ track }: Props) {
       <input
         type="range"
         aria-label="Seek"
-        className="w-80 min-w-0 shrink accent-accent"
+        className="w-[20rem] min-w-0 shrink accent-accent"
         min={0}
         max={Number.isFinite(duration) && duration > 0 ? duration : 0}
         step={0.1}
