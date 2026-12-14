@@ -1,10 +1,13 @@
 import { useState } from 'react'
 import { rejectPending, retryPending, type PendingImport } from './api'
+import { BandPortal, type BandSlots } from './DetailBand'
 import { errorDetail } from './ReviewPanel'
 import { BUTTON_PRIMARY, BUTTON_SECONDARY } from './tagFields'
 
 type Props = {
   track: PendingImport
+  /** The detail panel's header band, where Retry and Reject go. */
+  slots: BandSlots
   /** Retry put the Incoming track back to still-matching; the page swaps in the updated row. */
   onTrackUpdated: (track: PendingImport) => void
   /** The Incoming track was rejected; the page advances to the next one. */
@@ -15,7 +18,7 @@ type Props = {
  * Detail panel body for an Incoming track whose matching errored. No manual tagging here: the
  * file most likely can't be read or written, so the only ways forward are Retry and Reject.
  */
-export function ErrorPanel({ track, onTrackUpdated, onHandled }: Props) {
+export function ErrorPanel({ track, slots, onTrackUpdated, onHandled }: Props) {
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
 
@@ -32,15 +35,8 @@ export function ErrorPanel({ track, onTrackUpdated, onHandled }: Props) {
   }
 
   return (
-    <div className="space-y-3">
-      <div className="rounded border border-danger/60 bg-danger/10 p-3 text-sm text-danger">
-        <p className="font-semibold">Matching failed</p>
-        <p className="mt-1 break-words font-mono text-xs">{track.error ?? 'unknown error'}</p>
-      </div>
-
-      {error && <p className="text-sm text-danger">{error}</p>}
-
-      <div className="flex flex-wrap gap-2">
+    <>
+      <BandPortal slot={slots.actions}>
         <button
           type="button"
           disabled={busy}
@@ -64,7 +60,14 @@ export function ErrorPanel({ track, onTrackUpdated, onHandled }: Props) {
         >
           Reject
         </button>
+      </BandPortal>
+
+      <BandPortal slot={slots.notices}>{error && <p className="text-sm text-danger">{error}</p>}</BandPortal>
+
+      <div className="rounded border border-danger/60 bg-danger/10 p-3 text-sm text-danger">
+        <p className="font-semibold">Matching failed</p>
+        <p className="mt-1 break-words font-mono text-xs">{track.error ?? 'unknown error'}</p>
       </div>
-    </div>
+    </>
   )
 }

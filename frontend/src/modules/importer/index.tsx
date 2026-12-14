@@ -109,7 +109,7 @@ export default function ImporterPage() {
 
       {error && <p className="text-sm text-danger">{error}</p>}
 
-      <div className="grid gap-4 md:grid-cols-[minmax(14rem,20rem)_minmax(0,1fr)] md:items-start">
+      <div className="grid grid-cols-1 gap-4 md:grid-cols-[minmax(14rem,20rem)_minmax(0,1fr)] md:items-start">
         <IncomingList tracks={incoming} selectedId={selected?.id ?? null} onSelect={setSelectedId} />
         {selected ? (
           <DetailPanel

@@ -74,7 +74,7 @@ export function AudioPlayer({ track }: Props) {
   }
 
   return (
-    <div className="flex items-center gap-2">
+    <div className="flex min-w-0 items-center gap-2">
       <audio
         ref={audioRef}
         src={pendingAudioUrl(track.id)}
@@ -94,7 +94,7 @@ export function AudioPlayer({ track }: Props) {
       <input
         type="range"
         aria-label="Seek"
-        className="min-w-0 flex-1 accent-accent"
+        className="w-80 min-w-0 shrink accent-accent"
         min={0}
         max={Number.isFinite(duration) && duration > 0 ? duration : 0}
         step={0.1}

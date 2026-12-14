@@ -22,7 +22,7 @@ export default function App() {
         </Link>
       </header>
       <Nav />
-      <main className="p-6">
+      <main className="mx-auto max-w-7xl p-6">
         <Routes>
           <Route path="/" element={<Navigate to="/discovery" replace />} />
           <Route path="/discovery" element={<DiscoveryPage />} />
