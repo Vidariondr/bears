@@ -1,12 +1,11 @@
 import type { ReactNode } from 'react'
 import { NavLink } from 'react-router'
-import { ThemeToggle } from '../../../shared/ThemeToggle'
-import { Brand } from '../../Brand'
-import { type ModuleKey, MODULES } from '../../modules'
-import { RailIcon } from './icons'
-import './look.css'
+import { ThemeToggle } from '../shared/ThemeToggle'
+import { Brand } from './Brand'
+import { type ModuleKey, MODULES } from './modules'
+import { NavIcon } from './NavIcon'
 
-// "rail": a narrow left rail of icons with small labels, giving the page nearly the whole width.
+// The app frame: a narrow left rail of icons with small labels, giving the page nearly the whole width.
 // On a phone the rail becomes a bottom tab bar (thumb reach) and a slim top bar keeps the mark and
 // the theme control.
 
@@ -33,7 +32,7 @@ function RailLink({ item, compact }: { item: (typeof ITEMS)[number]; compact?: b
               isActive ? 'bg-accent text-accent-fg' : 'group-hover:bg-fg/5'
             }`}
           >
-            <RailIcon name={item.key} />
+            <NavIcon name={item.key} />
           </span>
           {/* Two-word labels wrap rather than truncate ("Audio / Editor"). */}
           <span className="max-w-full break-words">{item.label}</span>
@@ -43,7 +42,7 @@ function RailLink({ item, compact }: { item: (typeof ITEMS)[number]; compact?: b
   )
 }
 
-export function RailShell({ children }: { children: ReactNode }) {
+export function Shell({ children }: { children: ReactNode }) {
   const modules = ITEMS.slice(0, -1)
   const settings = ITEMS[ITEMS.length - 1]
   return (

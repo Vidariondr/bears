@@ -1,17 +1,13 @@
-import { useState } from 'react'
 import { Navigate, Route, Routes } from 'react-router'
 import AudioEditorPage from '../modules/audio-editor'
 import DiscoveryPage from '../modules/discovery'
 import DownloaderPage from '../modules/downloader'
 import ImporterPage from '../modules/importer'
 import TagEditorPage from '../modules/tag-editor'
-import { SHELLS } from './looks'
-import { initLook } from './looks/look'
 import SettingsPage from './SettingsPage'
+import { Shell } from './Shell'
 
 export default function App() {
-  const [look] = useState(initLook)
-  const Shell = SHELLS[look]
   return (
     <Shell>
       <Routes>

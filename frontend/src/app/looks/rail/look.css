@@ -1,8 +1,0 @@
-/* "rail" look: Atkinson Hyperlegible Next (letterforms built to be told apart, good for long
-   artist/title lists) with a little more air between rows than the default. */
-@import '@fontsource-variable/atkinson-hyperlegible-next';
-
-:root[data-look='rail'] {
-  --font-sans: 'Atkinson Hyperlegible Next Variable', ui-sans-serif, system-ui, sans-serif;
-  --spacing: 0.28rem;
-}

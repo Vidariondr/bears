@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react'
-import type { ModuleKey } from '../../modules'
+import type { ModuleKey } from './modules'
 
-// Line icons for the rail look only (24px grid, drawn in currentColor).
+// Line icons for the app rail (24px grid, drawn in currentColor).
 
 const PATHS: Record<ModuleKey | 'settings', ReactNode> = {
   discovery: (
@@ -28,7 +28,7 @@ const PATHS: Record<ModuleKey | 'settings', ReactNode> = {
   ),
 }
 
-export function RailIcon({ name, className = 'size-5' }: { name: ModuleKey | 'settings'; className?: string }) {
+export function NavIcon({ name, className = 'size-5' }: { name: ModuleKey | 'settings'; className?: string }) {
   return (
     <svg
       viewBox="0 0 24 24"
