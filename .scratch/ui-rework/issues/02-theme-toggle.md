@@ -4,10 +4,10 @@
 
 **Blocked by:** 01
 
-**Status:** ready-for-agent
+**Status:** resolved
 
-- [ ] The three options switch the theme instantly; System follows the OS, including when the OS setting changes
-- [ ] The choice survives a reload, with no flash of the wrong theme
-- [ ] The app still works (falling back to System) when browser storage is unavailable
-- [ ] Screenshots in light and dark, desktop and narrow, show no regressions; no console errors
-- [ ] `pnpm lint` and `pnpm build` pass
+- [x] The three options switch the theme instantly; System follows the OS, including when the OS setting changes
+- [x] The choice survives a reload, with no flash of the wrong theme
+- [x] The app still works (falling back to System) when browser storage is unavailable
+- [x] Screenshots in light and dark, desktop and narrow, show no regressions; no console errors
+- [x] `pnpm lint` and `pnpm build` pass

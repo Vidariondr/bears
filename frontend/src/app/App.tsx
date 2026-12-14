@@ -5,6 +5,7 @@ import DownloaderPage from '../modules/downloader'
 import ImporterPage from '../modules/importer'
 import TagEditorPage from '../modules/tag-editor'
 import { BearMark } from '../shared/BearMark'
+import { ThemeToggle } from '../shared/ThemeToggle'
 import { Nav } from './Nav'
 import SettingsPage from './SettingsPage'
 
@@ -16,10 +17,13 @@ export default function App() {
           <BearMark className="size-7" />
           <span className="text-lg font-semibold">Bears</span>
         </div>
-        {/* Cross-cutting, not a content module — kept out of the module Nav row on purpose. */}
-        <Link to="/settings" className="text-sm text-muted hover:text-fg">
-          Settings
-        </Link>
+        <div className="flex items-center gap-3">
+          <ThemeToggle />
+          {/* Cross-cutting, not a content module — kept out of the module Nav row on purpose. */}
+          <Link to="/settings" className="text-sm text-muted hover:text-fg">
+            Settings
+          </Link>
+        </div>
       </header>
       <Nav />
       <main className="mx-auto max-w-7xl p-6">

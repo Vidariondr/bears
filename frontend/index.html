@@ -5,6 +5,13 @@
     <link rel="icon" type="image/svg+xml" href="/bear-mark.svg" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>Bears</title>
+    <!-- Apply the stored theme choice before first paint (no flash). Keep in sync with src/shared/theme.ts. -->
+    <script>
+      try {
+        var t = localStorage.getItem('bears.theme')
+        if (t === 'light' || t === 'dark') document.documentElement.setAttribute('data-theme', t)
+      } catch (e) {}
+    </script>
   </head>
   <body>
     <div id="root"></div>
