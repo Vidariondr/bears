@@ -6,11 +6,23 @@
 
 **Status:** ready-for-agent
 
-- [ ] Each look can be reached with `?look=<name>`, and the default without the parameter is one of them
-- [ ] At least one look uses a left sidebar and at least one a slim top bar
-- [ ] Fonts load with no requests to third-party hosts
-- [ ] The empty state shows the bear mark
+- [x] Each look can be reached with `?look=<name>`, and the default without the parameter is one of them
+- [x] At least one look uses a left sidebar and at least one a slim top bar
+- [x] Fonts load with no requests to third-party hosts
+- [x] The empty state shows the bear mark
 - [ ] Screenshots of every look in light and dark, desktop and narrow, are shown to the user
 - [ ] The user's choice (or mix) is recorded under `## Comments` in this file
-- [ ] Screenshots in light and dark, desktop and narrow, show no regressions; no console errors
-- [ ] `pnpm lint` and `pnpm build` pass
+- [x] Screenshots in light and dark, desktop and narrow, show no regressions; no console errors
+- [x] `pnpm lint` and `pnpm build` pass
+
+## Comments
+
+Three looks are built, all on the same tokens, theme control, bear mark and importer layout. Pick one with `?look=<name>`. It's remembered in this browser, so it sticks while you click around; switch with another `?look=`. Without the parameter you get `console`.
+
+- `?look=console` (default): a labelled left sidebar like a DAW's browser panel, IBM Plex Sans, normal density. On a phone it folds into a top bar with a Menu button.
+- `?look=crate`: one slim top bar and the tightest spacing, Archivo set slightly narrow, so long titles and Candidate lists fit more per line and more rows per screen. On a phone the module tabs drop to a second row.
+- `?look=rail`: a narrow icon rail with small labels that gives the page nearly the whole width, Atkinson Hyperlegible Next (letterforms built to be told apart), slightly roomier. On a phone the rail becomes a bottom tab bar.
+
+Shared fixes in every look: no horizontal page scroll at 390px; the theme control sits in the shell (an icon version in `crate` and `rail`); Incoming list status glyphs differ in shape as well as color (dot = awaiting review, ring = no match found, triangle = error, turning arc = matching); a faint record replaces the "no art" text; the detail band gets a soft shadow once stuck; the empty importer shows the bear mark.
+
+Waiting on the user's choice (or mix) before ticket 06.
