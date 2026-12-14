@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { apiGet, apiPut } from '../shared/api'
+import { errorDetail } from '../shared/errorDetail'
 
 const LAYOUT_FIELDS = ['album_artist', 'album', 'track', 'title', 'ext']
 
@@ -8,22 +9,44 @@ export default function SettingsPage() {
   const [layoutTemplate, setLayoutTemplate] = useState('')
   const [saving, setSaving] = useState(false)
   const [savedAt, setSavedAt] = useState<number | null>(null)
+  const [loadError, setLoadError] = useState<string | null>(null)
+  const [saveError, setSaveError] = useState<string | null>(null)
+  // Bumped by Retry to run the load again.
+  const [loadAttempt, setLoadAttempt] = useState(0)
 
   useEffect(() => {
-    apiGet<Record<string, string>>('/settings').then((data) => {
-      setSettings(data)
-      setLayoutTemplate(data['library.layout_template'] ?? '')
-    })
-  }, [])
+    let cancelled = false
+    apiGet<Record<string, string>>('/settings')
+      .then((data) => {
+        if (cancelled) return
+        setSettings(data)
+        setLayoutTemplate(data['library.layout_template'] ?? '')
+      })
+      .catch((err) => {
+        if (!cancelled) setLoadError(errorDetail(err))
+      })
+    return () => {
+      cancelled = true
+    }
+  }, [loadAttempt])
+
+  function retryLoad() {
+    setLoadError(null)
+    setLoadAttempt((n) => n + 1)
+  }
 
   async function handleSave() {
     setSaving(true)
+    setSavedAt(null)
+    setSaveError(null)
     try {
       const updated = await apiPut<Record<string, string>>('/settings/library.layout_template', {
         value: layoutTemplate,
       })
       setSettings(updated)
       setSavedAt(Date.now())
+    } catch (err) {
+      setSaveError(errorDetail(err))
     } finally {
       setSaving(false)
     }
@@ -39,7 +62,18 @@ export default function SettingsPage() {
         </p>
       </div>
 
-      {settings === null ? (
+      {loadError !== null ? (
+        <div role="alert" className="flex flex-wrap items-center gap-3 rounded border border-danger/60 bg-danger/10 p-3 text-sm text-danger">
+          <p className="min-w-0 flex-1 break-words">Couldn't load settings: {loadError}</p>
+          <button
+            type="button"
+            onClick={retryLoad}
+            className="rounded border border-line bg-raised px-3 py-1 text-sm text-fg hover:bg-fg/5"
+          >
+            Retry
+          </button>
+        </div>
+      ) : settings === null ? (
         <p className="text-muted">Loading settings…</p>
       ) : (
         <div className="rounded border border-line bg-raised">
@@ -74,6 +108,11 @@ export default function SettingsPage() {
           </div>
 
           <div className="flex items-center justify-end gap-3 border-t border-line px-4 py-2">
+            {saveError !== null && (
+              <span role="alert" className="min-w-0 break-words text-xs text-danger">
+                Couldn't save: {saveError}
+              </span>
+            )}
             {savedAt !== null && !saving && (
               <span role="status" className="text-xs text-success">
                 Saved
