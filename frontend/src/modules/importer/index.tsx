@@ -90,11 +90,14 @@ export default function ImporterPage() {
 
   return (
     <section className="space-y-4">
-      <div className="flex items-center justify-between gap-2">
+      <div className="flex flex-wrap items-center justify-between gap-2">
         <h1 className="text-2xl font-bold text-fg">Importer</h1>
-        <button type="button" disabled={rescanning} onClick={handleRescan} className={BUTTON_SECONDARY}>
-          {rescanning ? 'Rescanning…' : 'Rescan folder'}
-        </button>
+        <div className="flex flex-wrap gap-2">
+          <RecentlyHandled tracks={handled} onRestored={refresh} />
+          <button type="button" disabled={rescanning} onClick={handleRescan} className={BUTTON_SECONDARY}>
+            {rescanning ? 'Rescanning…' : 'Rescan folder'}
+          </button>
+        </div>
       </div>
       <p className="text-muted">
         New tracks from your import folder. Listen, pick the right tags, and add them to your library.
@@ -110,7 +113,12 @@ export default function ImporterPage() {
       {error && <p className="text-sm text-danger">{error}</p>}
 
       <div className="grid grid-cols-1 gap-4 md:grid-cols-[minmax(14rem,20rem)_minmax(0,1fr)] md:items-start">
-        <IncomingList tracks={incoming} selectedId={selected?.id ?? null} onSelect={setSelectedId} />
+        <IncomingList
+          tracks={incoming}
+          selectedId={selected?.id ?? null}
+          selectedCandidate={selectedCandidate}
+          onSelect={setSelectedId}
+        />
         {selected ? (
           <DetailPanel
             key={selected.id}
@@ -124,8 +132,6 @@ export default function ImporterPage() {
           <p className="text-sm text-muted">Nothing waiting for review.</p>
         )}
       </div>
-
-      <RecentlyHandled tracks={handled} onRestored={refresh} />
     </section>
   )
 }

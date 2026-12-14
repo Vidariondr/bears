@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { undoReject, type PendingImport } from './api'
 import { BUTTON_SECONDARY, FIELD_MAP } from './tagFields'
 
@@ -25,9 +25,13 @@ function statusLabel(status: string): string {
   return status
 }
 
-/** Collapsible list of recently handled Incoming tracks; rejected ones can be undone. */
+/**
+ * "Recently handled (n)" button that opens a modal listing the recently handled Incoming tracks;
+ * rejected ones can be undone from it. A native <dialog>, so Esc closes it and focus is trapped
+ * and restored by the browser; a click on the backdrop closes it too.
+ */
 export function RecentlyHandled({ tracks, onRestored }: Props) {
-  const [open, setOpen] = useState(false)
+  const dialogRef = useRef<HTMLDialogElement>(null)
   const [busyId, setBusyId] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
 
@@ -44,19 +48,39 @@ export function RecentlyHandled({ tracks, onRestored }: Props) {
     }
   }
 
+  function show() {
+    setError(null)
+    dialogRef.current?.showModal()
+  }
+
   return (
-    <div className="rounded border border-line">
-      <button
-        type="button"
-        aria-expanded={open}
-        onClick={() => setOpen((o) => !o)}
-        className="flex w-full items-center justify-between px-3 py-2 text-left font-semibold text-fg"
-      >
-        <span>Recently handled ({tracks.length})</span>
-        <span aria-hidden="true">{open ? '▾' : '▸'}</span>
+    <>
+      <button type="button" aria-haspopup="dialog" onClick={show} className={BUTTON_SECONDARY}>
+        Recently handled ({tracks.length})
       </button>
-      {open && (
-        <div className="space-y-2 border-t border-line px-3 py-2">
+      <dialog
+        ref={dialogRef}
+        aria-labelledby="recently-handled-title"
+        // The dialog box itself has no padding, so a click whose target is the <dialog> landed on
+        // the backdrop outside it.
+        onClick={(e) => {
+          if (e.target === e.currentTarget) e.currentTarget.close()
+        }}
+        className="m-auto max-h-[85vh] w-[min(40rem,calc(100vw-2rem))] rounded border border-line bg-raised p-0 text-fg shadow-lg backdrop:bg-surface/80 backdrop:backdrop-blur-sm"
+      >
+        <div className="space-y-2 p-4">
+          <div className="flex items-center justify-between gap-2">
+            <h2 id="recently-handled-title" className="font-semibold">
+              Recently handled ({tracks.length})
+            </h2>
+            <button
+              type="button"
+              onClick={() => dialogRef.current?.close()}
+              className={BUTTON_SECONDARY}
+            >
+              Close
+            </button>
+          </div>
           <p className="text-xs text-muted">Last 7 days. Rejected files are deleted after 7 days.</p>
           {error && <p className="text-sm text-danger">{error}</p>}
           {tracks.length === 0 ? (
@@ -91,8 +115,8 @@ export function RecentlyHandled({ tracks, onRestored }: Props) {
             </ul>
           )}
         </div>
-      )}
-    </div>
+      </dialog>
+    </>
   )
 }
 
