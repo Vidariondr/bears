@@ -4,7 +4,7 @@
 
 **Blocked by:** None (can start immediately)
 
-**Status:** ready-for-agent
+**Status:** resolved
 
-- [ ] Importer detail lives in `docs/importer.md`, reached by one pointer line in CLAUDE.md
-- [ ] Nothing in the new doc restates what the code, `GLOSSARY.md` or `docs/architecture.md` already says
+- [x] Importer detail lives in `docs/importer.md`, reached by one pointer line in CLAUDE.md
+- [x] Nothing in the new doc restates what the code, `GLOSSARY.md` or `docs/architecture.md` already says

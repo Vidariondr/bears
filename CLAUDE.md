@@ -64,35 +64,9 @@ All of these run on commit via `.githooks/pre-commit`; enable it per clone with
 
 **`importer` is implemented for real; the other 4 modules are still stubs.**
 
-- Scaffold: repo structure, Nix dev shell, FastAPI app factory, `core` kernel, 5 module
-  packages, frontend shell, Dockerfile + docker-compose.yml.
-- `bears.core.pid` — PID expression parser + impact checker.
-- Cross-cutting settings layer (`bears.core.settings_store` / `settings_router.py`, mounted
-  unconditionally, not behind a module flag) — `GET/PUT /api/settings`. One setting so far:
-  `library.layout_template`.
-- `bears.core.library_layout.render_library_path` — renders a library file path from that
-  template + tags, with path-escape sanitization.
-- `bears.core.tags` — `TrackTags` (Candidate field names), `read_tags`/`write_tags` (incl.
-  MusicBrainz IDs) and `pid_impact`, which feeds real file tags into `core.pid` (this fixed the
-  old importer bug where the MBID was never read, so PID verdicts were wrong).
-- **`importer` module** (terms in `GLOSSARY.md`; Incoming track states in
-  `modules/importer/status.py`):
-  - `watcher.py` polls the import folder, creates an Incoming track (`PendingImport` row) per
-    settled file + enqueues `importer.match`, marks rows whose file vanished `missing`, ignores
-    and purges the rejected area.
-  - `matcher.py`: AcoustID → MusicBrainz, iTunes/Deezer text search, filename and tags-only
-    fallbacks; records the current matching step (shown while matching). Manual search appends
-    to the Candidate list, which is never re-sorted (Accept indexes it by position).
-  - Review UI (`/importer`): list + detail, Candidate list with Existing album badge, tag
-    comparison, manual edit, cover art, in-browser playback, No match / error states with Retry.
-  - Existing album: the Candidate's album folder per the layout template, with its track list
-    and a track-number-taken warning (computed at serve time, only for rows awaiting review).
-  - Accept: inline "already in your library" warning with the PID verdict (changes / doesn't
-    change / unknown); any collision at the target path is a 409 until "Replace anyway"
-    (`force`). Writes tags, moves into the library, best-effort Navidrome rescan, records final
-    tags + library path. WAV/AIFF can't be accepted (no writable tags): the UI hides Accept, the API returns 422.
-  - Reject (awaiting review or error only) moves the file to `<import>/.rejected/`, purged after
-    7 days; Undo restores it. Recently handled lists accepts/rejects from the last 7 days.
+- Built: the scaffold, the whole `core` kernel (table in `docs/architecture.md`), the settings
+  layer (one setting so far: `library.layout_template`), and the `importer`, covering watching,
+  matching, the review UI, Accept and Reject. How the importer behaves: `docs/importer.md`.
 - Verified: `uv run pytest` (125 tests), `pnpm build`, and by hand in a browser against real
   downloads/Navidrome.
 
