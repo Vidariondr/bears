@@ -4,11 +4,11 @@
 
 **Blocked by:** None (can start immediately)
 
-**Status:** ready-for-agent
+**Status:** resolved
 
-- [ ] No `bear-brown-*` / `bear-yellow-*` classes or per-component `dark:` variants remain, and the old palette is removed from the stylesheet
-- [ ] No brown anywhere in the interface; yellow appears only on accent elements
-- [ ] Error, warning and success messages use the danger/warning/success tokens and are readable in both themes
-- [ ] Visible accent-colored focus rings on buttons, inputs and list items
-- [ ] Screenshots in light and dark, desktop and narrow, show no regressions; no console errors
-- [ ] `pnpm lint` and `pnpm build` pass
+- [x] No `bear-brown-*` / `bear-yellow-*` classes or per-component `dark:` variants remain, and the old palette is removed from the stylesheet
+- [x] No brown anywhere in the interface; yellow appears only on accent elements
+- [x] Error, warning and success messages use the danger/warning/success tokens and are readable in both themes
+- [x] Visible accent-colored focus rings on buttons, inputs and list items
+- [x] Screenshots in light and dark, desktop and narrow, show no regressions; no console errors
+- [x] `pnpm lint` and `pnpm build` pass
