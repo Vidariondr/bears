@@ -2,8 +2,10 @@
 
 Self-hosted music discovery, download, and library management tool that sits alongside an
 existing Navidrome server: ListenBrainz/Deezer discovery, slskd/yt-dlp downloading, import with
-metadata matching, a manual tag editor, and an audio trimmer. Brown/yellow bear-with-headphones
-theme. No login currently (may add later).
+metadata matching, a manual tag editor, and an audio trimmer. Look: warm-grey surfaces with
+yellow only as the accent, a left icon rail (bottom tab bar on phones), Atkinson Hyperlegible
+Next, System/Light/Dark per browser; colors are named tokens in `frontend/src/index.css`. The
+brown bear-with-yellow-headphones SVG mark is the logo. No login currently (may add later).
 
 ## Stack
 
