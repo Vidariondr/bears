@@ -1,6 +1,6 @@
 # Spec: Frontend visual rework
 
-Status: ready-for-agent
+Status: resolved
 
 Supersedes `.scratch/importer-backlog/issues/09-frontend-design-rework.md`.
 

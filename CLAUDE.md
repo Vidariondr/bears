@@ -69,6 +69,7 @@ All of these run on commit via `.githooks/pre-commit`; enable it per clone with
 - Built: the scaffold, the whole `core` kernel (table in `docs/architecture.md`), the settings
   layer (one setting so far: `library.layout_template`), and the `importer`, covering watching,
   matching, the review UI, Accept and Reject. How the importer behaves: `docs/importer.md`.
+  The frontend has its final look (theme line above; spec `.scratch/ui-rework/spec.md`).
 - Verified: `uv run pytest` (125 tests), `pnpm build`, and by hand in a browser against real
   downloads/Navidrome.
 
