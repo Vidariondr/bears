@@ -4,10 +4,10 @@
 
 **Blocked by:** None (can start immediately)
 
-**Status:** ready-for-agent
+**Status:** resolved
 
-- [ ] The header shows the SVG mark instead of the emoji
-- [ ] The browser tab shows the bear mark; Vite's default favicon is deleted
-- [ ] The mark is recognisable at 16px and in both themes
-- [ ] Screenshots in light and dark, desktop and narrow, show no regressions; no console errors
-- [ ] `pnpm lint` and `pnpm build` pass
+- [x] The header shows the SVG mark instead of the emoji
+- [x] The browser tab shows the bear mark; Vite's default favicon is deleted
+- [x] The mark is recognisable at 16px and in both themes
+- [x] Screenshots in light and dark, desktop and narrow, show no regressions; no console errors
+- [x] `pnpm lint` and `pnpm build` pass
