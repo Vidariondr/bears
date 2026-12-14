@@ -13,6 +13,7 @@ from bears.modules.importer.models import PendingImport
 from bears.modules.importer.router import router
 from bears.modules.importer.schemas import AcceptRequest
 from bears.modules.importer.service import PidCollisionError
+from bears.tests.modules.importer.fake_candidate_source import FakeCandidateSource
 
 MB_TRACK_ID = "9a2a7e8c-0000-4000-8000-000000000001"
 
@@ -111,20 +112,17 @@ async def test_accept_pending_proceeds_with_force(monkeypatch, tmp_path, session
     assert read_tags(target_path).title == "Wave of Mutilation"
 
 
-async def test_search_candidates_appends_without_disturbing_existing_index(monkeypatch, tmp_path, session, audio_file):
+async def test_search_candidates_appends_without_disturbing_existing_index(
+    monkeypatch, tmp_path, session, audio_file, candidate_sources
+):
     await _seed_pending(session, tmp_path, monkeypatch, audio_file)
-
-    async def _itunes_search(_query: str, _limit: int = 10):
-        return [service.TrackCandidate(source="itunes", confidence=0.5, title="New Match", artist="New Artist")]
-
-    async def _empty(_query: str, _limit: int = 10):
-        return []
-
-    monkeypatch.setattr(service, "search_itunes_candidates", _itunes_search)
-    monkeypatch.setattr(service, "search_deezer_candidates", _empty)
-    monkeypatch.setattr(service, "search_musicbrainz_candidates", _empty)
+    new_match = service.TrackCandidate(source="itunes", confidence=0.5, title="New Match", artist="New Artist")
+    itunes = FakeCandidateSource(search_results=[new_match])
+    candidate_sources(manual_search=[itunes, FakeCandidateSource(), FakeCandidateSource(fail=True)])
 
     result = await service.search_candidates(session, "p1", "new match")
+
+    assert itunes.queries == ["new match"]
 
     assert len(result.candidates) == 2
     assert result.candidates[0].title == "Wave of Mutilation"  # original candidate_index=0 still valid

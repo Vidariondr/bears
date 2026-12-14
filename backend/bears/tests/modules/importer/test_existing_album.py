@@ -13,9 +13,11 @@ from bears.core.db import get_session
 from bears.core.models import Base
 from bears.core.settings_router import router as settings_router
 from bears.core.tags import TrackTags, write_tags
-from bears.modules.importer import matcher, service
+from bears.modules.importer import service
 from bears.modules.importer.models import PendingImport
 from bears.modules.importer.router import router as importer_router
+from bears.modules.importer.schemas import TrackCandidate
+from bears.tests.modules.importer.fake_candidate_source import FakeCandidateSource
 
 
 @pytest.fixture
@@ -130,33 +132,21 @@ async def test_sanitized_folder_names_match_like_accept(client, maker, tmp_path,
 
 
 async def test_manually_searched_candidates_are_flagged_and_appended_in_order(
-    client, maker, tmp_path, library_dir, monkeypatch
+    client, maker, tmp_path, library_dir, candidate_sources
 ):
     _make_album(library_dir, "Pixies", "Doolittle")
     await _seed(maker, tmp_path, [SURFER_ROSA])
-
-    async def _itunes(_query):
-        return {
-            "results": [
-                {
-                    "trackName": "Wave of Mutilation",
-                    "artistName": "Pixies",
-                    "collectionName": "Doolittle",
-                    "trackNumber": 3,
-                    "releaseDate": "1989-04-17T00:00:00Z",
-                }
-            ]
-        }
-
-    async def _empty_deezer(_query):
-        return {"data": []}
-
-    async def _empty_mb(*_args, **_kwargs):
-        return {"recordings": []}
-
-    monkeypatch.setattr(matcher.itunes_api, "search", _itunes)
-    monkeypatch.setattr(matcher.deezer_api, "search_track", _empty_deezer)
-    monkeypatch.setattr(matcher.musicbrainz_api, "search_recordings", _empty_mb)
+    hit = TrackCandidate(
+        source="itunes",
+        confidence=0.5,
+        title="Wave of Mutilation",
+        artist="Pixies",
+        album="Doolittle",
+        album_artist="Pixies",
+        track=3,
+        year=1989,
+    )
+    candidate_sources(manual_search=[FakeCandidateSource(search_results=[hit]), FakeCandidateSource()])
 
     response = await client.post("/api/importer/pending/p1/search", json={"query": "pixies wave"})
 

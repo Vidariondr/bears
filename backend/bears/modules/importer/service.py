@@ -16,14 +16,9 @@ from bears.core.library_layout import render_library_path
 from bears.core.navidrome_client import NavidromeClient
 from bears.core.settings_store import get_setting
 from bears.core.tags import TrackTags, UnsupportedTagFormatError, pid_impact, write_tags
+from bears.modules.importer.candidate_sources import get_candidate_sources
 from bears.modules.importer.existing_album import annotate_existing_album, layout_tags
-from bears.modules.importer.matcher import (
-    dedupe_merge,
-    read_existing_tags,
-    search_deezer_candidates,
-    search_itunes_candidates,
-    search_musicbrainz_candidates,
-)
+from bears.modules.importer.matcher import dedupe_merge, read_existing_tags
 from bears.modules.importer.models import PendingImport
 from bears.modules.importer.rejected_area import RETENTION, mark_rejected_now, rejected_location
 from bears.modules.importer.schemas import (
@@ -36,6 +31,8 @@ from bears.modules.importer.schemas import (
 from bears.modules.importer.status import HANDLED_STATUSES, REJECTABLE_STATUSES, IncomingStatus
 
 logger = logging.getLogger(__name__)
+
+MANUAL_SEARCH_LIMIT = 10  # per Candidate source
 
 
 class RetryNotAllowedError(Exception):
@@ -195,12 +192,10 @@ async def search_candidates(session: AsyncSession, pending_id: str, query: str) 
         return None
 
     existing = [TrackCandidate(**c) for c in json.loads(pending.candidates_json)]
-    itunes_results, deezer_results, mb_results = await asyncio.gather(
-        search_itunes_candidates(query),
-        search_deezer_candidates(query),
-        search_musicbrainz_candidates(query),
+    results = await asyncio.gather(
+        *(source.search(query, MANUAL_SEARCH_LIMIT) for source in get_candidate_sources().manual_search)
     )
-    new_candidates = itunes_results + deezer_results + mb_results
+    new_candidates = [candidate for source_results in results for candidate in source_results]
 
     merged = dedupe_merge(existing, new_candidates)
     pending.candidates_json = json.dumps([c.model_dump() for c in merged])

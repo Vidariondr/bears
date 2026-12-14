@@ -11,6 +11,7 @@ from bears.main import app, job_queue
 from bears.modules.importer import matcher as matcher_module
 from bears.modules.importer.models import PendingImport
 from bears.modules.importer.schemas import TrackCandidate
+from bears.tests.modules.importer.fake_candidate_source import FakeCandidateSource
 
 
 @pytest.fixture
@@ -59,14 +60,11 @@ async def _drain_jobs() -> None:
 
 
 async def test_retry_on_errored_incoming_track_rematches_it(
-    monkeypatch, tmp_path, session_maker, client
+    tmp_path, session_maker, client, candidate_sources
 ) -> None:
     await _seed(session_maker, tmp_path, "error", "AcoustID lookup timed out", matching_step="acoustid_lookup")
-
-    async def fake_gather(path, record_step=None):
-        return [TrackCandidate(source="itunes", confidence=0.9, title="Wave of Mutilation")]
-
-    monkeypatch.setattr(matcher_module, "gather_candidates", fake_gather)
+    hit = TrackCandidate(source="acoustid+musicbrainz", confidence=0.9, title="Wave of Mutilation")
+    candidate_sources(identify=[FakeCandidateSource(identify_results=[hit])])
 
     response = await client.post("/api/importer/pending/p1/retry")
 

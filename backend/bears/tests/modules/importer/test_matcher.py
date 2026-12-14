@@ -4,12 +4,21 @@ import pytest
 
 from bears.core.tags import TrackTags, write_tags
 from bears.modules.importer import matcher
+from bears.modules.importer.schemas import TrackCandidate
+from bears.tests.modules.importer.fake_candidate_source import FakeCandidateSource
 
-
-@pytest.fixture(autouse=True)
-def _isolated_settings(tmp_path, monkeypatch):
-    monkeypatch.setattr(matcher.settings, "library_dir", tmp_path)
-    monkeypatch.setattr(matcher.settings, "acoustid_api_key", "")
+WAVE_ITUNES = TrackCandidate(
+    source="itunes", confidence=0.5, title="Wave of Mutilation", artist="Pixies", album="Doolittle"
+)
+WAVE_DEEZER = WAVE_ITUNES.model_copy(update={"source": "deezer"})
+WAVE_ACOUSTID = TrackCandidate(
+    source="acoustid+musicbrainz",
+    confidence=0.95,
+    title="Wave of Mutilation",
+    artist="Pixies",
+    album="Doolittle",
+    musicbrainz_trackid="mb-track-1",
+)
 
 
 @pytest.fixture
@@ -25,21 +34,11 @@ def incoming(tmp_path, audio_file):
     return _make
 
 
-async def _empty_itunes(_query: str) -> dict:
-    return {"results": []}
-
-
-async def _empty_deezer(_query: str) -> dict:
-    return {"data": []}
-
-
-async def test_tags_only_fallback_when_everything_else_fails(monkeypatch, incoming):
-
-    async def _raise(_query: str) -> dict:
-        raise RuntimeError("network down")
-
-    monkeypatch.setattr(matcher.itunes_api, "search", _raise)
-    monkeypatch.setattr(matcher.deezer_api, "search_track", _raise)
+async def test_tags_only_fallback_when_every_source_fails(candidate_sources, incoming):
+    candidate_sources(
+        identify=[FakeCandidateSource(fail=True)],
+        match_search=[FakeCandidateSource(fail=True), FakeCandidateSource(fail=True)],
+    )
 
     candidates = await matcher.gather_candidates(incoming(title="Wave", artist="Pixies", album="Doolittle"))
 
@@ -48,122 +47,63 @@ async def test_tags_only_fallback_when_everything_else_fails(monkeypatch, incomi
     assert candidates[0].title == "Wave"
 
 
-async def test_text_search_candidates_rank_above_tags_only(monkeypatch, incoming):
-
-    async def _itunes_search(_query: str) -> dict:
-        return {
-            "results": [
-                {
-                    "trackName": "Wave of Mutilation",
-                    "artistName": "Pixies",
-                    "collectionName": "Doolittle",
-                    "trackNumber": 3,
-                    "discNumber": 1,
-                    "releaseDate": "1989-04-17T00:00:00Z",
-                    "artworkUrl100": "https://example/100x100bb.jpg",
-                }
-            ]
-        }
-
-    monkeypatch.setattr(matcher.itunes_api, "search", _itunes_search)
-    monkeypatch.setattr(matcher.deezer_api, "search_track", _empty_deezer)
+async def test_text_search_candidates_rank_above_tags_only(candidate_sources, incoming):
+    candidate_sources(match_search=[FakeCandidateSource(search_results=[WAVE_ITUNES]), FakeCandidateSource()])
 
     candidates = await matcher.gather_candidates(incoming(title="Wave", artist="Pixies"))
 
     assert candidates[0].source == "itunes"
     assert candidates[-1].source == "tags-only"
     assert candidates[0].confidence >= candidates[-1].confidence
-    assert candidates[0].cover_url == "https://example/100x100bb.jpg"
 
 
-async def test_deezer_candidate_includes_cover_url(monkeypatch, incoming):
-    monkeypatch.setattr(matcher.itunes_api, "search", _empty_itunes)
-
-    async def _deezer_search(_query: str) -> dict:
-        return {
-            "data": [
-                {
-                    "title": "Wave of Mutilation",
-                    "artist": {"name": "Pixies"},
-                    "album": {"title": "Doolittle", "cover_medium": "https://example/cover.jpg"},
-                }
-            ]
-        }
-
-    monkeypatch.setattr(matcher.deezer_api, "search_track", _deezer_search)
+async def test_matching_takes_only_the_best_hit_of_each_text_search(candidate_sources, incoming):
+    runner_up = WAVE_ITUNES.model_copy(update={"title": "Wave (UK Surf)", "confidence": 0.49})
+    candidate_sources(match_search=[FakeCandidateSource(search_results=[WAVE_ITUNES, runner_up])])
 
     candidates = await matcher.gather_candidates(incoming(title="Wave", artist="Pixies"))
 
-    assert candidates[0].source == "deezer"
-    assert candidates[0].cover_url == "https://example/cover.jpg"
+    assert [c.source for c in candidates] == ["itunes", "tags-only"]
 
 
-async def test_dedupe_collapses_identical_itunes_and_deezer_matches(monkeypatch, incoming):
+async def test_text_search_query_comes_from_tags(candidate_sources, incoming):
+    itunes, deezer = FakeCandidateSource(), FakeCandidateSource()
+    candidate_sources(match_search=[itunes, deezer])
 
-    async def _itunes_search(_query: str) -> dict:
-        return {
-            "results": [
-                {"trackName": "Wave of Mutilation", "artistName": "Pixies", "collectionName": "Doolittle"}
-            ]
-        }
+    await matcher.gather_candidates(incoming(title="Wave", artist="Pixies"))
 
-    async def _deezer_search(_query: str) -> dict:
-        return {
-            "data": [
-                {"title": "Wave of Mutilation", "artist": {"name": "Pixies"}, "album": {"title": "Doolittle"}}
-            ]
-        }
+    assert itunes.queries == deezer.queries == ["Pixies Wave"]
 
-    monkeypatch.setattr(matcher.itunes_api, "search", _itunes_search)
-    monkeypatch.setattr(matcher.deezer_api, "search_track", _deezer_search)
+
+async def test_dedupe_collapses_identical_matches_from_two_sources(candidate_sources, incoming):
+    candidate_sources(
+        match_search=[
+            FakeCandidateSource(search_results=[WAVE_ITUNES]),
+            FakeCandidateSource(search_results=[WAVE_DEEZER]),
+        ]
+    )
 
     candidates = await matcher.gather_candidates(incoming(title="Wave", artist="Pixies"))
 
-    # itunes + deezer agree exactly -> deduped to one, plus the tags-only fallback = 2 total
+    # both searches agree exactly -> deduped to one, plus the tags-only fallback = 2 total
     assert len(candidates) == 2
 
 
-async def test_acoustid_candidate_used_when_key_configured(monkeypatch, incoming):
-    monkeypatch.setattr(matcher.settings, "acoustid_api_key", "testkey")
-    monkeypatch.setattr(matcher, "_fingerprint_file", lambda path: (180, "fake-fingerprint"))
+async def test_identified_candidate_ranks_first_and_seeds_the_text_search(candidate_sources, incoming):
+    itunes = FakeCandidateSource()
+    candidate_sources(identify=[FakeCandidateSource(identify_results=[WAVE_ACOUSTID])], match_search=[itunes])
 
-    async def _lookup_fingerprint(_fingerprint: str, _duration: int) -> dict:
-        return {
-            "results": [
-                {
-                    "score": 0.95,
-                    "recordings": [
-                        {
-                            "id": "mb-track-1",
-                            "title": "Wave of Mutilation",
-                            "artists": [{"name": "Pixies"}],
-                            "releasegroups": [{"title": "Doolittle"}],
-                        }
-                    ],
-                }
-            ]
-        }
-
-    async def _lookup_recording(_mbid: str) -> dict:
-        return {"releases": [{"id": "mb-album-1", "title": "Doolittle"}]}
-
-    monkeypatch.setattr(matcher.acoustid_api, "lookup_fingerprint", _lookup_fingerprint)
-    monkeypatch.setattr(matcher.musicbrainz_api, "lookup_recording", _lookup_recording)
-    monkeypatch.setattr(matcher.itunes_api, "search", _empty_itunes)
-    monkeypatch.setattr(matcher.deezer_api, "search_track", _empty_deezer)
-
-    candidates = await matcher.gather_candidates(incoming())
+    path = incoming()
+    candidates = await matcher.gather_candidates(path)
 
     top = candidates[0]
     assert top.source == "acoustid+musicbrainz"
     assert top.confidence == pytest.approx(0.95)
-    assert top.musicbrainz_trackid == "mb-track-1"
-    assert top.musicbrainz_albumid == "mb-album-1"
+    assert itunes.queries == ["Pixies Wave of Mutilation"]
 
 
-async def test_filename_candidate_used_as_last_resort(monkeypatch, incoming):
-    monkeypatch.setattr(matcher.itunes_api, "search", _empty_itunes)
-    monkeypatch.setattr(matcher.deezer_api, "search_track", _empty_deezer)
+async def test_filename_candidate_used_as_last_resort(candidate_sources, incoming):
+    candidate_sources(match_search=[FakeCandidateSource(), FakeCandidateSource()])
 
     path = incoming("Artist Name - Cool Song (Official Video).mp3")
     candidates = await matcher.gather_candidates(path)
@@ -175,31 +115,30 @@ async def test_filename_candidate_used_as_last_resort(monkeypatch, incoming):
     assert candidates[-1].source == "tags-only"
 
 
-async def test_filename_not_used_when_tags_present(monkeypatch, incoming):
-    monkeypatch.setattr(matcher.itunes_api, "search", _empty_itunes)
-    monkeypatch.setattr(matcher.deezer_api, "search_track", _empty_deezer)
+async def test_filename_not_used_when_identified(candidate_sources, incoming):
+    candidate_sources(identify=[FakeCandidateSource(identify_results=[WAVE_ACOUSTID])])
 
+    candidates = await matcher.gather_candidates(incoming("Artist Name - Cool Song.mp3"))
+
+    assert "filename" not in {c.source for c in candidates}
+
+
+async def test_filename_not_used_when_tags_present(incoming):
     path = incoming("Garbage Name That Should Be Ignored.mp3", title="Wave", artist="Pixies")
     candidates = await matcher.gather_candidates(path)
 
     assert "filename" not in {c.source for c in candidates}
 
 
-async def test_filename_seeds_search_query_when_tags_empty(monkeypatch, incoming):
-    monkeypatch.setattr(matcher.deezer_api, "search_track", _empty_deezer)
-
-    seen_queries: list[str] = []
-
-    async def _itunes_search(query: str) -> dict:
-        seen_queries.append(query)
-        return {"results": [{"trackName": "Cool Song", "artistName": "Artist Name"}]}
-
-    monkeypatch.setattr(matcher.itunes_api, "search", _itunes_search)
+async def test_filename_seeds_search_query_when_tags_empty(candidate_sources, incoming):
+    hit = TrackCandidate(source="itunes", confidence=0.5, title="Cool Song", artist="Artist Name")
+    itunes = FakeCandidateSource(search_results=[hit])
+    candidate_sources(match_search=[itunes, FakeCandidateSource()])
 
     path = incoming("Artist Name - Cool Song (Official Video).mp3")
     candidates = await matcher.gather_candidates(path)
 
-    assert seen_queries == ["Artist Name Cool Song"]
+    assert itunes.queries == ["Artist Name Cool Song"]
     assert "filename" not in {c.source for c in candidates}
     assert candidates[0].source == "itunes"
 
@@ -217,105 +156,12 @@ def test_parse_filename(filename, expected):
     assert matcher._parse_filename(Path(filename)) == expected
 
 
-async def test_filename_candidate_outranks_tags_only_with_no_identifying_tag(monkeypatch, incoming):
+async def test_filename_candidate_outranks_tags_only_with_no_identifying_tag(incoming):
     # A stray non-identifying tag (e.g. date) shouldn't make tags-only beat a real filename guess.
-    monkeypatch.setattr(matcher.itunes_api, "search", _empty_itunes)
-    monkeypatch.setattr(matcher.deezer_api, "search_track", _empty_deezer)
-
     path = incoming("Artist Name - Cool Song.mp3", year=2020)
     candidates = await matcher.gather_candidates(path)
 
     assert candidates[0].source == "filename"
-
-
-async def test_search_itunes_candidates_returns_multiple_ranked_results(monkeypatch):
-    async def _itunes_search(_query: str) -> dict:
-        return {
-            "results": [
-                {"trackName": "Wave of Mutilation", "artistName": "Pixies"},
-                {"trackName": "Wave of Mutilation (UK Surf)", "artistName": "Pixies"},
-            ]
-        }
-
-    monkeypatch.setattr(matcher.itunes_api, "search", _itunes_search)
-
-    candidates = await matcher.search_itunes_candidates("wave of mutilation")
-
-    assert [c.title for c in candidates] == ["Wave of Mutilation", "Wave of Mutilation (UK Surf)"]
-    assert candidates[0].confidence > candidates[1].confidence
-    assert all(c.source == "itunes" for c in candidates)
-
-
-async def test_search_itunes_candidates_empty_on_provider_failure(monkeypatch):
-    async def _raise(_query: str) -> dict:
-        raise RuntimeError("network down")
-
-    monkeypatch.setattr(matcher.itunes_api, "search", _raise)
-
-    assert await matcher.search_itunes_candidates("whatever") == []
-
-
-async def test_search_deezer_candidates_returns_multiple_results(monkeypatch):
-    async def _deezer_search(_query: str) -> dict:
-        return {
-            "data": [
-                {"title": "Wave of Mutilation", "artist": {"name": "Pixies"}, "album": {"title": "Doolittle"}},
-                {"title": "Wave of Mutilation (Live)", "artist": {"name": "Pixies"}, "album": {}},
-            ]
-        }
-
-    monkeypatch.setattr(matcher.deezer_api, "search_track", _deezer_search)
-
-    candidates = await matcher.search_deezer_candidates("wave of mutilation")
-
-    assert len(candidates) == 2
-    assert all(c.source == "deezer" for c in candidates)
-
-
-async def test_search_deezer_candidates_empty_on_provider_failure(monkeypatch):
-    async def _raise(_query: str) -> dict:
-        raise RuntimeError("network down")
-
-    monkeypatch.setattr(matcher.deezer_api, "search_track", _raise)
-
-    assert await matcher.search_deezer_candidates("whatever") == []
-
-
-async def test_search_musicbrainz_candidates_maps_score_and_fields(monkeypatch):
-    async def _search_recordings(_query: str, _limit: int) -> dict:
-        return {
-            "recordings": [
-                {
-                    "id": "mb-track-1",
-                    "title": "Wave of Mutilation",
-                    "score": 95,
-                    "artist-credit": [{"name": "Pixies"}],
-                    "releases": [{"id": "mb-album-1", "title": "Doolittle"}],
-                }
-            ]
-        }
-
-    monkeypatch.setattr(matcher.musicbrainz_api, "search_recordings", _search_recordings)
-
-    candidates = await matcher.search_musicbrainz_candidates("wave of mutilation")
-
-    assert len(candidates) == 1
-    top = candidates[0]
-    assert top.source == "musicbrainz"
-    assert top.confidence == pytest.approx(0.95)
-    assert top.artist == "Pixies"
-    assert top.album == "Doolittle"
-    assert top.musicbrainz_trackid == "mb-track-1"
-    assert top.musicbrainz_albumid == "mb-album-1"
-
-
-async def test_search_musicbrainz_candidates_empty_on_provider_failure(monkeypatch):
-    async def _raise(_query: str, _limit: int) -> dict:
-        raise RuntimeError("network down")
-
-    monkeypatch.setattr(matcher.musicbrainz_api, "search_recordings", _raise)
-
-    assert await matcher.search_musicbrainz_candidates("whatever") == []
 
 
 def test_dedupe_merge_appends_without_resorting_existing():

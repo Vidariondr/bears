@@ -8,12 +8,18 @@ that:
 1. Reads any existing tags (`bears.core.tags.read_tags`, via `matcher.read_existing_tags`).
 2. Fingerprints via AcoustID and resolves the match through MusicBrainz, if `BEARS_ACOUSTID_API_KEY`
    is set.
-3. Supplements with iTunes/Deezer text search.
+3. Supplements with the best hit of iTunes/Deezer text search.
 4. Falls back to a low-confidence "tags-only" candidate if every external lookup fails or
    returns nothing, so there's always something to review.
 5. When a row is served, each candidate is checked against the library for an Existing album
    (`existing_album.py`): the album folder is the directory part of the path the layout
    template would render, so it follows a customised template.
+
+Every outside lookup goes through a Candidate source (`candidate_sources.py`): one interface
+(`search(query, limit)` / `identify(path)`) that never raises, so a failing or unconfigured
+source just contributes nothing. Which sources automatic matching and manual search ask is set
+in one place, `CandidateSources`; tests swap in `FakeCandidateSource` (in the tests package) via
+`set_candidate_sources`, never by monkeypatching HTTP clients.
 
 The result is a ranked list of candidates on a `PendingImport` row. The user reviews them via
 `GET /api/importer/pending`, optionally switches to an alternate candidate, then

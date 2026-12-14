@@ -7,11 +7,13 @@ import pytest
 from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 from sqlalchemy.pool import StaticPool
 
+from bears.config import settings
 from bears.core.db import get_session
 from bears.core.models import Base
 from bears.main import app
 from bears.modules.importer import matcher
 from bears.modules.importer.models import PendingImport
+from bears.tests.modules.importer.fake_candidate_source import FakeCandidateSource
 
 
 @pytest.fixture
@@ -27,8 +29,7 @@ async def maker(monkeypatch, tmp_path):
             yield s
 
     monkeypatch.setattr(matcher, "async_session", maker)
-    monkeypatch.setattr(matcher.settings, "library_dir", tmp_path / "library")
-    monkeypatch.setattr(matcher.settings, "acoustid_api_key", "")
+    monkeypatch.setattr(settings, "library_dir", tmp_path / "library")
     app.dependency_overrides[get_session] = _get_session
     yield maker
     app.dependency_overrides.pop(get_session, None)
@@ -51,36 +52,23 @@ async def _seed(maker, tmp_path) -> str:
     return str(source)
 
 
-class _Gate:
-    """A fake metadata API call that parks until released, so the test can look mid-match."""
-
-    def __init__(self, result: dict) -> None:
-        self.entered = asyncio.Event()
-        self.release = asyncio.Event()
-        self.result = result
-
-    async def __call__(self, _query: str) -> dict:
-        self.entered.set()
-        await self.release.wait()
-        return self.result
-
-
 async def _step(client) -> str | None:
     response = await client.get("/api/importer/pending/p1")
     assert response.status_code == 200
     return response.json()["matching_step"]
 
 
-async def test_incoming_track_reports_its_matching_step_until_matching_finishes(maker, client, tmp_path, monkeypatch):
+async def test_incoming_track_reports_its_matching_step_until_matching_finishes(
+    maker, client, tmp_path, candidate_sources
+):
     source = await _seed(maker, tmp_path)
-    itunes = _Gate({"results": []})
-    deezer = _Gate({"data": []})
-    monkeypatch.setattr(matcher.itunes_api, "search", itunes)
-    monkeypatch.setattr(matcher.deezer_api, "search_track", deezer)
+    itunes = FakeCandidateSource(steps=["itunes_search"], hold=True)
+    deezer = FakeCandidateSource(steps=["deezer_search"], hold=True)
+    # The identify source runs no step (as AcoustID when unconfigured), so it never shows up.
+    candidate_sources(identify=[FakeCandidateSource()], match_search=[itunes, deezer])
 
     job = asyncio.create_task(matcher.run_match_job({"pending_import_id": "p1", "source_path": source}))
 
-    # AcoustID is unconfigured, so the first step shown is the iTunes search, never fingerprinting.
     await asyncio.wait_for(itunes.entered.wait(), 2)
     assert await _step(client) == "itunes_search"
 
@@ -95,53 +83,45 @@ async def test_incoming_track_reports_its_matching_step_until_matching_finishes(
     assert body["matching_step"] is None
 
 
-async def test_fingerprinting_and_acoustid_steps_shown_when_acoustid_configured(maker, client, tmp_path, monkeypatch):
+async def test_identify_steps_shown_before_text_search(maker, client, tmp_path, candidate_sources):
     source = await _seed(maker, tmp_path)
-    monkeypatch.setattr(matcher.settings, "acoustid_api_key", "key")
-    fingerprint = asyncio.Event()
-    release_fingerprint = asyncio.Event()
-    acoustid = _Gate({"results": []})
-
-    def _fake_fingerprint(_path):
-        # Runs in a worker thread; hop back to the loop to signal, then block until released.
-        loop.call_soon_threadsafe(fingerprint.set)
-        asyncio.run_coroutine_threadsafe(release_fingerprint.wait(), loop).result()
-        return 10, "FP"
-
-    async def _lookup(fp, _duration):
-        return await acoustid(fp)
-
-    loop = asyncio.get_running_loop()
-    monkeypatch.setattr(matcher, "_fingerprint_file", _fake_fingerprint)
-    monkeypatch.setattr(matcher.acoustid_api, "lookup_fingerprint", _lookup)
-    itunes = _Gate({"results": []})
-    itunes.release.set()
-    deezer = _Gate({"data": []})
-    deezer.release.set()
-    monkeypatch.setattr(matcher.itunes_api, "search", itunes)
-    monkeypatch.setattr(matcher.deezer_api, "search_track", deezer)
+    identify = FakeCandidateSource(steps=["fingerprinting", "acoustid_lookup"], hold=True)
+    itunes = FakeCandidateSource(steps=["itunes_search"], hold=True)
+    candidate_sources(identify=[identify], match_search=[itunes])
 
     job = asyncio.create_task(matcher.run_match_job({"pending_import_id": "p1", "source_path": source}))
 
-    await asyncio.wait_for(fingerprint.wait(), 2)
-    assert await _step(client) == "fingerprinting"
-    release_fingerprint.set()
-
-    await asyncio.wait_for(acoustid.entered.wait(), 2)
+    await asyncio.wait_for(identify.entered.wait(), 2)
     assert await _step(client) == "acoustid_lookup"
-    acoustid.release.set()
+    assert not itunes.entered.is_set()
+    identify.release.set()
+
+    await asyncio.wait_for(itunes.entered.wait(), 2)
+    assert await _step(client) == "itunes_search"
+    itunes.release.set()
 
     await asyncio.wait_for(job, 2)
     assert await _step(client) is None
 
 
-async def test_matching_step_cleared_when_matching_errors(maker, client, tmp_path, monkeypatch):
+async def test_failing_sources_still_leave_the_track_needing_review(maker, client, tmp_path, candidate_sources):
     source = await _seed(maker, tmp_path)
-    itunes = _Gate({"results": []})
-    deezer = _Gate({"data": []})
-    deezer.release.set()
-    monkeypatch.setattr(matcher.itunes_api, "search", itunes)
-    monkeypatch.setattr(matcher.deezer_api, "search_track", deezer)
+    candidate_sources(
+        identify=[FakeCandidateSource(fail=True)],
+        match_search=[FakeCandidateSource(fail=True), FakeCandidateSource(fail=True)],
+    )
+
+    await matcher.run_match_job({"pending_import_id": "p1", "source_path": source})
+
+    body = (await client.get("/api/importer/pending/p1")).json()
+    assert body["status"] == "needs_review"
+    assert body["error"] is None
+
+
+async def test_matching_step_cleared_when_matching_errors(maker, client, tmp_path, monkeypatch, candidate_sources):
+    source = await _seed(maker, tmp_path)
+    itunes = FakeCandidateSource(steps=["itunes_search"], hold=True)
+    candidate_sources(match_search=[itunes])
 
     def _boom(*_args, **_kwargs):
         raise RuntimeError("tags-only fallback failed")

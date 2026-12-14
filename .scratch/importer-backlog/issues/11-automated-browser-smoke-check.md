@@ -8,7 +8,7 @@ switching Incoming tracks).
 Split out of issue 10 when that was dropped; it no longer has a scripted test environment to run
 against, so this issue has to provide whatever app + data it needs itself.
 
-**Blocked by:** 06
+**Blocked by:** None (06 resolved 2026-12-14)
 
 **Category:** enhancement
 
