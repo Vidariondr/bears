@@ -8,7 +8,9 @@ switching Incoming tracks).
 Split out of issue 10 when that was dropped; it no longer has a scripted test environment to run
 against, so this issue has to provide whatever app + data it needs itself.
 
-**Blocked by:** None
+**Blocked by:** 06
+
+**Category:** enhancement
 
 **Status:** needs-triage
 

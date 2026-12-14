@@ -27,6 +27,11 @@ _Avoid_: discard, delete, skip
 A complete proposed set of tags for one file, from one source, with a confidence.
 _Avoid_: match, suggestion, proposal
 
+**Candidate source**:
+An outside service that proposes Candidates, either from a text search ("artist title") or by
+identifying the audio of a file. iTunes, Deezer, MusicBrainz and AcoustID are Candidate sources.
+_Avoid_: provider, metadata API, matcher
+
 **Existing album**:
 An album already in the library that a Candidate would add a track to.
 _Avoid_: album fit, matching album
