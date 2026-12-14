@@ -45,31 +45,31 @@ export function RecentlyHandled({ tracks, onRestored }: Props) {
   }
 
   return (
-    <div className="rounded border border-bear-brown-200 dark:border-bear-brown-700">
+    <div className="rounded border border-line">
       <button
         type="button"
         aria-expanded={open}
         onClick={() => setOpen((o) => !o)}
-        className="flex w-full items-center justify-between px-3 py-2 text-left font-semibold text-bear-brown-700 dark:text-bear-yellow-300"
+        className="flex w-full items-center justify-between px-3 py-2 text-left font-semibold text-fg"
       >
         <span>Recently handled ({tracks.length})</span>
         <span aria-hidden="true">{open ? '▾' : '▸'}</span>
       </button>
       {open && (
-        <div className="space-y-2 border-t border-bear-brown-200 px-3 py-2 dark:border-bear-brown-700">
-          <p className="text-xs text-bear-brown-300">Last 7 days. Rejected files are deleted after 7 days.</p>
-          {error && <p className="text-sm text-red-700 dark:text-red-400">{error}</p>}
+        <div className="space-y-2 border-t border-line px-3 py-2">
+          <p className="text-xs text-muted">Last 7 days. Rejected files are deleted after 7 days.</p>
+          {error && <p className="text-sm text-danger">{error}</p>}
           {tracks.length === 0 ? (
-            <p className="text-sm text-bear-brown-300">Nothing handled in the last 7 days.</p>
+            <p className="text-sm text-muted">Nothing handled in the last 7 days.</p>
           ) : (
-            <ul className="divide-y divide-bear-brown-100 dark:divide-bear-brown-800">
+            <ul className="divide-y divide-line ">
               {tracks.map((t) => (
                 <li key={t.id} className="flex items-start justify-between gap-2 py-2">
                   <div className="min-w-0">
                     <p className="truncate text-sm" title={t.source_path}>
                       {fileName(t.source_path)}
                     </p>
-                    <p className="text-xs text-bear-brown-300">
+                    <p className="text-xs text-muted">
                       {statusLabel(t.status)}
                       {t.handled_at && ` · ${formatHandledAt(t.handled_at)}`}
                     </p>
@@ -100,19 +100,19 @@ export function RecentlyHandled({ tracks, onRestored }: Props) {
  * library files belong to the tag editor. */
 function AcceptedDetails({ track }: { track: PendingImport }) {
   if (!track.final_tags || !track.library_path) {
-    return <p className="text-xs italic text-bear-brown-300">Details not recorded</p>
+    return <p className="text-xs italic text-muted">Details not recorded</p>
   }
   const tags = track.final_tags
   const fields = FIELD_MAP.filter(({ candidateKey }) => tags[candidateKey] != null && tags[candidateKey] !== '')
   return (
     <div className="mt-1 space-y-1">
-      <p className="break-all text-xs text-bear-brown-500 dark:text-bear-brown-200" title="Library path">
+      <p className="break-all text-xs text-muted" title="Library path">
         → {track.library_path}
       </p>
       <dl className="grid grid-cols-[auto_1fr] gap-x-2 text-xs">
         {fields.map(({ label, candidateKey }) => (
           <div key={candidateKey} className="contents">
-            <dt className="text-bear-brown-300">{label}</dt>
+            <dt className="text-muted">{label}</dt>
             <dd className="truncate">{String(tags[candidateKey])}</dd>
           </div>
         ))}

@@ -132,7 +132,7 @@ export function ReviewPanel({ track, selectedIndex, onSelectCandidate, onTrackUp
         />
       )}
 
-      {error && <p className="text-sm text-red-700 dark:text-red-400">{error}</p>}
+      {error && <p className="text-sm text-danger">{error}</p>}
 
       {conflict ? (
         <ReplaceConfirmation
@@ -155,7 +155,7 @@ export function ReviewPanel({ track, selectedIndex, onSelectCandidate, onTrackUp
       ) : (
         <div className="space-y-2">
           {!acceptable && (
-            <p className="text-sm text-bear-brown-500 dark:text-bear-brown-300">
+            <p className="text-sm text-muted">
               WAV and AIFF files can't hold tags, so they can't be added to your library. Convert it to
               FLAC and drop it back in the import folder, or Reject it.
             </p>

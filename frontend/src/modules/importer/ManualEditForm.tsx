@@ -20,7 +20,7 @@ export function ManualEditForm({ seed, busy, onSaveAndAccept, onCancel, onChange
   }, [form]) // only when the form changes, not when the parent re-renders the callback
   return (
     <form
-      className="space-y-2 rounded border border-bear-brown-300 p-2"
+      className="space-y-2 rounded border border-line p-2"
       onSubmit={(e) => {
         e.preventDefault()
         onSaveAndAccept(buildOverride(form))
@@ -28,7 +28,7 @@ export function ManualEditForm({ seed, busy, onSaveAndAccept, onCancel, onChange
     >
       <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
         {FORM_FIELDS.map(([key, label]) => (
-          <label key={key} className="flex flex-col text-xs text-bear-brown-500 dark:text-bear-brown-300">
+          <label key={key} className="flex flex-col text-xs text-muted">
             {label}
             <input
               type={key === 'track' || key === 'year' ? 'number' : 'text'}

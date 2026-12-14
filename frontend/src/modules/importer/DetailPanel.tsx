@@ -17,10 +17,10 @@ type Props = {
 export function DetailPanel({ track, selectedCandidate, onSelectCandidate, onTrackUpdated, onHandled }: Props) {
   const state = incomingState(track)
   return (
-    <div className="space-y-3 rounded border border-bear-brown-300 p-3">
+    <div className="space-y-3 rounded border border-line p-3">
       <header className="min-w-0">
         <h2 className="truncate font-semibold">{displayName(track)}</h2>
-        <p className="truncate text-xs text-bear-brown-300" title={track.source_path}>
+        <p className="truncate text-xs text-muted" title={track.source_path}>
           {track.source_path}
         </p>
       </header>
@@ -41,7 +41,7 @@ export function DetailPanel({ track, selectedCandidate, onSelectCandidate, onTra
         <ErrorPanel track={track} onTrackUpdated={onTrackUpdated} onHandled={onHandled} />
       )}
 
-      {state === 'matching' && <p className="text-sm text-bear-brown-300">{matchingStepText(track)}</p>}
+      {state === 'matching' && <p className="text-sm text-muted">{matchingStepText(track)}</p>}
     </div>
   )
 }

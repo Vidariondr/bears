@@ -12,7 +12,7 @@ export function TagComparison({
   return (
     <table className="w-full table-fixed text-xs">
       <thead>
-        <tr className="text-bear-brown-300">
+        <tr className="text-muted">
           <th className="w-24 text-left font-normal">Field</th>
           <th className="text-left font-normal">Current (in file)</th>
           <th className="text-left font-normal">Proposed (on Accept)</th>
@@ -26,10 +26,10 @@ export function TagComparison({
           const willChange = proposed !== '—' && proposed !== current
           return (
             <tr key={label}>
-              <td className="pr-2 text-bear-brown-500 dark:text-bear-brown-300">{label}</td>
+              <td className="pr-2 text-muted">{label}</td>
               <td className="truncate pr-2">{current}</td>
               <td
-                className={`truncate ${willChange ? 'font-semibold text-bear-yellow-700 dark:text-bear-yellow-300' : ''}`}
+                className={`truncate ${willChange ? 'font-semibold' : 'text-muted'}`}
               >
                 {proposed}
               </td>

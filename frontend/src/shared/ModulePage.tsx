@@ -28,15 +28,15 @@ export function ModulePage({ title, apiPath, description }: Props) {
 
   const healthColor =
     health === 'ok'
-      ? 'text-green-700 dark:text-green-400'
+      ? 'text-success'
       : health === 'error'
-        ? 'text-red-700 dark:text-red-400'
-        : 'text-bear-brown-300'
+        ? 'text-danger'
+        : 'text-muted'
 
   return (
     <section className="space-y-3">
-      <h1 className="text-2xl font-bold text-bear-brown-700 dark:text-bear-yellow-300">{title}</h1>
-      <p className="text-bear-brown-500">{description}</p>
+      <h1 className="text-2xl font-bold text-fg">{title}</h1>
+      <p className="text-muted">{description}</p>
       <p className="text-sm">
         Backend status: <span className={healthColor}>{health}</span>
       </p>

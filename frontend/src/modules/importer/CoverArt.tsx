@@ -7,7 +7,7 @@ export function CoverArt({ url, size = 'md' }: { url?: string | null; size?: 'sm
   if (!url || broken) {
     return (
       <div
-        className={`${box} flex shrink-0 items-center justify-center rounded bg-bear-brown-100 text-[10px] text-bear-brown-300 dark:bg-bear-brown-700`}
+        className={`${box} flex shrink-0 items-center justify-center rounded bg-line text-[10px] text-muted`}
       >
         no art
       </div>

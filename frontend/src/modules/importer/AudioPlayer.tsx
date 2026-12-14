@@ -57,7 +57,7 @@ export function AudioPlayer({ track }: Props) {
   }, [])
 
   if (!isPreviewable(track.source_path) || failed) {
-    return <p className="text-sm text-bear-brown-300">Preview not available for this format.</p>
+    return <p className="text-sm text-muted">Preview not available for this format.</p>
   }
 
   const toggle = () => {
@@ -90,11 +90,11 @@ export function AudioPlayer({ track }: Props) {
       <button type="button" className={`${BUTTON_SECONDARY} w-14`} onClick={toggle}>
         {playing ? 'Pause' : 'Play'}
       </button>
-      <span className="w-10 text-right text-xs tabular-nums text-bear-brown-300">{formatTime(currentTime)}</span>
+      <span className="w-10 text-right text-xs tabular-nums text-muted">{formatTime(currentTime)}</span>
       <input
         type="range"
         aria-label="Seek"
-        className="min-w-0 flex-1 accent-bear-yellow-500"
+        className="min-w-0 flex-1 accent-accent"
         min={0}
         max={Number.isFinite(duration) && duration > 0 ? duration : 0}
         step={0.1}
@@ -108,12 +108,12 @@ export function AudioPlayer({ track }: Props) {
           setCurrentTime(t)
         }}
       />
-      <span className="w-10 text-xs tabular-nums text-bear-brown-300">{formatTime(duration)}</span>
+      <span className="w-10 text-xs tabular-nums text-muted">{formatTime(duration)}</span>
       <input
         type="range"
         aria-label="Volume"
         title="Volume"
-        className="w-20 accent-bear-yellow-500"
+        className="w-20 accent-accent"
         min={0}
         max={1}
         step={0.05}

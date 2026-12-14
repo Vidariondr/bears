@@ -82,32 +82,32 @@ export default function ImporterPage() {
 
   if (pending === null) {
     return error ? (
-      <p className="text-sm text-red-700 dark:text-red-400">{error}</p>
+      <p className="text-sm text-danger">{error}</p>
     ) : (
-      <p className="text-bear-brown-500">Loading…</p>
+      <p className="text-muted">Loading…</p>
     )
   }
 
   return (
     <section className="space-y-4">
       <div className="flex items-center justify-between gap-2">
-        <h1 className="text-2xl font-bold text-bear-brown-700 dark:text-bear-yellow-300">Importer</h1>
+        <h1 className="text-2xl font-bold text-fg">Importer</h1>
         <button type="button" disabled={rescanning} onClick={handleRescan} className={BUTTON_SECONDARY}>
           {rescanning ? 'Rescanning…' : 'Rescan folder'}
         </button>
       </div>
-      <p className="text-bear-brown-500">
+      <p className="text-muted">
         New tracks from your import folder. Listen, pick the right tags, and add them to your library.
       </p>
 
       {acoustidEnabled === false && (
-        <p className="text-sm text-bear-yellow-700 dark:text-bear-yellow-300">
+        <p className="text-sm text-warning">
           AcoustID fingerprinting isn't configured — matches rely on iTunes/Deezer text search and the
           file's own tags/filename only. Set <code>BEARS_ACOUSTID_API_KEY</code> to enable it.
         </p>
       )}
 
-      {error && <p className="text-sm text-red-700 dark:text-red-400">{error}</p>}
+      {error && <p className="text-sm text-danger">{error}</p>}
 
       <div className="grid gap-4 md:grid-cols-[minmax(14rem,20rem)_minmax(0,1fr)] md:items-start">
         <IncomingList tracks={incoming} selectedId={selected?.id ?? null} onSelect={setSelectedId} />
@@ -121,7 +121,7 @@ export default function ImporterPage() {
             onHandled={() => handleHandled(selected.id)}
           />
         ) : (
-          <p className="text-sm text-bear-brown-300">Nothing waiting for review.</p>
+          <p className="text-sm text-muted">Nothing waiting for review.</p>
         )}
       </div>
 

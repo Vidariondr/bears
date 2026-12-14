@@ -18,8 +18,8 @@ export function ReplaceConfirmation({
   onCancel: () => void
 }) {
   return (
-    <div role="alert" className="space-y-2 rounded border border-red-700 p-2 text-sm dark:border-red-400">
-      <p className="break-words text-red-700 dark:text-red-400">
+    <div role="alert" className="space-y-2 rounded border border-danger/60 bg-danger/10 p-2 text-sm">
+      <p className="break-words text-danger">
         {reason || 'This track is already in your library. Replace it?'}
       </p>
       <div className="flex gap-2">
@@ -27,7 +27,7 @@ export function ReplaceConfirmation({
           type="button"
           disabled={busy}
           onClick={onReplace}
-          className="rounded bg-red-700 px-2 py-1 text-xs font-semibold text-white hover:bg-red-600 disabled:opacity-50"
+          className="rounded bg-danger px-2 py-1 text-xs font-semibold text-surface hover:bg-danger/85 disabled:opacity-50"
         >
           Replace anyway
         </button>

@@ -28,12 +28,12 @@ export default function SettingsPage() {
   }
 
   if (settings === null) {
-    return <p className="text-bear-brown-500">Loading settings…</p>
+    return <p className="text-muted">Loading settings…</p>
   }
 
   return (
     <section className="max-w-xl space-y-4">
-      <h1 className="text-2xl font-bold text-bear-brown-700 dark:text-bear-yellow-300">Settings</h1>
+      <h1 className="text-2xl font-bold text-fg">Settings</h1>
 
       <div className="space-y-1">
         <label className="block text-sm font-medium" htmlFor="layout-template">
@@ -41,11 +41,11 @@ export default function SettingsPage() {
         </label>
         <input
           id="layout-template"
-          className="w-full rounded border border-bear-brown-300 bg-transparent px-2 py-1 font-mono text-sm"
+          className="w-full rounded border border-line bg-raised px-2 py-1 font-mono text-sm"
           value={layoutTemplate}
           onChange={(e) => setLayoutTemplate(e.target.value)}
         />
-        <p className="text-xs text-bear-brown-500">
+        <p className="text-xs text-muted">
           Available fields: album_artist, album, track, title, ext. Controls where the importer
           and (later) the tag editor place accepted tracks in the library.
         </p>
@@ -55,11 +55,11 @@ export default function SettingsPage() {
         type="button"
         onClick={handleSave}
         disabled={saving}
-        className="rounded bg-bear-yellow-500 px-3 py-1.5 text-sm font-semibold text-bear-brown-900 hover:bg-bear-yellow-300 disabled:opacity-50"
+        className="rounded bg-accent px-3 py-1.5 text-sm font-semibold text-accent-fg hover:brightness-110 disabled:bg-line disabled:text-muted"
       >
         {saving ? 'Saving…' : 'Save'}
       </button>
-      {savedAt !== null && <span className="ml-2 text-xs text-bear-brown-500">Saved</span>}
+      {savedAt !== null && <span className="ml-2 text-xs text-muted">Saved</span>}
     </section>
   )
 }

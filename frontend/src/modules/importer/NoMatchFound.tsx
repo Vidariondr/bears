@@ -22,9 +22,9 @@ export function NoMatchFound({ busy, onEnterManually, onSearch }: Props) {
   }
 
   return (
-    <div className="space-y-2 rounded border border-bear-yellow-500 bg-bear-yellow-100 p-3 dark:border-bear-yellow-700 dark:bg-bear-brown-700">
+    <div className="space-y-2 rounded border border-warning/60 bg-warning/10 p-3">
       <p className="font-semibold">No match found</p>
-      <p className="text-sm text-bear-brown-700 dark:text-bear-brown-100">
+      <p className="text-sm text-fg">
         Bears couldn't identify this Incoming track — the Candidates below are only its own tags and
         filename. Search for it, or enter the tags yourself.
       </p>

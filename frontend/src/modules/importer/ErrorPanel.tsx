@@ -33,12 +33,12 @@ export function ErrorPanel({ track, onTrackUpdated, onHandled }: Props) {
 
   return (
     <div className="space-y-3">
-      <div className="rounded border border-red-300 bg-red-50 p-3 text-sm text-red-800 dark:border-red-800 dark:bg-red-950/40 dark:text-red-300">
+      <div className="rounded border border-danger/60 bg-danger/10 p-3 text-sm text-danger">
         <p className="font-semibold">Matching failed</p>
         <p className="mt-1 break-words font-mono text-xs">{track.error ?? 'unknown error'}</p>
       </div>
 
-      {error && <p className="text-sm text-red-700 dark:text-red-400">{error}</p>}
+      {error && <p className="text-sm text-danger">{error}</p>}
 
       <div className="flex flex-wrap gap-2">
         <button

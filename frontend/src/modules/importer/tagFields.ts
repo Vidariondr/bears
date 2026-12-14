@@ -65,8 +65,8 @@ export function buildOverride(form: ManualFormState): TagsOverride {
 }
 
 export const BUTTON_PRIMARY =
-  'rounded bg-bear-yellow-500 px-2 py-1 text-xs font-semibold text-bear-brown-900 hover:bg-bear-yellow-300 disabled:opacity-50'
+  'rounded bg-accent px-2 py-1 text-xs font-semibold text-accent-fg hover:brightness-110 disabled:bg-line disabled:text-muted'
 export const BUTTON_SECONDARY =
-  'rounded border border-bear-brown-300 px-2 py-1 text-xs hover:bg-bear-brown-100 disabled:opacity-50 dark:hover:bg-bear-brown-700'
+  'rounded border border-line bg-raised px-2 py-1 text-xs hover:bg-fg/5 disabled:opacity-50'
 export const INPUT =
-  'rounded border border-bear-brown-300 bg-transparent px-1 py-0.5 text-sm text-bear-brown-900 dark:text-bear-yellow-100'
+  'rounded border border-line bg-raised px-1 py-0.5 text-sm text-fg'

@@ -10,7 +10,7 @@ import SettingsPage from './SettingsPage'
 export default function App() {
   return (
     <div className="min-h-screen">
-      <header className="flex items-center justify-between gap-2 bg-bear-brown-900 px-4 py-3 text-bear-yellow-300">
+      <header className="flex items-center justify-between gap-2 bg-raised px-4 py-3 text-fg">
         <div className="flex items-center gap-2">
           <span aria-hidden="true" className="text-xl">
             🐻🎧
@@ -18,7 +18,7 @@ export default function App() {
           <span className="text-lg font-semibold">Bears</span>
         </div>
         {/* Cross-cutting, not a content module — kept out of the module Nav row on purpose. */}
-        <Link to="/settings" className="text-sm text-bear-brown-100 hover:text-bear-yellow-100">
+        <Link to="/settings" className="text-sm text-muted hover:text-fg">
           Settings
         </Link>
       </header>
