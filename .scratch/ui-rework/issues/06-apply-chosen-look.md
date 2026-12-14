@@ -4,7 +4,7 @@
 
 **Blocked by:** 05 (and the user's choice recorded there)
 
-**Status:** ready-for-human
+**Status:** ready-for-agent
 
 - [ ] Only the chosen look exists in the code; `?look=` has no effect
 - [ ] Settings and every stub module page use the chosen look in both themes
