@@ -26,7 +26,8 @@ const STATUS_TEXT: Record<RowStatus, string> = {
 type Props = {
   tracks: PendingImport[]
   selectedId: string | null
-  /** Selected Candidate index per Incoming track id (0 when absent); its cover is the thumbnail. */
+  /** Selected Candidate index per Incoming track id (0 when absent); the row shows its title,
+   * artist and cover. */
   selectedCandidate: Record<string, number>
   onSelect: (id: string) => void
 }
@@ -39,10 +40,11 @@ export function IncomingList({ tracks, selectedId, selectedCandidate, onSelect }
   return (
     <ul className="divide-y divide-line overflow-hidden rounded border border-line ">
       {tracks.map((track) => {
-        const top = track.candidates[0]
-        const title = top?.title ?? track.existing_tags.title ?? displayName(track)
-        const artist = top?.artist ?? track.existing_tags.artist
-        const cover = track.candidates[selectedCandidate[track.id] ?? 0]?.cover_url
+        // Title, artist and thumbnail all come from the selected Candidate, falling back to the file.
+        const shown = track.candidates[selectedCandidate[track.id] ?? 0]
+        const title = shown?.title ?? track.existing_tags.title ?? displayName(track)
+        const artist = shown?.artist ?? track.existing_tags.artist
+        const cover = shown?.cover_url
         const status = rowStatus(track)
         const statusText = status === 'matching' ? matchingStepText(track) : STATUS_LABEL[status]
         const selected = track.id === selectedId
