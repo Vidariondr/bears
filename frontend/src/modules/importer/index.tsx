@@ -7,6 +7,7 @@ import {
   type PendingImport,
 } from './api'
 import { DetailPanel } from './DetailPanel'
+import { EmptyState } from './EmptyState'
 import { IncomingList } from './IncomingList'
 import { incomingState, nextAwaitingReview, orderIncoming } from './incomingOrder'
 import { RecentlyHandled } from './RecentlyHandled'
@@ -112,26 +113,30 @@ export default function ImporterPage() {
 
       {error && <p className="text-sm text-danger">{error}</p>}
 
-      <div className="grid grid-cols-1 gap-4 md:grid-cols-[minmax(14rem,20rem)_minmax(0,1fr)] md:items-start">
-        <IncomingList
-          tracks={incoming}
-          selectedId={selected?.id ?? null}
-          selectedCandidate={selectedCandidate}
-          onSelect={setSelectedId}
-        />
-        {selected ? (
-          <DetailPanel
-            key={selected.id}
-            track={selected}
-            selectedCandidate={selectedCandidate[selected.id] ?? 0}
-            onSelectCandidate={(i) => setSelectedCandidate((prev) => ({ ...prev, [selected.id]: i }))}
-            onTrackUpdated={handleTrackUpdated}
-            onHandled={() => handleHandled(selected.id)}
+      {incoming.length === 0 ? (
+        <EmptyState hint="New files in your import folder show up here on their own. Just added some? Use Rescan folder." />
+      ) : (
+        <div className="grid grid-cols-1 gap-4 md:grid-cols-[minmax(14rem,20rem)_minmax(0,1fr)] md:items-start">
+          <IncomingList
+            tracks={incoming}
+            selectedId={selected?.id ?? null}
+            selectedCandidate={selectedCandidate}
+            onSelect={setSelectedId}
           />
-        ) : (
-          <p className="text-sm text-muted">Nothing waiting for review.</p>
-        )}
-      </div>
+          {selected ? (
+            <DetailPanel
+              key={selected.id}
+              track={selected}
+              selectedCandidate={selectedCandidate[selected.id] ?? 0}
+              onSelectCandidate={(i) => setSelectedCandidate((prev) => ({ ...prev, [selected.id]: i }))}
+              onTrackUpdated={handleTrackUpdated}
+              onHandled={() => handleHandled(selected.id)}
+            />
+          ) : (
+            <EmptyState hint="The tracks on the left are still matching or need a Retry." />
+          )}
+        </div>
+      )}
     </section>
   )
 }

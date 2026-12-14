@@ -2,10 +2,7 @@ import type { PendingImport } from './api'
 import { CoverArt } from './CoverArt'
 import { displayName, incomingState, isNoMatchFound } from './incomingOrder'
 import { matchingStepText } from './matchingStep'
-
-/** What a row's status dot shows: the Incoming track state, with No match found split out of
- * awaiting review since it needs a search or manual entry rather than a quick look. */
-type RowStatus = 'error' | 'no_match' | 'awaiting_review' | 'matching'
+import { type RowStatus, StatusGlyph } from './StatusGlyph'
 
 function rowStatus(track: PendingImport): RowStatus {
   const state = incomingState(track)
@@ -24,13 +21,6 @@ const STATUS_TEXT: Record<RowStatus, string> = {
   no_match: 'text-fg',
   awaiting_review: 'text-fg',
   matching: 'text-muted',
-}
-
-const STATUS_DOT: Record<RowStatus, string> = {
-  error: 'bg-danger',
-  no_match: 'bg-warning',
-  awaiting_review: 'bg-accent',
-  matching: 'bg-muted',
 }
 
 type Props = {
@@ -72,7 +62,9 @@ export function IncomingList({ tracks, selectedId, selectedCandidate, onSelect }
               <span className="min-w-0 flex-1">
                 <span className="block truncate text-sm">{title}</span>
                 <span className="flex items-center gap-1.5 text-xs text-muted">
-                  <span aria-hidden="true" className={`size-2 shrink-0 rounded-full ${STATUS_DOT[status]}`} />
+                  <span data-status={status} className="flex shrink-0">
+                    <StatusGlyph status={status} />
+                  </span>
                   {/* Only the artist truncates, so a long one can't push the status out of view. */}
                   {artist && <span className="truncate">{artist}</span>}
                   {artist && <span aria-hidden="true">·</span>}
