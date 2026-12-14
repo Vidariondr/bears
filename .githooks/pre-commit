@@ -18,5 +18,8 @@ ruff check backend   # nixpkgs ruff; `uv run ruff` can't run on NixOS
 echo "pre-commit: pytest"
 uv run pytest -q
 
+echo "pre-commit: color tokens only"
+frontend/scripts/check-color-tokens.sh
+
 echo "pre-commit: oxlint + type-check"
 (cd frontend && pnpm --silent lint && pnpm --silent build >/dev/null)

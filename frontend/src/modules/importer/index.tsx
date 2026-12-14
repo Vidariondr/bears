@@ -37,7 +37,7 @@ export default function ImporterPage() {
   }, [])
 
   useEffect(() => {
-    refresh()
+    void refresh()
     const interval = setInterval(refresh, POLL_INTERVAL_MS)
     return () => clearInterval(interval)
   }, [refresh])
@@ -65,7 +65,7 @@ export default function ImporterPage() {
     setSelectedId(nextAwaitingReview(incoming, handledId))
     // Drop it locally right away so the list doesn't show it until the refresh lands.
     setPending((prev) => prev?.filter((t) => t.id !== handledId) ?? prev)
-    refresh()
+    void refresh()
   }
 
   async function handleRescan() {

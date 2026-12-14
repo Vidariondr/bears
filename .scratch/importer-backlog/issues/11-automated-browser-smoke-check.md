@@ -26,3 +26,7 @@ Open questions (settle in triage):
   `core.tags`) — no Navidrome, no network matching — vs. something heavier.
 - **Tooling**: Playwright (Python via uv, or Node via pnpm). On NixOS the browser must come from
   nixpkgs (`playwright-driver.browsers` in the flake) with the package version pinned to match.
+
+## Comments
+
+- 2026-12-14: Starting point: the scripts in `.scratch/importer-backlog/smoke-check-reference/` (see its README). That run showed online matching drifts and the error state can't be reached for real, so a deterministic check probably needs a fake metadata provider. That suggests issue 06 (one Candidate-source interface with a fake) should come first. Settle this in triage.

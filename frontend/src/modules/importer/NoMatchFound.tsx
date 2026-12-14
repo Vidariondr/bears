@@ -32,7 +32,7 @@ export function NoMatchFound({ busy, onEnterManually, onSearch }: Props) {
         className="flex gap-2"
         onSubmit={(e) => {
           e.preventDefault()
-          submit()
+          void submit()
         }}
       >
         <input

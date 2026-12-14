@@ -101,7 +101,7 @@ export function CandidateList({ candidates, selectedIndex, onSelect, onSearch, b
         className="flex gap-2 border-t border-line p-2"
         onSubmit={(e) => {
           e.preventDefault()
-          submit()
+          void submit()
         }}
       >
         <input

@@ -2,10 +2,9 @@
 
 Self-hosted music discovery, download, and library management tool that sits alongside an
 existing Navidrome server: ListenBrainz/Deezer discovery, slskd/yt-dlp downloading, import with
-metadata matching, a manual tag editor, and an audio trimmer. Look: warm-grey surfaces with
-yellow only as the accent, a left icon rail (bottom tab bar on phones), Atkinson Hyperlegible
-Next, System/Light/Dark per browser; colors are named tokens in `frontend/src/index.css`. The
-brown bear-with-yellow-headphones SVG mark is the logo. No login currently (may add later).
+metadata matching, a manual tag editor, and an audio trimmer. Look: warm greys with a yellow
+accent and a bear-mark logo; colors are named tokens in `frontend/src/index.css` (enforced by
+the pre-commit hook). No login currently (may add later).
 
 ## Stack
 
@@ -43,6 +42,9 @@ uv run uvicorn bears.main:app --reload --app-dir backend --port 8000
 # separate terminal:
 cd frontend && pnpm install && pnpm dev
 ```
+
+Agent shells start outside the dev shell, so run tools as `nix develop -c <cmd>`. `git commit`
+needs no wrapper, because the pre-commit hook re-enters the dev shell itself.
 
 Full stack as it ships in production:
 
