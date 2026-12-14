@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { rejectPending, retryPending, type PendingImport } from './api'
 import { BandPortal, type BandSlots } from './DetailBand'
 import { errorDetail } from './ReviewPanel'
@@ -21,6 +21,11 @@ type Props = {
 export function ErrorPanel({ track, slots, onTrackUpdated, onHandled }: Props) {
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  // A failed Retry/Reject shows its error under the band; bring it into view if scrolled down.
+  const { revealNotices } = slots
+  useEffect(() => {
+    if (error) revealNotices()
+  }, [error, revealNotices])
 
   async function run(action: () => Promise<void>) {
     setBusy(true)

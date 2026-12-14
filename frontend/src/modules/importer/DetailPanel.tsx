@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useCallback, useState } from 'react'
 import type { PendingImport } from './api'
 import { DetailBand, type BandSlots } from './DetailBand'
 import { incomingState } from './incomingOrder'
@@ -17,16 +17,23 @@ type Props = {
 /** Everything about the selected Incoming track: the header band, then a body per state. */
 export function DetailPanel({ track, selectedCandidate, onSelectCandidate, onTrackUpdated, onHandled }: Props) {
   const state = incomingState(track)
+  const [band, setBand] = useState<HTMLElement | null>(null)
   const [actions, setActions] = useState<HTMLElement | null>(null)
   const [notices, setNotices] = useState<HTMLElement | null>(null)
-  const slots: BandSlots = { actions, notices }
+  const revealNotices = useCallback(() => {
+    if (!band || !notices) return
+    // Negative when the notices' top is hidden under the stuck band: scroll up just that far.
+    const hidden = notices.getBoundingClientRect().top - band.getBoundingClientRect().bottom
+    if (hidden < 0) window.scrollBy({ top: hidden, behavior: 'smooth' })
+  }, [band, notices])
+  const slots: BandSlots = { actions, notices, revealNotices }
   return (
     // No overflow-hidden here: it would stop the band from sticking.
     <div className="min-w-0 rounded border border-line">
       <DetailBand
         track={track}
         coverUrl={track.candidates[selectedCandidate]?.cover_url}
-        onSlots={{ actions: setActions, notices: setNotices }}
+        onSlots={{ band: setBand, actions: setActions, notices: setNotices }}
       />
 
       <div className="p-3">

@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { ApiError } from '../../shared/api'
 import {
   acceptPending,
@@ -21,7 +21,8 @@ import { BUTTON_PRIMARY, BUTTON_SECONDARY } from './tagFields'
 
 type Props = {
   track: PendingImport
-  /** The detail panel's header band, where the actions and their warnings go. */
+  /** The detail panel's header band (the actions) and the notices right under it (their warnings,
+   * the Replace confirmation and the manual edit form). */
   slots: BandSlots
   selectedIndex: number
   onSelectCandidate: (index: number) => void
@@ -53,6 +54,14 @@ export function ReviewPanel({ track, slots, selectedIndex, onSelectCandidate, on
   const [conflict, setConflict] = useState<{ reason: string; opts: AcceptOpts } | null>(null)
   // Live manual-edit tags, so the "already in your library" warning follows the form.
   const [editOverride, setEditOverride] = useState<TagsOverride | null>(null)
+
+  // These open under the band in answer to a band action, which may have been clicked while
+  // scrolled down: bring them into view. Not the "already in your library" warning, which follows
+  // Candidate clicks in the body and shouldn't yank the page.
+  const { revealNotices } = slots
+  useEffect(() => {
+    if (error || editing || conflict) revealNotices()
+  }, [error, editing, conflict, revealNotices])
 
   const candidate = track.candidates[selectedIndex]
   const noMatch = isNoMatchFound(track)
