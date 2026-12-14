@@ -28,3 +28,13 @@ What these scripts taught us:
   to the code.
 - The error state can't be reached with real files, because the matcher catches every failure.
   Every agent ended up faking it.
+
+Generating the synthetic test tracks (inside `nix develop`):
+
+```sh
+t(){ ffmpeg -loglevel error -f lavfi -i "sine=frequency=$1:duration=$2" "${@:3}"; }
+t 440 30 -metadata artist="Pixies" -metadata title="Debaser" -metadata album="Doolittle" -metadata track=1 "Pixies - Debaser.mp3"
+t 523 25 -metadata artist="Pixies" -metadata title="Tame" -metadata album="Doolittle" -metadata track=2 "Pixies - Tame.flac"
+t 330 20 "Some Artist - Untitled Song (Official Video) [HD].mp3"
+t 600 15 "voice memo 0042.wav"
+```
