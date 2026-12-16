@@ -58,11 +58,15 @@ docker compose up --build
 ```sh
 uv run pytest
 ruff check backend          # nixpkgs ruff from the dev shell; `uv run ruff` can't run on NixOS
-cd frontend && pnpm lint && pnpm build   # oxlint + TS type-check; no frontend test suite yet
+cd frontend && pnpm lint && pnpm build   # oxlint + TS type-check; no frontend unit tests
+scripts/smoke-check         # headless browser check of the built frontend/dist (build first)
 ```
 
-All of these run on commit via `.githooks/pre-commit`; enable it per clone with
-`git config core.hooksPath .githooks`.
+All of these run on commit via `.githooks/pre-commit` (the smoke check only when something
+under `frontend/` or `backend/` is staged); enable it per clone with
+`git config core.hooksPath .githooks`. The smoke check starts the real app offline with
+generated audio and fake Candidate sources, and fails on any console error or a second audio
+player. How it works: `backend/bears/tests/smoke/__main__.py`.
 
 ## Current state / next steps
 
@@ -72,8 +76,8 @@ All of these run on commit via `.githooks/pre-commit`; enable it per clone with
   layer (one setting so far: `library.layout_template`), and the `importer`, covering watching,
   matching, the review UI, Accept and Reject. How the importer behaves: `docs/importer.md`.
   The frontend has its final look (theme line above; spec `.scratch/ui-rework/spec.md`).
-- Verified: `uv run pytest` (137 tests), `pnpm build`, and by hand in a browser against real
-  downloads/Navidrome.
+- Verified: `uv run pytest`, `pnpm build`, `scripts/smoke-check`, and by hand in a browser
+  against real downloads/Navidrome.
 
 **Next step**: continue improving `importer` based on real-world testing (the user sets up the
 test environment by hand; issue 10 is wontfix), before moving on to

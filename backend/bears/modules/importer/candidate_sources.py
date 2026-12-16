@@ -6,8 +6,8 @@ operation ever raises: a network error, a bad response or an unconfigured source
 logged warning, so a source can never put an Incoming track into the error state.
 
 Which sources the importer asks, and for what, is decided in one place: `CandidateSources`,
-read through `get_candidate_sources()` and replaceable with `set_candidate_sources()` (tests, and
-later a test-only launcher, swap in fakes that way). The thin HTTP clients stay in
+read through `get_candidate_sources()` and replaceable with `set_candidate_sources()` (tests and
+the browser smoke check swap in fakes that way). The thin HTTP clients stay in
 `bears.core.metadata_apis`; each adapter here takes its client as a constructor argument."""
 
 import asyncio

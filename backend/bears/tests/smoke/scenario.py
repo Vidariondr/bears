@@ -1,0 +1,122 @@
+"""The smoke check's test data: synthetic sine tones generated with ffmpeg on every run, tagged
+with made-up tags through Bears' own tag writer. Never real recordings, never committed.
+
+Each Incoming track exists for one or more checks; the constants name them so the checks read
+as what they test. How each one matches follows from `fake_sources.py`'s rules.
+"""
+
+import shutil
+import subprocess
+from dataclasses import dataclass
+from pathlib import Path
+
+from bears.core.tags import TrackTags, write_tags
+
+LONG_ARTIST = "The Extraordinarily Long-Winded Philharmonic Orchestra and Choir of Somewhere Far Away"
+LONG_TITLE = (
+    "An Exceptionally Long Title for a Sine Wave That Goes On and On Without Any Natural Place "
+    "to Break the Line"
+)
+
+
+@dataclass(frozen=True)
+class Track:
+    filename: str
+    frequency: int
+    tags: TrackTags | None = None
+    # An untagged track has no tag to show, so the list shows its best Candidate's title: this.
+    list_title_if_untagged: str | None = None
+
+    @property
+    def title(self) -> str:
+        """What the Incoming list shows for this track before anything is changed."""
+        title = self.tags.title if self.tags else self.list_title_if_untagged
+        assert title
+        return title
+
+
+# Seeded into the library before the app starts.
+LIBRARY_TRACK = Track(
+    "The Oscillators/Waveforms/01 - Pure Tone.mp3",
+    440,
+    TrackTags(title="Pure Tone", artist="The Oscillators", album="Waveforms", track=1),
+)
+
+# A byte-for-byte copy of LIBRARY_TRACK: already in library → Replace anyway.
+ALREADY_IN_LIBRARY = Track("The Oscillators - Pure Tone.mp3", 440, LIBRARY_TRACK.tags)
+# Joins LIBRARY_TRACK's album as track 2: Existing album.
+EXISTING_ALBUM = Track(
+    "The Oscillators - Square Deal.flac",
+    494,
+    TrackTags(title="Square Deal", artist="The Oscillators", album="Waveforms", track=2),
+)
+# Plain Accept; also switch Candidate and playback.
+PLAIN_ACCEPT = Track(
+    "Sine Collective - Four Forty.mp3",
+    523,
+    TrackTags(title="Four Forty", artist="Sine Collective", album="Test Tones", track=1),
+)
+# Reject → Undo, then manual edit → Save & Accept.
+REJECT_THEN_EDIT = Track(
+    "Sine Collective - Five Eighty.flac",
+    587,
+    TrackTags(title="Five Eighty", artist="Sine Collective", album="Test Tones", track=2),
+)
+LONG_NAMES = Track(
+    "long names.mp3",
+    659,
+    TrackTags(title=LONG_TITLE, artist=LONG_ARTIST, album=LONG_TITLE, track=1),
+)
+# Untagged junk filename: only the weak match-search hit. Manual search runs here.
+JUNK_FILENAME = Track(
+    "Some Artist - Untitled Song (Official Video) [HD].mp3", 698, list_title_if_untagged="Some Artist Untitled Song"
+)
+# Untagged, and match search knows no "voice memo": no match found.
+NO_MATCH = Track("voice memo 0042.mp3", 740, list_title_if_untagged="voice memo 0042")
+# WAV can't hold tags: Accept is hidden.
+WAV = Track("Rain - Field Recording.wav", 784, list_title_if_untagged="Rain Field Recording")
+
+INCOMING = (
+    ALREADY_IN_LIBRARY,
+    EXISTING_ALBUM,
+    PLAIN_ACCEPT,
+    REJECT_THEN_EDIT,
+    LONG_NAMES,
+    JUNK_FILENAME,
+    NO_MATCH,
+    WAV,
+)
+
+SECONDS = 6
+
+
+def _tone(frequency: int, dest: Path) -> None:
+    dest.parent.mkdir(parents=True, exist_ok=True)
+    subprocess.run(
+        [
+            "ffmpeg", "-loglevel", "error", "-nostdin", "-y",
+            "-f", "lavfi", "-i", f"sine=frequency={frequency}:duration={SECONDS}",
+            "-map_metadata", "-1", "-fflags", "+bitexact", "-flags:a", "+bitexact",
+            str(dest),
+        ],
+        check=True,
+    )  # fmt: skip
+
+
+def _make(track: Track, dest: Path) -> None:
+    _tone(track.frequency, dest)
+    if track.tags is not None:
+        write_tags(dest, track.tags)
+
+
+def generate(import_dir: Path, library_dir: Path) -> None:
+    """Fill both (empty) folders: one album track in the library, every Incoming track in the
+    import folder."""
+    _make(LIBRARY_TRACK, library_dir / LIBRARY_TRACK.filename)
+    for track in INCOMING:
+        dest = import_dir / track.filename
+        if track is ALREADY_IN_LIBRARY:
+            dest.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copyfile(library_dir / LIBRARY_TRACK.filename, dest)
+        else:
+            _make(track, dest)

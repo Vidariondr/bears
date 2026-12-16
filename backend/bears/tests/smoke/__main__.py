@@ -1,0 +1,140 @@
+"""The browser smoke check: `scripts/smoke-check` (see CLAUDE.md's Testing section).
+
+Starts the real app (`server.py`, with the fake Candidate sources) on a free port against a
+throwaway import folder, library and database filled with generated audio, serves the existing
+`frontend/dist` build, and runs every check headless in Chromium. Offline and deterministic:
+nothing leaves the machine, and nothing depends on leftovers from an earlier run. Exits non-zero
+on any failure, listing each with its group, page and step.
+"""
+
+import json
+import os
+import socket
+import subprocess
+import sys
+import tempfile
+import time
+import urllib.request
+from pathlib import Path
+
+from playwright.sync_api import sync_playwright
+
+from bears.tests.smoke import checks_app, checks_importer, scenario
+from bears.tests.smoke.harness import SmokeRun
+
+REPO = Path(__file__).resolve().parents[4]
+DIST = REPO / "frontend" / "dist"
+STARTUP_TIMEOUT_S = 60
+
+
+def _free_port() -> int:
+    with socket.socket() as s:
+        s.bind(("127.0.0.1", 0))
+        return s.getsockname()[1]
+
+
+def _request(url: str, method: str = "GET") -> bytes:
+    with urllib.request.urlopen(urllib.request.Request(url, method=method), timeout=5) as resp:
+        return resp.read()
+
+
+def _start_server(work: Path, port: int) -> subprocess.Popen:
+    env = {
+        **os.environ,
+        "PYTHONPATH": str(REPO / "backend"),
+        "BEARS_IMPORT_DIR": str(work / "import"),
+        "BEARS_LIBRARY_DIR": str(work / "library"),
+        "BEARS_DB_PATH": str(work / "bears.db"),
+        # Every setting that could reach a real service is pinned; the server also runs from the
+        # work dir so a developer's .env can't fill them in. Port 9 refuses at once, which the
+        # importer already treats as a non-fatal failed rescan trigger.
+        "BEARS_NAVIDROME_URL": "http://127.0.0.1:9",
+        "BEARS_NAVIDROME_USERNAME": "",
+        "BEARS_NAVIDROME_PASSWORD": "",
+        "BEARS_ACOUSTID_API_KEY": "",
+    }
+    log = (work / "server.log").open("w")
+    return subprocess.Popen(
+        [sys.executable, "-m", "bears.tests.smoke.server", str(port)],
+        cwd=work,
+        env=env,
+        stdout=log,
+        stderr=subprocess.STDOUT,
+    )
+
+
+def _wait_until_matched(base_url: str, server: subprocess.Popen) -> None:
+    """Up, and every Incoming track matched. Each rescan polls the import folder once; a file is
+    picked up once its size is the same on two polls in a row."""
+    deadline = time.monotonic() + STARTUP_TIMEOUT_S
+    while time.monotonic() < deadline:
+        if server.poll() is not None:
+            raise RuntimeError("the app exited during startup")
+        try:
+            _request(f"{base_url}/api/importer/rescan", "POST")
+            rows = json.loads(_request(f"{base_url}/api/importer/pending"))
+            if len(rows) == len(scenario.INCOMING) and all(r["status"] == "needs_review" for r in rows):
+                return
+        except OSError:
+            pass  # not listening yet
+        time.sleep(0.25)
+    raise RuntimeError(f"the Incoming tracks weren't all matched within {STARTUP_TIMEOUT_S}s")
+
+
+def _run_checks(run: SmokeRun, library_dir: Path) -> None:
+    with sync_playwright() as p:
+        # Full Chromium in headless mode: the flake ships nixpkgs' Chromium-only browser set,
+        # which has no separate headless shell.
+        browser = p.chromium.launch(channel="chromium")
+        # Everything that leaves the import folder and library as they were, then the flows that
+        # accept and reject for real.
+        checks_app.check_pages(run, browser)
+        checks_app.check_theme(run, browser)
+        checks_app.check_theme_controls_agree(run, browser)
+        checks_app.check_settings_failures(run, browser)
+        checks_app.check_recently_handled_modal_closing(run, browser)
+        checks_app.check_phone_band(run, browser)
+        checks_importer.check_states(run, browser)
+        checks_importer.check_flows(run, browser, library_dir)
+        browser.close()
+
+
+def main() -> int:
+    if not (DIST / "index.html").is_file():
+        print(f"smoke: no frontend build at {DIST}; run `pnpm build` in frontend/ first", file=sys.stderr)
+        return 2
+
+    with tempfile.TemporaryDirectory(prefix="bears-smoke-") as tmp:
+        work = Path(tmp)
+        scenario.generate(work / "import", work / "library")
+        port = _free_port()
+        base_url = f"http://127.0.0.1:{port}"
+        run = SmokeRun(base_url)
+        server = _start_server(work, port)
+        try:
+            _wait_until_matched(base_url, server)
+            _run_checks(run, work / "library")
+        except Exception as exc:
+            run.fail(f"stopped: {exc}")
+        finally:
+            server.terminate()
+            try:
+                server.wait(timeout=10)
+            except subprocess.TimeoutExpired:
+                server.kill()
+
+        if run.failures:
+            print(f"\nsmoke: FAILED ({len(run.failures)} failure(s), {run.passed} checks passed)")
+            for failure in run.failures:
+                print(f"  ✗ {failure}")
+            server_log = (work / "server.log").read_text().strip()
+            if server_log:
+                print("\nsmoke: app log (last 40 lines):")
+                print("\n".join(server_log.splitlines()[-40:]))
+            return 1
+    print(f"smoke: OK ({run.passed} checks passed)")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

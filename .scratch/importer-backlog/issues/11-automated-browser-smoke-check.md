@@ -12,12 +12,12 @@ against, so this issue has to provide whatever app + data it needs itself.
 
 **Category:** enhancement
 
-**Status:** ready-for-agent
+**Status:** resolved (implemented 2026-12-16)
 
-- [ ] Loads `/importer` with at least two Incoming tracks present
-- [ ] Switches between two Incoming tracks
-- [ ] Fails on any browser console error, or on more than one audio player on the page
-- [ ] Runs automatically
+- [x] Loads `/importer` with at least two Incoming tracks present
+- [x] Switches between two Incoming tracks
+- [x] Fails on any browser console error, or on more than one audio player on the page
+- [x] Runs automatically
 
 Open questions: settled in triage, see the agent brief below.
 
@@ -96,18 +96,18 @@ matching, which drifts.
 - The hand-run command, documented in CLAUDE.md's Testing section.
 
 **Acceptance criteria:**
-- [ ] One command starts the launcher, generates the audio, runs every check above headless and
+- [x] One command starts the launcher, generates the audio, runs every check above headless and
       exits non-zero on any failure, without network access.
-- [ ] Two consecutive runs give the same result (no dependence on online services, leftover
+- [x] Two consecutive runs give the same result (no dependence on online services, leftover
       state or the current date).
-- [ ] Reintroducing a second audio player (for example a duplicate React key on the player)
+- [x] Reintroducing a second audio player (for example a duplicate React key on the player)
       makes it fail. So does a `console.error` on any page.
-- [ ] Pre-commit runs it after `pnpm build` when a staged file is under `frontend/` or
+- [x] Pre-commit runs it after `pnpm build` when a staged file is under `frontend/` or
       `backend/`, and skips it otherwise.
-- [ ] No screenshot files are written anywhere.
-- [ ] No production code path mentions the fake or the launcher. `uv run pytest`, `ruff check
+- [x] No screenshot files are written anywhere.
+- [x] No production code path mentions the fake or the launcher. `uv run pytest`, `ruff check
       backend`, `pnpm lint` and `pnpm build` still pass.
-- [ ] CLAUDE.md's Testing section lists the command. `smoke-check-reference/` is deleted once
+- [x] CLAUDE.md's Testing section lists the command. `smoke-check-reference/` is deleted once
       its flows are covered.
 
 **Out of scope:**

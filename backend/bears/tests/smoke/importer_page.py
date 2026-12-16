@@ -1,0 +1,37 @@
+"""The importer page's parts, by what they are rather than how they're found: the one place the
+smoke checks keep its selectors."""
+
+from pathlib import Path
+
+from playwright.sync_api import Locator, Page, expect
+
+from bears.tests.smoke.scenario import Track
+
+
+class ImporterPage:
+    def __init__(self, pg: Page) -> None:
+        self.pg = pg
+        incoming_list = pg.locator("section div.grid > ul").first
+        # One button per Incoming track in the list.
+        self.rows = incoming_list.locator("li button")
+        self.selected_row = incoming_list.locator("[aria-current=true]")
+        self.band = pg.locator("section header")
+        self.detail = self.band.locator("xpath=..")
+        self.candidates = pg.locator("section button[aria-pressed]")
+        self.dialog = pg.locator("dialog")
+        self.recently_handled = pg.get_by_role("button", name="Recently handled (")
+
+    def row(self, title: str) -> Locator:
+        return self.rows.filter(has_text=title)
+
+    def select(self, track: Track) -> None:
+        """Open the Incoming track and wait until the band shows it."""
+        self.row(track.title).click()
+        expect(self.band.locator("h2")).to_have_text(Path(track.filename).name)
+
+    def action(self, name: str) -> Locator:
+        """A button in the band (Accept, Reject, Edit manually, Retry...)."""
+        return self.band.get_by_role("button", name=name, exact=True)
+
+    def gone(self, title: str) -> None:
+        expect(self.row(title)).to_have_count(0)

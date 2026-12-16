@@ -1,0 +1,223 @@
+"""Importer smoke checks. `check_states` only fakes API responses; `check_flows` accepts and
+rejects for real, so it runs last.
+"""
+
+import json
+from pathlib import Path
+
+from playwright.sync_api import Browser, Route, expect
+
+from bears.tests.smoke import scenario
+from bears.tests.smoke.harness import SmokeRun
+from bears.tests.smoke.importer_page import ImporterPage
+
+# What each row's status glyph should say once matching settled (see fake_sources.py's rules).
+EXPECTED_ROW_STATUS = (
+    (scenario.ALREADY_IN_LIBRARY, "awaiting_review"),
+    (scenario.EXISTING_ALBUM, "awaiting_review"),
+    (scenario.PLAIN_ACCEPT, "awaiting_review"),
+    (scenario.REJECT_THEN_EDIT, "awaiting_review"),
+    (scenario.LONG_NAMES, "awaiting_review"),
+    (scenario.JUNK_FILENAME, "awaiting_review"),
+    (scenario.NO_MATCH, "no_match"),
+    (scenario.WAV, "awaiting_review"),
+)
+
+
+def check_states(run: SmokeRun, browser: Browser) -> None:
+    """Every Incoming track state, including error with Retry, which no Candidate source can
+    cause: it's reached by faking `/api/importer/pending`."""
+    with run.group("importer states"):
+        for scheme in ("light", "dark"):
+            run.step(f"{scheme}: every state")
+            pg = run.new_page(browser, 1440, 900, scheme)
+
+            def fake_states(route: Route) -> None:
+                response = route.fetch()
+                rows = response.json()
+                rows[0].update(status="error", error="Could not read the file's tags.")
+                rows[1].update(status="scanning", matching_step="fingerprinting")
+                route.fulfill(response=response, body=json.dumps(rows))
+
+            pg.route("**/api/importer/pending", fake_states)
+            pg.goto(f"{run.base_url}/importer")
+            importer = ImporterPage(pg)
+            expect(importer.rows).to_have_count(len(scenario.INCOMING))
+            shown = set(pg.locator("[data-status]").evaluate_all("els => els.map(e => e.dataset.status)"))
+            want = {"error", "matching", "awaiting_review", "no_match"}
+            run.check(shown == want, f"row states shown {sorted(shown)}, want {sorted(want)}", pg)
+
+            run.step(f"{scheme}: error state offers Retry")
+            importer.rows.first.click()  # errors sort first
+            retry = importer.action("Retry")
+            expect(retry).to_be_visible()
+            with run.expect_http_errors(409), pg.expect_request(
+                lambda r: r.method == "POST" and r.url.endswith("/retry")
+            ):
+                # The row isn't really in error, so the server refuses; the request is what counts.
+                retry.click()
+            pg.context.close()
+
+            run.step(f"{scheme}: empty importer")
+            pg = run.new_page(browser, 1440, 900, scheme)
+            pg.route("**/api/importer/pending", lambda r: r.fulfill(json=[]))
+            pg.goto(f"{run.base_url}/importer")
+            expect(pg.get_by_text("New files in your import folder show up here")).to_be_visible()
+            pg.context.close()
+
+
+def check_flows(run: SmokeRun, browser: Browser, library_dir: Path) -> None:
+    with run.group("importer flows"):
+        pg = run.new_page(browser, 1440, 800)
+        pg.goto(f"{run.base_url}/importer")
+        importer = ImporterPage(pg)
+        expect(importer.rows).to_have_count(len(scenario.INCOMING))
+
+        run.step("row states")
+        for track, status in EXPECTED_ROW_STATUS:
+            glyph = importer.row(track.title).locator("[data-status]")
+            run.check(glyph.get_attribute("data-status") == status, f"{track.filename} shows {status}", pg)
+
+        run.step("select and switch every Incoming track")
+        for track in scenario.INCOMING:
+            importer.select(track)
+            run.check(
+                importer.row(track.title).get_attribute("aria-current") == "true",
+                f"{track.filename} is marked selected",
+                pg,
+            )
+
+        run.step("switch Candidate")
+        importer.select(scenario.PLAIN_ACCEPT)
+        band_cover = importer.band.locator("img").first
+        before = band_cover.get_attribute("src")
+        importer.candidates.nth(1).click()
+        expect(importer.candidates.nth(1)).to_have_attribute("aria-pressed", "true")
+        after = band_cover.get_attribute("src")
+        run.check(before != after, "the band's cover follows the chosen Candidate", pg)
+        # The row's title follows the Candidate too, so find it by the one still selected.
+        thumbnail = importer.selected_row.locator("img")
+        run.check(thumbnail.get_attribute("src") == after, "the list thumbnail follows the chosen Candidate", pg)
+        importer.candidates.nth(0).click()
+
+        run.step("seek bar width")
+        seek_width = pg.get_by_label("Seek").bounding_box()["width"]
+        run.check(seek_width <= 321, f"seek bar is at most 20rem wide ({seek_width:.0f}px)", pg)
+
+        run.step("band sticks while scrolling at desktop width")
+        pg.set_viewport_size({"width": 1440, "height": 420})
+        pg.mouse.wheel(0, 500)
+        expect(importer.band).to_have_attribute("data-stuck", "true")
+        accept = importer.action("Accept").bounding_box()
+        run.check(abs(importer.band.bounding_box()["y"]) < 1, "the band sits at the top of the viewport", pg)
+        run.check(0 <= accept["y"] < 420, "Accept stays in view", pg)
+        pg.set_viewport_size({"width": 1440, "height": 800})
+        pg.mouse.wheel(0, -2000)
+
+        run.step("play, then switch track")
+        importer.select(scenario.PLAIN_ACCEPT)
+        importer.band.get_by_role("button", name="Play").click()
+        pg.wait_for_function("document.querySelector('audio').currentTime > 0")
+        importer.select(scenario.EXISTING_ALBUM)
+        run.check(
+            pg.evaluate("[...document.querySelectorAll('audio')].every(a => a.paused)"),
+            "switching track stops playback",
+            pg,
+        )
+
+        run.step("manual search")
+        importer.select(scenario.JUNK_FILENAME)
+        before_count = importer.candidates.count()
+        search = pg.get_by_placeholder("Search iTunes/Deezer/MusicBrainz")
+        search.fill("anything at all")
+        search.press("Enter")
+        expect(importer.candidates).to_have_count(before_count + 2)
+        expect(importer.candidates.nth(before_count)).to_have_attribute("aria-pressed", "true")
+        expect(importer.selected_row).to_contain_text("Searched Song")
+        importer.candidates.nth(0).click()
+        expect(importer.row(scenario.JUNK_FILENAME.title)).to_have_count(1)
+
+        run.step("no match found")
+        importer.select(scenario.NO_MATCH)
+        expect(importer.detail.get_by_text("No match found", exact=True)).to_be_visible()
+        run.check(
+            importer.action("Accept").count() == 1 and importer.action("Edit manually").count() == 1,
+            "no match still offers Accept and Edit manually",
+            pg,
+        )
+
+        run.step("WAV hides Accept")
+        importer.select(scenario.WAV)
+        expect(importer.action("Reject")).to_be_visible()
+        run.check(importer.action("Accept").count() == 0, "a WAV has no Accept", pg)
+        run.check(importer.action("Edit manually").count() == 0, "a WAV has no Edit manually", pg)
+
+        run.step("Edit manually, then Cancel")
+        importer.select(scenario.PLAIN_ACCEPT)
+        importer.action("Edit manually").click()
+        expect(importer.detail.get_by_role("button", name="Save & Accept")).to_be_visible()
+        run.check(
+            importer.band.get_by_role("button", name="Save & Accept").count() == 0,
+            "the manual edit form sits under the band, not in it",
+            pg,
+        )
+        importer.detail.get_by_role("button", name="Cancel").click()
+        expect(importer.action("Accept")).to_be_visible()
+
+        run.step("Accept into an Existing album")
+        importer.select(scenario.EXISTING_ALBUM)
+        expect(importer.detail.get_by_text("Adds to Waveforms (1 track already)")).to_be_visible()
+        importer.action("Accept").click()
+        importer.gone(scenario.EXISTING_ALBUM.title)
+        run.check(
+            (library_dir / "The Oscillators" / "Waveforms" / "02 - Square Deal.flac").is_file(),
+            "the track landed in the Existing album's folder",
+            pg,
+        )
+
+        run.step("Accept → already in library → Replace anyway")
+        importer.select(scenario.ALREADY_IN_LIBRARY)
+        expect(importer.detail.get_by_role("status").filter(has_text="already in your library")).to_be_visible()
+        with run.expect_http_errors(409):
+            importer.action("Accept").click()
+            expect(importer.detail.get_by_role("button", name="Replace anyway")).to_be_visible()
+            importer.detail.get_by_role("button", name="Cancel").click()
+            expect(importer.action("Accept")).to_be_visible()
+            importer.action("Accept").click()
+            importer.detail.get_by_role("button", name="Replace anyway").click()
+        importer.gone(scenario.ALREADY_IN_LIBRARY.title)
+
+        run.step("Reject → Undo from Recently handled")
+        importer.select(scenario.REJECT_THEN_EDIT)
+        importer.action("Reject").click()
+        importer.gone(scenario.REJECT_THEN_EDIT.title)
+        importer.recently_handled.click()
+        expect(importer.dialog).to_be_visible()
+        importer.dialog.locator("li").filter(has_text=scenario.REJECT_THEN_EDIT.title).get_by_role(
+            "button", name="Undo"
+        ).click()
+        expect(importer.row(scenario.REJECT_THEN_EDIT.title)).to_have_count(1)
+        pg.keyboard.press("Escape")
+        expect(importer.dialog).to_be_hidden()
+
+        run.step("plain Accept")
+        importer.select(scenario.PLAIN_ACCEPT)
+        importer.action("Accept").click()
+        importer.gone(scenario.PLAIN_ACCEPT.title)
+
+        run.step("Edit manually → Save & Accept")
+        importer.select(scenario.REJECT_THEN_EDIT)
+        importer.action("Edit manually").click()
+        importer.detail.get_by_label("Title").fill("Five Eighty (edited)")
+        importer.detail.get_by_role("button", name="Save & Accept").click()
+        importer.gone(scenario.REJECT_THEN_EDIT.title)
+        importer.recently_handled.click()
+        expect(importer.dialog.get_by_text("Five Eighty (edited)").first).to_be_visible()
+        pg.keyboard.press("Escape")
+
+        run.step("Rescan")
+        rescan = pg.get_by_role("button", name="Rescan folder")
+        rescan.click()
+        expect(rescan).to_be_enabled()
+        expect(importer.rows).to_have_count(len(scenario.INCOMING) - 4)
+        pg.context.close()
