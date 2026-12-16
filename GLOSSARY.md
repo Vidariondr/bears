@@ -35,3 +35,25 @@ _Avoid_: provider, metadata API, matcher
 **Existing album**:
 An album already in the library that a Candidate would add a track to.
 _Avoid_: album fit, matching album
+
+### Cover art
+
+**Embedded cover**:
+The cover image stored inside an audio file's tags.
+_Avoid_: embedded art, APIC, picture
+
+**Folder cover**:
+The cover image stored as its own file (`cover.*`, `folder.*` or `front.*`) in an album's
+folder, shared by every track in that album.
+_Avoid_: cover.jpg, folder art, album art file
+
+**Cover art mode**:
+The library-wide choice of where Bears keeps cover art: as an Embedded cover in each file, or as
+a Folder cover with the Embedded cover cleared.
+_Avoid_: cover setting, art mode
+
+**Chosen cover**:
+A cover the user explicitly picked for an Incoming track. On Accept it replaces the Embedded
+cover (embedded mode) or the album's Folder cover (file mode). Without one, Accept keeps whatever
+cover already exists and only fills in a missing one.
+_Avoid_: swap, override, custom cover
