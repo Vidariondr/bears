@@ -97,6 +97,13 @@ def _rank_confidence(rank: int) -> float:
     return 0.5 - 0.01 * rank
 
 
+def _itunes_high_res(artwork_url: str | None) -> str | None:
+    """iTunes only returns small artwork URLs, but the size is in the path: ask for 1200×1200."""
+    if not artwork_url:
+        return None
+    return artwork_url.replace("/100x100bb.", "/1200x1200bb.")
+
+
 class ItunesSource(CandidateSource):
     name = "iTunes"
 
@@ -117,7 +124,7 @@ class ItunesSource(CandidateSource):
                 track=item.get("trackNumber"),
                 disc=item.get("discNumber"),
                 year=_parse_year(item.get("releaseDate")),
-                cover_url=item.get("artworkUrl100"),
+                cover_url=_itunes_high_res(item.get("artworkUrl100")),
             )
             for rank, item in enumerate((response.get("results") or [])[:limit])
         ]
@@ -144,7 +151,12 @@ class DeezerSource(CandidateSource):
                     artist=artist.get("name"),
                     album=album.get("title"),
                     album_artist=artist.get("name"),
-                    cover_url=album.get("cover_medium") or album.get("cover"),
+                    cover_url=(
+                        album.get("cover_xl")
+                        or album.get("cover_big")
+                        or album.get("cover_medium")
+                        or album.get("cover")
+                    ),
                 )
             )
         return candidates

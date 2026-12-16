@@ -46,6 +46,9 @@ class PendingImportOut(BaseModel):
     # "deezer_search" while matching runs; None otherwise.
     matching_step: str | None = None
     existing_tags: dict[str, Any] = {}  # core.tags.TrackTags field names (= Candidate field names)
+    # Whether the file has an Embedded cover (GET .../cover serves it); only checked while the
+    # Incoming track awaits review, False otherwise.
+    has_embedded_cover: bool = False
     # Where Reject moved the file (inside the import folder's rejected area); None otherwise.
     rejected_path: str | None = None
     # The final tags Accept wrote (TrackTags field names) and the library path it moved the file
@@ -54,6 +57,9 @@ class PendingImportOut(BaseModel):
     library_path: str | None = None
     # When it was accepted/rejected; None while in flight or if not recorded.
     handled_at: datetime | None = None
+    # Only on Accept's own response: why the track was accepted without the cover it should have
+    # had (e.g. the Candidate's cover couldn't be downloaded). Never stored.
+    cover_warning: str | None = None
     created_at: datetime
     updated_at: datetime
 

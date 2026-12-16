@@ -41,7 +41,7 @@ async def test_itunes_maps_results_ranked_by_position_and_reports_its_step():
                     "trackNumber": 3,
                     "discNumber": 1,
                     "releaseDate": "1989-04-17T00:00:00Z",
-                    "artworkUrl100": "https://example/100x100bb.jpg",
+                    "artworkUrl100": "https://example/image/thumb/abc/100x100bb.jpg",
                 },
                 {"trackName": "Wave of Mutilation (UK Surf)", "artistName": "Pixies"},
             ]
@@ -58,7 +58,8 @@ async def test_itunes_maps_results_ranked_by_position_and_reports_its_step():
     assert candidates[1].confidence == pytest.approx(0.49)
     assert (top.artist, top.album, top.album_artist) == ("Pixies", "Doolittle", "Pixies")
     assert (top.track, top.disc, top.year) == (3, 1, 1989)
-    assert top.cover_url == "https://example/100x100bb.jpg"
+    # The 1200×1200 version of the same artwork.
+    assert top.cover_url == "https://example/image/thumb/abc/1200x1200bb.jpg"
 
 
 async def test_itunes_respects_limit():
@@ -82,7 +83,11 @@ async def test_deezer_maps_results_and_reports_its_step():
                 {
                     "title": "Wave of Mutilation",
                     "artist": {"name": "Pixies"},
-                    "album": {"title": "Doolittle", "cover_medium": "https://example/cover.jpg"},
+                    "album": {
+                        "title": "Doolittle",
+                        "cover_medium": "https://example/250x250.jpg",
+                        "cover_xl": "https://example/1000x1000.jpg",
+                    },
                 },
                 {"title": "Wave of Mutilation (Live)", "artist": {"name": "Pixies"}, "album": {}},
             ]
@@ -98,7 +103,7 @@ async def test_deezer_maps_results_and_reports_its_step():
     assert top.confidence == pytest.approx(0.5)
     assert candidates[1].confidence == pytest.approx(0.49)
     assert (top.title, top.artist, top.album) == ("Wave of Mutilation", "Pixies", "Doolittle")
-    assert top.cover_url == "https://example/cover.jpg"
+    assert top.cover_url == "https://example/1000x1000.jpg"
 
 
 async def test_deezer_failure_returns_empty():

@@ -1,10 +1,11 @@
 from pathlib import Path
 
 from fastapi import APIRouter, Depends, HTTPException, Request
-from fastapi.responses import FileResponse
+from fastapi.responses import FileResponse, Response
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from bears.config import settings
+from bears.core.covers import read_front_cover
 from bears.core.db import get_session
 from bears.core.tags import UnsupportedTagFormatError
 from bears.modules.importer import service
@@ -162,18 +163,39 @@ async def list_recently_handled(
     return await service.list_recently_handled(session)
 
 
-@router.get("/pending/{pending_id}/audio")
-async def stream_pending_audio(
-    pending_id: str, session: AsyncSession = Depends(get_session)
-) -> FileResponse:
-    """Streams an Incoming track's file for in-browser preview. The path comes only from the
-    row, never the request, and must still sit inside the import folder; FileResponse handles
-    Range requests (206) so the player can seek."""
+async def _incoming_file(session: AsyncSession, pending_id: str) -> Path:
+    """An Incoming track's file. The path comes only from the row, never the request, and must
+    still sit inside the import folder."""
     pending = await session.get(PendingImport, pending_id)
     if pending is None:
         raise HTTPException(status_code=404, detail="Incoming track not found")
     path = Path(pending.source_path).resolve()
     if not path.is_relative_to(settings.import_dir.resolve()) or not path.is_file():
         raise HTTPException(status_code=404, detail="audio file not found")
+    return path
+
+
+@router.get("/pending/{pending_id}/audio")
+async def stream_pending_audio(
+    pending_id: str, session: AsyncSession = Depends(get_session)
+) -> FileResponse:
+    """Streams an Incoming track's file for in-browser preview. FileResponse handles Range
+    requests (206) so the player can seek."""
+    path = await _incoming_file(session, pending_id)
     media_type = _AUDIO_CONTENT_TYPES.get(path.suffix.lower(), "application/octet-stream")
     return FileResponse(path, media_type=media_type)
+
+
+@router.get("/pending/{pending_id}/cover")
+async def get_embedded_cover(
+    pending_id: str, session: AsyncSession = Depends(get_session)
+) -> Response:
+    """An Incoming track's current Embedded cover; 404 when it has none."""
+    path = await _incoming_file(session, pending_id)
+    try:
+        cover = read_front_cover(path)
+    except UnsupportedTagFormatError:
+        cover = None
+    if cover is None:
+        raise HTTPException(status_code=404, detail="no embedded cover")
+    return Response(content=cover.data, media_type=cover.mime)

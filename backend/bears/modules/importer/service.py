@@ -10,6 +10,12 @@ from sqlalchemy import func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from bears.config import settings
+from bears.core.covers import (
+    CoverDownloadError,
+    download_cover,
+    read_front_cover,
+    write_front_cover,
+)
 from bears.core.files import atomic_move
 from bears.core.jobs import JobQueue
 from bears.core.library_layout import render_library_path
@@ -62,11 +68,13 @@ def _to_out(pending: PendingImport, layout_template: str) -> PendingImportOut:
     # blocking library-folder and file reads for every other row, whose source_path may not even
     # exist on disk any more.
     existing_tags: dict[str, Any] = {}
+    has_embedded_cover = False
     if pending.status == IncomingStatus.NEEDS_REVIEW:
         annotate_existing_album(
             candidates, settings.library_dir, layout_template, Path(pending.source_path)
         )
         existing_tags = read_existing_tags(Path(pending.source_path)).as_dict()
+        has_embedded_cover = _has_embedded_cover(Path(pending.source_path))
     return PendingImportOut(
         id=pending.id,
         source_path=pending.source_path,
@@ -76,6 +84,7 @@ def _to_out(pending: PendingImport, layout_template: str) -> PendingImportOut:
         error=pending.error,
         matching_step=pending.matching_step,
         existing_tags=existing_tags,
+        has_embedded_cover=has_embedded_cover,
         rejected_path=pending.rejected_path,
         final_tags=json.loads(pending.final_tags_json) if pending.final_tags_json else None,
         library_path=pending.library_path,
@@ -83,6 +92,13 @@ def _to_out(pending: PendingImport, layout_template: str) -> PendingImportOut:
         created_at=pending.created_at,
         updated_at=pending.updated_at,
     )
+
+
+def _has_embedded_cover(path: Path) -> bool:
+    try:
+        return read_front_cover(path) is not None
+    except UnsupportedTagFormatError:
+        return False
 
 
 async def list_pending(session: AsyncSession, status: str | None = None) -> list[PendingImportOut]:
@@ -243,21 +259,23 @@ class LibraryCollision:
         return f"This track is already in your library at {self.target_path}. {verdict}"
 
 
+def _selected_candidate(pending: PendingImport, body: LibraryTargetRequest) -> dict[str, Any]:
+    """The Candidate Accept builds on: the chosen one, else the first, else none ({})."""
+    candidates = json.loads(pending.candidates_json)
+    if body.candidate_index is not None:
+        if not (0 <= body.candidate_index < len(candidates)):
+            raise ValueError(f"candidate_index {body.candidate_index} out of range")
+        return candidates[body.candidate_index]
+    return candidates[0] if candidates else {}
+
+
 async def _resolve_library_target(
     session: AsyncSession, pending: PendingImport, body: LibraryTargetRequest
 ) -> tuple[TrackTags, Path, LibraryCollision | None]:
     """The final tags, rendered library path, and (if a file already sits there) the Navidrome
     PID verdict for replacing it. Shared by the pre-Accept check and Accept itself so the
     warning the user sees and the conflict Accept raises can never disagree."""
-    candidates = json.loads(pending.candidates_json)
-    base: dict[str, Any] = {}
-    if body.candidate_index is not None:
-        if not (0 <= body.candidate_index < len(candidates)):
-            raise ValueError(f"candidate_index {body.candidate_index} out of range")
-        base = candidates[body.candidate_index]
-    elif candidates:
-        base = candidates[0]
-
+    base = _selected_candidate(pending, body)
     final_tags = TrackTags.from_mapping({**base, **(body.tags_override or {})})
     source_path = Path(pending.source_path)
     target_path = render_library_path(
@@ -314,6 +332,9 @@ async def accept_pending(
         raise PidCollisionError(collision.message())
 
     write_tags(source_path, final_tags)
+    cover_warning = await _apply_cover(
+        session, source_path, _selected_candidate(pending, body).get("cover_url")
+    )
     atomic_move(source_path, target_path)
 
     pending.status = IncomingStatus.ACCEPTED
@@ -328,4 +349,31 @@ async def accept_pending(
     except Exception as exc:
         logger.warning("Navidrome rescan trigger failed (non-fatal): %s", exc)
 
-    return _to_out(pending, await _layout_template(session))
+    out = _to_out(pending, await _layout_template(session))
+    out.cover_warning = cover_warning
+    return out
+
+
+async def _apply_cover(
+    session: AsyncSession, path: Path, candidate_cover_url: str | None
+) -> str | None:
+    """Give the file the cover Accept promises (see GLOSSARY.md, Cover art). Returns a warning
+    for the user when that didn't work out; a cover problem never stops Accept.
+
+    Embedded mode: an existing Embedded cover is kept; a missing one is filled from the selected
+    Candidate's cover. Pictures aren't in any Navidrome PID expression, so this can't change the
+    track's PID."""
+    if await get_setting(session, "library.cover_art_mode") != "embedded":
+        return None  # file mode: issue 07, ticket 02
+    try:
+        if read_front_cover(path) is not None or not candidate_cover_url:
+            return None
+        image = await download_cover(candidate_cover_url)
+        write_front_cover(path, image)
+    except CoverDownloadError as exc:
+        logger.warning("cover for %s not embedded: %s", path, exc)
+        return f"Accepted without a cover: {exc}."
+    except Exception as exc:
+        logger.warning("cover for %s not embedded", path, exc_info=True)
+        return f"Accepted without a cover: couldn't embed it ({exc})."
+    return None
