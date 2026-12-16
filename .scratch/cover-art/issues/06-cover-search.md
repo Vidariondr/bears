@@ -8,6 +8,6 @@
 
 **Status:** ready-for-agent
 
-- [ ] The search returns tiles from all three sources; one source failing doesn't hide the others' results
-- [ ] Picking a result makes it the Chosen cover
-- [ ] The smoke check uses fake cover-search sources (offline) and exercises a search
+- [x] The search returns tiles from all three sources; one source failing doesn't hide the others' results
+- [x] Picking a result makes it the Chosen cover
+- [x] The smoke check uses fake cover-search sources (offline) and exercises a search

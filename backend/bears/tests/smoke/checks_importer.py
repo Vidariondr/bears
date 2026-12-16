@@ -139,6 +139,23 @@ def check_flows(run: SmokeRun, browser: Browser, library_dir: Path) -> None:
         expect(importer.change_cover).to_be_hidden()
         expect(importer.cover_caption).to_have_text("From fake-identify · 600×600 · will embed")
 
+        run.step("Change cover: search covers, one source down, pick a result")
+        importer.action("Change cover").click()
+        search = importer.change_cover.get_by_role("searchbox", name="Cover search")
+        expect(search).to_have_value("Sine Collective Test Tones")
+        search.fill("Cover Band Test Tones")
+        importer.change_cover.get_by_role("button", name="Search covers").click()
+        found = importer.cover_tiles.filter(has_text="Cover Band – Cover Band Test Tones")
+        expect(found).to_have_count(2)
+        expect(found.filter(has_text="From Cover Art Archive")).to_contain_text("400×400")
+        expect(importer.change_cover).to_contain_text("Couldn’t search Fake Down Service")
+        found.filter(has_text="From iTunes").click()
+        expect(importer.change_cover).to_be_hidden()
+        expect(importer.cover_caption).to_have_text("From iTunes · 700×700 · will embed")
+        importer.action("Change cover").click()
+        importer.change_cover.get_by_role("button", name="Use default").click()
+        expect(importer.cover_caption).to_have_text("From fake-identify · 600×600 · will embed")
+
         run.step("seek bar width")
         seek_width = pg.get_by_label("Seek").bounding_box()["width"]
         run.check(seek_width <= 321, f"seek bar is at most 20rem wide ({seek_width:.0f}px)", pg)

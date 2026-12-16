@@ -7,6 +7,7 @@ from bears.modules.importer.candidate_sources import (
     CandidateSources,
     set_candidate_sources,
 )
+from bears.modules.importer.cover_search import set_cover_search_sources
 
 
 @pytest.fixture(autouse=True)
@@ -24,3 +25,11 @@ def candidate_sources():
     _use()
     yield _use
     set_candidate_sources(None)
+
+
+@pytest.fixture(autouse=True)
+def _no_cover_search():
+    """Nor a real cover search source: a cover search asks none unless a test picks some."""
+    set_cover_search_sources(())
+    yield
+    set_cover_search_sources(None)

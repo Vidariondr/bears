@@ -156,6 +156,21 @@ export function chooseCover(id: string, pick: CoverPick): Promise<PendingImport>
   return apiPut<PendingImport>(`/importer/pending/${encodeURIComponent(id)}/chosen-cover`, pick)
 }
 
+/** An album cover a cover search found; pick it as `{ kind: 'url', url, source }`. */
+export type CoverSearchResult = {
+  /** "itunes" | "deezer" | "coverartarchive" */
+  source: string
+  url: string
+  artist?: string | null
+  album?: string | null
+}
+
+/** Album covers from iTunes, Deezer and the Cover Art Archive. `failed` names the sources that
+ * couldn't be searched; the others' results are still there. */
+export function searchCovers(query: string): Promise<{ results: CoverSearchResult[]; failed: string[] }> {
+  return apiGet(`/importer/cover-search?q=${encodeURIComponent(query)}`)
+}
+
 /** "Use default": drop the Chosen cover. */
 export function clearChosenCover(id: string): Promise<PendingImport> {
   return apiDelete<PendingImport>(`/importer/pending/${encodeURIComponent(id)}/chosen-cover`)

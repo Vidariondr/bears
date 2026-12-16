@@ -8,6 +8,7 @@ const COVER_SOURCE_LABELS: Record<string, string> = {
   deezer: 'Deezer',
   musicbrainz: 'Cover Art Archive',
   'acoustid+musicbrainz': 'Cover Art Archive',
+  coverartarchive: 'Cover Art Archive',
 }
 
 type CoverOutcome = {
