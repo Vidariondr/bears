@@ -1,8 +1,11 @@
-import { useEffect, useState } from 'react'
+import { useState } from 'react'
 
 export function CoverArt({ url, size = 'md' }: { url?: string | null; size?: 'sm' | 'md' }) {
-  const [broken, setBroken] = useState(false)
-  useEffect(() => setBroken(false), [url])
+  // Remembers which URL failed rather than a flag reset by an effect: an image that fails fast
+  // (a cached 404, a bad data URI) can error before an effect would run, and the reset would
+  // then bring the broken image back.
+  const [brokenUrl, setBrokenUrl] = useState<string | null>(null)
+  const broken = url != null && url === brokenUrl
   const box = size === 'sm' ? 'h-9 w-9' : 'h-12 w-12'
   if (!url || broken) {
     // No cover: a faint record (grooves + label) instead of text, so it reads as "no art" at a
@@ -24,7 +27,7 @@ export function CoverArt({ url, size = 'md' }: { url?: string | null; size?: 'sm
   return (
     <img
       src={url}
-      onError={() => setBroken(true)}
+      onError={() => setBrokenUrl(url)}
       alt="cover art"
       className={`${box} shrink-0 rounded object-cover`}
     />
