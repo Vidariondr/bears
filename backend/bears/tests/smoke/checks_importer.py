@@ -9,7 +9,7 @@ from playwright.sync_api import Browser, Page, Route, expect
 
 from bears.core.covers import read_front_cover
 from bears.tests.smoke import scenario
-from bears.tests.smoke.fake_sources import IDENTIFY_COVER_PNG
+from bears.tests.smoke.fake_sources import IDENTIFY_COVER_PNG, solid_png
 from bears.tests.smoke.harness import SmokeRun
 from bears.tests.smoke.importer_page import ImporterPage
 
@@ -139,6 +139,23 @@ def check_flows(run: SmokeRun, browser: Browser, library_dir: Path) -> None:
         expect(importer.change_cover).to_be_hidden()
         expect(importer.cover_caption).to_have_text("From fake-identify · 600×600 · will embed")
 
+        run.step("Change cover: an uploaded image becomes the Chosen cover")
+        importer.action("Change cover").click()
+        importer.change_cover.get_by_label("Cover image file").set_input_files(
+            files=[
+                {
+                    "name": "scan.png",
+                    "mimeType": "image/png",
+                    "buffer": solid_png((0x55, 0x3D, 0xC8), 200),
+                }
+            ]
+        )
+        expect(importer.change_cover).to_be_hidden()
+        expect(importer.cover_caption).to_have_text("Uploaded · 200×200 · will embed")
+        importer.action("Change cover").click()
+        importer.change_cover.get_by_role("button", name="Use default").click()
+        expect(importer.cover_caption).to_have_text("From fake-identify · 600×600 · will embed")
+
         run.step("seek bar width")
         seek_width = pg.get_by_label("Seek").bounding_box()["width"]
         run.check(seek_width <= 321, f"seek bar is at most 20rem wide ({seek_width:.0f}px)", pg)
@@ -196,6 +213,19 @@ def check_flows(run: SmokeRun, browser: Browser, library_dir: Path) -> None:
         with run.expect_http_errors(422):
             importer.cover_tiles.filter(has_text="Bare Album").click()
             expect(importer.change_cover.get_by_role("alert")).to_contain_text("JPEG or PNG")
+        expect(importer.change_cover).to_be_visible()
+        with run.expect_http_errors(422):
+            importer.change_cover.get_by_label("Cover image file").set_input_files(
+                files=[{"name": "cover.gif", "mimeType": "image/gif", "buffer": b"GIF89a"}]
+            )
+            # Unlike the Bare Album message above ("The cover isn't ..."), so this waits for it.
+            expect(importer.change_cover.get_by_role("alert")).to_contain_text(
+                "That cover isn't a JPEG or PNG"
+            )
+        with run.expect_http_errors(422):
+            importer.change_cover.get_by_label("Image link").fill("https://covers.invalid/x.jpg")
+            importer.change_cover.get_by_role("button", name="Use link").click()
+            expect(importer.change_cover.get_by_role("alert")).to_contain_text("Couldn't download")
         expect(importer.change_cover).to_be_visible()
         pg.keyboard.press("Escape")
         expect(importer.change_cover).to_be_hidden()

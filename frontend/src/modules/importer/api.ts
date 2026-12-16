@@ -1,4 +1,4 @@
-import { apiDelete, apiGet, apiPost, apiPut } from '../../shared/api'
+import { apiDelete, apiGet, apiPost, apiPut, apiPutForm } from '../../shared/api'
 
 export type TrackCandidate = {
   source: string
@@ -42,7 +42,7 @@ export type PendingImport = {
    * awaits review. */
   has_embedded_cover: boolean
   /** The cover the user picked for Accept to use (served at `chosenCoverUrl`); `source` is a
-   * Candidate source, "embedded", "folder" or what a link pick named. Null without one. */
+   * Candidate source, "embedded", "folder", "upload" or what a link pick named. Null without one. */
   chosen_cover?: { source: string } | null
   /** Where Reject moved the file (the import folder's rejected area); null otherwise. */
   rejected_path: string | null
@@ -154,6 +154,14 @@ export type CoverPick =
  * detail is meant for the user. */
 export function chooseCover(id: string, pick: CoverPick): Promise<PendingImport> {
   return apiPut<PendingImport>(`/importer/pending/${encodeURIComponent(id)}/chosen-cover`, pick)
+}
+
+/** Upload an image file as the Chosen cover. The server checks it's a JPEG or PNG within the size
+ * cap; otherwise a 422 whose detail is meant for the user. */
+export function uploadChosenCover(id: string, file: File): Promise<PendingImport> {
+  const form = new FormData()
+  form.append('file', file)
+  return apiPutForm<PendingImport>(`/importer/pending/${encodeURIComponent(id)}/chosen-cover/upload`, form)
 }
 
 /** "Use default": drop the Chosen cover. */

@@ -1,12 +1,12 @@
 import mimetypes
 from pathlib import Path
 
-from fastapi import APIRouter, Depends, HTTPException, Request
+from fastapi import APIRouter, Depends, HTTPException, Request, UploadFile
 from fastapi.responses import FileResponse, Response
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from bears.config import settings
-from bears.core.covers import read_front_cover
+from bears.core.covers import MAX_COVER_BYTES, read_front_cover
 from bears.core.db import get_session
 from bears.core.tags import UnsupportedTagFormatError
 from bears.modules.importer import chosen_cover, service
@@ -229,6 +229,26 @@ async def choose_cover(
     user when it can't be used."""
     try:
         result = await service.choose_cover(session, pending_id, body)
+    except ChooseCoverError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    except ChooseCoverNotAllowedError as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
+    if result is None:
+        raise HTTPException(status_code=404, detail="Incoming track not found")
+    return result
+
+
+@router.put("/pending/{pending_id}/chosen-cover/upload")
+async def upload_chosen_cover(
+    pending_id: str, file: UploadFile, session: AsyncSession = Depends(get_session)
+) -> PendingImportOut:
+    """Upload an image (multipart field `file`) as the Chosen cover: 422 with a message for the
+    user when it isn't a JPEG or PNG or is over the size cap. The file name and declared type
+    are ignored; the bytes decide."""
+    # One byte past the cap is enough to know it's too large, without reading all of it.
+    data = await file.read(MAX_COVER_BYTES + 1)
+    try:
+        result = await service.choose_uploaded_cover(session, pending_id, data)
     except ChooseCoverError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
     except ChooseCoverNotAllowedError as exc:

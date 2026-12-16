@@ -11,6 +11,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from bears.config import settings
 from bears.core.covers import (
+    MAX_COVER_BYTES,
     CoverDownloadError,
     CoverImage,
     UnsupportedImageError,
@@ -157,6 +158,22 @@ async def choose_cover(
     image, source = await _picked_cover(session, pending, body)
     chosen_cover.store(pending.id, image)
     pending.chosen_cover_source = source
+    await session.commit()
+    return _to_out(pending, await _layout_template(session))
+
+
+async def choose_uploaded_cover(
+    session: AsyncSession, pending_id: str, data: bytes
+) -> PendingImportOut | None:
+    """Make an uploaded image the Chosen cover, after the same JPEG/PNG check and size cap as a
+    downloaded one."""
+    pending = await _reviewable(session, pending_id)
+    if pending is None:
+        return None
+    if len(data) > MAX_COVER_BYTES:
+        raise ChooseCoverError("The image is larger than 20 MB.")
+    chosen_cover.store(pending.id, _checked(data))
+    pending.chosen_cover_source = "upload"
     await session.commit()
     return _to_out(pending, await _layout_template(session))
 

@@ -10,6 +10,7 @@ import {
 } from './api'
 import { CoverArt } from './CoverArt'
 import { coverSourceLabel } from './CoverPreview'
+import { CoverUploadOrLink } from './CoverUploadOrLink'
 import { DIALOG_CLASS, useBackdropClose } from './dialog'
 import { errorDetail } from './ReviewPanel'
 import { BUTTON_SECONDARY } from './tagFields'
@@ -71,7 +72,8 @@ function tilesFor(track: PendingImport, candidateIndex: number): Tile[] {
 
 /**
  * "Change cover" button and its modal: one tile per cover the user can pick (the file's Embedded
- * cover, the album's Folder cover, every Candidate's cover) plus "Use default". Picking one makes
+ * cover, the album's Folder cover, every Candidate's cover) plus "Use default", then an upload
+ * drop zone and an image link box. Picking one makes
  * it the Chosen cover; the server downloads and checks it there and then, so a bad image fails
  * here rather than at Accept.
  */
@@ -146,6 +148,7 @@ export function ChangeCover({ track, candidateIndex, onTrackUpdated }: Props) {
                 </button>
               </li>
             </ul>
+            <CoverUploadOrLink trackId={track.id} busyKey={busyKey} disabled={busy} run={run} />
           </div>
         </dialog>,
         document.body,

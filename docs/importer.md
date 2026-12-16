@@ -68,11 +68,16 @@ steps, endpoints, the 409 / `force` collision rule, the Reject area and its 7-da
 - **Change cover** (a button beside the band's cover, while awaiting review) opens a modal of
   tiles, each with its source and resolution: the file's Embedded cover, the selected
   Candidate's album Folder cover (empty tiles when there is none, or the album is new), every
-  Candidate's cover (one tile per distinct image), and "Use default". Picking a tile makes it the
+  Candidate's cover (one tile per distinct image), and "Use default"; below them, an upload drop
+  zone (or "Choose file…") and an image link box. Picking any of them makes it the
   **Chosen cover**: `PUT /pending/{id}/chosen-cover` with `kind` `embedded`, `folder` or
   `candidate` (plus `candidate_index`), or `url` (plus `url` and a `source` label; for cover
-  search and the URL box). The server downloads it and checks it's a JPEG or PNG there and then,
-  so a bad pick fails in the modal (422) and leaves any earlier Chosen cover alone. It's stored
+  search and the link box, which sends `source` `url`). An upload is
+  `PUT /pending/{id}/chosen-cover/upload`, multipart field `file`, recorded as source `upload`;
+  its file name and declared type are ignored. The server downloads it and checks it's a JPEG
+  or PNG (by its bytes) of at most 20 MB there and then, so a bad pick (other format, too large,
+  dead link) fails in the modal (422, with a message the modal shows) and leaves any earlier
+  Chosen cover alone. It's stored
   as `<data folder>/chosen-covers/<id>.jpg|png`, the data folder being the database's folder
   (`BEARS_DB_PATH`'s parent, `/app/state` in Docker), and served by
   `GET /pending/{id}/chosen-cover`; `chosen_cover.source` on the Incoming track says where it

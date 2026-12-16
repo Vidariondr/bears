@@ -251,13 +251,22 @@ CoverFetcher = Callable[[str], Awaitable[bytes]]
 MAX_COVER_BYTES = 20 * 1024 * 1024
 
 
+_TOO_LARGE = "the image is larger than 20 MB"
+
+
 async def _http_fetch(url: str) -> bytes:
-    async with httpx.AsyncClient(timeout=15, follow_redirects=True) as client:
-        response = await client.get(url)
+    async with (
+        httpx.AsyncClient(timeout=15, follow_redirects=True) as client,
+        client.stream("GET", url) as response,
+    ):
         response.raise_for_status()
-        if len(response.content) > MAX_COVER_BYTES:
-            raise CoverDownloadError("the image is larger than 20 MB")
-        return response.content
+        data = bytearray()
+        # Streamed, so an oversized image is dropped once past the cap rather than held whole.
+        async for chunk in response.aiter_bytes():
+            data += chunk
+            if len(data) > MAX_COVER_BYTES:
+                raise CoverDownloadError(_TOO_LARGE)
+        return bytes(data)
 
 
 _fetcher: CoverFetcher | None = None
@@ -279,6 +288,8 @@ async def download_cover(url: str) -> CoverImage:
         raise
     except Exception as exc:
         raise CoverDownloadError(f"couldn't download the cover: {exc}") from exc
+    if len(data) > MAX_COVER_BYTES:
+        raise CoverDownloadError(_TOO_LARGE)
     try:
         return CoverImage.from_bytes(data)
     except UnsupportedImageError as exc:

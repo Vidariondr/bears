@@ -3,7 +3,8 @@ stores it in Bears' data folder; it survives selecting another Candidate until U
 Accept puts it in place of the Embedded cover (embedded mode) or the album's Folder cover (file
 mode). The stored image goes away on Accept and once the track is purged."""
 
-from bears.core.covers import CoverImage, read_front_cover
+from bears.core.covers import MAX_COVER_BYTES, CoverImage, read_front_cover
+from bears.modules.importer.models import PendingImport
 from bears.tests.core.picture_helpers import add_back_cover, back_covers
 from bears.tests.modules.importer.covers.scene import (
     ALBUM,
@@ -11,6 +12,7 @@ from bears.tests.modules.importer.covers.scene import (
     EXISTING,
     FOLDER,
     FROM_DEEZER,
+    FROM_ITUNES,
     TARGET,
     accept,
     album_files,
@@ -59,6 +61,82 @@ async def test_a_dead_cover_link_fails_when_picked(client, incoming, covers):
 
     assert response.status_code == 422
     assert "couldn't download" in response.json()["detail"].lower()
+
+
+async def test_a_pasted_link_to_a_jpeg_or_png_becomes_the_chosen_cover(client, incoming, covers):
+    served, _ = covers
+    served["https://elsewhere.test/scan.png"] = BACK
+    await incoming()
+
+    response = await _choose(client, kind="url", url="https://elsewhere.test/scan.png")
+
+    assert response.status_code == 200
+    assert response.json()["chosen_cover"] == {"source": "url"}
+    assert (await client.get(CHOSEN)).content == BACK
+
+
+async def test_an_oversized_cover_link_fails_when_picked(client, incoming, covers):
+    served, _ = covers
+    served["https://elsewhere.test/huge.jpg"] = FROM_ITUNES + b"x" * MAX_COVER_BYTES
+    await incoming()
+
+    response = await _choose(client, kind="url", url="https://elsewhere.test/huge.jpg")
+
+    assert response.status_code == 422
+    assert "20 MB" in response.json()["detail"]
+    assert (await client.get(CHOSEN)).status_code == 404
+
+
+async def _upload(client, data: bytes, filename="cover.jpg", pending_id="p1"):
+    return await client.put(
+        f"/api/importer/pending/{pending_id}/chosen-cover/upload",
+        files={"file": (filename, data)},
+    )
+
+
+async def test_an_uploaded_jpeg_or_png_becomes_the_chosen_cover(client, incoming, covers):
+    await incoming()
+
+    response = await _upload(client, BACK, "scan.png")
+
+    assert response.status_code == 200
+    assert response.json()["chosen_cover"] == {"source": "upload"}
+    served = await client.get(CHOSEN)
+    assert served.headers["content-type"] == "image/png"
+    assert served.content == BACK
+
+
+async def test_an_upload_that_is_not_jpeg_or_png_is_turned_away(client, incoming, covers):
+    await incoming()
+    await _choose(client, kind="candidate", candidate_index=1)
+
+    # The name claims JPEG; the bytes decide.
+    response = await _upload(client, b"GIF89a not welcome", "cover.jpg")
+
+    assert response.status_code == 422
+    assert "JPEG or PNG" in response.json()["detail"]
+    assert (await client.get(CHOSEN)).content == FROM_DEEZER
+
+
+async def test_an_oversized_upload_is_turned_away(client, incoming, covers):
+    await incoming()
+
+    response = await _upload(client, FROM_ITUNES + b"x" * MAX_COVER_BYTES)
+
+    assert response.status_code == 422
+    assert "20 MB" in response.json()["detail"]
+    assert (await client.get(CHOSEN)).status_code == 404
+
+
+async def test_an_upload_needs_a_track_awaiting_review(client, incoming, maker, covers):
+    await incoming()
+    assert (await _upload(client, FROM_ITUNES, pending_id="nope")).status_code == 404
+    async with maker() as s:
+        pending = await s.get(PendingImport, "p1")
+        pending.status = "rejected"
+        await s.commit()
+
+    assert (await _upload(client, FROM_ITUNES)).status_code == 409
 
 
 async def test_the_current_embedded_and_folder_covers_can_be_picked(

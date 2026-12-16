@@ -8,6 +8,6 @@
 
 **Status:** ready-for-agent
 
-- [ ] Uploading a JPEG or PNG makes it the Chosen cover
-- [ ] Pasting a URL to a JPEG or PNG makes it the Chosen cover
-- [ ] Other formats, oversized files and unreachable URLs show a clear error in the modal
+- [x] Uploading a JPEG or PNG makes it the Chosen cover
+- [x] Pasting a URL to a JPEG or PNG makes it the Chosen cover
+- [x] Other formats, oversized files and unreachable URLs show a clear error in the modal

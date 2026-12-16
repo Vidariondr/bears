@@ -40,8 +40,8 @@ class TrackCandidate(BaseModel):
 
 class ChosenCoverOut(BaseModel):
     """The Chosen cover (GET .../chosen-cover serves it). `source` is where it came from: a
-    Candidate source ("itunes", "deezer", "musicbrainz", ...), "embedded", "folder", or what a
-    url pick named."""
+    Candidate source ("itunes", "deezer", "musicbrainz", ...), "embedded", "folder", "upload",
+    or what a url pick named."""
 
     source: str
 

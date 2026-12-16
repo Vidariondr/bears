@@ -25,6 +25,7 @@ export function coverSourceLabel(source: string): string {
   if (source === 'embedded') return 'Embedded'
   if (source === 'folder') return 'Folder cover'
   if (source === 'url') return 'From a link'
+  if (source === 'upload') return 'Uploaded'
   return `From ${COVER_SOURCE_LABELS[source] ?? source}`
 }
 
