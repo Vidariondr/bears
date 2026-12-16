@@ -1,4 +1,5 @@
-"""Cover images: the Embedded cover inside an audio file, and fetching one from a URL.
+"""Cover images: the Embedded cover inside an audio file, the Folder cover beside it, and
+fetching one from a URL.
 
 The picture counterpart of `bears.core.tags`, for the same containers (MP3, FLAC, MP4/M4A, Ogg
 Vorbis, Opus; WAV/AIFF raise UnsupportedTagFormatError). Bears only handles JPEG and PNG, told
@@ -30,6 +31,7 @@ from mutagen.mp4 import MP4, MP4Cover
 from mutagen.ogg import OggFileType
 from mutagen.wave import WAVE
 
+from bears.core.files import atomic_write_bytes
 from bears.core.tags import UnsupportedTagFormatError
 
 logger = logging.getLogger(__name__)
@@ -193,6 +195,40 @@ def clear_pictures(path: Path) -> None:
             if key in audio.tags:
                 del audio.tags[key]
     audio.save()
+
+
+# --- Folder covers ----------------------------------------------------------------------------
+
+# Navidrome's default CoverArtPriority ("cover.*, folder.*, front.*, embedded, external"): these
+# image files beat any Embedded cover, matched case-insensitively, in this order.
+FOLDER_COVER_STEMS = ("cover", "folder", "front")
+_FOLDER_COVER_EXTENSIONS = {".jpg", ".jpeg", ".png", ".gif", ".webp", ".bmp"}
+
+
+def find_folder_cover(album_dir: Path) -> Path | None:
+    """The album folder's Folder cover (the one Navidrome would show), or None when it has none
+    or doesn't exist yet. Any image format counts here: Bears only writes JPEG/PNG, but it must
+    still notice someone else's `folder.webp`."""
+    if not album_dir.is_dir():
+        return None
+    images = sorted(
+        path
+        for path in album_dir.iterdir()
+        if path.suffix.lower() in _FOLDER_COVER_EXTENSIONS and path.is_file()
+    )
+    for stem in FOLDER_COVER_STEMS:
+        for path in images:
+            if path.stem.lower() == stem:
+                return path
+    return None
+
+
+def write_folder_cover(album_dir: Path, image: CoverImage) -> Path:
+    """Write `image` as the album's Folder cover, `cover.jpg` or `cover.png` to match its bytes,
+    creating the folder if needed. Atomic, so a Navidrome scan never sees half an image."""
+    path = album_dir / f"cover.{image.ext}"
+    atomic_write_bytes(path, image.data)
+    return path
 
 
 # --- Fetching a cover from a URL ------------------------------------------------------------

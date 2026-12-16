@@ -6,8 +6,10 @@ from bears.core.covers import (
     UnsupportedImageError,
     clear_pictures,
     download_cover,
+    find_folder_cover,
     read_front_cover,
     set_cover_fetcher,
+    write_folder_cover,
     write_front_cover,
 )
 from bears.core.tags import TrackTags, UnsupportedTagFormatError, read_tags, write_tags
@@ -147,3 +149,43 @@ async def test_a_download_that_is_not_an_image_fails_with_a_clear_message(fetche
 async def test_a_failed_download_is_a_cover_download_error(fetched):
     with pytest.raises(CoverDownloadError):
         await download_cover("https://covers.test/missing.jpg")
+
+
+# --- Folder covers ---------------------------------------------------------------------------
+
+
+def test_an_album_folder_without_a_cover_file_has_no_folder_cover(tmp_path):
+    (tmp_path / "01 - Track.mp3").write_bytes(b"audio")
+    (tmp_path / "back.jpg").write_bytes(JPEG)
+    (tmp_path / "notes.txt").write_bytes(b"cover")
+
+    assert find_folder_cover(tmp_path) is None
+
+
+def test_a_missing_album_folder_has_no_folder_cover(tmp_path):
+    assert find_folder_cover(tmp_path / "not yet") is None
+
+
+@pytest.mark.parametrize("name", ["cover.jpg", "Folder.PNG", "front.jpeg", "COVER.webp"])
+def test_cover_folder_and_front_images_are_folder_covers_in_any_case(tmp_path, name):
+    (tmp_path / name).write_bytes(JPEG)
+
+    assert find_folder_cover(tmp_path) == tmp_path / name
+
+
+def test_cover_wins_over_folder_and_front_as_navidrome_ranks_them(tmp_path):
+    for name in ("front.jpg", "folder.jpg", "cover.png"):
+        (tmp_path / name).write_bytes(JPEG)
+
+    assert find_folder_cover(tmp_path) == tmp_path / "cover.png"
+
+
+@pytest.mark.parametrize(("data", "name"), [(JPEG, "cover.jpg"), (PNG, "cover.png")])
+def test_a_folder_cover_is_written_as_cover_with_the_extension_of_its_bytes(tmp_path, data, name):
+    album = tmp_path / "Artist" / "Album"
+
+    written = write_folder_cover(album, CoverImage.from_bytes(data))
+
+    assert written == album / name
+    assert written.read_bytes() == data
+    assert find_folder_cover(album) == written

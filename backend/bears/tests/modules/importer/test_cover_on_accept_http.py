@@ -1,6 +1,10 @@
-"""HTTP seam: Accept in embedded Cover art mode keeps a file's Embedded cover, or embeds the
-selected Candidate's cover when it has none; a cover failure never blocks Accept. The UI can
-fetch an Incoming track's current Embedded cover."""
+"""HTTP seam: Accept gives a track the cover its Cover art mode promises (GLOSSARY.md).
+
+Embedded mode keeps a file's Embedded cover, or embeds the selected Candidate's cover when it has
+none, and never touches a Folder cover. File mode keeps the album's Folder cover, or writes one
+from the Candidate's cover, else the Embedded cover, then clears the embedded pictures, but only
+once the art is safe in the folder. A cover failure never blocks Accept. The UI can fetch an
+Incoming track's current Embedded cover and its album's Folder cover."""
 
 import json
 
@@ -12,10 +16,12 @@ from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 from bears.core.covers import CoverImage, read_front_cover, set_cover_fetcher, write_front_cover
 from bears.core.db import get_session
 from bears.core.models import Base
+from bears.core.settings_store import set_setting
 from bears.core.tags import TrackTags, write_tags
 from bears.modules.importer import service
 from bears.modules.importer.models import PendingImport
 from bears.modules.importer.router import router as importer_router
+from bears.tests.core.picture_helpers import add_back_cover, back_covers
 
 EXISTING = b"\x89PNG\r\n\x1a\n" + b"the file's own cover" * 10
 FROM_ITUNES = b"\xff\xd8\xff\xe0" + b"itunes cover" * 10
@@ -53,6 +59,7 @@ CANDIDATES = [
     },
 ]
 TARGET = ("Pixies", "Doolittle", "03 - Wave of Mutilation.mp3")
+ALBUM = ("Pixies", "Doolittle")
 
 
 @pytest.fixture
@@ -240,3 +247,145 @@ async def test_an_incoming_track_without_an_embedded_cover_says_so(client, incom
 
     assert listed[0]["has_embedded_cover"] is False
     assert response.status_code == 404
+
+
+# --- File mode -------------------------------------------------------------------------------
+
+FOLDER = b"\xff\xd8\xff\xe0" + b"the album's folder cover" * 10
+BACK = b"\x89PNG\r\n\x1a\n" + b"back cover" * 10
+
+
+@pytest.fixture
+async def file_mode(maker):
+    async with maker() as s:
+        await set_setting(s, "library.cover_art_mode", "file")
+
+
+def _album_files(library_dir) -> set[str]:
+    return {p.name for p in library_dir.joinpath(*ALBUM).iterdir()}
+
+
+async def test_file_mode_keeps_an_existing_folder_cover_and_clears_the_embedded_one(
+    client, incoming, library_dir, covers, file_mode
+):
+    album = library_dir.joinpath(*ALBUM)
+    album.mkdir(parents=True)
+    (album / "Folder.JPG").write_bytes(FOLDER)
+    source = await incoming(embedded=EXISTING)
+    add_back_cover(source, BACK)
+
+    response = await _accept(client)
+
+    assert response.status_code == 200
+    assert response.json()["cover_warning"] is None
+    assert _album_files(library_dir) == {"Folder.JPG", TARGET[-1]}
+    assert (album / "Folder.JPG").read_bytes() == FOLDER
+    track = library_dir.joinpath(*TARGET)
+    assert read_front_cover(track) is None
+    assert back_covers(track) == []
+    _, requested = covers
+    assert requested == []
+
+
+async def test_file_mode_writes_the_candidates_cover_as_the_folder_cover(
+    client, incoming, library_dir, covers, file_mode
+):
+    source = await incoming(embedded=EXISTING)
+    add_back_cover(source, BACK)
+
+    response = await _accept(client, candidate_index=1)
+
+    assert response.status_code == 200
+    assert response.json()["cover_warning"] is None
+    assert _album_files(library_dir) == {"cover.jpg", TARGET[-1]}
+    assert library_dir.joinpath(*ALBUM, "cover.jpg").read_bytes() == FROM_DEEZER
+    track = library_dir.joinpath(*TARGET)
+    assert read_front_cover(track) is None
+    assert back_covers(track) == []
+
+
+async def test_file_mode_without_a_candidate_cover_moves_the_embedded_cover_to_the_folder(
+    client, incoming, library_dir, covers, file_mode
+):
+    await incoming(embedded=EXISTING)
+
+    response = await _accept(client, candidate_index=2)
+
+    assert response.status_code == 200
+    assert response.json()["cover_warning"] is None
+    assert _album_files(library_dir) == {"cover.png", TARGET[-1]}
+    assert library_dir.joinpath(*ALBUM, "cover.png").read_bytes() == EXISTING
+    assert read_front_cover(library_dir.joinpath(*TARGET)) is None
+
+
+async def test_file_mode_falls_back_to_the_embedded_cover_when_the_download_fails(
+    client, incoming, library_dir, covers, file_mode
+):
+    served, _ = covers
+    served.clear()
+    await incoming(embedded=EXISTING)
+
+    response = await _accept(client)
+
+    assert response.status_code == 200
+    assert library_dir.joinpath(*ALBUM, "cover.png").read_bytes() == EXISTING
+    assert read_front_cover(library_dir.joinpath(*TARGET)) is None
+    assert "The embedded cover became the folder cover" in response.json()["cover_warning"]
+
+
+async def test_file_mode_with_no_art_anywhere_accepts_without_a_cover(
+    client, incoming, library_dir, covers, file_mode
+):
+    await incoming()
+
+    response = await _accept(client, candidate_index=2)
+
+    assert response.status_code == 200
+    assert response.json()["cover_warning"] is None
+    assert _album_files(library_dir) == {TARGET[-1]}
+
+
+async def test_file_mode_with_a_failed_download_and_no_embedded_cover_warns(
+    client, incoming, library_dir, covers, file_mode
+):
+    served, _ = covers
+    served.clear()
+    await incoming()
+
+    response = await _accept(client)
+
+    assert response.status_code == 200
+    assert response.json()["status"] == "accepted"
+    assert _album_files(library_dir) == {TARGET[-1]}
+    assert "Accepted without a cover" in response.json()["cover_warning"]
+
+
+async def test_file_mode_never_clears_embedded_art_it_could_not_put_in_the_folder(
+    client, incoming, library_dir, covers, file_mode
+):
+    # A directory squatting on cover.png: the Folder cover can't be written there.
+    library_dir.joinpath(*ALBUM, "cover.png").mkdir(parents=True)
+    source = await incoming(embedded=EXISTING)
+    add_back_cover(source, BACK)
+
+    response = await _accept(client, candidate_index=2)
+
+    assert response.status_code == 200
+    assert response.json()["status"] == "accepted"
+    track = library_dir.joinpath(*TARGET)
+    assert read_front_cover(track) == CoverImage.from_bytes(EXISTING)
+    assert back_covers(track) == [BACK]
+    assert "embedded cover was kept" in response.json()["cover_warning"]
+
+
+async def test_embedded_mode_never_touches_a_folder_cover(client, incoming, library_dir, covers):
+    album = library_dir.joinpath(*ALBUM)
+    album.mkdir(parents=True)
+    (album / "cover.jpg").write_bytes(FOLDER)
+    await incoming()
+
+    response = await _accept(client)
+
+    assert response.status_code == 200
+    assert (album / "cover.jpg").read_bytes() == FOLDER
+    assert read_front_cover(library_dir.joinpath(*TARGET)) == CoverImage.from_bytes(FROM_ITUNES)
