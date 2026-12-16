@@ -48,10 +48,15 @@ LIBRARY_TRACK = Track(
     TrackTags(title="Pure Tone", artist="The Oscillators", album="Waveforms", track=1),
 )
 
+# LIBRARY_TRACK's album has a Folder cover, which Navidrome shows before any Embedded cover.
+FOLDER_COVER = "The Oscillators/Waveforms/folder.png"
+FOLDER_COVER_SIZE = 500
+FOLDER_COVER_PNG = solid_png((0x5A, 0x7D, 0x6B), FOLDER_COVER_SIZE)
+
 # A byte-for-byte copy of LIBRARY_TRACK: already in library → Replace anyway.
 ALREADY_IN_LIBRARY = Track("The Oscillators - Pure Tone.mp3", 440, LIBRARY_TRACK.tags)
 # Joins LIBRARY_TRACK's album as track 2: Existing album. Has its own Embedded cover, which
-# Accept keeps.
+# embedded mode would keep; it's accepted in file mode, which keeps the Folder cover and clears it.
 EMBEDDED_COVER_SIZE = 700
 EXISTING_ALBUM = Track(
     "The Oscillators - Square Deal.flac",
@@ -126,6 +131,7 @@ def generate(import_dir: Path, library_dir: Path) -> None:
     """Fill both (empty) folders: one album track in the library, every Incoming track in the
     import folder."""
     _make(LIBRARY_TRACK, library_dir / LIBRARY_TRACK.filename)
+    (library_dir / FOLDER_COVER).write_bytes(FOLDER_COVER_PNG)
     for track in INCOMING:
         dest = import_dir / track.filename
         if track is ALREADY_IN_LIBRARY:

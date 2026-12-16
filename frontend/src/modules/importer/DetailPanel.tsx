@@ -1,5 +1,5 @@
 import { useCallback, useState } from 'react'
-import type { PendingImport } from './api'
+import type { CoverArtMode, PendingImport } from './api'
 import { DetailBand, type BandSlots } from './DetailBand'
 import { incomingState } from './incomingOrder'
 import { ErrorPanel } from './ErrorPanel'
@@ -9,6 +9,7 @@ import { ReviewPanel } from './ReviewPanel'
 type Props = {
   track: PendingImport
   selectedCandidate: number
+  coverArtMode: CoverArtMode
   onSelectCandidate: (index: number) => void
   onTrackUpdated: (track: PendingImport) => void
   /** Accepted or rejected; `warning` is something the user should still hear about. */
@@ -16,7 +17,11 @@ type Props = {
 }
 
 /** Everything about the selected Incoming track: the header band, then a body per state. */
-export function DetailPanel({ track, selectedCandidate, onSelectCandidate, onTrackUpdated, onHandled }: Props) {
+export function DetailPanel({
+  track,
+  selectedCandidate,
+  coverArtMode,
+  onSelectCandidate, onTrackUpdated, onHandled }: Props) {
   const state = incomingState(track)
   const [band, setBand] = useState<HTMLElement | null>(null)
   const [actions, setActions] = useState<HTMLElement | null>(null)
@@ -33,7 +38,8 @@ export function DetailPanel({ track, selectedCandidate, onSelectCandidate, onTra
     <div className="min-w-0 rounded border border-line">
       <DetailBand
         track={track}
-        candidate={track.candidates[selectedCandidate]}
+        candidateIndex={selectedCandidate}
+        coverArtMode={coverArtMode}
         showCoverCaption={state === 'awaiting_review'}
         onSlots={{ band: setBand, actions: setActions, notices: setNotices }}
       />

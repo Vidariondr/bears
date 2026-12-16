@@ -5,7 +5,7 @@ rejects for real, so it runs last.
 import json
 from pathlib import Path
 
-from playwright.sync_api import Browser, Route, expect
+from playwright.sync_api import Browser, Page, Route, expect
 
 from bears.core.covers import read_front_cover
 from bears.tests.smoke import scenario
@@ -193,18 +193,38 @@ def check_flows(run: SmokeRun, browser: Browser, library_dir: Path) -> None:
         importer.detail.get_by_role("button", name="Cancel").click()
         expect(importer.action("Accept")).to_be_visible()
 
-        run.step("Accept into an Existing album, keeping the file's Embedded cover")
+        run.step("embedded mode warns that Navidrome shows the album's Folder cover")
         importer.select(scenario.EXISTING_ALBUM)
         size = scenario.EMBEDDED_COVER_SIZE
-        expect(importer.cover_caption).to_have_text(f"Embedded · {size}×{size} · kept")
+        expect(importer.cover_caption).to_have_text(
+            f"Embedded · {size}×{size} · kept · Navidrome will show the folder cover"
+        )
         expect(importer.detail.get_by_text("Adds to Waveforms (1 track already)")).to_be_visible()
+
+        run.step("file mode: Accept into an Existing album keeps its Folder cover")
+        _set_cover_art_mode(run, pg, "file")
+        importer.select(scenario.EXISTING_ALBUM)
+        size = scenario.FOLDER_COVER_SIZE
+        expect(importer.cover_caption).to_have_text(
+            f"Folder cover · {size}×{size} · already in album · embedded will be cleared"
+        )
         importer.action("Accept").click()
         importer.gone(scenario.EXISTING_ALBUM.title)
+        album = library_dir / "The Oscillators" / "Waveforms"
+        accepted = album / "02 - Square Deal.flac"
+        run.check(accepted.is_file(), "the track landed in the Existing album's folder", pg)
         run.check(
-            (library_dir / "The Oscillators" / "Waveforms" / "02 - Square Deal.flac").is_file(),
-            "the track landed in the Existing album's folder",
+            accepted.is_file() and read_front_cover(accepted) is None,
+            "file mode cleared the accepted file's Embedded cover",
             pg,
         )
+        run.check(
+            sorted(p.name for p in album.iterdir() if p.suffix == ".png") == ["folder.png"]
+            and (library_dir / scenario.FOLDER_COVER).read_bytes() == scenario.FOLDER_COVER_PNG,
+            "file mode left the album's Folder cover alone",
+            pg,
+        )
+        _set_cover_art_mode(run, pg, "embedded")
 
         run.step("Accept → already in library → Replace anyway")
         importer.select(scenario.ALREADY_IN_LIBRARY)
@@ -266,3 +286,12 @@ def check_flows(run: SmokeRun, browser: Browser, library_dir: Path) -> None:
         expect(rescan).to_be_enabled()
         expect(importer.rows).to_have_count(len(scenario.INCOMING) - 4)
         pg.context.close()
+
+
+def _set_cover_art_mode(run: SmokeRun, pg: Page, mode: str) -> None:
+    """Switch the Cover art mode setting, then reload: the importer reads it once per visit."""
+    response = pg.request.put(
+        f"{run.base_url}/api/settings/library.cover_art_mode", data={"value": mode}
+    )
+    run.check(response.ok, f"Cover art mode switched to {mode}", pg)
+    pg.reload()

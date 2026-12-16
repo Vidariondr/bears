@@ -1,6 +1,6 @@
 import { type ReactNode, type RefObject, useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
-import type { PendingImport, TrackCandidate } from './api'
+import type { CoverArtMode, PendingImport } from './api'
 import { AudioPlayer } from './AudioPlayer'
 import { useCoverPreview } from './CoverPreview'
 import { displayName } from './incomingOrder'
@@ -24,8 +24,9 @@ export type BandSlots = {
 
 type Props = {
   track: PendingImport
-  /** The selected Candidate, whose cover Accept embeds when the file has none. */
-  candidate?: TrackCandidate
+  /** The selected Candidate, whose cover (and album) Accept uses. */
+  candidateIndex: number
+  coverArtMode: CoverArtMode
   /** Caption the cover with what Accept will do with it (only while awaiting review). */
   showCoverCaption: boolean
   onSlots: {
@@ -58,10 +59,10 @@ function useStuck(sentinel: RefObject<HTMLElement | null>) {
  * remounted (and playback stopped) when the Incoming track moves from matching to review.
  * Once stuck it gets a soft shadow on its lower edge so the body visibly slides under it.
  */
-export function DetailBand({ track, candidate, showCoverCaption, onSlots }: Props) {
+export function DetailBand({ track, candidateIndex, coverArtMode, showCoverCaption, onSlots }: Props) {
   const sentinel = useRef<HTMLDivElement>(null)
   const stuck = useStuck(sentinel)
-  const cover = useCoverPreview(track, candidate)
+  const cover = useCoverPreview(track, candidateIndex, coverArtMode)
   return (
     <>
       <div ref={sentinel} aria-hidden="true" />

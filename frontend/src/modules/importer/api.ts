@@ -17,6 +17,9 @@ export type TrackCandidate = {
   existing_album_track_count?: number | null
   existing_album_tracks?: ExistingAlbumTrack[] | null
   track_number_taken?: boolean
+  /** File name of the Existing album's Folder cover (served at `folderCoverUrl`); null for a new
+   * album or one without a cover file. */
+  folder_cover?: string | null
 }
 
 export type ExistingAlbumTrack = {
@@ -122,6 +125,20 @@ export function pendingAudioUrl(id: string): string {
 /** URL of an Incoming track's current Embedded cover (only when `has_embedded_cover`). */
 export function pendingCoverUrl(id: string): string {
   return `/api/importer/pending/${encodeURIComponent(id)}/cover`
+}
+
+/** URL of the Folder cover of the album a Candidate would add the track to (only when the
+ * Candidate's `folder_cover` is set). */
+export function folderCoverUrl(id: string, candidateIndex: number): string {
+  return `/api/importer/pending/${encodeURIComponent(id)}/folder-cover?candidate_index=${candidateIndex}`
+}
+
+/** Cover art mode (GLOSSARY.md): where Accept keeps cover art. */
+export type CoverArtMode = 'embedded' | 'file'
+
+export async function getCoverArtMode(): Promise<CoverArtMode> {
+  const all = await apiGet<Record<string, string>>('/settings')
+  return all['library.cover_art_mode'] === 'file' ? 'file' : 'embedded'
 }
 
 /** Where Accept would put an Incoming track, and whether that replaces a library track. */
