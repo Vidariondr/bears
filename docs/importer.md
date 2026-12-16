@@ -42,19 +42,33 @@ steps, endpoints, the 409 / `force` collision rule, the Reject area and its 7-da
 ## Cover art
 
 - The **Cover art mode** setting (`library.cover_art_mode`: `embedded` or `file`, default
-  `embedded`) sits in Settings next to the layout template. File mode isn't built yet (issue 07,
-  ticket 02): until then, Accept leaves covers alone in file mode.
+  `embedded`) sits in Settings next to the layout template.
 - **Embedded mode**: Accept keeps the file's Embedded cover if it has one. Otherwise it
-  downloads the selected Candidate's cover and embeds it as the front cover. A failed download,
-  or an image that isn't JPEG/PNG, never blocks Accept: the track goes in without a cover and
-  the page shows the warning (`cover_warning` on Accept's response).
+  downloads the selected Candidate's cover and embeds it as the front cover. It never touches a
+  Folder cover.
+- **File mode**: if the album folder already has a Folder cover (`cover.*`, `folder.*` or
+  `front.*`, any case and image type), Accept leaves it alone. Otherwise it writes `cover.jpg`
+  or `cover.png` (matching the bytes) from the selected Candidate's cover, falling back to the
+  file's own Embedded cover. It then clears every embedded picture (back covers and booklets
+  too), but only once the album has a Folder cover or there was no art at all: if the Folder
+  cover can't be written, or the Embedded cover isn't JPEG/PNG, the embedded art stays. The
+  Folder cover goes into the album folder just before the track is moved there.
+- A failed download, or an image that isn't JPEG/PNG, never blocks Accept: the track goes in
+  without that cover (in file mode, with the Embedded cover as the Folder cover if there is one)
+  and the page shows the warning (`cover_warning` on Accept's response).
 - The detail band shows the cover Accept will produce, not simply the Candidate's, with a
-  caption such as "Embedded · 1000×1000 · kept" or "From iTunes · 1200×1200 · will embed". The
-  resolution is the image's natural size as the browser loaded it. The Embedded cover is served
-  by `GET /pending/{id}/cover`.
+  caption such as "Embedded · 1000×1000 · kept", "From iTunes · 1200×1200 · will embed" or
+  "Folder cover · 600×600 · already in album · embedded will be cleared". In embedded mode it
+  adds "Navidrome will show the folder cover" when the album has one, since Navidrome's default
+  cover priority puts the Folder cover first. The resolution is the image's natural size as the
+  browser loaded it. The page reads the mode from `/api/settings` once per visit.
+- The Embedded cover is served by `GET /pending/{id}/cover`. Each Candidate's `folder_cover`
+  names its Existing album's Folder cover, served by
+  `GET /pending/{id}/folder-cover?candidate_index=N` (404 for a new album or none).
 - Candidate covers are high-res: iTunes artwork URLs are rewritten to `1200x1200bb`, Deezer uses
   `cover_xl`.
-- Picture read/write/clear lives in `bears.core.covers`, so the tag editor can reuse it.
+- Picture read/write/clear and Folder cover detection/writing (`find_folder_cover`,
+  `write_folder_cover`) live in `bears.core.covers`, so the tag editor can reuse them.
   Pictures aren't part of any Navidrome PID expression, so writing them can't change a PID.
 
 Known follow-ups: `.scratch/importer-backlog/`.

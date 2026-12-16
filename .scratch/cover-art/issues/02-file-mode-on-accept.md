@@ -8,8 +8,8 @@
 
 **Status:** ready-for-agent
 
-- [ ] File mode, folder has a Folder cover: it is untouched, and embedded pictures are cleared
-- [ ] File mode, no Folder cover: `cover.<ext>` is written from the Candidate cover, else from the Embedded cover, then embedded pictures are cleared
-- [ ] Art is never lost: if no Folder cover could be written but the file had embedded art, it is not cleared
-- [ ] Captions for file mode, e.g. "Folder cover · already in album · embedded will be cleared"
-- [ ] Embedded mode warns when the album folder already has a Folder cover, and never touches it
+- [x] File mode, folder has a Folder cover: it is untouched, and embedded pictures are cleared
+- [x] File mode, no Folder cover: `cover.<ext>` is written from the Candidate cover, else from the Embedded cover, then embedded pictures are cleared
+- [x] Art is never lost: if no Folder cover could be written but the file had embedded art, it is not cleared
+- [x] Captions for file mode, e.g. "Folder cover · already in album · embedded will be cleared"
+- [x] Embedded mode warns when the album folder already has a Folder cover, and never touches it
