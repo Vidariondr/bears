@@ -6,7 +6,7 @@
   "scripts": {
     "dev": "vite",
     "build": "tsc -b && vite build",
-    "lint": "oxlint --type-aware -D typescript/no-floating-promises",
+    "lint": "oxlint --type-aware --deny-warnings -D typescript/no-floating-promises",
     "preview": "vite preview"
   },
   "dependencies": {

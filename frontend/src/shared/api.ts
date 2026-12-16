@@ -15,10 +15,11 @@ export class ApiError extends Error {
 }
 
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
-  const response = await fetch(`${BASE_URL}${path}`, {
-    ...init,
-    headers: { 'Content-Type': 'application/json', ...init?.headers },
-  })
+  // Headers() accepts every HeadersInit shape (object, array of pairs, Headers); the caller's
+  // Content-Type wins over the JSON default.
+  const headers = new Headers(init?.headers)
+  if (!headers.has('Content-Type')) headers.set('Content-Type', 'application/json')
+  const response = await fetch(`${BASE_URL}${path}`, { ...init, headers })
   if (!response.ok) {
     const detail = await response.text()
     throw new ApiError(response.status, detail || `request failed: ${response.status}`)

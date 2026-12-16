@@ -57,7 +57,7 @@ docker compose up --build
 
 ```sh
 uv run pytest
-ruff check backend          # nixpkgs ruff from the dev shell; `uv run ruff` can't run on NixOS
+ruff check backend && ruff format --check backend   # nixpkgs ruff; `uv run ruff` can't run on NixOS
 cd frontend && pnpm lint && pnpm build   # oxlint + TS type-check; no frontend unit tests
 scripts/smoke-check         # headless browser check of the built frontend/dist (build first)
 ```

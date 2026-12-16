@@ -29,7 +29,10 @@ export const FORM_FIELDS = [
 
 // `existing_tags` uses the Candidate field names (core.tags vocabulary), so the tag
 // comparison can show "what's in the file now" next to "what accepting will write".
-export const FIELD_MAP: { label: string; candidateKey: keyof TrackCandidate }[] = [
+// Only scalar tag fields: a Candidate's other keys (e.g. existing_album_tracks) aren't tags.
+type TagKey = 'title' | 'artist' | 'album' | 'album_artist' | 'track' | 'year'
+
+export const FIELD_MAP: { label: string; candidateKey: TagKey & keyof TrackCandidate }[] = [
   { label: 'Title', candidateKey: 'title' },
   { label: 'Artist', candidateKey: 'artist' },
   { label: 'Album', candidateKey: 'album' },

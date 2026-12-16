@@ -15,6 +15,7 @@ import sys
 import tempfile
 import time
 import urllib.request
+from importlib.metadata import version
 from pathlib import Path
 
 from playwright.sync_api import sync_playwright
@@ -101,7 +102,27 @@ def _run_checks(run: SmokeRun, library_dir: Path) -> None:
         browser.close()
 
 
+def _playwright_mismatch() -> str | None:
+    """The browsers come from nixpkgs (flake.nix), the Python package from uv; they only work
+    together at the version nixpkgs pairs them at. Without this, a nixpkgs bump surfaces as
+    Playwright's misleading "run `playwright install`" error."""
+    nixpkgs = os.environ.get("BEARS_PLAYWRIGHT_VERSION")
+    installed = version("playwright")
+    if nixpkgs is None:
+        return "BEARS_PLAYWRIGHT_VERSION is unset; run inside the dev shell (`nix develop`)"
+    if installed != nixpkgs:
+        return (
+            f"nixpkgs ships playwright {nixpkgs} but pyproject.toml pins {installed}: "
+            f"change the pin to playwright=={nixpkgs} and run `uv sync`"
+        )
+    return None
+
+
 def main() -> int:
+    mismatch = _playwright_mismatch()
+    if mismatch:
+        print(f"smoke: {mismatch}", file=sys.stderr)
+        return 2
     if not (DIST / "index.html").is_file():
         print(
             f"smoke: no frontend build at {DIST}; run `pnpm build` in frontend/ first",

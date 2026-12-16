@@ -31,9 +31,9 @@
           export LD_LIBRARY_PATH="${pkgs.stdenv.cc.cc.lib}/lib:${pkgs.zlib}/lib:$LD_LIBRARY_PATH"
           # Browser smoke check (scripts/smoke-check). The `playwright` Python package (a uv dev
           # dependency) gets its browsers from nixpkgs, and runs its driver on nixpkgs' node,
-          # since the node binary in the wheel can't run on NixOS. It's pinned to the version
-          # nixpkgs pairs with this driver (python3Packages.playwright 1.64.0 is built against
-          # playwright-driver 1.64.1); bump the pin in pyproject.toml when nixpkgs bumps.
+          # since the node binary in the wheel can't run on NixOS. Its pyproject.toml pin must
+          # equal the version nixpkgs pairs with this driver; the smoke check enforces that.
+          export BEARS_PLAYWRIGHT_VERSION="${pkgs.python312Packages.playwright.version}"
           export PLAYWRIGHT_BROWSERS_PATH="${pkgs.playwright-driver.browsers-chromium}"
           export PLAYWRIGHT_NODEJS_PATH="${pkgs.nodejs_22}/bin/node"
           export PLAYWRIGHT_SKIP_VALIDATE_HOST_REQUIREMENTS=true

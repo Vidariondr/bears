@@ -1,0 +1,5 @@
+# Behaviour-neutral bulk reformats, skipped by `git blame` (enable per clone with
+# `git config blame.ignoreRevsFile .git-blame-ignore-revs`; GitHub reads it automatically).
+
+# Format backend with ruff format
+41b48919d87e8f0c6dd5d24383a1c85ef06dfb52

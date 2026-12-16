@@ -14,6 +14,7 @@ git diff --cached --check
 
 echo "pre-commit: ruff"
 ruff check backend   # nixpkgs ruff; `uv run ruff` can't run on NixOS
+ruff format --check backend || { echo "run: ruff format backend"; exit 1; }
 
 echo "pre-commit: pytest"
 uv run pytest -q
