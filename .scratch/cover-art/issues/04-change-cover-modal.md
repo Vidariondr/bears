@@ -8,10 +8,10 @@
 
 **Status:** ready-for-agent
 
-- [ ] The modal lists current Embedded and Folder covers (empty tiles when missing), all Candidate covers, and Use default
-- [ ] Picking a cover validates it immediately; a bad image fails in the modal, not at Accept
-- [ ] The Chosen cover persists across Candidate changes and page reloads, until Use default
-- [ ] Accept with a Chosen cover: embedded mode replaces the front picture only; file mode overwrites the Folder cover and clears embedded pictures
-- [ ] The detail band caption reflects the Chosen cover ("will replace embedded" / "Will replace album cover")
-- [ ] Stored Chosen cover files are cleaned up on Accept and purge
-- [ ] Smoke check opens the modal and picks a cover, offline
+- [x] The modal lists current Embedded and Folder covers (empty tiles when missing), all Candidate covers, and Use default
+- [x] Picking a cover validates it immediately; a bad image fails in the modal, not at Accept
+- [x] The Chosen cover persists across Candidate changes and page reloads, until Use default
+- [x] Accept with a Chosen cover: embedded mode replaces the front picture only; file mode overwrites the Folder cover and clears embedded pictures
+- [x] The detail band caption reflects the Chosen cover ("will replace embedded" / "Will replace album cover")
+- [x] Stored Chosen cover files are cleaned up on Accept and purge
+- [x] Smoke check opens the modal and picks a cover, offline

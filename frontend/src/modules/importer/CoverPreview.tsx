@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { folderCoverUrl, pendingCoverUrl, type CoverArtMode, type PendingImport, type TrackCandidate } from './api'
+import { chosenCoverUrl, folderCoverUrl, pendingCoverUrl, type CoverArtMode, type PendingImport, type TrackCandidate } from './api'
 import { CoverArt } from './CoverArt'
 
 // Candidate source -> where its cover comes from, as the caption names it.
@@ -19,10 +19,34 @@ type CoverOutcome = {
   actions: string[]
 }
 
+/** How a caption or a Change cover tile names where a cover comes from: a Candidate source
+ * ("From iTunes"), or a Chosen cover's "embedded" / "folder" / link source. */
+export function coverSourceLabel(source: string): string {
+  if (source === 'embedded') return 'Embedded'
+  if (source === 'folder') return 'Folder cover'
+  if (source === 'url') return 'From a link'
+  return `From ${COVER_SOURCE_LABELS[source] ?? source}`
+}
+
 function candidateCover(candidate: TrackCandidate | undefined) {
   if (!candidate?.cover_url) return null
-  const label = COVER_SOURCE_LABELS[candidate.source] ?? candidate.source
-  return { url: candidate.cover_url, source: `From ${label}` }
+  return { url: candidate.cover_url, source: coverSourceLabel(candidate.source) }
+}
+
+/** A Chosen cover replaces what's there: the front cover (embedded mode) or the album's Folder
+ * cover, for every track in the album (file mode). */
+function chosenOutcome(track: PendingImport, candidate: TrackCandidate | undefined, mode: CoverArtMode): CoverOutcome | null {
+  if (!track.chosen_cover) return null
+  const url = chosenCoverUrl(track.id, track.updated_at)
+  const source = coverSourceLabel(track.chosen_cover.source)
+  if (mode === 'file') {
+    const cleared = track.has_embedded_cover ? ['embedded will be cleared'] : []
+    const action = candidate?.folder_cover ? 'will replace album cover' : 'will be the folder cover'
+    return { url, source, actions: [action, ...cleared] }
+  }
+  const shadowed = candidate?.folder_cover ? ['Navidrome will show the folder cover'] : []
+  const action = track.has_embedded_cover ? 'will replace embedded' : 'will embed'
+  return { url, source, actions: [action, ...shadowed] }
 }
 
 /** Embedded Cover art mode (GLOSSARY.md): the file's own Embedded cover is kept; without one, the
@@ -64,8 +88,10 @@ function fileOutcome(track: PendingImport, candidateIndex: number): CoverOutcome
  * "Folder cover · 600×600 · already in album · embedded will be cleared".
  */
 export function useCoverPreview(track: PendingImport, candidateIndex: number, mode: CoverArtMode) {
+  const candidate = track.candidates[candidateIndex]
   const outcome =
-    mode === 'file' ? fileOutcome(track, candidateIndex) : embeddedOutcome(track, track.candidates[candidateIndex])
+    chosenOutcome(track, candidate, mode) ??
+    (mode === 'file' ? fileOutcome(track, candidateIndex) : embeddedOutcome(track, candidate))
   const [measured, setMeasured] = useState<{ url: string; size: string } | null>(null)
   const [brokenUrl, setBrokenUrl] = useState<string | null>(null)
 

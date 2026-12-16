@@ -1,4 +1,4 @@
-import { apiGet, apiPost } from '../../shared/api'
+import { apiDelete, apiGet, apiPost, apiPut } from '../../shared/api'
 
 export type TrackCandidate = {
   source: string
@@ -41,6 +41,9 @@ export type PendingImport = {
   /** Whether the file has an Embedded cover (served at `pendingCoverUrl`); only checked while it
    * awaits review. */
   has_embedded_cover: boolean
+  /** The cover the user picked for Accept to use (served at `chosenCoverUrl`); `source` is a
+   * Candidate source, "embedded", "folder" or what a link pick named. Null without one. */
+  chosen_cover?: { source: string } | null
   /** Where Reject moved the file (the import folder's rejected area); null otherwise. */
   rejected_path: string | null
   /** The final tags Accept wrote (Candidate field names); null unless accepted, or if not recorded. */
@@ -131,6 +134,31 @@ export function pendingCoverUrl(id: string): string {
  * Candidate's `folder_cover` is set). */
 export function folderCoverUrl(id: string, candidateIndex: number): string {
   return `/api/importer/pending/${encodeURIComponent(id)}/folder-cover?candidate_index=${candidateIndex}`
+}
+
+/** URL of an Incoming track's stored Chosen cover (only when `chosen_cover` is set). `version`
+ * (e.g. `updated_at`) makes a new pick load afresh instead of from the browser cache. */
+export function chosenCoverUrl(id: string, version: string): string {
+  return `/api/importer/pending/${encodeURIComponent(id)}/chosen-cover?v=${encodeURIComponent(version)}`
+}
+
+/** Which cover to make the Chosen cover. `url` takes any image link, `source` naming where it
+ * came from. */
+export type CoverPick =
+  | { kind: 'embedded' }
+  | { kind: 'folder'; candidate_index: number }
+  | { kind: 'candidate'; candidate_index: number }
+  | { kind: 'url'; url: string; source: string }
+
+/** Pick the Chosen cover. The server downloads and checks it at once; a bad image is a 422 whose
+ * detail is meant for the user. */
+export function chooseCover(id: string, pick: CoverPick): Promise<PendingImport> {
+  return apiPut<PendingImport>(`/importer/pending/${encodeURIComponent(id)}/chosen-cover`, pick)
+}
+
+/** "Use default": drop the Chosen cover. */
+export function clearChosenCover(id: string): Promise<PendingImport> {
+  return apiDelete<PendingImport>(`/importer/pending/${encodeURIComponent(id)}/chosen-cover`)
 }
 
 /** Cover art mode (GLOSSARY.md): where Accept keeps cover art. */

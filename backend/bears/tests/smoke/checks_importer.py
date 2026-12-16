@@ -113,6 +113,32 @@ def check_flows(run: SmokeRun, browser: Browser, library_dir: Path) -> None:
         )
         importer.candidates.nth(0).click()
 
+        run.step("Change cover: pick another cover, keep it across Candidates, Use default")
+        expect(importer.cover_caption).to_have_text("From fake-identify · 600×600 · will embed")
+        importer.action("Change cover").click()
+        expect(importer.change_cover).to_be_visible()
+        # The file has no Embedded cover and the album is new: both tiles are there, empty.
+        expect(importer.cover_tiles.filter(has_text="Embedded")).to_contain_text(
+            "None in this file"
+        )
+        expect(importer.cover_tiles.filter(has_text="Folder cover")).to_contain_text("New album")
+        expect(importer.cover_tiles.filter(has_text="From fake-identify")).to_contain_text(
+            "600×600"
+        )
+        importer.cover_tiles.filter(has_text="From fake-search").click()
+        expect(importer.change_cover).to_be_hidden()
+        expect(importer.cover_caption).to_have_text("From fake-search · 300×300 · will embed")
+        importer.candidates.nth(1).click()
+        importer.candidates.nth(0).click()
+        expect(importer.cover_caption).to_have_text("From fake-search · 300×300 · will embed")
+        pg.reload()
+        importer.select(scenario.PLAIN_ACCEPT)
+        expect(importer.cover_caption).to_have_text("From fake-search · 300×300 · will embed")
+        importer.action("Change cover").click()
+        importer.change_cover.get_by_role("button", name="Use default").click()
+        expect(importer.change_cover).to_be_hidden()
+        expect(importer.cover_caption).to_have_text("From fake-identify · 600×600 · will embed")
+
         run.step("seek bar width")
         seek_width = pg.get_by_label("Seek").bounding_box()["width"]
         run.check(seek_width <= 321, f"seek bar is at most 20rem wide ({seek_width:.0f}px)", pg)
@@ -164,6 +190,15 @@ def check_flows(run: SmokeRun, browser: Browser, library_dir: Path) -> None:
         for where in (coverless, importer.band, importer.selected_row):
             expect(where.locator(placeholder)).to_be_visible()
         importer.candidates.nth(0).click()
+
+        run.step("Change cover: a bad image fails in the modal, not at Accept")
+        importer.action("Change cover").click()
+        with run.expect_http_errors(422):
+            importer.cover_tiles.filter(has_text="Bare Album").click()
+            expect(importer.change_cover.get_by_role("alert")).to_contain_text("JPEG or PNG")
+        expect(importer.change_cover).to_be_visible()
+        pg.keyboard.press("Escape")
+        expect(importer.change_cover).to_be_hidden()
 
         run.step("no match found")
         importer.select(scenario.NO_MATCH)

@@ -226,7 +226,7 @@ def check_recently_handled_modal_closing(run: SmokeRun, browser: Browser) -> Non
         pg = run.new_page(browser, 1440, 900)
         pg.goto(f"{run.base_url}/importer")
         opener = pg.get_by_role("button", name="Recently handled (")
-        dialog = pg.locator("dialog")
+        dialog = pg.locator("dialog[aria-labelledby=recently-handled-title]")
         opener.click()
         expect(dialog).to_be_visible()
         title = dialog.locator("h2").bounding_box()

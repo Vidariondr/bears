@@ -65,6 +65,28 @@ steps, endpoints, the 409 / `force` collision rule, the Reject area and its 7-da
 - The Embedded cover is served by `GET /pending/{id}/cover`. Each Candidate's `folder_cover`
   names its Existing album's Folder cover, served by
   `GET /pending/{id}/folder-cover?candidate_index=N` (404 for a new album or none).
+- **Change cover** (a button beside the band's cover, while awaiting review) opens a modal of
+  tiles, each with its source and resolution: the file's Embedded cover, the selected
+  Candidate's album Folder cover (empty tiles when there is none, or the album is new), every
+  Candidate's cover (one tile per distinct image), and "Use default". Picking a tile makes it the
+  **Chosen cover**: `PUT /pending/{id}/chosen-cover` with `kind` `embedded`, `folder` or
+  `candidate` (plus `candidate_index`), or `url` (plus `url` and a `source` label; for cover
+  search and the URL box). The server downloads it and checks it's a JPEG or PNG there and then,
+  so a bad pick fails in the modal (422) and leaves any earlier Chosen cover alone. It's stored
+  as `<data folder>/chosen-covers/<id>.jpg|png`, the data folder being the database's folder
+  (`BEARS_DB_PATH`'s parent, `/app/state` in Docker), and served by
+  `GET /pending/{id}/chosen-cover`; `chosen_cover.source` on the Incoming track says where it
+  came from. It doesn't depend on the selected Candidate, so it stays when the user picks a
+  different one, and survives reloads, until "Use default" (`DELETE .../chosen-cover`).
+- On Accept a Chosen cover replaces what's there. Embedded mode: it becomes the front-cover
+  picture, leaving back covers and booklets alone. File mode: it's written as `cover.jpg` or
+  `cover.png` and every other Folder cover file in the album (`folder.webp`, `Front.png`, an old
+  `cover.jpg`, ...) is removed once it's in place, so the album ends with exactly one; then the
+  embedded pictures are cleared as usual. The band's caption says so: "will replace embedded"
+  (or "will embed"), or "will replace album cover" since it changes the cover of every track in
+  the album.
+- The stored Chosen cover is deleted on Accept. Reject keeps it, since Undo can bring the track
+  back; the watcher deletes it once the rejected file is purged, or the track goes missing.
 - Candidate covers are high-res: iTunes artwork URLs are rewritten to `1200x1200bb`, Deezer uses
   `cover_xl`.
 - Picture read/write/clear and Folder cover detection/writing (`find_folder_cover`,

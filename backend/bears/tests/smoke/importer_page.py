@@ -20,7 +20,10 @@ class ImporterPage:
         self.cover_caption = self.band.locator("[data-cover-caption]")
         self.detail = self.band.locator("xpath=..")
         self.candidates = pg.locator("section button[aria-pressed]")
-        self.dialog = pg.locator("dialog")
+        # The Recently handled modal, and the Change cover modal with one button per cover tile.
+        self.dialog = pg.locator("dialog[aria-labelledby=recently-handled-title]")
+        self.change_cover = pg.locator("dialog[aria-labelledby=change-cover-title]")
+        self.cover_tiles = self.change_cover.locator("button[data-cover-tile]")
         self.recently_handled = pg.get_by_role("button", name="Recently handled (")
 
     def row(self, title: str) -> Locator:

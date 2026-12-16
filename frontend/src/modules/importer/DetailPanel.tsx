@@ -41,6 +41,7 @@ export function DetailPanel({
         candidateIndex={selectedCandidate}
         coverArtMode={coverArtMode}
         showCoverCaption={state === 'awaiting_review'}
+        onTrackUpdated={onTrackUpdated}
         onSlots={{ band: setBand, actions: setActions, notices: setNotices }}
       />
 

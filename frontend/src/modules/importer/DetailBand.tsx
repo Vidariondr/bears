@@ -2,6 +2,7 @@ import { type ReactNode, type RefObject, useEffect, useRef, useState } from 'rea
 import { createPortal } from 'react-dom'
 import type { CoverArtMode, PendingImport } from './api'
 import { AudioPlayer } from './AudioPlayer'
+import { ChangeCover } from './ChangeCover'
 import { useCoverPreview } from './CoverPreview'
 import { displayName } from './incomingOrder'
 
@@ -27,8 +28,11 @@ type Props = {
   /** The selected Candidate, whose cover (and album) Accept uses. */
   candidateIndex: number
   coverArtMode: CoverArtMode
-  /** Caption the cover with what Accept will do with it (only while awaiting review). */
+  /** Caption the cover with what Accept will do with it, and offer Change cover (only while
+   * awaiting review). */
   showCoverCaption: boolean
+  /** Change cover picked or cleared the Chosen cover; the page swaps in the updated track. */
+  onTrackUpdated: (track: PendingImport) => void
   onSlots: {
     band: (el: HTMLElement | null) => void
     actions: (el: HTMLElement | null) => void
@@ -59,7 +63,7 @@ function useStuck(sentinel: RefObject<HTMLElement | null>) {
  * remounted (and playback stopped) when the Incoming track moves from matching to review.
  * Once stuck it gets a soft shadow on its lower edge so the body visibly slides under it.
  */
-export function DetailBand({ track, candidateIndex, coverArtMode, showCoverCaption, onSlots }: Props) {
+export function DetailBand({ track, candidateIndex, coverArtMode, showCoverCaption, onTrackUpdated, onSlots }: Props) {
   const sentinel = useRef<HTMLDivElement>(null)
   const stuck = useStuck(sentinel)
   const cover = useCoverPreview(track, candidateIndex, coverArtMode)
@@ -84,6 +88,11 @@ export function DetailBand({ track, candidateIndex, coverArtMode, showCoverCapti
               </p>
             )}
           </div>
+          {showCoverCaption && (
+            <div className="ml-auto shrink-0">
+              <ChangeCover track={track} candidateIndex={candidateIndex} onTrackUpdated={onTrackUpdated} />
+            </div>
+          )}
         </div>
         <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
           <AudioPlayer track={track} />
