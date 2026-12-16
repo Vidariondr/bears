@@ -1,3 +1,4 @@
+import json
 import mimetypes
 from pathlib import Path
 
@@ -6,7 +7,7 @@ from fastapi.responses import FileResponse, Response
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from bears.config import settings
-from bears.core.covers import MAX_COVER_BYTES, read_front_cover
+from bears.core.covers import MAX_COVER_BYTES, find_front_cover
 from bears.core.db import get_session
 from bears.core.tags import UnsupportedTagFormatError
 from bears.modules.importer import chosen_cover, cover_search, service
@@ -22,11 +23,12 @@ from bears.modules.importer.schemas import (
 )
 from bears.modules.importer.service import (
     ChooseCoverError,
-    ChooseCoverNotAllowedError,
+    NotAwaitingReviewError,
     PidCollisionError,
     RejectNotAllowedError,
     RetryNotAllowedError,
     UndoRejectError,
+    UnknownCandidateError,
 )
 
 router = APIRouter(prefix="/api/importer", tags=["importer"])
@@ -197,10 +199,7 @@ async def get_embedded_cover(
 ) -> Response:
     """An Incoming track's current Embedded cover; 404 when it has none."""
     path = await _incoming_file(session, pending_id)
-    try:
-        cover = read_front_cover(path)
-    except UnsupportedTagFormatError:
-        cover = None
+    cover = find_front_cover(path)
     if cover is None:
         raise HTTPException(status_code=404, detail="no embedded cover")
     return Response(content=cover.data, media_type=cover.mime)
@@ -208,13 +207,25 @@ async def get_embedded_cover(
 
 @router.get("/pending/{pending_id}/folder-cover")
 async def get_folder_cover(
-    pending_id: str, candidate_index: int, session: AsyncSession = Depends(get_session)
+    pending_id: str,
+    candidate_index: int | None = None,
+    tags: str | None = None,
+    session: AsyncSession = Depends(get_session),
 ) -> FileResponse:
-    """The Folder cover of the album the given Candidate would add the track to; 404 when that
-    album is new or has none. The path comes from the library layout, never the request."""
+    """The Folder cover of the album folder Accept would put the track in, for the given
+    Candidate plus any manual-edit `tags` (a JSON object, as Accept's `tags_override`); 404 when
+    that folder doesn't exist yet or has none. The path comes from the library layout, never
+    straight from the request."""
     try:
-        path = await service.folder_cover(session, pending_id, candidate_index)
+        tags_override = json.loads(tags) if tags else None
+        body = LibraryTargetRequest(candidate_index=candidate_index, tags_override=tags_override)
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail="tags must be a JSON object") from exc
+    try:
+        path = await service.folder_cover(session, pending_id, body)
     except LookupError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    except UnknownCandidateError as exc:
         raise HTTPException(status_code=404, detail=str(exc)) from exc
     if path is None:
         raise HTTPException(status_code=404, detail="no folder cover")
@@ -237,9 +248,9 @@ async def choose_cover(
     user when it can't be used."""
     try:
         result = await service.choose_cover(session, pending_id, body)
-    except ChooseCoverError as exc:
+    except (ChooseCoverError, UnknownCandidateError) as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
-    except ChooseCoverNotAllowedError as exc:
+    except NotAwaitingReviewError as exc:
         raise HTTPException(status_code=409, detail=str(exc)) from exc
     if result is None:
         raise HTTPException(status_code=404, detail="Incoming track not found")
@@ -259,7 +270,7 @@ async def upload_chosen_cover(
         result = await service.choose_uploaded_cover(session, pending_id, data)
     except ChooseCoverError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
-    except ChooseCoverNotAllowedError as exc:
+    except NotAwaitingReviewError as exc:
         raise HTTPException(status_code=409, detail=str(exc)) from exc
     if result is None:
         raise HTTPException(status_code=404, detail="Incoming track not found")
@@ -273,7 +284,7 @@ async def clear_chosen_cover(
     """Use default: drop the Chosen cover."""
     try:
         result = await service.clear_chosen_cover(session, pending_id)
-    except ChooseCoverNotAllowedError as exc:
+    except NotAwaitingReviewError as exc:
         raise HTTPException(status_code=409, detail=str(exc)) from exc
     if result is None:
         raise HTTPException(status_code=404, detail="Incoming track not found")

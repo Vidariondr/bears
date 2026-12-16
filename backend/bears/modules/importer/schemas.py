@@ -46,17 +46,6 @@ class ChosenCoverOut(BaseModel):
     source: str
 
 
-class ChooseCoverRequest(BaseModel):
-    """Which cover to make the Chosen cover: the file's Embedded cover, the Folder cover of the
-    album the Candidate at `candidate_index` adds to, that Candidate's cover, or any image `url`
-    (e.g. a cover search result), with `source` naming where it came from."""
-
-    kind: Literal["embedded", "folder", "candidate", "url"]
-    candidate_index: int | None = None
-    url: str | None = None
-    source: str | None = None
-
-
 class CoverSearchResult(BaseModel):
     """One album cover a cover search found. `source` names where it came from ("itunes",
     "deezer", "coverartarchive") and becomes the Chosen cover's source when it's picked."""
@@ -87,6 +76,12 @@ class PendingImportOut(BaseModel):
     # Whether the file has an Embedded cover (GET .../cover serves it); only checked while the
     # Incoming track awaits review, False otherwise.
     has_embedded_cover: bool = False
+    # Whether that Embedded cover really is a JPEG or PNG, i.e. whether file mode can move it into
+    # the album folder (otherwise Accept keeps it embedded).
+    embedded_cover_is_jpeg_or_png: bool = False
+    # Whether the file holds any picture at all, a back cover or booklet scan included: what file
+    # mode's clearing would remove. Only checked while awaiting review.
+    has_embedded_pictures: bool = False
     # The cover the user picked for Accept to use instead of the default one; None without one.
     chosen_cover: ChosenCoverOut | None = None
     # Where Reject moved the file (inside the import folder's rejected area); None otherwise.
@@ -115,6 +110,21 @@ class AcceptRequest(LibraryTargetRequest):
     force: bool = False
 
 
+# Where a `url` pick may say it came from: the image link box, or a cover search source.
+UrlCoverSource = Literal["url", "itunes", "deezer", "coverartarchive"]
+
+
+class ChooseCoverRequest(LibraryTargetRequest):
+    """Which cover to make the Chosen cover: the file's Embedded cover, the Folder cover of the
+    album folder Accept would use (the Candidate at `candidate_index` plus any `tags_override`),
+    the Candidate's cover, or any image `url` (e.g. a cover search result), with `source` naming
+    where it came from."""
+
+    kind: Literal["embedded", "folder", "candidate", "url"]
+    url: str | None = None
+    source: UrlCoverSource | None = None
+
+
 class LibraryTargetOut(BaseModel):
     """Where Accept would put an Incoming track, and whether that replaces a library track."""
 
@@ -124,6 +134,9 @@ class LibraryTargetOut(BaseModel):
     # when a file exists but its tags can't be read (verdict unknown; pid_reason says so).
     pid_changes: bool | None = None
     pid_reason: str | None = None
+    # The Folder cover file name in that album folder (GET .../folder-cover serves it); None when
+    # the folder doesn't exist yet or has none.
+    folder_cover: str | None = None
 
 
 class SearchRequest(BaseModel):

@@ -7,13 +7,22 @@ from bears.core.covers import (
     clear_pictures,
     download_cover,
     find_folder_cover,
+    has_pictures,
     read_front_cover,
     set_cover_fetcher,
     write_folder_cover,
     write_front_cover,
 )
 from bears.core.tags import TrackTags, UnsupportedTagFormatError, read_tags, write_tags
-from bears.tests.core.picture_helpers import OTHER, add_back_cover, add_picture, back_covers
+from bears.tests.core.picture_helpers import (
+    BACK,
+    FRONT,
+    OTHER,
+    add_back_cover,
+    add_picture,
+    back_covers,
+    pictures,
+)
 
 SUPPORTED = ["mp3", "flac", "m4a", "ogg", "opus"]
 
@@ -116,6 +125,50 @@ def test_a_back_cover_alone_is_not_the_embedded_cover(audio_file, ext):
     add_back_cover(path, OTHER_PNG)
 
     assert read_front_cover(path) is None
+
+
+@pytest.mark.parametrize("ext", ["mp3", "flac", "ogg", "opus"])
+def test_writing_a_front_cover_replaces_one_stored_as_other(audio_file, ext):
+    # The picture read_front_cover treats as the cover goes, so old and new never sit side by side.
+    path = audio_file(ext)
+    add_picture(path, PNG, OTHER, desc="")
+    add_back_cover(path, OTHER_PNG)
+
+    write_front_cover(path, CoverImage.from_bytes(JPEG))
+
+    assert sorted(pictures(path)) == sorted([(FRONT, JPEG), (BACK, OTHER_PNG)])
+
+
+@pytest.mark.parametrize("ext", ["mp3", "flac", "ogg", "opus"])
+def test_writing_a_front_cover_keeps_an_other_picture_beside_a_real_front_cover(audio_file, ext):
+    path = audio_file(ext)
+    add_picture(path, PNG, FRONT, desc="")
+    add_picture(path, OTHER_PNG, OTHER, desc="other")
+
+    write_front_cover(path, CoverImage.from_bytes(JPEG))
+
+    assert sorted(pictures(path)) == sorted([(FRONT, JPEG), (OTHER, OTHER_PNG)])
+
+
+@pytest.mark.parametrize("ext", SUPPORTED)
+def test_a_fresh_file_has_no_pictures(audio_file, ext):
+    assert has_pictures(audio_file(ext)) is False
+
+
+@pytest.mark.parametrize("ext", ["mp3", "flac", "ogg", "opus"])
+def test_a_back_cover_alone_counts_as_a_picture(audio_file, ext):
+    path = audio_file(ext)
+    add_back_cover(path, OTHER_PNG)
+
+    assert has_pictures(path) is True
+
+
+@pytest.mark.parametrize("ext", SUPPORTED)
+def test_a_front_cover_counts_as_a_picture(audio_file, ext):
+    path = audio_file(ext)
+    write_front_cover(path, CoverImage.from_bytes(JPEG))
+
+    assert has_pictures(path) is True
 
 
 @pytest.fixture
