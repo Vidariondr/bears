@@ -39,4 +39,22 @@ steps, endpoints, the 409 / `force` collision rule, the Reject area and its 7-da
   back for review. Recently handled lists the accepts and rejects from the last 7 days.
 - An Incoming track whose file disappears from the import folder is marked `missing`.
 
+## Cover art
+
+- The **Cover art mode** setting (`library.cover_art_mode`: `embedded` or `file`, default
+  `embedded`) sits in Settings next to the layout template. File mode isn't built yet (issue 07,
+  ticket 02): until then, Accept leaves covers alone in file mode.
+- **Embedded mode**: Accept keeps the file's Embedded cover if it has one. Otherwise it
+  downloads the selected Candidate's cover and embeds it as the front cover. A failed download,
+  or an image that isn't JPEG/PNG, never blocks Accept: the track goes in without a cover and
+  the page shows the warning (`cover_warning` on Accept's response).
+- The detail band shows the cover Accept will produce, not simply the Candidate's, with a
+  caption such as "Embedded · 1000×1000 · kept" or "From iTunes · 1200×1200 · will embed". The
+  resolution is the image's natural size as the browser loaded it. The Embedded cover is served
+  by `GET /pending/{id}/cover`.
+- Candidate covers are high-res: iTunes artwork URLs are rewritten to `1200x1200bb`, Deezer uses
+  `cover_xl`.
+- Picture read/write/clear lives in `bears.core.covers`, so the tag editor can reuse it.
+  Pictures aren't part of any Navidrome PID expression, so writing them can't change a PID.
+
 Known follow-ups: `.scratch/importer-backlog/`.

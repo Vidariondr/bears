@@ -8,11 +8,11 @@
 
 **Status:** ready-for-agent
 
-- [ ] The core tag layer can read the front cover, write a front cover (replacing only the front picture), and clear all pictures, for MP3, FLAC, MP4/M4A, Ogg Vorbis and Opus; JPEG/PNG only, detected by magic bytes
-- [ ] Cover art mode setting, default embedded, editable in Settings
-- [ ] iTunes Candidate covers use the 1200×1200 URL and Deezer uses `cover_xl`
-- [ ] Accept in embedded mode: an existing Embedded cover is kept; a missing one is filled from the selected Candidate's cover
-- [ ] A failed cover download doesn't block Accept; the UI shows a warning
-- [ ] The current Embedded cover of an Incoming track can be fetched by the UI
-- [ ] The detail band previews the resulting cover with a caption, e.g. "Embedded · 1000×1000 · kept" or "From iTunes · 1200×1200 · will embed" (resolution from the browser)
-- [ ] Smoke check still passes, and covers the new caption
+- [x] The core tag layer can read the front cover, write a front cover (replacing only the front picture), and clear all pictures, for MP3, FLAC, MP4/M4A, Ogg Vorbis and Opus; JPEG/PNG only, detected by magic bytes
+- [x] Cover art mode setting, default embedded, editable in Settings
+- [x] iTunes Candidate covers use the 1200×1200 URL and Deezer uses `cover_xl`
+- [x] Accept in embedded mode: an existing Embedded cover is kept; a missing one is filled from the selected Candidate's cover
+- [x] A failed cover download doesn't block Accept; the UI shows a warning
+- [x] The current Embedded cover of an Incoming track can be fetched by the UI
+- [x] The detail band previews the resulting cover with a caption, e.g. "Embedded · 1000×1000 · kept" or "From iTunes · 1200×1200 · will embed" (resolution from the browser)
+- [x] Smoke check still passes, and covers the new caption
