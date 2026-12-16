@@ -33,6 +33,9 @@ class PendingImport(Base):
     # When the Incoming track was last accepted or rejected; drives the Recently handled list.
     # None for rows still in flight and for rows handled before this was recorded.
     handled_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    # Where the Chosen cover came from ("itunes", "embedded", "folder", ...); the image itself is
+    # in Bears' data folder (importer.chosen_cover). None when there is no Chosen cover.
+    chosen_cover_source: Mapped[str | None] = mapped_column(String, nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime, default=lambda: datetime.now(UTC))
     updated_at: Mapped[datetime] = mapped_column(
         DateTime, default=lambda: datetime.now(UTC), onupdate=lambda: datetime.now(UTC)

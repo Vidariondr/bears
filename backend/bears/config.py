@@ -16,6 +16,12 @@ class Settings(BaseSettings):
     # not part of the music library the user curates.
     db_path: Path = Path("/app/state/bears.db")
 
+    @property
+    def state_dir(self) -> Path:
+        """Bears' data folder: the database's folder, which also holds anything else Bears keeps
+        for itself (e.g. the importer's Chosen covers)."""
+        return self.db_path.parent
+
     navidrome_url: str = "http://navidrome:4533"
     navidrome_username: str = ""
     navidrome_password: str = ""

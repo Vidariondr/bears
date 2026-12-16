@@ -1,5 +1,5 @@
 from datetime import datetime
-from typing import Any
+from typing import Any, Literal
 
 from pydantic import BaseModel, Field
 
@@ -38,6 +38,25 @@ class TrackCandidate(BaseModel):
     folder_cover: str | None = None
 
 
+class ChosenCoverOut(BaseModel):
+    """The Chosen cover (GET .../chosen-cover serves it). `source` is where it came from: a
+    Candidate source ("itunes", "deezer", "musicbrainz", ...), "embedded", "folder", or what a
+    url pick named."""
+
+    source: str
+
+
+class ChooseCoverRequest(BaseModel):
+    """Which cover to make the Chosen cover: the file's Embedded cover, the Folder cover of the
+    album the Candidate at `candidate_index` adds to, that Candidate's cover, or any image `url`
+    (e.g. a cover search result), with `source` naming where it came from."""
+
+    kind: Literal["embedded", "folder", "candidate", "url"]
+    candidate_index: int | None = None
+    url: str | None = None
+    source: str | None = None
+
+
 class PendingImportOut(BaseModel):
     id: str
     source_path: str
@@ -52,6 +71,8 @@ class PendingImportOut(BaseModel):
     # Whether the file has an Embedded cover (GET .../cover serves it); only checked while the
     # Incoming track awaits review, False otherwise.
     has_embedded_cover: bool = False
+    # The cover the user picked for Accept to use instead of the default one; None without one.
+    chosen_cover: ChosenCoverOut | None = None
     # Where Reject moved the file (inside the import folder's rejected area); None otherwise.
     rejected_path: str | None = None
     # The final tags Accept wrote (TrackTags field names) and the library path it moved the file

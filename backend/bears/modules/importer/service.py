@@ -18,6 +18,7 @@ from bears.core.covers import (
     download_cover,
     find_folder_cover,
     read_front_cover,
+    replace_folder_cover,
     write_folder_cover,
     write_front_cover,
 )
@@ -27,6 +28,7 @@ from bears.core.library_layout import render_library_path
 from bears.core.navidrome_client import NavidromeClient
 from bears.core.settings_store import get_setting
 from bears.core.tags import TrackTags, UnsupportedTagFormatError, pid_impact, write_tags
+from bears.modules.importer import chosen_cover
 from bears.modules.importer.candidate_sources import get_candidate_sources
 from bears.modules.importer.existing_album import (
     annotate_existing_album,
@@ -38,6 +40,8 @@ from bears.modules.importer.models import PendingImport
 from bears.modules.importer.rejected_area import RETENTION, mark_rejected_now, rejected_location
 from bears.modules.importer.schemas import (
     AcceptRequest,
+    ChooseCoverRequest,
+    ChosenCoverOut,
     LibraryTargetOut,
     LibraryTargetRequest,
     PendingImportOut,
@@ -94,6 +98,11 @@ def _to_out(pending: PendingImport, layout_template: str) -> PendingImportOut:
         matching_step=pending.matching_step,
         existing_tags=existing_tags,
         has_embedded_cover=has_embedded_cover,
+        chosen_cover=(
+            ChosenCoverOut(source=pending.chosen_cover_source)
+            if pending.chosen_cover_source and chosen_cover.exists(pending.id)
+            else None
+        ),
         rejected_path=pending.rejected_path,
         final_tags=json.loads(pending.final_tags_json) if pending.final_tags_json else None,
         library_path=pending.library_path,
@@ -126,6 +135,101 @@ async def folder_cover(session: AsyncSession, pending_id: str, candidate_index: 
         Path(pending.source_path),
     )
     return find_folder_cover(album_dir) if album_dir is not None else None
+
+
+class ChooseCoverError(Exception):
+    """The picked cover can't become the Chosen cover: it's missing, can't be downloaded, or
+    isn't a JPEG or PNG. The message is for the user."""
+
+
+class ChooseCoverNotAllowedError(Exception):
+    """A Chosen cover was picked or cleared for an Incoming track that isn't awaiting review."""
+
+
+async def choose_cover(
+    session: AsyncSession, pending_id: str, body: ChooseCoverRequest
+) -> PendingImportOut | None:
+    """Make the picked cover the Chosen cover: fetch it, check it's a JPEG or PNG, and store it
+    in Bears' data folder, so a bad pick fails now rather than at Accept."""
+    pending = await _reviewable(session, pending_id)
+    if pending is None:
+        return None
+    image, source = await _picked_cover(session, pending, body)
+    chosen_cover.store(pending.id, image)
+    pending.chosen_cover_source = source
+    await session.commit()
+    return _to_out(pending, await _layout_template(session))
+
+
+async def clear_chosen_cover(session: AsyncSession, pending_id: str) -> PendingImportOut | None:
+    """Use default: forget the Chosen cover, so Accept goes back to the Cover art mode's rules."""
+    pending = await _reviewable(session, pending_id)
+    if pending is None:
+        return None
+    chosen_cover.remove(pending.id)
+    pending.chosen_cover_source = None
+    await session.commit()
+    return _to_out(pending, await _layout_template(session))
+
+
+async def _reviewable(session: AsyncSession, pending_id: str) -> PendingImport | None:
+    pending = await session.get(PendingImport, pending_id)
+    if pending is not None and pending.status != IncomingStatus.NEEDS_REVIEW:
+        raise ChooseCoverNotAllowedError(
+            f"the cover can only be changed while awaiting review (status is '{pending.status}')"
+        )
+    return pending
+
+
+async def _picked_cover(
+    session: AsyncSession, pending: PendingImport, body: ChooseCoverRequest
+) -> tuple[CoverImage, str]:
+    """The image a pick refers to, checked, and the source it's recorded under."""
+    if body.kind == "embedded":
+        try:
+            embedded = read_front_cover(Path(pending.source_path))
+        except UnsupportedTagFormatError:
+            embedded = None
+        if embedded is None:
+            raise ChooseCoverError("This file has no embedded cover.")
+        return _checked(embedded.data), "embedded"
+
+    if body.kind == "url":
+        if not body.url or not body.url.startswith(("http://", "https://")):
+            raise ChooseCoverError("The cover link must start with http:// or https://.")
+        return await _downloaded(body.url), body.source or "url"
+
+    candidates = json.loads(pending.candidates_json)
+    if body.candidate_index is None or not (0 <= body.candidate_index < len(candidates)):
+        raise ChooseCoverError(f"candidate_index {body.candidate_index} out of range")
+    candidate = TrackCandidate.model_validate(candidates[body.candidate_index])
+    if body.kind == "folder":
+        path = await folder_cover(session, pending.id, body.candidate_index)
+        if path is None:
+            raise ChooseCoverError("This album has no cover file.")
+        try:
+            data = path.read_bytes()
+        except OSError as exc:
+            raise ChooseCoverError(f"Couldn't read the album's cover file ({exc}).") from exc
+        return _checked(data), "folder"
+    if not candidate.cover_url:
+        raise ChooseCoverError("This match has no cover.")
+    return await _downloaded(candidate.cover_url), candidate.source
+
+
+def _checked(data: bytes) -> CoverImage:
+    try:
+        return CoverImage.from_bytes(data)
+    except UnsupportedImageError as exc:
+        raise ChooseCoverError("That cover isn't a JPEG or PNG image.") from exc
+
+
+async def _downloaded(url: str) -> CoverImage:
+    try:
+        return await download_cover(url)
+    except CoverDownloadError as exc:
+        message = str(exc)
+        raise ChooseCoverError(message[:1].upper() + message[1:] + ".") from exc
 
 
 async def list_pending(session: AsyncSession, status: str | None = None) -> list[PendingImportOut]:
@@ -364,6 +468,7 @@ async def accept_pending(
         source_path,
         target_path.parent,
         _selected_candidate(pending, body).get("cover_url"),
+        chosen_cover.load(pending.id) if pending.chosen_cover_source else None,
     )
     atomic_move(source_path, target_path)
 
@@ -372,7 +477,9 @@ async def accept_pending(
     pending.final_tags_json = json.dumps(final_tags.as_dict())
     pending.library_path = str(target_path)
     pending.handled_at = datetime.now(UTC)
+    pending.chosen_cover_source = None
     await session.commit()
+    chosen_cover.remove(pending.id)
 
     try:
         await NavidromeClient().start_scan()
@@ -385,21 +492,32 @@ async def accept_pending(
 
 
 async def _apply_cover(
-    session: AsyncSession, path: Path, album_dir: Path, candidate_cover_url: str | None
+    session: AsyncSession,
+    path: Path,
+    album_dir: Path,
+    candidate_cover_url: str | None,
+    chosen: CoverImage | None,
 ) -> str | None:
     """Give the track the cover Accept promises (GLOSSARY.md, Cover art), before it's moved to
-    `path` in `album_dir`. Returns a warning for the user when that didn't work out; a cover
-    problem never stops Accept. Pictures aren't in any Navidrome PID expression, so this can't
-    change the track's PID."""
+    `path` in `album_dir`: the Chosen cover when there is one, else the Cover art mode's default.
+    Returns a warning for the user when that didn't work out; a cover problem never stops
+    Accept. Pictures aren't in any Navidrome PID expression, so this can't change the track's
+    PID."""
     if await get_setting(session, "library.cover_art_mode") == "file":
-        return await _apply_folder_cover(path, album_dir, candidate_cover_url)
-    return await _apply_embedded_cover(path, candidate_cover_url)
+        return await _apply_folder_cover(path, album_dir, candidate_cover_url, chosen)
+    return await _apply_embedded_cover(path, candidate_cover_url, chosen)
 
 
-async def _apply_embedded_cover(path: Path, candidate_cover_url: str | None) -> str | None:
-    """Embedded mode: an existing Embedded cover is kept; a missing one is filled from the
-    selected Candidate's cover. A Folder cover is never touched."""
+async def _apply_embedded_cover(
+    path: Path, candidate_cover_url: str | None, chosen: CoverImage | None
+) -> str | None:
+    """Embedded mode: a Chosen cover replaces the front cover (other pictures stay). Without
+    one, an existing Embedded cover is kept and a missing one is filled from the selected
+    Candidate's cover. A Folder cover is never touched."""
     try:
+        if chosen is not None:
+            write_front_cover(path, chosen)
+            return None
         if read_front_cover(path) is not None or not candidate_cover_url:
             return None
         image = await download_cover(candidate_cover_url)
@@ -414,12 +532,21 @@ async def _apply_embedded_cover(path: Path, candidate_cover_url: str | None) -> 
 
 
 async def _apply_folder_cover(
-    path: Path, album_dir: Path, candidate_cover_url: str | None
+    path: Path, album_dir: Path, candidate_cover_url: str | None, chosen: CoverImage | None
 ) -> str | None:
-    """File mode: an existing Folder cover is kept; otherwise `cover.<ext>` is written from the
+    """File mode: a Chosen cover becomes the album's only Folder cover, replacing any there.
+    Without one, an existing Folder cover is kept; otherwise `cover.<ext>` is written from the
     selected Candidate's cover, else from the file's Embedded cover. Then every embedded picture
     is cleared, but only once the album has a Folder cover (or there was no art at all), so art
     is never lost."""
+    if chosen is not None:
+        try:
+            replace_folder_cover(album_dir, chosen)
+        except OSError as exc:
+            logger.warning("album cover for %s not replaced", path, exc_info=True)
+            return f"Couldn't replace the album cover ({exc}). The embedded cover was kept."
+        return _clear_embedded(path)
+
     warning = None
     if find_folder_cover(album_dir) is None:
         try:
@@ -452,6 +579,11 @@ async def _apply_folder_cover(
                 logger.warning("folder cover for %s not written", path, exc_info=True)
                 kept = " The embedded cover was kept." if embedded is not None else ""
                 return f"Couldn't write the folder cover ({exc}).{kept}"
+    return _clear_embedded(path) or warning
+
+
+def _clear_embedded(path: Path) -> str | None:
+    """File mode's last step: clear every embedded picture. Returns a warning if that failed."""
     try:
         clear_pictures(path)
     except UnsupportedTagFormatError:
@@ -459,4 +591,4 @@ async def _apply_folder_cover(
     except Exception as exc:
         logger.warning("embedded pictures in %s not cleared", path, exc_info=True)
         return f"The embedded cover couldn't be cleared ({exc})."
-    return warning
+    return None

@@ -9,16 +9,19 @@ from bears.config import settings
 from bears.core.covers import read_front_cover
 from bears.core.db import get_session
 from bears.core.tags import UnsupportedTagFormatError
-from bears.modules.importer import service
+from bears.modules.importer import chosen_cover, service
 from bears.modules.importer.models import PendingImport
 from bears.modules.importer.schemas import (
     AcceptRequest,
+    ChooseCoverRequest,
     LibraryTargetOut,
     LibraryTargetRequest,
     PendingImportOut,
     SearchRequest,
 )
 from bears.modules.importer.service import (
+    ChooseCoverError,
+    ChooseCoverNotAllowedError,
     PidCollisionError,
     RejectNotAllowedError,
     RetryNotAllowedError,
@@ -216,3 +219,49 @@ async def get_folder_cover(
         raise HTTPException(status_code=404, detail="no folder cover")
     media_type = mimetypes.guess_type(path.name)[0] or "application/octet-stream"
     return FileResponse(path, media_type=media_type)
+
+
+@router.put("/pending/{pending_id}/chosen-cover")
+async def choose_cover(
+    pending_id: str, body: ChooseCoverRequest, session: AsyncSession = Depends(get_session)
+) -> PendingImportOut:
+    """Pick the Chosen cover. It's fetched and checked right away: 422 with a message for the
+    user when it can't be used."""
+    try:
+        result = await service.choose_cover(session, pending_id, body)
+    except ChooseCoverError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    except ChooseCoverNotAllowedError as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
+    if result is None:
+        raise HTTPException(status_code=404, detail="Incoming track not found")
+    return result
+
+
+@router.delete("/pending/{pending_id}/chosen-cover")
+async def clear_chosen_cover(
+    pending_id: str, session: AsyncSession = Depends(get_session)
+) -> PendingImportOut:
+    """Use default: drop the Chosen cover."""
+    try:
+        result = await service.clear_chosen_cover(session, pending_id)
+    except ChooseCoverNotAllowedError as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
+    if result is None:
+        raise HTTPException(status_code=404, detail="Incoming track not found")
+    return result
+
+
+@router.get("/pending/{pending_id}/chosen-cover")
+async def get_chosen_cover(
+    pending_id: str, session: AsyncSession = Depends(get_session)
+) -> Response:
+    """The stored Chosen cover; 404 when there is none. The stored file is found by the row's
+    id, never by the raw request path."""
+    pending = await session.get(PendingImport, pending_id)
+    if pending is None:
+        raise HTTPException(status_code=404, detail="Incoming track not found")
+    image = chosen_cover.load(pending.id)
+    if image is None:
+        raise HTTPException(status_code=404, detail="no chosen cover")
+    return Response(content=image.data, media_type=image.mime)

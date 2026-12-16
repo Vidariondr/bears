@@ -205,22 +205,35 @@ FOLDER_COVER_STEMS = ("cover", "folder", "front")
 _FOLDER_COVER_EXTENSIONS = {".jpg", ".jpeg", ".png", ".gif", ".webp", ".bmp"}
 
 
-def find_folder_cover(album_dir: Path) -> Path | None:
-    """The album folder's Folder cover (the one Navidrome would show), or None when it has none
-    or doesn't exist yet. Any image format counts here: Bears only writes JPEG/PNG, but it must
-    still notice someone else's `folder.webp`."""
+def _folder_cover_files(album_dir: Path) -> list[Path]:
+    """Every Folder cover file in the album folder, the one Navidrome shows first."""
     if not album_dir.is_dir():
-        return None
+        return []
     images = sorted(
         path
         for path in album_dir.iterdir()
         if path.suffix.lower() in _FOLDER_COVER_EXTENSIONS and path.is_file()
     )
-    for stem in FOLDER_COVER_STEMS:
-        for path in images:
-            if path.stem.lower() == stem:
-                return path
-    return None
+    return [path for stem in FOLDER_COVER_STEMS for path in images if path.stem.lower() == stem]
+
+
+def find_folder_cover(album_dir: Path) -> Path | None:
+    """The album folder's Folder cover (the one Navidrome would show), or None when it has none
+    or doesn't exist yet. Any image format counts here: Bears only writes JPEG/PNG, but it must
+    still notice someone else's `folder.webp`."""
+    files = _folder_cover_files(album_dir)
+    return files[0] if files else None
+
+
+def replace_folder_cover(album_dir: Path, image: CoverImage) -> Path:
+    """Make `image` the album's only Folder cover: write `cover.<ext>`, then remove every other
+    Folder cover file (`folder.webp`, `Front.png`, an old `cover.jpg`, ...), so Navidrome can't
+    keep showing one of those. The old ones go only once the new one is in place."""
+    path = write_folder_cover(album_dir, image)
+    for other in _folder_cover_files(album_dir):
+        if other.name != path.name:
+            other.unlink(missing_ok=True)
+    return path
 
 
 def write_folder_cover(album_dir: Path, image: CoverImage) -> Path:

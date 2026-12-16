@@ -1,0 +1,152 @@
+"""HTTP seam: the Chosen cover (GLOSSARY.md). Picking a cover downloads and checks it at once and
+stores it in Bears' data folder; it survives selecting another Candidate until Use default, and
+Accept puts it in place of the Embedded cover (embedded mode) or the album's Folder cover (file
+mode). The stored image goes away on Accept and once the track is purged."""
+
+from bears.core.covers import CoverImage, read_front_cover
+from bears.tests.core.picture_helpers import add_back_cover, back_covers
+from bears.tests.modules.importer.covers.scene import (
+    ALBUM,
+    BACK,
+    EXISTING,
+    FOLDER,
+    FROM_DEEZER,
+    TARGET,
+    accept,
+    album_files,
+)
+
+CHOSEN = "/api/importer/pending/p1/chosen-cover"
+
+
+async def _choose(client, **body):
+    return await client.put(CHOSEN, json=body)
+
+
+async def test_picking_a_candidates_cover_makes_it_the_chosen_cover(client, incoming, covers):
+    await incoming()
+
+    response = await _choose(client, kind="candidate", candidate_index=1)
+
+    assert response.status_code == 200
+    assert response.json()["chosen_cover"] == {"source": "deezer"}
+    listed = (await client.get("/api/importer/pending")).json()
+    assert listed[0]["chosen_cover"] == {"source": "deezer"}
+    served = await client.get(CHOSEN)
+    assert served.status_code == 200
+    assert served.headers["content-type"] == "image/jpeg"
+    assert served.content == FROM_DEEZER
+
+
+async def test_a_cover_that_is_not_jpeg_or_png_fails_when_picked(client, incoming, covers):
+    served, _ = covers
+    served["https://covers.test/itunes.jpg"] = b"GIF89a not welcome"
+    await incoming()
+
+    response = await _choose(client, kind="candidate", candidate_index=0)
+
+    assert response.status_code == 422
+    assert "JPEG or PNG" in response.json()["detail"]
+    listed = (await client.get("/api/importer/pending")).json()
+    assert listed[0]["chosen_cover"] is None
+    assert (await client.get(CHOSEN)).status_code == 404
+
+
+async def test_a_dead_cover_link_fails_when_picked(client, incoming, covers):
+    await incoming()
+
+    response = await _choose(client, kind="url", url="https://covers.test/gone.jpg", source="url")
+
+    assert response.status_code == 422
+    assert "couldn't download" in response.json()["detail"].lower()
+
+
+async def test_the_current_embedded_and_folder_covers_can_be_picked(
+    client, incoming, library_dir, covers
+):
+    album = library_dir.joinpath(*ALBUM)
+    album.mkdir(parents=True)
+    (album / "folder.jpg").write_bytes(FOLDER)
+    await incoming(embedded=EXISTING)
+
+    embedded = await _choose(client, kind="embedded")
+    assert embedded.json()["chosen_cover"] == {"source": "embedded"}
+    assert (await client.get(CHOSEN)).content == EXISTING
+
+    folder = await _choose(client, kind="folder", candidate_index=0)
+    assert folder.json()["chosen_cover"] == {"source": "folder"}
+    assert (await client.get(CHOSEN)).content == FOLDER
+
+
+async def test_missing_embedded_or_folder_covers_cannot_be_picked(client, incoming, covers):
+    await incoming()
+
+    assert (await _choose(client, kind="embedded")).status_code == 422
+    assert (await _choose(client, kind="folder", candidate_index=0)).status_code == 422
+
+
+async def test_a_failed_pick_keeps_the_earlier_chosen_cover(client, incoming, covers):
+    await incoming()
+    await _choose(client, kind="candidate", candidate_index=1)
+
+    await _choose(client, kind="url", url="https://covers.test/gone.jpg")
+
+    assert (await client.get("/api/importer/pending/p1")).json()["chosen_cover"] == {
+        "source": "deezer"
+    }
+    assert (await client.get(CHOSEN)).content == FROM_DEEZER
+
+
+async def test_use_default_clears_the_chosen_cover(client, incoming, state_dir, covers):
+    await incoming()
+    await _choose(client, kind="candidate", candidate_index=1)
+
+    response = await client.delete(CHOSEN)
+
+    assert response.status_code == 200
+    assert response.json()["chosen_cover"] is None
+    assert (await client.get(CHOSEN)).status_code == 404
+    assert [p for p in state_dir.rglob("*") if p.is_file()] == []
+
+
+# --- Accept with a Chosen cover --------------------------------------------------------------
+
+
+async def test_embedded_mode_replaces_only_the_front_cover_with_the_chosen_one(
+    client, incoming, library_dir, state_dir, covers
+):
+    source = await incoming(embedded=EXISTING)
+    add_back_cover(source, BACK)
+    await _choose(client, kind="candidate", candidate_index=1)
+
+    response = await accept(client, candidate_index=0)
+
+    assert response.status_code == 200
+    assert response.json()["cover_warning"] is None
+    track = library_dir.joinpath(*TARGET)
+    assert read_front_cover(track) == CoverImage.from_bytes(FROM_DEEZER)
+    assert back_covers(track) == [BACK]
+    assert [p for p in state_dir.rglob("*") if p.is_file()] == []
+
+
+async def test_file_mode_replaces_the_album_cover_with_the_chosen_one(
+    client, incoming, library_dir, state_dir, covers, file_mode
+):
+    album = library_dir.joinpath(*ALBUM)
+    album.mkdir(parents=True)
+    (album / "folder.webp").write_bytes(b"RIFF....WEBP someone else's cover")
+    (album / "01 - Debaser.mp3").write_bytes(b"audio")
+    source = await incoming(embedded=EXISTING)
+    add_back_cover(source, BACK)
+    await _choose(client, kind="candidate", candidate_index=1)
+
+    response = await accept(client, candidate_index=0)
+
+    assert response.status_code == 200
+    assert response.json()["cover_warning"] is None
+    assert album_files(library_dir) == {"cover.jpg", "01 - Debaser.mp3", TARGET[-1]}
+    assert (album / "cover.jpg").read_bytes() == FROM_DEEZER
+    track = library_dir.joinpath(*TARGET)
+    assert read_front_cover(track) is None
+    assert back_covers(track) == []
+    assert [p for p in state_dir.rglob("*") if p.is_file()] == []
