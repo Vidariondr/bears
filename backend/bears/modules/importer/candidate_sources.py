@@ -98,13 +98,6 @@ def _rank_confidence(rank: int) -> float:
     return 0.5 - 0.01 * rank
 
 
-def _itunes_high_res(artwork_url: str | None) -> str | None:
-    """iTunes only returns small artwork URLs, but the size is in the path: ask for 1200×1200."""
-    if not artwork_url:
-        return None
-    return artwork_url.replace("/100x100bb.", "/1200x1200bb.")
-
-
 class ItunesSource(CandidateSource):
     name = "iTunes"
 
@@ -125,7 +118,7 @@ class ItunesSource(CandidateSource):
                 track=item.get("trackNumber"),
                 disc=item.get("discNumber"),
                 year=_parse_year(item.get("releaseDate")),
-                cover_url=_itunes_high_res(item.get("artworkUrl100")),
+                cover_url=itunes_api.high_res_artwork_url(item.get("artworkUrl100")),
             )
             for rank, item in enumerate((response.get("results") or [])[:limit])
         ]

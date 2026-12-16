@@ -57,6 +57,22 @@ class ChooseCoverRequest(BaseModel):
     source: str | None = None
 
 
+class CoverSearchResult(BaseModel):
+    """One album cover a cover search found. `source` names where it came from ("itunes",
+    "deezer", "coverartarchive") and becomes the Chosen cover's source when it's picked."""
+
+    source: str
+    url: str
+    artist: str | None = None
+    album: str | None = None
+
+
+class CoverSearchOut(BaseModel):
+    results: list[CoverSearchResult]
+    # The names of the cover search sources that failed, so the modal can say so.
+    failed: list[str]
+
+
 class PendingImportOut(BaseModel):
     id: str
     source_path: str

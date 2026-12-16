@@ -9,11 +9,12 @@ from bears.config import settings
 from bears.core.covers import MAX_COVER_BYTES, read_front_cover
 from bears.core.db import get_session
 from bears.core.tags import UnsupportedTagFormatError
-from bears.modules.importer import chosen_cover, service
+from bears.modules.importer import chosen_cover, cover_search, service
 from bears.modules.importer.models import PendingImport
 from bears.modules.importer.schemas import (
     AcceptRequest,
     ChooseCoverRequest,
+    CoverSearchOut,
     LibraryTargetOut,
     LibraryTargetRequest,
     PendingImportOut,
@@ -219,6 +220,13 @@ async def get_folder_cover(
         raise HTTPException(status_code=404, detail="no folder cover")
     media_type = mimetypes.guess_type(path.name)[0] or "application/octet-stream"
     return FileResponse(path, media_type=media_type)
+
+
+@router.get("/cover-search")
+async def search_covers(q: str) -> CoverSearchOut:
+    """Album covers from every cover search source; the ones that failed are named in `failed`
+    rather than failing the search."""
+    return await cover_search.cover_search(q)
 
 
 @router.put("/pending/{pending_id}/chosen-cover")

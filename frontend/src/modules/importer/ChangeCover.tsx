@@ -5,11 +5,11 @@ import {
   clearChosenCover,
   folderCoverUrl,
   pendingCoverUrl,
-  type CoverPick,
   type PendingImport,
 } from './api'
-import { CoverArt } from './CoverArt'
 import { coverSourceLabel } from './CoverPreview'
+import { CoverSearch } from './CoverSearch'
+import { CoverTile, TILE, type Tile } from './CoverTile'
 import { CoverUploadOrLink } from './CoverUploadOrLink'
 import { DIALOG_CLASS, useBackdropClose } from './dialog'
 import { errorDetail } from './ReviewPanel'
@@ -21,19 +21,6 @@ type Props = {
   candidateIndex: number
   /** A pick or "Use default" changed the Chosen cover; the page swaps in the updated track. */
   onTrackUpdated: (track: PendingImport) => void
-}
-
-type Tile = {
-  key: string
-  /** Where the cover comes from, e.g. "Embedded" or "From iTunes". */
-  label: string
-  /** A second line, e.g. the album a Candidate's cover belongs to. */
-  detail?: string | null
-  /** Null for an empty tile (no such cover), which can't be picked. */
-  url: string | null
-  pick: CoverPick | null
-  /** Says why an empty tile is empty. */
-  emptyText?: string
 }
 
 function tilesFor(track: PendingImport, candidateIndex: number): Tile[] {
@@ -70,10 +57,16 @@ function tilesFor(track: PendingImport, candidateIndex: number): Tile[] {
   return tiles
 }
 
+/** The cover search's starting query: the selected Candidate's album artist and album. */
+function coverSearchQuery(track: PendingImport, candidateIndex: number): string {
+  const selected = track.candidates[candidateIndex]
+  return [selected?.album_artist ?? selected?.artist, selected?.album].filter(Boolean).join(' ')
+}
+
 /**
  * "Change cover" button and its modal: one tile per cover the user can pick (the file's Embedded
- * cover, the album's Folder cover, every Candidate's cover) plus "Use default", then an upload
- * drop zone and an image link box. Picking one makes
+ * cover, the album's Folder cover, every Candidate's cover), "Use default", an upload drop zone
+ * and an image link box, and a cover search whose results are tiles too. Picking one makes
  * it the Chosen cover; the server downloads and checks it there and then, so a bad image fails
  * here rather than at Accept.
  */
@@ -149,50 +142,16 @@ export function ChangeCover({ track, candidateIndex, onTrackUpdated }: Props) {
               </li>
             </ul>
             <CoverUploadOrLink trackId={track.id} busyKey={busyKey} disabled={busy} run={run} />
+            <CoverSearch
+              key={`${track.id}:${coverSearchQuery(track, candidateIndex)}`}
+              initialQuery={coverSearchQuery(track, candidateIndex)}
+              busyKey={busyKey}
+              onPick={(key, pick) => run(key, () => chooseCover(track.id, pick))}
+            />
           </div>
         </dialog>,
         document.body,
       )}
     </>
-  )
-}
-
-const TILE =
-  'flex h-full w-full flex-col gap-1 rounded border border-line p-2 text-left hover:bg-fg/5 disabled:opacity-50 disabled:hover:bg-transparent aria-pressed:border-accent aria-pressed:ring-1 aria-pressed:ring-accent'
-
-/** One pickable cover: the image, where it comes from, and its resolution once loaded. */
-function CoverTile({
-  tile,
-  busy,
-  disabled,
-  onPick,
-}: {
-  tile: Tile
-  busy: boolean
-  disabled: boolean
-  onPick: (pick: CoverPick) => void
-}) {
-  const [measured, setMeasured] = useState<{ url: string; size: string } | null>(null)
-  const resolution = measured && measured.url === tile.url ? measured.size : null
-  const pick = tile.pick
-  return (
-    <button
-      type="button"
-      disabled={disabled || pick === null}
-      onClick={() => pick && onPick(pick)}
-      data-cover-tile={tile.key}
-      className={TILE}
-    >
-      <CoverArt
-        url={tile.url}
-        size="lg"
-        onLoad={(width, height) => tile.url && setMeasured({ url: tile.url, size: `${width}×${height}` })}
-      />
-      <span className="truncate text-sm font-semibold">{tile.label}</span>
-      {tile.detail && <span className="truncate text-xs text-muted">{tile.detail}</span>}
-      <span className="text-xs text-muted">
-        {busy ? 'Checking…' : tile.url ? (resolution ?? '…') : tile.emptyText}
-      </span>
-    </button>
   )
 }

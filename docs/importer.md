@@ -68,9 +68,9 @@ steps, endpoints, the 409 / `force` collision rule, the Reject area and its 7-da
 - **Change cover** (a button beside the band's cover, while awaiting review) opens a modal of
   tiles, each with its source and resolution: the file's Embedded cover, the selected
   Candidate's album Folder cover (empty tiles when there is none, or the album is new), every
-  Candidate's cover (one tile per distinct image), and "Use default"; below them, an upload drop
-  zone (or "Choose file…") and an image link box. Picking any of them makes it the
-  **Chosen cover**: `PUT /pending/{id}/chosen-cover` with `kind` `embedded`, `folder` or
+  Candidate's cover (one tile per distinct image), "Use default", an upload drop zone (or
+  "Choose file…"), an image link box, and cover search results (see below). Picking any of them
+  makes it the **Chosen cover**: `PUT /pending/{id}/chosen-cover` with `kind` `embedded`, `folder` or
   `candidate` (plus `candidate_index`), or `url` (plus `url` and a `source` label; for cover
   search and the link box, which sends `source` `url`). An upload is
   `PUT /pending/{id}/chosen-cover/upload`, multipart field `file`, recorded as source `upload`;
@@ -90,6 +90,18 @@ steps, endpoints, the 409 / `force` collision rule, the Reject area and its 7-da
   embedded pictures are cleared as usual. The band's caption says so: "will replace embedded"
   (or "will embed"), or "will replace album cover" since it changes the cover of every track in
   the album.
+- **Cover search** sits under the modal's tiles: a search box pre-filled with the selected
+  Candidate's album artist and album, editable, searched on demand (never on open). `GET
+  /api/importer/cover-search?q=` asks every cover search source at once (`cover_search.py`):
+  iTunes album search (artwork rewritten to `1200x1200bb`), Deezer album search (`cover_xl`),
+  and a MusicBrainz release search pointing at the Cover Art Archive's 1200px front cover, one
+  per release group (`/release-group/{id}/front-1200`, so every edition collapses into one
+  tile; a release without a group falls back to its own release cover). Up to 8 covers per
+  source; no API keys. A source that fails is named in the answer's `failed` list and the modal
+  says "Couldn't search X just now" under the others' results. Picking a result is a `url`
+  pick whose `source` is `itunes`, `deezer` or `coverartarchive`. A Cover Art Archive tile may
+  show the no-cover placeholder when that release group has no art. Tests and the smoke check
+  swap the sources with `set_cover_search_sources`.
 - The stored Chosen cover is deleted on Accept. Reject keeps it, since Undo can bring the track
   back; the watcher deletes it once the rejected file is purged, or the track goes missing.
 - Candidate covers are high-res: iTunes artwork URLs are rewritten to `1200x1200bb`, Deezer uses
