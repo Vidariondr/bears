@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useState } from 'react'
 
 type Props = {
   url?: string | null
@@ -10,8 +10,11 @@ type Props = {
 }
 
 export function CoverArt({ url, size = 'md', onLoad, onBroken }: Props) {
-  const [broken, setBroken] = useState(false)
-  useEffect(() => setBroken(false), [url])
+  // Remembers which URL failed rather than a flag reset by an effect: an image that fails fast
+  // (a cached 404, a bad data URI) can error before an effect would run, and the reset would
+  // then bring the broken image back.
+  const [brokenUrl, setBrokenUrl] = useState<string | null>(null)
+  const broken = url != null && url === brokenUrl
   const box = size === 'sm' ? 'h-9 w-9' : 'h-12 w-12'
   if (!url || broken) {
     // No cover: a faint record (grooves + label) instead of text, so it reads as "no art" at a
@@ -35,7 +38,7 @@ export function CoverArt({ url, size = 'md', onLoad, onBroken }: Props) {
       src={url}
       onLoad={(e) => onLoad?.(e.currentTarget.naturalWidth, e.currentTarget.naturalHeight)}
       onError={() => {
-        setBroken(true)
+        setBrokenUrl(url)
         onBroken?.()
       }}
       alt="cover art"

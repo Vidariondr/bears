@@ -154,6 +154,17 @@ def check_flows(run: SmokeRun, browser: Browser, library_dir: Path) -> None:
         importer.candidates.nth(0).click()
         expect(importer.row(scenario.JUNK_FILENAME.title)).to_have_count(1)
 
+        run.step("a cover that fails to load shows the placeholder")
+        search.fill("no art")
+        search.press("Enter")
+        coverless = importer.candidates.filter(has_text="Coverless Song")
+        coverless.click()
+        # Buttons hide their children from the accessibility tree, so find the placeholder by label.
+        placeholder = '[aria-label="No cover art"]'
+        for where in (coverless, importer.band, importer.selected_row):
+            expect(where.locator(placeholder)).to_be_visible()
+        importer.candidates.nth(0).click()
+
         run.step("no match found")
         importer.select(scenario.NO_MATCH)
         expect(importer.detail.get_by_text("No match found", exact=True)).to_be_visible()

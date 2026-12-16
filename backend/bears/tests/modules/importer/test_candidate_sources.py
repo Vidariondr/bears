@@ -140,6 +140,17 @@ async def test_musicbrainz_maps_score_and_fields():
     assert (top.artist, top.album) == ("Pixies", "Doolittle")
     assert top.musicbrainz_trackid == "mb-track-1"
     assert top.musicbrainz_albumid == "mb-album-1"
+    assert top.cover_url == "https://coverartarchive.org/release/mb-album-1/front-1200"
+
+
+async def test_musicbrainz_recording_without_a_release_has_no_cover():
+    async def _reply(_query: str, _limit: int) -> dict:
+        return {"recordings": [{"id": "mb-track-1", "title": "Demo", "score": 80, "releases": []}]}
+
+    [candidate] = await MusicBrainzSource(fetch=_reply).search("demo", 5)
+
+    assert candidate.musicbrainz_albumid is None
+    assert candidate.cover_url is None
 
 
 async def test_musicbrainz_failure_returns_empty():
@@ -207,6 +218,7 @@ async def test_acoustid_identifies_best_result_with_musicbrainz_album(acoustid_k
     )
     assert top.musicbrainz_trackid == "mb-track-1"
     assert top.musicbrainz_albumid == "mb-album-1"
+    assert top.cover_url == "https://coverartarchive.org/release/mb-album-1/front-1200"
 
 
 async def test_acoustid_unconfigured_runs_no_steps_and_returns_empty(monkeypatch):
@@ -258,6 +270,7 @@ async def test_acoustid_keeps_candidate_when_musicbrainz_follow_up_fails(acousti
     assert len(candidates) == 1
     assert candidates[0].album == "Doolittle"  # from the AcoustID release group
     assert candidates[0].musicbrainz_albumid is None
+    assert candidates[0].cover_url is None
 
 
 async def test_search_only_source_identifies_nothing():

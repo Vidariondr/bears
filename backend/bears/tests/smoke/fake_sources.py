@@ -10,7 +10,9 @@ The rules:
   containing "voice memo" gets none, so an untagged "voice memo …" file ends up with **no match
   found**.
 - **Manual search** (the review page's search box): any text gets the same two Candidates,
-  "Searched Song" and "Another Searched Song" by "Search Result Band".
+  "Searched Song" and "Another Searched Song" by "Search Result Band". A query containing "no art"
+  instead gets one Candidate, "Coverless Song", whose cover fails to load (like a Cover Art Archive
+  release with no art), so the "no cover" placeholder must take its place.
 
 So a tagged track ends up with two Candidates (its own tags first, then the weak search hit)
 whose covers differ, and an untagged one with a junk filename gets only the weak search hit
@@ -66,6 +68,10 @@ async def fetch_cover(url: str) -> bytes:
     if not url.startswith(prefix):
         raise RuntimeError(f"the smoke check never fetches real URLs: {url}")
     return base64.b64decode(url.removeprefix(prefix))
+
+
+# Not an image, so the browser fails to load it, without a network request.
+BROKEN_COVER = "data:image/png;base64,bm90IGFuIGltYWdl"
 
 
 class FakeIdentify(CandidateSource):
@@ -129,11 +135,23 @@ MANUAL_SEARCH_RESULTS = (
     ),
 )
 
+COVERLESS_RESULT = TrackCandidate(
+    source="fake-manual-search",
+    confidence=0.6,
+    title="Coverless Song",
+    artist="Search Result Band",
+    album="Bare Album",
+    album_artist="Search Result Band",
+    cover_url=BROKEN_COVER,
+)
+
 
 class FakeManualSearch(CandidateSource):
     name = "fake manual search"
 
     async def _search(self, query: str, limit: int, on_step: StepCallback) -> list[TrackCandidate]:
+        if "no art" in query.lower():
+            return [COVERLESS_RESULT.model_copy()][:limit]
         return [c.model_copy() for c in MANUAL_SEARCH_RESULTS[:limit]]
 
 

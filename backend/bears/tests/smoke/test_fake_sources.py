@@ -6,7 +6,7 @@ import pytest
 from bears.core.tags import TrackTags, write_tags
 from bears.modules.importer.candidate_sources import set_candidate_sources
 from bears.modules.importer.matcher import gather_candidates
-from bears.tests.smoke.fake_sources import smoke_candidate_sources
+from bears.tests.smoke.fake_sources import BROKEN_COVER, smoke_candidate_sources
 
 FALLBACK_SOURCES = {"tags-only", "filename"}
 
@@ -68,3 +68,11 @@ async def test_voice_memo_gets_no_match(audio_file, tmp_path):
     path = audio_file("mp3", tmp_path / "voice memo 0042.mp3")
 
     assert real_matches(await gather_candidates(path)) == []
+
+
+async def test_manual_search_for_no_art_gets_one_candidate_whose_cover_fails_to_load():
+    results = []
+    for source in smoke_candidate_sources().manual_search:
+        results.extend(await source.search("Something with no art", 10))
+
+    assert [(c.title, c.cover_url) for c in results] == [("Coverless Song", BROKEN_COVER)]

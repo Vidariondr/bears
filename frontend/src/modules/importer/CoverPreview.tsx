@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useState } from 'react'
 import { pendingCoverUrl, type PendingImport, type TrackCandidate } from './api'
 import { CoverArt } from './CoverArt'
 
@@ -40,7 +40,6 @@ export function useCoverPreview(track: PendingImport, candidate: TrackCandidate 
   const outcome = coverOutcome(track, candidate)
   const [measured, setMeasured] = useState<{ url: string; size: string } | null>(null)
   const [brokenUrl, setBrokenUrl] = useState<string | null>(null)
-  useEffect(() => setBrokenUrl(null), [outcome.url])
 
   const url = outcome.url
   const broken = url !== null && brokenUrl === url
