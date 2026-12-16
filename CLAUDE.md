@@ -79,6 +79,14 @@ player. How it works: `backend/bears/tests/smoke/__main__.py`.
 - Verified: `uv run pytest`, `pnpm build`, `scripts/smoke-check`, and by hand in a browser
   against real downloads/Navidrome.
 
+**In progress — cover art (issue 07)**: all six tickets in `.scratch/cover-art/issues/` are
+built and merged on the integration branch `cover-art` (not yet merged to `main`). A two-axis
+code review ran; a fix-up agent was working on its findings on branch `cover-art-review`
+(worktree under `.claude/worktrees/`). Findings: `.scratch/cover-art/review-findings.md`. Resume by
+checking `git log cover-art..cover-art-review`, finishing the fixes, merging into `cover-art`,
+setting each ticket's Status to `resolved`, then merging `cover-art` to `main` and removing the
+agent worktrees (`git worktree list`).
+
 **Next step**: continue improving `importer` based on real-world testing (the user sets up the
 test environment by hand; issue 10 is wontfix), before moving on to
 `tag_editor`. The user exercises it by hand against a real Navidrome instance and reports back

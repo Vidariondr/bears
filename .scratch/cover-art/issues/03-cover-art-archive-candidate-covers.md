@@ -6,8 +6,8 @@
 
 **Blocked by:** None (can start immediately)
 
-**Status:** ready-for-agent
+**Status:** resolved
 
-- [ ] MusicBrainz and AcoustID Candidates with a release id carry a Cover Art Archive front-cover URL (a large size, not a thumbnail)
-- [ ] Candidates without a release id, or releases with no art, still show the "no cover" placeholder without console errors
-- [ ] Tests use fakes; nothing hits the network
+- [x] MusicBrainz and AcoustID Candidates with a release id carry a Cover Art Archive front-cover URL (a large size, not a thumbnail)
+- [x] Candidates without a release id, or releases with no art, still show the "no cover" placeholder without console errors
+- [x] Tests use fakes; nothing hits the network
