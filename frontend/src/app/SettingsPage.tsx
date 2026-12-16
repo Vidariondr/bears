@@ -4,9 +4,20 @@ import { errorDetail } from '../shared/errorDetail'
 
 const LAYOUT_FIELDS = ['album_artist', 'album', 'track', 'title', 'ext']
 
+// Cover art mode (GLOSSARY.md): where Bears keeps cover art.
+const COVER_ART_MODES = [
+  { value: 'embedded', label: 'Embedded', hint: 'A cover inside each file.' },
+  {
+    value: 'file',
+    label: 'Folder cover',
+    hint: 'One cover.jpg or cover.png per album folder; covers inside the files are cleared.',
+  },
+]
+
 export default function SettingsPage() {
   const [settings, setSettings] = useState<Record<string, string> | null>(null)
   const [layoutTemplate, setLayoutTemplate] = useState('')
+  const [coverArtMode, setCoverArtMode] = useState('embedded')
   const [saving, setSaving] = useState(false)
   const [savedAt, setSavedAt] = useState<number | null>(null)
   const [loadError, setLoadError] = useState<string | null>(null)
@@ -21,6 +32,7 @@ export default function SettingsPage() {
         if (cancelled) return
         setSettings(data)
         setLayoutTemplate(data['library.layout_template'] ?? '')
+        setCoverArtMode(data['library.cover_art_mode'] ?? 'embedded')
       })
       .catch((err) => {
         if (!cancelled) setLoadError(errorDetail(err))
@@ -40,8 +52,11 @@ export default function SettingsPage() {
     setSavedAt(null)
     setSaveError(null)
     try {
-      const updated = await apiPut<Record<string, string>>('/settings/library.layout_template', {
+      await apiPut<Record<string, string>>('/settings/library.layout_template', {
         value: layoutTemplate,
+      })
+      const updated = await apiPut<Record<string, string>>('/settings/library.cover_art_mode', {
+        value: coverArtMode,
       })
       setSettings(updated)
       setSavedAt(Date.now())
@@ -106,6 +121,35 @@ export default function SettingsPage() {
               </p>
             </div>
           </div>
+
+          <fieldset
+            aria-labelledby="cover-art-label"
+            className="grid gap-x-6 gap-y-2 border-t border-line px-4 py-4 md:grid-cols-[13rem_minmax(0,1fr)]">
+            <div className="space-y-1">
+              <p id="cover-art-label" className="block text-sm font-semibold">
+                Cover art
+              </p>
+              <p className="text-xs text-muted">Where accepted tracks keep their cover.</p>
+            </div>
+            <div className="min-w-0 space-y-2">
+              {COVER_ART_MODES.map((mode) => (
+                <label key={mode.value} className="flex items-start gap-2 text-sm">
+                  <input
+                    type="radio"
+                    name="cover-art-mode"
+                    value={mode.value}
+                    checked={coverArtMode === mode.value}
+                    onChange={() => setCoverArtMode(mode.value)}
+                    className="mt-1 accent-accent"
+                  />
+                  <span>
+                    <span className="font-semibold">{mode.label}</span>
+                    <span className="block text-xs text-muted">{mode.hint}</span>
+                  </span>
+                </label>
+              ))}
+            </div>
+          </fieldset>
 
           <div className="flex items-center justify-end gap-3 border-t border-line px-4 py-2">
             {saveError !== null && (

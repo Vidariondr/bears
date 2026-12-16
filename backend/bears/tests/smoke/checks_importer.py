@@ -7,7 +7,9 @@ from pathlib import Path
 
 from playwright.sync_api import Browser, Route, expect
 
+from bears.core.covers import read_front_cover
 from bears.tests.smoke import scenario
+from bears.tests.smoke.fake_sources import IDENTIFY_COVER_PNG
 from bears.tests.smoke.harness import SmokeRun
 from bears.tests.smoke.importer_page import ImporterPage
 
@@ -94,10 +96,12 @@ def check_flows(run: SmokeRun, browser: Browser, library_dir: Path) -> None:
 
         run.step("switch Candidate")
         importer.select(scenario.PLAIN_ACCEPT)
+        expect(importer.cover_caption).to_have_text("From fake-identify · 600×600 · will embed")
         band_cover = importer.band.locator("img").first
         before = band_cover.get_attribute("src")
         importer.candidates.nth(1).click()
         expect(importer.candidates.nth(1)).to_have_attribute("aria-pressed", "true")
+        expect(importer.cover_caption).to_have_text("From fake-search · 300×300 · will embed")
         after = band_cover.get_attribute("src")
         run.check(before != after, "the band's cover follows the chosen Candidate", pg)
         # The row's title follows the Candidate too, so find it by the one still selected.
@@ -178,8 +182,10 @@ def check_flows(run: SmokeRun, browser: Browser, library_dir: Path) -> None:
         importer.detail.get_by_role("button", name="Cancel").click()
         expect(importer.action("Accept")).to_be_visible()
 
-        run.step("Accept into an Existing album")
+        run.step("Accept into an Existing album, keeping the file's Embedded cover")
         importer.select(scenario.EXISTING_ALBUM)
+        size = scenario.EMBEDDED_COVER_SIZE
+        expect(importer.cover_caption).to_have_text(f"Embedded · {size}×{size} · kept")
         expect(importer.detail.get_by_text("Adds to Waveforms (1 track already)")).to_be_visible()
         importer.action("Accept").click()
         importer.gone(scenario.EXISTING_ALBUM.title)
@@ -216,10 +222,22 @@ def check_flows(run: SmokeRun, browser: Browser, library_dir: Path) -> None:
         pg.keyboard.press("Escape")
         expect(importer.dialog).to_be_hidden()
 
-        run.step("plain Accept")
+        run.step("plain Accept embeds the Candidate's cover")
         importer.select(scenario.PLAIN_ACCEPT)
         importer.action("Accept").click()
         importer.gone(scenario.PLAIN_ACCEPT.title)
+        accepted = library_dir / "Sine Collective" / "Test Tones" / "01 - Four Forty.mp3"
+        cover = read_front_cover(accepted) if accepted.is_file() else None
+        run.check(
+            cover is not None and cover.data == IDENTIFY_COVER_PNG,
+            "the accepted file has the Candidate's cover embedded",
+            pg,
+        )
+        run.check(
+            pg.get_by_role("status").filter(has_text="without a cover").count() == 0,
+            "no cover warning after a good Accept",
+            pg,
+        )
 
         run.step("Edit manually → Save & Accept")
         importer.select(scenario.REJECT_THEN_EDIT)

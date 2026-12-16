@@ -11,7 +11,8 @@ type Props = {
   selectedCandidate: number
   onSelectCandidate: (index: number) => void
   onTrackUpdated: (track: PendingImport) => void
-  onHandled: () => void
+  /** Accepted or rejected; `warning` is something the user should still hear about. */
+  onHandled: (warning?: string | null) => void
 }
 
 /** Everything about the selected Incoming track: the header band, then a body per state. */
@@ -32,7 +33,8 @@ export function DetailPanel({ track, selectedCandidate, onSelectCandidate, onTra
     <div className="min-w-0 rounded border border-line">
       <DetailBand
         track={track}
-        coverUrl={track.candidates[selectedCandidate]?.cover_url}
+        candidate={track.candidates[selectedCandidate]}
+        showCoverCaption={state === 'awaiting_review'}
         onSlots={{ band: setBand, actions: setActions, notices: setNotices }}
       />
 

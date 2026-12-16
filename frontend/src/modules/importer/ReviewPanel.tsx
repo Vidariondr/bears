@@ -28,8 +28,9 @@ type Props = {
   onSelectCandidate: (index: number) => void
   /** A search appended Candidates; the page swaps in the updated Incoming track. */
   onTrackUpdated: (track: PendingImport) => void
-  /** The Incoming track was accepted or rejected; the page advances to the next one. */
-  onHandled: () => void
+  /** The Incoming track was accepted or rejected; the page advances to the next one. `warning`
+   * is something the user should still hear about (e.g. it went in without its cover). */
+  onHandled: (warning?: string | null) => void
 }
 
 // FastAPI errors come back as `{"detail": "..."}`; fall back to the raw text.
@@ -72,9 +73,9 @@ export function ReviewPanel({ track, slots, selectedIndex, onSelectCandidate, on
     setBusy(true)
     setError(null)
     try {
-      await acceptPending(track.id, candidateIndex, { ...opts, force })
+      const accepted = await acceptPending(track.id, candidateIndex, { ...opts, force })
       setConflict(null)
-      onHandled()
+      onHandled(accepted.cover_warning)
     } catch (err) {
       if (err instanceof ApiError && err.status === 409 && !force) {
         setConflict({ reason: errorDetail(err), opts })

@@ -16,6 +16,8 @@ class ImporterPage:
         self.rows = incoming_list.locator("li button")
         self.selected_row = incoming_list.locator("[aria-current=true]")
         self.band = pg.locator("section header")
+        # "Embedded · 700×700 · kept": the cover Accept will produce.
+        self.cover_caption = self.band.locator("[data-cover-caption]")
         self.detail = self.band.locator("xpath=..")
         self.candidates = pg.locator("section button[aria-pressed]")
         self.dialog = pg.locator("dialog")

@@ -10,7 +10,9 @@ import subprocess
 from dataclasses import dataclass
 from pathlib import Path
 
+from bears.core.covers import CoverImage, write_front_cover
 from bears.core.tags import TrackTags, write_tags
+from bears.tests.smoke.fake_sources import solid_png
 
 LONG_ARTIST = (
     "The Extraordinarily Long-Winded Philharmonic Orchestra and Choir of Somewhere Far Away"
@@ -28,6 +30,8 @@ class Track:
     tags: TrackTags | None = None
     # An untagged track has no tag to show, so the list shows its best Candidate's title: this.
     list_title_if_untagged: str | None = None
+    # PNG bytes to embed as the file's Embedded cover.
+    embedded_cover: bytes | None = None
 
     @property
     def title(self) -> str:
@@ -46,13 +50,16 @@ LIBRARY_TRACK = Track(
 
 # A byte-for-byte copy of LIBRARY_TRACK: already in library → Replace anyway.
 ALREADY_IN_LIBRARY = Track("The Oscillators - Pure Tone.mp3", 440, LIBRARY_TRACK.tags)
-# Joins LIBRARY_TRACK's album as track 2: Existing album.
+# Joins LIBRARY_TRACK's album as track 2: Existing album. Has its own Embedded cover, which
+# Accept keeps.
+EMBEDDED_COVER_SIZE = 700
 EXISTING_ALBUM = Track(
     "The Oscillators - Square Deal.flac",
     494,
     TrackTags(title="Square Deal", artist="The Oscillators", album="Waveforms", track=2),
+    embedded_cover=solid_png((0x8E, 0x6C, 0x8A), EMBEDDED_COVER_SIZE),
 )
-# Plain Accept; also switch Candidate and playback.
+# Plain Accept, which embeds its Candidate's cover; also switch Candidate and playback.
 PLAIN_ACCEPT = Track(
     "Sine Collective - Four Forty.mp3",
     523,
@@ -111,6 +118,8 @@ def _make(track: Track, dest: Path) -> None:
     _tone(track.frequency, dest)
     if track.tags is not None:
         write_tags(dest, track.tags)
+    if track.embedded_cover is not None:
+        write_front_cover(dest, CoverImage.from_bytes(track.embedded_cover))
 
 
 def generate(import_dir: Path, library_dir: Path) -> None:

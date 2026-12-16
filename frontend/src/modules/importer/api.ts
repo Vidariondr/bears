@@ -35,6 +35,9 @@ export type PendingImport = {
   error: string | null
   matching_step: string | null
   existing_tags: Record<string, string | number>
+  /** Whether the file has an Embedded cover (served at `pendingCoverUrl`); only checked while it
+   * awaits review. */
+  has_embedded_cover: boolean
   /** Where Reject moved the file (the import folder's rejected area); null otherwise. */
   rejected_path: string | null
   /** The final tags Accept wrote (Candidate field names); null unless accepted, or if not recorded. */
@@ -43,6 +46,8 @@ export type PendingImport = {
   library_path: string | null
   /** When it was accepted/rejected; null while in flight or if not recorded. */
   handled_at: string | null
+  /** Only on Accept's response: why the track went in without the cover it should have had. */
+  cover_warning?: string | null
   created_at: string
   updated_at: string
 }
@@ -112,6 +117,11 @@ export function rescanImportFolder(): Promise<{ status: string }> {
 /** URL the player streams an Incoming track from (supports range requests for seeking). */
 export function pendingAudioUrl(id: string): string {
   return `/api/importer/pending/${encodeURIComponent(id)}/audio`
+}
+
+/** URL of an Incoming track's current Embedded cover (only when `has_embedded_cover`). */
+export function pendingCoverUrl(id: string): string {
+  return `/api/importer/pending/${encodeURIComponent(id)}/cover`
 }
 
 /** Where Accept would put an Incoming track, and whether that replaces a library track. */

@@ -1,6 +1,15 @@
 import { useEffect, useState } from 'react'
 
-export function CoverArt({ url, size = 'md' }: { url?: string | null; size?: 'sm' | 'md' }) {
+type Props = {
+  url?: string | null
+  size?: 'sm' | 'md'
+  /** The image loaded; gets its natural size (the cover's real resolution). */
+  onLoad?: (width: number, height: number) => void
+  /** The image failed to load, so the no-cover placeholder shows instead. */
+  onBroken?: () => void
+}
+
+export function CoverArt({ url, size = 'md', onLoad, onBroken }: Props) {
   const [broken, setBroken] = useState(false)
   useEffect(() => setBroken(false), [url])
   const box = size === 'sm' ? 'h-9 w-9' : 'h-12 w-12'
@@ -24,7 +33,11 @@ export function CoverArt({ url, size = 'md' }: { url?: string | null; size?: 'sm
   return (
     <img
       src={url}
-      onError={() => setBroken(true)}
+      onLoad={(e) => onLoad?.(e.currentTarget.naturalWidth, e.currentTarget.naturalHeight)}
+      onError={() => {
+        setBroken(true)
+        onBroken?.()
+      }}
       alt="cover art"
       className={`${box} shrink-0 rounded object-cover`}
     />
