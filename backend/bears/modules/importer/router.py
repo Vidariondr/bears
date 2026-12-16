@@ -1,3 +1,4 @@
+import mimetypes
 from pathlib import Path
 
 from fastapi import APIRouter, Depends, HTTPException, Request
@@ -199,3 +200,19 @@ async def get_embedded_cover(
     if cover is None:
         raise HTTPException(status_code=404, detail="no embedded cover")
     return Response(content=cover.data, media_type=cover.mime)
+
+
+@router.get("/pending/{pending_id}/folder-cover")
+async def get_folder_cover(
+    pending_id: str, candidate_index: int, session: AsyncSession = Depends(get_session)
+) -> FileResponse:
+    """The Folder cover of the album the given Candidate would add the track to; 404 when that
+    album is new or has none. The path comes from the library layout, never the request."""
+    try:
+        path = await service.folder_cover(session, pending_id, candidate_index)
+    except LookupError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    if path is None:
+        raise HTTPException(status_code=404, detail="no folder cover")
+    media_type = mimetypes.guess_type(path.name)[0] or "application/octet-stream"
+    return FileResponse(path, media_type=media_type)

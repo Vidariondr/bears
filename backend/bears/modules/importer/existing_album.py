@@ -11,6 +11,7 @@ import re
 from pathlib import Path
 from typing import Any
 
+from bears.core.covers import find_folder_cover
 from bears.core.library_layout import render_library_path
 from bears.core.tags import TrackTags, UnsupportedTagFormatError, read_tags
 from bears.modules.importer.matcher import AUDIO_EXTENSIONS
@@ -86,7 +87,8 @@ def album_tracks(album_dir: Path) -> list[ExistingAlbumTrack]:
 def annotate_existing_album(
     candidates: list[TrackCandidate], library_dir: Path, template: str, source_path: Path
 ) -> None:
-    """Set each Candidate's Existing album fields in place. Never reorders the list."""
+    """Set each Candidate's Existing album fields (and its album's Folder cover) in place. Never
+    reorders the list."""
     for candidate in candidates:
         album_dir = existing_album_dir(library_dir, template, candidate, source_path)
         tracks = album_tracks(album_dir) if album_dir is not None else None
@@ -94,6 +96,8 @@ def annotate_existing_album(
         candidate.existing_album_track_count = len(tracks) if tracks is not None else None
         candidate.existing_album_tracks = tracks
         candidate.track_number_taken = tracks is not None and track_number_taken(candidate, tracks)
+        folder_cover = find_folder_cover(album_dir) if album_dir is not None else None
+        candidate.folder_cover = folder_cover.name if folder_cover is not None else None
 
 
 def track_number_taken(candidate: TrackCandidate, tracks: list[ExistingAlbumTrack]) -> bool:

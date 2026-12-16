@@ -33,6 +33,9 @@ class TrackCandidate(BaseModel):
     # Both computed at serve time; None/False when the Candidate doesn't add to an Existing album.
     existing_album_tracks: list[ExistingAlbumTrack] | None = None
     track_number_taken: bool = False
+    # The file name of the Existing album's Folder cover (GET .../folder-cover serves it), which
+    # Navidrome shows before any Embedded cover; None for a new album or one without a cover file.
+    folder_cover: str | None = None
 
 
 class PendingImportOut(BaseModel):

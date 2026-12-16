@@ -28,7 +28,11 @@ from bears.core.navidrome_client import NavidromeClient
 from bears.core.settings_store import get_setting
 from bears.core.tags import TrackTags, UnsupportedTagFormatError, pid_impact, write_tags
 from bears.modules.importer.candidate_sources import get_candidate_sources
-from bears.modules.importer.existing_album import annotate_existing_album, layout_tags
+from bears.modules.importer.existing_album import (
+    annotate_existing_album,
+    existing_album_dir,
+    layout_tags,
+)
 from bears.modules.importer.matcher import dedupe_merge, read_existing_tags
 from bears.modules.importer.models import PendingImport
 from bears.modules.importer.rejected_area import RETENTION, mark_rejected_now, rejected_location
@@ -104,6 +108,24 @@ def _has_embedded_cover(path: Path) -> bool:
         return read_front_cover(path) is not None
     except UnsupportedTagFormatError:
         return False
+
+
+async def folder_cover(session: AsyncSession, pending_id: str, candidate_index: int) -> Path | None:
+    """The Folder cover of the album the Candidate would add the Incoming track to, or None when
+    that album is new or has none. Raises LookupError for an unknown track or Candidate."""
+    pending = await session.get(PendingImport, pending_id)
+    if pending is None:
+        raise LookupError("Incoming track not found")
+    candidates = json.loads(pending.candidates_json)
+    if not (0 <= candidate_index < len(candidates)):
+        raise LookupError(f"candidate_index {candidate_index} out of range")
+    album_dir = existing_album_dir(
+        settings.library_dir,
+        await _layout_template(session),
+        TrackCandidate.model_validate(candidates[candidate_index]),
+        Path(pending.source_path),
+    )
+    return find_folder_cover(album_dir) if album_dir is not None else None
 
 
 async def list_pending(session: AsyncSession, status: str | None = None) -> list[PendingImportOut]:

@@ -389,3 +389,40 @@ async def test_embedded_mode_never_touches_a_folder_cover(client, incoming, libr
     assert response.status_code == 200
     assert (album / "cover.jpg").read_bytes() == FOLDER
     assert read_front_cover(library_dir.joinpath(*TARGET)) == CoverImage.from_bytes(FROM_ITUNES)
+
+
+# --- The album's current Folder cover --------------------------------------------------------
+
+
+async def test_a_candidates_album_folder_cover_is_listed_and_served(
+    client, incoming, library_dir, covers
+):
+    album = library_dir.joinpath(*ALBUM)
+    album.mkdir(parents=True)
+    (album / "Front.jpg").write_bytes(FOLDER)
+    (album / "01 - Debaser.mp3").write_bytes(b"audio")
+    await incoming()
+
+    listed = (await client.get("/api/importer/pending")).json()
+    response = await client.get("/api/importer/pending/p1/folder-cover?candidate_index=1")
+
+    assert listed[0]["candidates"][1]["folder_cover"] == "Front.jpg"
+    assert response.status_code == 200
+    assert response.headers["content-type"] == "image/jpeg"
+    assert response.content == FOLDER
+
+
+async def test_a_new_album_or_one_without_a_cover_file_has_no_folder_cover(
+    client, incoming, library_dir, covers
+):
+    await incoming()
+
+    listed = (await client.get("/api/importer/pending")).json()
+    response = await client.get("/api/importer/pending/p1/folder-cover?candidate_index=0")
+
+    assert listed[0]["candidates"][0]["folder_cover"] is None
+    assert response.status_code == 404
+
+    library_dir.joinpath(*ALBUM).mkdir(parents=True)
+    listed = (await client.get("/api/importer/pending")).json()
+    assert listed[0]["candidates"][0]["folder_cover"] is None
