@@ -64,7 +64,9 @@ async def client(maker, library_dir):
             yield s
 
     app.dependency_overrides[get_session] = _session
-    async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://test") as c:
+    async with httpx.AsyncClient(
+        transport=httpx.ASGITransport(app=app), base_url="http://test"
+    ) as c:
         yield c
 
 
@@ -107,7 +109,9 @@ async def test_accept_records_the_edited_tags_and_the_library_path(client, incom
     assert body["handled_at"] is not None
 
 
-async def test_accept_records_the_path_rendered_from_a_custom_layout_template(client, maker, incoming, library_dir):
+async def test_accept_records_the_path_rendered_from_a_custom_layout_template(
+    client, maker, incoming, library_dir
+):
     async with maker() as s:
         await set_setting(s, "library.layout_template", "{artist}/{year} - {album}/{title}.{ext}")
         await s.commit()
@@ -129,16 +133,36 @@ async def test_recently_handled_lists_accepted_tracks_with_their_details(client,
     assert handled[0]["library_path"].endswith("03 - Wave of Mutilation (UK Surf).mp3")
 
 
-async def test_recently_handled_includes_older_accepted_rows_without_details_newest_first(client, maker, incoming):
+async def test_recently_handled_includes_older_accepted_rows_without_details_newest_first(
+    client, maker, incoming
+):
     now = datetime.now(UTC)
     async with maker() as s:
         # Accepted before Accept recorded anything: no handled_at, final tags or library path.
-        s.add(PendingImport(id="legacy", source_path="/import/legacy.mp3", status="accepted",
-                            updated_at=now - timedelta(days=2)))
-        s.add(PendingImport(id="ancient", source_path="/import/ancient.mp3", status="accepted",
-                            updated_at=now - timedelta(days=9)))
-        s.add(PendingImport(id="rej", source_path="/import/rej.mp3", status="rejected",
-                            handled_at=now - timedelta(days=1)))
+        s.add(
+            PendingImport(
+                id="legacy",
+                source_path="/import/legacy.mp3",
+                status="accepted",
+                updated_at=now - timedelta(days=2),
+            )
+        )
+        s.add(
+            PendingImport(
+                id="ancient",
+                source_path="/import/ancient.mp3",
+                status="accepted",
+                updated_at=now - timedelta(days=9),
+            )
+        )
+        s.add(
+            PendingImport(
+                id="rej",
+                source_path="/import/rej.mp3",
+                status="rejected",
+                handled_at=now - timedelta(days=1),
+            )
+        )
         await s.commit()
     await _accept_with_edit(client)
 

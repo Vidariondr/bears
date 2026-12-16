@@ -181,7 +181,9 @@ def acoustid_key(monkeypatch):
 
 async def test_acoustid_identifies_best_result_with_musicbrainz_album(acoustid_key):
     source = AcoustidSource(
-        lookup_fingerprint=_acoustid_reply, lookup_recording=_recording_reply, fingerprint_file=_fingerprint
+        lookup_fingerprint=_acoustid_reply,
+        lookup_recording=_recording_reply,
+        fingerprint_file=_fingerprint,
     )
     steps = _Steps()
 
@@ -205,7 +207,9 @@ async def test_acoustid_identifies_best_result_with_musicbrainz_album(acoustid_k
 async def test_acoustid_unconfigured_runs_no_steps_and_returns_empty(monkeypatch):
     monkeypatch.setattr(candidate_sources.settings, "acoustid_api_key", "")
     source = AcoustidSource(
-        lookup_fingerprint=_acoustid_reply, lookup_recording=_recording_reply, fingerprint_file=_fingerprint
+        lookup_fingerprint=_acoustid_reply,
+        lookup_recording=_recording_reply,
+        fingerprint_file=_fingerprint,
     )
     steps = _Steps()
 
@@ -215,7 +219,9 @@ async def test_acoustid_unconfigured_runs_no_steps_and_returns_empty(monkeypatch
 
 async def test_acoustid_lookup_failure_returns_empty(acoustid_key):
     source = AcoustidSource(
-        lookup_fingerprint=_network_down, lookup_recording=_recording_reply, fingerprint_file=_fingerprint
+        lookup_fingerprint=_network_down,
+        lookup_recording=_recording_reply,
+        fingerprint_file=_fingerprint,
     )
     assert await source.identify(Path("track.mp3")) == []
 
@@ -225,7 +231,9 @@ async def test_acoustid_fingerprint_failure_returns_empty_before_lookup(acoustid
         raise RuntimeError("fpcalc missing")
 
     source = AcoustidSource(
-        lookup_fingerprint=_acoustid_reply, lookup_recording=_recording_reply, fingerprint_file=_broken
+        lookup_fingerprint=_acoustid_reply,
+        lookup_recording=_recording_reply,
+        fingerprint_file=_broken,
     )
     steps = _Steps()
 
@@ -235,7 +243,9 @@ async def test_acoustid_fingerprint_failure_returns_empty_before_lookup(acoustid
 
 async def test_acoustid_keeps_candidate_when_musicbrainz_follow_up_fails(acoustid_key):
     source = AcoustidSource(
-        lookup_fingerprint=_acoustid_reply, lookup_recording=_network_down, fingerprint_file=_fingerprint
+        lookup_fingerprint=_acoustid_reply,
+        lookup_recording=_network_down,
+        fingerprint_file=_fingerprint,
     )
 
     candidates = await source.identify(Path("track.mp3"))

@@ -35,7 +35,9 @@ class FakeCandidateSource(CandidateSource):
         if not hold:
             self.release.set()
 
-    async def _run(self, on_step: StepCallback, results: list[TrackCandidate]) -> list[TrackCandidate]:
+    async def _run(
+        self, on_step: StepCallback, results: list[TrackCandidate]
+    ) -> list[TrackCandidate]:
         for step in self.steps:
             await on_step(step)
         self.entered.set()

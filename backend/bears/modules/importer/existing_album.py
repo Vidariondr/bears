@@ -43,7 +43,9 @@ def existing_album_dir(
     if not candidate.album_artist or not candidate.album:
         return None
     try:
-        target = render_library_path(library_dir, template, layout_tags(candidate.model_dump(), source_path))
+        target = render_library_path(
+            library_dir, template, layout_tags(candidate.model_dump(), source_path)
+        )
     except (KeyError, ValueError, IndexError):
         # A template referencing an unknown field, or rendering outside the library, has no
         # meaningful album folder; accept will surface the real error.
@@ -70,7 +72,9 @@ def album_tracks(album_dir: Path) -> list[ExistingAlbumTrack]:
         tracks.append(
             ExistingAlbumTrack(
                 disc=tags.disc,
-                track=tags.track if tags.track is not None else (int(leading.group(1)) if leading else None),
+                track=tags.track
+                if tags.track is not None
+                else (int(leading.group(1)) if leading else None),
                 title=tags.title or path.stem,
                 filename=path.name,
             )

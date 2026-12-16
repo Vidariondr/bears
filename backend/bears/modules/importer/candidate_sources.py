@@ -56,7 +56,9 @@ class CandidateSource:
 
     name = "candidate source"
 
-    async def search(self, query: str, limit: int, on_step: StepCallback = no_step) -> list[TrackCandidate]:
+    async def search(
+        self, query: str, limit: int, on_step: StepCallback = no_step
+    ) -> list[TrackCandidate]:
         try:
             return await self._search(query, limit, _guard_steps(on_step))
         except _StepReportFailed as exc:

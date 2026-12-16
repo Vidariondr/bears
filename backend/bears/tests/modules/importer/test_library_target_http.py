@@ -76,7 +76,9 @@ async def client(maker, library_dir):
             yield s
 
     app.dependency_overrides[get_session] = _session
-    async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://test") as c:
+    async with httpx.AsyncClient(
+        transport=httpx.ASGITransport(app=app), base_url="http://test"
+    ) as c:
         yield c
 
 
@@ -109,7 +111,9 @@ async def _check(client, **body):
     return await client.post("/api/importer/pending/p1/library-target", json=body)
 
 
-async def test_no_collision_reports_the_target_path_and_no_existing_file(client, incoming, library_track, library_dir):
+async def test_no_collision_reports_the_target_path_and_no_existing_file(
+    client, incoming, library_track, library_dir
+):
     response = await _check(client, candidate_index=0)
 
     assert response.status_code == 200
@@ -150,19 +154,25 @@ async def test_override_tags_move_the_target(client, incoming, library_track, li
     response = await _check(client, candidate_index=1, tags_override={"album": "Bossanova"})
 
     body = response.json()
-    assert body["target_path"] == str(library_dir / "Pixies" / "Bossanova" / "03 - Wave of Mutilation.mp3")
+    assert body["target_path"] == str(
+        library_dir / "Pixies" / "Bossanova" / "03 - Wave of Mutilation.mp3"
+    )
     assert body["exists"] is False
 
 
 async def test_check_writes_and_moves_nothing(client, incoming, library_track):
-    await _check(client, candidate_index=1, tags_override={"musicbrainz_trackid": OTHER_MB_TRACK_ID})
+    await _check(
+        client, candidate_index=1, tags_override={"musicbrainz_trackid": OTHER_MB_TRACK_ID}
+    )
 
     assert incoming.exists()
     assert read_tags(incoming).title == "Old Title"
     assert read_tags(library_track) == LIBRARY_TAGS
 
 
-async def test_accept_without_force_still_conflicts_and_force_replaces(client, incoming, library_track):
+async def test_accept_without_force_still_conflicts_and_force_replaces(
+    client, incoming, library_track
+):
     body = {"candidate_index": 1, "tags_override": {"musicbrainz_trackid": OTHER_MB_TRACK_ID}}
 
     conflict = await client.post("/api/importer/pending/p1/accept", json=body)
@@ -189,7 +199,9 @@ async def test_unknown_incoming_track_is_not_found(client):
     assert response.json()["detail"] == "Incoming track not found"
 
 
-async def test_accept_on_a_pid_safe_collision_still_needs_confirmation(client, incoming, library_track):
+async def test_accept_on_a_pid_safe_collision_still_needs_confirmation(
+    client, incoming, library_track
+):
     # Year isn't part of the default track PID expression, so the PID is safe, but a library
     # track is still being replaced: Accept must not do that without force.
     body = {"candidate_index": 1, "tags_override": {"year": 1989}}
@@ -236,7 +248,9 @@ async def test_unreadable_library_file_gives_an_unknown_pid_verdict(client, inco
     assert incoming.exists()
 
 
-async def test_handled_tracks_are_served_without_existing_album_details(client, incoming, library_track):
+async def test_handled_tracks_are_served_without_existing_album_details(
+    client, incoming, library_track
+):
     # After Accept the Candidate's album folder exists, but a handled row is no longer being
     # reviewed, so it isn't annotated with Existing album details (no library folder reads).
     await client.post("/api/importer/pending/p1/accept", json={"candidate_index": 1, "force": True})

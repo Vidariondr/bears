@@ -58,7 +58,9 @@ async def _seed_pending(
 
     target_path = tmp_path / "library" / "Pixies" / "Doolittle" / "03 - Wave of Mutilation.mp3"
     audio_file("mp3", target_path)
-    write_tags(target_path, library_tags or TrackTags(title="Old Title", album="Doolittle", track=3))
+    write_tags(
+        target_path, library_tags or TrackTags(title="Old Title", album="Doolittle", track=3)
+    )
 
     candidate = {
         "source": "tags-only",
@@ -82,7 +84,9 @@ async def _seed_pending(
     return source_path, target_path
 
 
-async def test_get_pending_includes_existing_tags_from_source_file(monkeypatch, tmp_path, session, audio_file):
+async def test_get_pending_includes_existing_tags_from_source_file(
+    monkeypatch, tmp_path, session, audio_file
+):
     await _seed_pending(session, tmp_path, monkeypatch, audio_file)
 
     result = await service.get_pending(session, "p1")
@@ -90,7 +94,9 @@ async def test_get_pending_includes_existing_tags_from_source_file(monkeypatch, 
     assert result.existing_tags == {"title": "Old Title"}
 
 
-async def test_accept_pending_blocks_on_pid_collision_without_force(monkeypatch, tmp_path, session, audio_file):
+async def test_accept_pending_blocks_on_pid_collision_without_force(
+    monkeypatch, tmp_path, session, audio_file
+):
     source_path, target_path = await _seed_pending(session, tmp_path, monkeypatch, audio_file)
 
     with pytest.raises(PidCollisionError):
@@ -105,7 +111,9 @@ async def test_accept_pending_blocks_on_pid_collision_without_force(monkeypatch,
 async def test_accept_pending_proceeds_with_force(monkeypatch, tmp_path, session, audio_file):
     source_path, target_path = await _seed_pending(session, tmp_path, monkeypatch, audio_file)
 
-    result = await service.accept_pending(session, "p1", AcceptRequest(candidate_index=0, force=True))
+    result = await service.accept_pending(
+        session, "p1", AcceptRequest(candidate_index=0, force=True)
+    )
 
     assert result.status == "accepted"
     assert not source_path.exists()
@@ -116,7 +124,9 @@ async def test_search_candidates_appends_without_disturbing_existing_index(
     monkeypatch, tmp_path, session, audio_file, candidate_sources
 ):
     await _seed_pending(session, tmp_path, monkeypatch, audio_file)
-    new_match = service.TrackCandidate(source="itunes", confidence=0.5, title="New Match", artist="New Artist")
+    new_match = service.TrackCandidate(
+        source="itunes", confidence=0.5, title="New Match", artist="New Artist"
+    )
     itunes = FakeCandidateSource(search_results=[new_match])
     candidate_sources(manual_search=[itunes, FakeCandidateSource(), FakeCandidateSource(fail=True)])
 
@@ -125,11 +135,15 @@ async def test_search_candidates_appends_without_disturbing_existing_index(
     assert itunes.queries == ["new match"]
 
     assert len(result.candidates) == 2
-    assert result.candidates[0].title == "Wave of Mutilation"  # original candidate_index=0 still valid
+    assert (
+        result.candidates[0].title == "Wave of Mutilation"
+    )  # original candidate_index=0 still valid
     assert result.candidates[1].title == "New Match"
 
 
-async def test_accept_writes_the_candidate_tags_and_moves_into_the_library(monkeypatch, tmp_path, session, audio_file):
+async def test_accept_writes_the_candidate_tags_and_moves_into_the_library(
+    monkeypatch, tmp_path, session, audio_file
+):
     monkeypatch.setattr(service.settings, "library_dir", tmp_path / "library")
     source_path = audio_file("flac", tmp_path / "import" / "track.flac")
     target_path = tmp_path / "library" / "Pixies" / "Doolittle" / "03 - Wave of Mutilation.flac"
@@ -204,7 +218,9 @@ async def test_reimport_changing_only_the_title_of_a_musicbrainz_tagged_track_is
 
     # The library path is rendered from the final tags, so pin it to the existing file to
     # simulate a re-import that lands on it with a corrected title.
-    monkeypatch.setattr(service, "render_library_path", lambda library_dir, template, tags: target_path)
+    monkeypatch.setattr(
+        service, "render_library_path", lambda library_dir, template, tags: target_path
+    )
 
     body = AcceptRequest(candidate_index=0, tags_override={"title": "Wave of Mutilation (UK Surf)"})
 

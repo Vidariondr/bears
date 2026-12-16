@@ -16,6 +16,8 @@ class IncomingStatus(StrEnum):
 # Statuses listed in Recently handled.
 HANDLED_STATUSES = (IncomingStatus.ACCEPTED, IncomingStatus.REJECTED)
 # Statuses the watcher no longer tracks: the file is gone from (or set aside in) the import folder.
-TERMINAL_STATUSES = frozenset({IncomingStatus.ACCEPTED, IncomingStatus.REJECTED, IncomingStatus.MISSING})
+TERMINAL_STATUSES = frozenset(
+    {IncomingStatus.ACCEPTED, IncomingStatus.REJECTED, IncomingStatus.MISSING}
+)
 # Statuses Reject is allowed from.
 REJECTABLE_STATUSES = frozenset({IncomingStatus.NEEDS_REVIEW, IncomingStatus.ERROR})

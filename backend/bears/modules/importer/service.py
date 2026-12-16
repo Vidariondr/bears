@@ -63,7 +63,9 @@ def _to_out(pending: PendingImport, layout_template: str) -> PendingImportOut:
     # exist on disk any more.
     existing_tags: dict[str, Any] = {}
     if pending.status == IncomingStatus.NEEDS_REVIEW:
-        annotate_existing_album(candidates, settings.library_dir, layout_template, Path(pending.source_path))
+        annotate_existing_album(
+            candidates, settings.library_dir, layout_template, Path(pending.source_path)
+        )
         existing_tags = read_existing_tags(Path(pending.source_path)).as_dict()
     return PendingImportOut(
         id=pending.id,
@@ -102,7 +104,10 @@ async def list_recently_handled(session: AsyncSession) -> list[PendingImportOut]
         select(PendingImport)
         .where(
             PendingImport.status.in_(HANDLED_STATUSES),
-            or_(PendingImport.handled_at.is_not(None), PendingImport.status == IncomingStatus.ACCEPTED),
+            or_(
+                PendingImport.handled_at.is_not(None),
+                PendingImport.status == IncomingStatus.ACCEPTED,
+            ),
             handled_at >= cutoff,
         )
         .order_by(handled_at.desc())
@@ -168,14 +173,18 @@ async def undo_reject(session: AsyncSession, pending_id: str) -> PendingImportOu
     return _to_out(pending, await _layout_template(session))
 
 
-async def retry_pending(session: AsyncSession, pending_id: str, job_queue: JobQueue) -> PendingImportOut | None:
+async def retry_pending(
+    session: AsyncSession, pending_id: str, job_queue: JobQueue
+) -> PendingImportOut | None:
     """Re-run matching for an errored Incoming track: clears the error, puts it back to
     still-matching, and re-enqueues the match job. Refused for any other state."""
     pending = await session.get(PendingImport, pending_id)
     if pending is None:
         return None
     if pending.status != IncomingStatus.ERROR:
-        raise RetryNotAllowedError(f"only errored Incoming tracks can be retried (status is '{pending.status}')")
+        raise RetryNotAllowedError(
+            f"only errored Incoming tracks can be retried (status is '{pending.status}')"
+        )
     pending.status = IncomingStatus.SCANNING
     pending.error = None
     pending.matching_step = None
@@ -186,14 +195,19 @@ async def retry_pending(session: AsyncSession, pending_id: str, job_queue: JobQu
     return _to_out(pending, await _layout_template(session))
 
 
-async def search_candidates(session: AsyncSession, pending_id: str, query: str) -> PendingImportOut | None:
+async def search_candidates(
+    session: AsyncSession, pending_id: str, query: str
+) -> PendingImportOut | None:
     pending = await session.get(PendingImport, pending_id)
     if pending is None:
         return None
 
     existing = [TrackCandidate(**c) for c in json.loads(pending.candidates_json)]
     results = await asyncio.gather(
-        *(source.search(query, MANUAL_SEARCH_LIMIT) for source in get_candidate_sources().manual_search)
+        *(
+            source.search(query, MANUAL_SEARCH_LIMIT)
+            for source in get_candidate_sources().manual_search
+        )
     )
     new_candidates = [candidate for source_results in results for candidate in source_results]
 
@@ -247,7 +261,9 @@ async def _resolve_library_target(
     final_tags = TrackTags.from_mapping({**base, **(body.tags_override or {})})
     source_path = Path(pending.source_path)
     target_path = render_library_path(
-        settings.library_dir, await _layout_template(session), layout_tags(final_tags.as_dict(), source_path)
+        settings.library_dir,
+        await _layout_template(session),
+        layout_tags(final_tags.as_dict(), source_path),
     )
     if not target_path.exists():
         # A brand-new import has no Navidrome PID to protect.

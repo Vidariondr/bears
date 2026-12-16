@@ -9,24 +9,25 @@ Revises: 7d29b5cf2b06
 Create Date: 2026-12-13 14:00:00.000000
 
 """
+
 from collections.abc import Sequence
 
 import sqlalchemy as sa
 from alembic import op
 
-revision: str = 'b5e1f0c2d9a7'
-down_revision: str | None = '7d29b5cf2b06'
+revision: str = "b5e1f0c2d9a7"
+down_revision: str | None = "7d29b5cf2b06"
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
 
 
 def upgrade() -> None:
-    with op.batch_alter_table('pending_imports') as batch_op:
-        batch_op.add_column(sa.Column('rejected_path', sa.String(), nullable=True))
-        batch_op.add_column(sa.Column('handled_at', sa.DateTime(), nullable=True))
+    with op.batch_alter_table("pending_imports") as batch_op:
+        batch_op.add_column(sa.Column("rejected_path", sa.String(), nullable=True))
+        batch_op.add_column(sa.Column("handled_at", sa.DateTime(), nullable=True))
 
 
 def downgrade() -> None:
-    with op.batch_alter_table('pending_imports') as batch_op:
-        batch_op.drop_column('handled_at')
-        batch_op.drop_column('rejected_path')
+    with op.batch_alter_table("pending_imports") as batch_op:
+        batch_op.drop_column("handled_at")
+        batch_op.drop_column("rejected_path")

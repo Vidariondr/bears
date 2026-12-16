@@ -65,7 +65,9 @@ async def test_poll_leaves_row_alone_when_source_file_still_present(
         assert row.status == "needs_review"
 
 
-async def test_poll_does_not_touch_terminal_status_rows(monkeypatch, tmp_path, session_maker) -> None:
+async def test_poll_does_not_touch_terminal_status_rows(
+    monkeypatch, tmp_path, session_maker
+) -> None:
     monkeypatch.setattr(watcher_module, "async_session", session_maker)
     monkeypatch.setattr(watcher_module.settings, "import_dir", tmp_path)
 
@@ -130,7 +132,9 @@ async def test_files_in_the_rejected_area_are_ignored(monkeypatch, tmp_path, ses
     assert rejected.exists()
 
 
-async def test_rejected_files_older_than_7_days_are_deleted(monkeypatch, tmp_path, session_maker) -> None:
+async def test_rejected_files_older_than_7_days_are_deleted(
+    monkeypatch, tmp_path, session_maker
+) -> None:
     import os
     import time
 

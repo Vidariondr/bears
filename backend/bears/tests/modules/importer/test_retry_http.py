@@ -48,7 +48,11 @@ async def _seed(
     async with session_maker() as session:
         session.add(
             PendingImport(
-                id="p1", source_path=str(source), status=status, error=error, matching_step=matching_step
+                id="p1",
+                source_path=str(source),
+                status=status,
+                error=error,
+                matching_step=matching_step,
             )
         )
         await session.commit()
@@ -62,7 +66,13 @@ async def _drain_jobs() -> None:
 async def test_retry_on_errored_incoming_track_rematches_it(
     tmp_path, session_maker, client, candidate_sources
 ) -> None:
-    await _seed(session_maker, tmp_path, "error", "AcoustID lookup timed out", matching_step="acoustid_lookup")
+    await _seed(
+        session_maker,
+        tmp_path,
+        "error",
+        "AcoustID lookup timed out",
+        matching_step="acoustid_lookup",
+    )
     hit = TrackCandidate(source="acoustid+musicbrainz", confidence=0.9, title="Wave of Mutilation")
     candidate_sources(identify=[FakeCandidateSource(identify_results=[hit])])
 

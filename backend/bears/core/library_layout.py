@@ -11,6 +11,7 @@ from typing import Any
 
 _UNSAFE_CHARS = re.compile(r"[\\/\x00]")
 
+
 # Unicode "format" (e.g. bidi control U+202C) and "control" characters are invisible, carry no
 # filesystem meaning, and have shown up in real metadata-API responses — they don't escape
 # library_dir like path separators do, but they produce mangled, hard-to-debug filenames. Leave
@@ -37,5 +38,7 @@ def render_library_path(library_dir: Path, template: str, tags: dict[str, Any]) 
     library_dir_resolved = library_dir.resolve()
     resolved = (library_dir_resolved / rendered).resolve()
     if not resolved.is_relative_to(library_dir_resolved):
-        raise ValueError(f"rendered library path {resolved} escapes library_dir {library_dir_resolved}")
+        raise ValueError(
+            f"rendered library path {resolved} escapes library_dir {library_dir_resolved}"
+        )
     return resolved

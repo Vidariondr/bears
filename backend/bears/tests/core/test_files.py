@@ -18,7 +18,9 @@ def test_atomic_move_same_filesystem(tmp_path: Path) -> None:
     assert dst.read_bytes() == b"hello"
 
 
-def test_atomic_move_falls_back_across_devices(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+def test_atomic_move_falls_back_across_devices(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
     src = tmp_path / "src.txt"
     src.write_bytes(b"cross-device payload")
     dst = tmp_path / "nested" / "dst.txt"
@@ -42,7 +44,9 @@ def test_atomic_move_falls_back_across_devices(tmp_path: Path, monkeypatch: pyte
     assert calls["count"] == 2
 
 
-def test_atomic_move_reraises_other_oserrors(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+def test_atomic_move_reraises_other_oserrors(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
     src = tmp_path / "src.txt"
     src.write_bytes(b"data")
     dst = tmp_path / "dst.txt"

@@ -106,7 +106,9 @@ class ImportWatcher:
     async def _create_pending_import(self, path: Path) -> None:
         pending_id = str(uuid.uuid4())
         async with async_session() as session:
-            session.add(PendingImport(id=pending_id, source_path=str(path), status=IncomingStatus.SCANNING))
+            session.add(
+                PendingImport(id=pending_id, source_path=str(path), status=IncomingStatus.SCANNING)
+            )
             await session.commit()
         await self._job_queue.enqueue(
             "importer.match", {"pending_import_id": pending_id, "source_path": str(path)}

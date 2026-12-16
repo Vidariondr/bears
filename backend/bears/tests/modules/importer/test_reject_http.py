@@ -46,7 +46,9 @@ async def client(tmp_path, monkeypatch):
         )
         await s.commit()
 
-    async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://test") as c:
+    async with httpx.AsyncClient(
+        transport=httpx.ASGITransport(app=app), base_url="http://test"
+    ) as c:
         c.import_dir = import_dir  # type: ignore[attr-defined]
         c.source = source  # type: ignore[attr-defined]
         c.session_maker = maker  # type: ignore[attr-defined]
@@ -142,7 +144,11 @@ async def test_recently_handled_lists_rejections_from_the_last_7_days(client):
                 handled_at=datetime.now(UTC) - timedelta(days=8),
             )
         )
-        s.add(PendingImport(id="waiting", source_path=str(client.import_dir / "w.mp3"), status="needs_review"))
+        s.add(
+            PendingImport(
+                id="waiting", source_path=str(client.import_dir / "w.mp3"), status="needs_review"
+            )
+        )
         await s.commit()
     await client.post("/api/importer/pending/p1/reject")
 

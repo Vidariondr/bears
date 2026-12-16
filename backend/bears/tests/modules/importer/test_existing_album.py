@@ -48,7 +48,9 @@ async def client(maker, library_dir):
             yield s
 
     app.dependency_overrides[get_session] = _session
-    async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://test") as c:
+    async with httpx.AsyncClient(
+        transport=httpx.ASGITransport(app=app), base_url="http://test"
+    ) as c:
         yield c
 
 
@@ -71,7 +73,13 @@ DOOLITTLE = {
     "track": 3,
     "year": 1989,
 }
-SURFER_ROSA = {**DOOLITTLE, "source": "deezer", "confidence": 0.5, "album": "Surfer Rosa", "year": 1988}
+SURFER_ROSA = {
+    **DOOLITTLE,
+    "source": "deezer",
+    "confidence": 0.5,
+    "album": "Surfer Rosa",
+    "year": 1988,
+}
 
 
 async def _seed(maker, tmp_path, candidates):
@@ -87,7 +95,9 @@ async def _seed(maker, tmp_path, candidates):
         await s.commit()
 
 
-async def test_default_template_flags_candidate_adding_to_existing_album(client, maker, tmp_path, library_dir):
+async def test_default_template_flags_candidate_adding_to_existing_album(
+    client, maker, tmp_path, library_dir
+):
     _make_album(library_dir, "Pixies", "Doolittle")
     await _seed(maker, tmp_path, [SURFER_ROSA, DOOLITTLE])
 
@@ -146,7 +156,9 @@ async def test_manually_searched_candidates_are_flagged_and_appended_in_order(
         track=3,
         year=1989,
     )
-    candidate_sources(manual_search=[FakeCandidateSource(search_results=[hit]), FakeCandidateSource()])
+    candidate_sources(
+        manual_search=[FakeCandidateSource(search_results=[hit]), FakeCandidateSource()]
+    )
 
     response = await client.post("/api/importer/pending/p1/search", json={"query": "pixies wave"})
 
@@ -158,7 +170,9 @@ async def test_manually_searched_candidates_are_flagged_and_appended_in_order(
     assert candidates[1]["existing_album_track_count"] == 2
 
 
-async def test_candidate_without_album_never_reported_as_existing_album(client, maker, tmp_path, library_dir):
+async def test_candidate_without_album_never_reported_as_existing_album(
+    client, maker, tmp_path, library_dir
+):
     _make_album(library_dir, "Unknown Artist", "Unknown Album")
     await _seed(maker, tmp_path, [{"source": "tags-only", "confidence": 0.1, "title": "Wave"}])
 
@@ -189,7 +203,12 @@ async def test_existing_album_lists_its_tracks_with_filename_fallback(
     assert candidates[1]["existing_album_tracks"] == [
         {"disc": None, "track": 1, "title": "Debaser", "filename": "a.flac"},
         {"disc": None, "track": 5, "title": "Hey", "filename": "b.flac"},
-        {"disc": None, "track": 7, "title": "07 - Untagged Song", "filename": "07 - Untagged Song.flac"},
+        {
+            "disc": None,
+            "track": 7,
+            "title": "07 - Untagged Song",
+            "filename": "07 - Untagged Song.flac",
+        },
     ]
 
 
@@ -207,7 +226,9 @@ async def test_candidate_track_number_taken_in_existing_album_is_flagged(
     assert [c["track_number_taken"] for c in candidates] == [True, False, False, False]
 
 
-async def test_track_number_on_another_disc_is_free(client, maker, tmp_path, library_dir, audio_file):
+async def test_track_number_on_another_disc_is_free(
+    client, maker, tmp_path, library_dir, audio_file
+):
     album_dir = library_dir / "Pixies" / "Doolittle"
     _tagged_track(audio_file, album_dir, "x.flac", title="Some Other Song", track=3, disc=2)
     await _seed(maker, tmp_path, [{**DOOLITTLE, "disc": 1}, {**DOOLITTLE, "disc": 2}])

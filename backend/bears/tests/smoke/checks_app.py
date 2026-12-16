@@ -80,9 +80,13 @@ def check_theme(run: SmokeRun, browser: Browser) -> None:
         run.check(_background(pg) == dark and _pressed(pg) == "Dark", "Dark overrides OS light", pg)
         pg.emulate_media(color_scheme="dark")
         _choose_theme(pg, "Light")
-        run.check(_background(pg) == light and _pressed(pg) == "Light", "Light overrides OS dark", pg)
+        run.check(
+            _background(pg) == light and _pressed(pg) == "Light", "Light overrides OS dark", pg
+        )
         _choose_theme(pg, "System")
-        run.check(_background(pg) == dark and _pressed(pg) == "System", "System follows OS dark again", pg)
+        run.check(
+            _background(pg) == dark and _pressed(pg) == "System", "System follows OS dark again", pg
+        )
 
         run.step("reload: no flash of the wrong theme")
         _choose_theme(pg, "Dark")
@@ -109,7 +113,11 @@ def check_theme(run: SmokeRun, browser: Browser) -> None:
         pg = ctx.new_page()
         pg.goto(f"{run.base_url}/settings")
         expect(pg.locator("main h1")).to_be_visible()
-        run.check(_pressed(pg) == "System" and _background(pg) == dark, "storage blocked falls back to System", pg)
+        run.check(
+            _pressed(pg) == "System" and _background(pg) == dark,
+            "storage blocked falls back to System",
+            pg,
+        )
         _choose_theme(pg, "Light")
         run.check(_background(pg) == light, "storage blocked: switching still works", pg)
         ctx.close()
@@ -125,18 +133,32 @@ def check_theme_controls_agree(run: SmokeRun, browser: Browser) -> None:
 
         run.step("side rail click")
         _choose_theme(first, "Dark")
-        run.check(_pressed_everywhere(first) == ["Dark", "Dark"], f"both controls say Dark: {_pressed_everywhere(first)}", first)
+        run.check(
+            _pressed_everywhere(first) == ["Dark", "Dark"],
+            f"both controls say Dark: {_pressed_everywhere(first)}",
+            first,
+        )
 
         run.step("resize to phone")
         first.set_viewport_size({"width": 390, "height": 800})
-        run.check(_pressed(first) == "Dark", f"phone top bar shows Dark, not {_pressed(first)}", first)
+        run.check(
+            _pressed(first) == "Dark", f"phone top bar shows Dark, not {_pressed(first)}", first
+        )
 
         run.step("other tab")
         expect(second.locator("html")).to_have_attribute("data-theme", "dark")
-        run.check(_pressed_everywhere(second) == ["Dark", "Dark"], f"other tab's controls follow: {_pressed_everywhere(second)}", second)
+        run.check(
+            _pressed_everywhere(second) == ["Dark", "Dark"],
+            f"other tab's controls follow: {_pressed_everywhere(second)}",
+            second,
+        )
         _choose_theme(second, "System")
         expect(first.locator("html")).not_to_have_attribute("data-theme", "dark")
-        run.check(_pressed_everywhere(first) == ["System", "System"], f"back to System syncs: {_pressed_everywhere(first)}", first)
+        run.check(
+            _pressed_everywhere(first) == ["System", "System"],
+            f"back to System syncs: {_pressed_everywhere(first)}",
+            first,
+        )
         ctx.close()
 
 
@@ -148,11 +170,18 @@ def check_settings_failures(run: SmokeRun, browser: Browser) -> None:
 
                 run.step(f"{scheme} {size}: load fails")
                 with run.expect_http_errors(500):
-                    pg.route("**/api/settings", lambda r: r.fulfill(status=500, body="Internal Server Error"))
+                    pg.route(
+                        "**/api/settings",
+                        lambda r: r.fulfill(status=500, body="Internal Server Error"),
+                    )
                     pg.goto(f"{run.base_url}/settings")
                     retry = pg.get_by_role("button", name="Retry")
                     expect(retry).to_be_visible()
-                    run.check(pg.get_by_text("Loading settings").count() == 0, "failed load stops saying Loading", pg)
+                    run.check(
+                        pg.get_by_text("Loading settings").count() == 0,
+                        "failed load stops saying Loading",
+                        pg,
+                    )
                 pg.unroute("**/api/settings")
                 retry.click()
                 field = pg.locator("#layout-template")
@@ -167,20 +196,28 @@ def check_settings_failures(run: SmokeRun, browser: Browser) -> None:
                     pg.route(
                         "**/api/settings/*",
                         lambda r: r.fulfill(
-                            status=422, content_type="application/json", body=json.dumps({"detail": SAVE_FAILURE})
+                            status=422,
+                            content_type="application/json",
+                            body=json.dumps({"detail": SAVE_FAILURE}),
                         ),
                     )
                     field.fill(original + "{albm}")
                     save.click()
                     expect(pg.get_by_text(SAVE_FAILURE)).to_be_visible()
-                    run.check(pg.get_by_text("Saved", exact=True).count() == 0, "failed save doesn't say Saved", pg)
+                    run.check(
+                        pg.get_by_text("Saved", exact=True).count() == 0,
+                        "failed save doesn't say Saved",
+                        pg,
+                    )
                 pg.unroute("**/api/settings/*")
 
                 run.step(f"{scheme} {size}: next save succeeds")
                 field.fill(original)
                 save.click()
                 expect(pg.get_by_text("Saved", exact=True)).to_be_visible()
-                run.check(pg.get_by_text("Unknown field").count() == 0, "a good save clears the error", pg)
+                run.check(
+                    pg.get_by_text("Unknown field").count() == 0, "a good save clears the error", pg
+                )
                 pg.context.close()
 
 
@@ -263,7 +300,9 @@ def _phone_band(run: SmokeRun, browser: Browser, scheme: str) -> None:
     title_field = pg.get_by_label("Title")
     expect(title_field).to_be_in_viewport()
     pg.wait_for_timeout(600)  # the reveal scrolls smoothly
-    run.check(band_height() < 350, f"band stays short with the form open ({band_height():.0f}px)", pg)
+    run.check(
+        band_height() < 350, f"band stays short with the form open ({band_height():.0f}px)", pg
+    )
     visible_below_band(title_field, "the Title field")
     pg.get_by_role("button", name="Cancel").click()
     pg.mouse.wheel(0, -3000)
@@ -277,7 +316,9 @@ def _phone_band(run: SmokeRun, browser: Browser, scheme: str) -> None:
         replace = pg.get_by_role("button", name="Replace anyway")
         expect(replace).to_be_visible()
     pg.wait_for_timeout(600)
-    run.check(band_height() < 350, f"band stays short with the confirmation ({band_height():.0f}px)", pg)
+    run.check(
+        band_height() < 350, f"band stays short with the confirmation ({band_height():.0f}px)", pg
+    )
     visible_below_band(replace, "Replace anyway")
     pg.get_by_role("button", name="Cancel").click()
     pg.context.close()

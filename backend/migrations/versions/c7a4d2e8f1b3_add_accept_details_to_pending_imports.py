@@ -8,24 +8,25 @@ Revises: b5e1f0c2d9a7
 Create Date: 2026-12-13 16:00:00.000000
 
 """
+
 from collections.abc import Sequence
 
 import sqlalchemy as sa
 from alembic import op
 
-revision: str = 'c7a4d2e8f1b3'
-down_revision: str | None = 'b5e1f0c2d9a7'
+revision: str = "c7a4d2e8f1b3"
+down_revision: str | None = "b5e1f0c2d9a7"
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
 
 
 def upgrade() -> None:
-    with op.batch_alter_table('pending_imports') as batch_op:
-        batch_op.add_column(sa.Column('final_tags_json', sa.Text(), nullable=True))
-        batch_op.add_column(sa.Column('library_path', sa.String(), nullable=True))
+    with op.batch_alter_table("pending_imports") as batch_op:
+        batch_op.add_column(sa.Column("final_tags_json", sa.Text(), nullable=True))
+        batch_op.add_column(sa.Column("library_path", sa.String(), nullable=True))
 
 
 def downgrade() -> None:
-    with op.batch_alter_table('pending_imports') as batch_op:
-        batch_op.drop_column('library_path')
-        batch_op.drop_column('final_tags_json')
+    with op.batch_alter_table("pending_imports") as batch_op:
+        batch_op.drop_column("library_path")
+        batch_op.drop_column("final_tags_json")

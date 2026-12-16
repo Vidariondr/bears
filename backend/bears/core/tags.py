@@ -57,7 +57,9 @@ class TrackTags:
             value = values.get(f.name)
             if value is None or (isinstance(value, str) and not value.strip()):
                 continue
-            kwargs[f.name] = _leading_int(str(value)) if f.name in _INT_FIELDS else str(value).strip()
+            kwargs[f.name] = (
+                _leading_int(str(value)) if f.name in _INT_FIELDS else str(value).strip()
+            )
         return cls(**kwargs)
 
     def as_dict(self) -> dict[str, Any]:
@@ -165,7 +167,9 @@ def _pid_view(tags: TrackTags) -> dict[str, str | None]:
 
 def _edited_pid_fields(current: TrackTags, proposed: TrackTags) -> set[str]:
     current_values = asdict(current)
-    edited = {field for field, value in proposed.as_dict().items() if current_values[field] != value}
+    edited = {
+        field for field, value in proposed.as_dict().items() if current_values[field] != value
+    }
     return {pid_name for pid_name, field in _PID_FIELDS.items() if field in edited}
 
 

@@ -71,7 +71,12 @@ def test_pid_flags_a_changed_musicbrainz_track_id(audio_file, ext):
     path = audio_file(ext)
     write_tags(path, LIBRARY_TRACK)
 
-    impact = pid_impact(path, LIBRARY_TRACK.merged_with(TrackTags(musicbrainz_trackid="ffffffff-0000-4000-8000-00000000000f")))
+    impact = pid_impact(
+        path,
+        LIBRARY_TRACK.merged_with(
+            TrackTags(musicbrainz_trackid="ffffffff-0000-4000-8000-00000000000f")
+        ),
+    )
 
     assert impact.changes
 
@@ -81,12 +86,16 @@ def test_pid_allows_a_title_only_change_on_a_musicbrainz_tagged_file(audio_file,
     path = audio_file(ext)
     write_tags(path, LIBRARY_TRACK)
 
-    impact = pid_impact(path, LIBRARY_TRACK.merged_with(TrackTags(title="Wave of Mutilation (UK Surf)")))
+    impact = pid_impact(
+        path, LIBRARY_TRACK.merged_with(TrackTags(title="Wave of Mutilation (UK Surf)"))
+    )
 
     assert not impact.changes
 
 
-UNTAGGED_BY_MB = TrackTags(title="Wave of Mutilation", album="Doolittle", album_artist="Pixies", track=3, disc=1)
+UNTAGGED_BY_MB = TrackTags(
+    title="Wave of Mutilation", album="Doolittle", album_artist="Pixies", track=3, disc=1
+)
 
 
 def test_pid_flags_a_title_change_when_there_is_no_musicbrainz_track_id(audio_file):

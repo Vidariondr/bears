@@ -11,25 +11,26 @@ Revises: 95d33a205473
 Create Date: 2026-12-02 18:30:00.000000
 
 """
+
 from collections.abc import Sequence
 
 from alembic import op
 
-revision: str = 'a1b2c3d4e5f6'
-down_revision: str | None = '95d33a205473'
+revision: str = "a1b2c3d4e5f6"
+down_revision: str | None = "95d33a205473"
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
 
 
 def upgrade() -> None:
-    op.drop_index(op.f('ix_pending_imports_source_path'), table_name='pending_imports')
+    op.drop_index(op.f("ix_pending_imports_source_path"), table_name="pending_imports")
     op.create_index(
-        op.f('ix_pending_imports_source_path'), 'pending_imports', ['source_path'], unique=False
+        op.f("ix_pending_imports_source_path"), "pending_imports", ["source_path"], unique=False
     )
 
 
 def downgrade() -> None:
-    op.drop_index(op.f('ix_pending_imports_source_path'), table_name='pending_imports')
+    op.drop_index(op.f("ix_pending_imports_source_path"), table_name="pending_imports")
     op.create_index(
-        op.f('ix_pending_imports_source_path'), 'pending_imports', ['source_path'], unique=True
+        op.f("ix_pending_imports_source_path"), "pending_imports", ["source_path"], unique=True
     )

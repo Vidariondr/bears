@@ -65,7 +65,9 @@ async def list_pending(
 
 
 @router.get("/pending/{pending_id}")
-async def get_pending(pending_id: str, session: AsyncSession = Depends(get_session)) -> PendingImportOut:
+async def get_pending(
+    pending_id: str, session: AsyncSession = Depends(get_session)
+) -> PendingImportOut:
     result = await service.get_pending(session, pending_id)
     if result is None:
         raise HTTPException(status_code=404, detail="Incoming track not found")
@@ -140,7 +142,9 @@ async def retry_pending(
 
 
 @router.post("/pending/{pending_id}/undo-reject")
-async def undo_reject(pending_id: str, session: AsyncSession = Depends(get_session)) -> PendingImportOut:
+async def undo_reject(
+    pending_id: str, session: AsyncSession = Depends(get_session)
+) -> PendingImportOut:
     try:
         result = await service.undo_reject(session, pending_id)
     except UndoRejectError as exc:
@@ -151,7 +155,9 @@ async def undo_reject(pending_id: str, session: AsyncSession = Depends(get_sessi
 
 
 @router.get("/handled")
-async def list_recently_handled(session: AsyncSession = Depends(get_session)) -> list[PendingImportOut]:
+async def list_recently_handled(
+    session: AsyncSession = Depends(get_session),
+) -> list[PendingImportOut]:
     """Recently handled: Incoming tracks accepted or rejected in the last 7 days."""
     return await service.list_recently_handled(session)
 

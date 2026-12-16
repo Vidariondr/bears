@@ -73,7 +73,9 @@ def _wait_until_matched(base_url: str, server: subprocess.Popen) -> None:
         try:
             _request(f"{base_url}/api/importer/rescan", "POST")
             rows = json.loads(_request(f"{base_url}/api/importer/pending"))
-            if len(rows) == len(scenario.INCOMING) and all(r["status"] == "needs_review" for r in rows):
+            if len(rows) == len(scenario.INCOMING) and all(
+                r["status"] == "needs_review" for r in rows
+            ):
                 return
         except OSError:
             pass  # not listening yet
@@ -101,7 +103,10 @@ def _run_checks(run: SmokeRun, library_dir: Path) -> None:
 
 def main() -> int:
     if not (DIST / "index.html").is_file():
-        print(f"smoke: no frontend build at {DIST}; run `pnpm build` in frontend/ first", file=sys.stderr)
+        print(
+            f"smoke: no frontend build at {DIST}; run `pnpm build` in frontend/ first",
+            file=sys.stderr,
+        )
         return 2
 
     with tempfile.TemporaryDirectory(prefix="bears-smoke-") as tmp:

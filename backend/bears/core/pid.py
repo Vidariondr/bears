@@ -63,5 +63,7 @@ def check_pid_impact(
 
     touched = edited_fields & set(expr.fallback_fields)
     if touched:
-        return PidImpact(changes=True, reason=f"edit changes fallback PID field(s) {sorted(touched)}")
+        return PidImpact(
+            changes=True, reason=f"edit changes fallback PID field(s) {sorted(touched)}"
+        )
     return PidImpact(changes=False, reason="edit does not touch any PID field")

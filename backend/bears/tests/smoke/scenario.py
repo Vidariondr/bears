@@ -12,7 +12,9 @@ from pathlib import Path
 
 from bears.core.tags import TrackTags, write_tags
 
-LONG_ARTIST = "The Extraordinarily Long-Winded Philharmonic Orchestra and Choir of Somewhere Far Away"
+LONG_ARTIST = (
+    "The Extraordinarily Long-Winded Philharmonic Orchestra and Choir of Somewhere Far Away"
+)
 LONG_TITLE = (
     "An Exceptionally Long Title for a Sine Wave That Goes On and On Without Any Natural Place "
     "to Break the Line"
@@ -69,7 +71,9 @@ LONG_NAMES = Track(
 )
 # Untagged junk filename: only the weak match-search hit. Manual search runs here.
 JUNK_FILENAME = Track(
-    "Some Artist - Untitled Song (Official Video) [HD].mp3", 698, list_title_if_untagged="Some Artist Untitled Song"
+    "Some Artist - Untitled Song (Official Video) [HD].mp3",
+    698,
+    list_title_if_untagged="Some Artist Untitled Song",
 )
 # Untagged, and match search knows no "voice memo": no match found.
 NO_MATCH = Track("voice memo 0042.mp3", 740, list_title_if_untagged="voice memo 0042")

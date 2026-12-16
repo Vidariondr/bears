@@ -43,7 +43,9 @@ def check_states(run: SmokeRun, browser: Browser) -> None:
             pg.goto(f"{run.base_url}/importer")
             importer = ImporterPage(pg)
             expect(importer.rows).to_have_count(len(scenario.INCOMING))
-            shown = set(pg.locator("[data-status]").evaluate_all("els => els.map(e => e.dataset.status)"))
+            shown = set(
+                pg.locator("[data-status]").evaluate_all("els => els.map(e => e.dataset.status)")
+            )
             want = {"error", "matching", "awaiting_review", "no_match"}
             run.check(shown == want, f"row states shown {sorted(shown)}, want {sorted(want)}", pg)
 
@@ -51,8 +53,9 @@ def check_states(run: SmokeRun, browser: Browser) -> None:
             importer.rows.first.click()  # errors sort first
             retry = importer.action("Retry")
             expect(retry).to_be_visible()
-            with run.expect_http_errors(409), pg.expect_request(
-                lambda r: r.method == "POST" and r.url.endswith("/retry")
+            with (
+                run.expect_http_errors(409),
+                pg.expect_request(lambda r: r.method == "POST" and r.url.endswith("/retry")),
             ):
                 # The row isn't really in error, so the server refuses; the request is what counts.
                 retry.click()
@@ -76,7 +79,9 @@ def check_flows(run: SmokeRun, browser: Browser, library_dir: Path) -> None:
         run.step("row states")
         for track, status in EXPECTED_ROW_STATUS:
             glyph = importer.row(track.title).locator("[data-status]")
-            run.check(glyph.get_attribute("data-status") == status, f"{track.filename} shows {status}", pg)
+            run.check(
+                glyph.get_attribute("data-status") == status, f"{track.filename} shows {status}", pg
+            )
 
         run.step("select and switch every Incoming track")
         for track in scenario.INCOMING:
@@ -97,7 +102,11 @@ def check_flows(run: SmokeRun, browser: Browser, library_dir: Path) -> None:
         run.check(before != after, "the band's cover follows the chosen Candidate", pg)
         # The row's title follows the Candidate too, so find it by the one still selected.
         thumbnail = importer.selected_row.locator("img")
-        run.check(thumbnail.get_attribute("src") == after, "the list thumbnail follows the chosen Candidate", pg)
+        run.check(
+            thumbnail.get_attribute("src") == after,
+            "the list thumbnail follows the chosen Candidate",
+            pg,
+        )
         importer.candidates.nth(0).click()
 
         run.step("seek bar width")
@@ -109,7 +118,11 @@ def check_flows(run: SmokeRun, browser: Browser, library_dir: Path) -> None:
         pg.mouse.wheel(0, 500)
         expect(importer.band).to_have_attribute("data-stuck", "true")
         accept = importer.action("Accept").bounding_box()
-        run.check(abs(importer.band.bounding_box()["y"]) < 1, "the band sits at the top of the viewport", pg)
+        run.check(
+            abs(importer.band.bounding_box()["y"]) < 1,
+            "the band sits at the top of the viewport",
+            pg,
+        )
         run.check(0 <= accept["y"] < 420, "Accept stays in view", pg)
         pg.set_viewport_size({"width": 1440, "height": 800})
         pg.mouse.wheel(0, -2000)
@@ -141,7 +154,8 @@ def check_flows(run: SmokeRun, browser: Browser, library_dir: Path) -> None:
         importer.select(scenario.NO_MATCH)
         expect(importer.detail.get_by_text("No match found", exact=True)).to_be_visible()
         run.check(
-            importer.action("Accept").count() == 1 and importer.action("Edit manually").count() == 1,
+            importer.action("Accept").count() == 1
+            and importer.action("Edit manually").count() == 1,
             "no match still offers Accept and Edit manually",
             pg,
         )
@@ -177,7 +191,9 @@ def check_flows(run: SmokeRun, browser: Browser, library_dir: Path) -> None:
 
         run.step("Accept → already in library → Replace anyway")
         importer.select(scenario.ALREADY_IN_LIBRARY)
-        expect(importer.detail.get_by_role("status").filter(has_text="already in your library")).to_be_visible()
+        expect(
+            importer.detail.get_by_role("status").filter(has_text="already in your library")
+        ).to_be_visible()
         with run.expect_http_errors(409):
             importer.action("Accept").click()
             expect(importer.detail.get_by_role("button", name="Replace anyway")).to_be_visible()

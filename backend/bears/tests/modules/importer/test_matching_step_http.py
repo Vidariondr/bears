@@ -38,7 +38,9 @@ async def maker(monkeypatch, tmp_path):
 
 @pytest.fixture
 async def client():
-    async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://test") as c:
+    async with httpx.AsyncClient(
+        transport=httpx.ASGITransport(app=app), base_url="http://test"
+    ) as c:
         yield c
 
 
@@ -67,7 +69,9 @@ async def test_incoming_track_reports_its_matching_step_until_matching_finishes(
     # The identify source runs no step (as AcoustID when unconfigured), so it never shows up.
     candidate_sources(identify=[FakeCandidateSource()], match_search=[itunes, deezer])
 
-    job = asyncio.create_task(matcher.run_match_job({"pending_import_id": "p1", "source_path": source}))
+    job = asyncio.create_task(
+        matcher.run_match_job({"pending_import_id": "p1", "source_path": source})
+    )
 
     await asyncio.wait_for(itunes.entered.wait(), 2)
     assert await _step(client) == "itunes_search"
@@ -89,7 +93,9 @@ async def test_identify_steps_shown_before_text_search(maker, client, tmp_path, 
     itunes = FakeCandidateSource(steps=["itunes_search"], hold=True)
     candidate_sources(identify=[identify], match_search=[itunes])
 
-    job = asyncio.create_task(matcher.run_match_job({"pending_import_id": "p1", "source_path": source}))
+    job = asyncio.create_task(
+        matcher.run_match_job({"pending_import_id": "p1", "source_path": source})
+    )
 
     await asyncio.wait_for(identify.entered.wait(), 2)
     assert await _step(client) == "acoustid_lookup"
@@ -104,7 +110,9 @@ async def test_identify_steps_shown_before_text_search(maker, client, tmp_path, 
     assert await _step(client) is None
 
 
-async def test_failing_sources_still_leave_the_track_needing_review(maker, client, tmp_path, candidate_sources):
+async def test_failing_sources_still_leave_the_track_needing_review(
+    maker, client, tmp_path, candidate_sources
+):
     source = await _seed(maker, tmp_path)
     candidate_sources(
         identify=[FakeCandidateSource(fail=True)],
@@ -118,7 +126,9 @@ async def test_failing_sources_still_leave_the_track_needing_review(maker, clien
     assert body["error"] is None
 
 
-async def test_matching_step_cleared_when_matching_errors(maker, client, tmp_path, monkeypatch, candidate_sources):
+async def test_matching_step_cleared_when_matching_errors(
+    maker, client, tmp_path, monkeypatch, candidate_sources
+):
     source = await _seed(maker, tmp_path)
     itunes = FakeCandidateSource(steps=["itunes_search"], hold=True)
     candidate_sources(match_search=[itunes])
@@ -128,7 +138,9 @@ async def test_matching_step_cleared_when_matching_errors(maker, client, tmp_pat
 
     monkeypatch.setattr(matcher, "_tags_only_candidate", _boom)
 
-    job = asyncio.create_task(matcher.run_match_job({"pending_import_id": "p1", "source_path": source}))
+    job = asyncio.create_task(
+        matcher.run_match_job({"pending_import_id": "p1", "source_path": source})
+    )
     await asyncio.wait_for(itunes.entered.wait(), 2)
     assert await _step(client) == "itunes_search"
     itunes.release.set()

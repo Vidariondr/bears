@@ -40,7 +40,9 @@ async def test_tags_only_fallback_when_every_source_fails(candidate_sources, inc
         match_search=[FakeCandidateSource(fail=True), FakeCandidateSource(fail=True)],
     )
 
-    candidates = await matcher.gather_candidates(incoming(title="Wave", artist="Pixies", album="Doolittle"))
+    candidates = await matcher.gather_candidates(
+        incoming(title="Wave", artist="Pixies", album="Doolittle")
+    )
 
     assert len(candidates) == 1
     assert candidates[0].source == "tags-only"
@@ -48,7 +50,9 @@ async def test_tags_only_fallback_when_every_source_fails(candidate_sources, inc
 
 
 async def test_text_search_candidates_rank_above_tags_only(candidate_sources, incoming):
-    candidate_sources(match_search=[FakeCandidateSource(search_results=[WAVE_ITUNES]), FakeCandidateSource()])
+    candidate_sources(
+        match_search=[FakeCandidateSource(search_results=[WAVE_ITUNES]), FakeCandidateSource()]
+    )
 
     candidates = await matcher.gather_candidates(incoming(title="Wave", artist="Pixies"))
 
@@ -89,9 +93,13 @@ async def test_dedupe_collapses_identical_matches_from_two_sources(candidate_sou
     assert len(candidates) == 2
 
 
-async def test_identified_candidate_ranks_first_and_seeds_the_text_search(candidate_sources, incoming):
+async def test_identified_candidate_ranks_first_and_seeds_the_text_search(
+    candidate_sources, incoming
+):
     itunes = FakeCandidateSource()
-    candidate_sources(identify=[FakeCandidateSource(identify_results=[WAVE_ACOUSTID])], match_search=[itunes])
+    candidate_sources(
+        identify=[FakeCandidateSource(identify_results=[WAVE_ACOUSTID])], match_search=[itunes]
+    )
 
     path = incoming()
     candidates = await matcher.gather_candidates(path)
@@ -166,7 +174,9 @@ async def test_filename_candidate_outranks_tags_only_with_no_identifying_tag(inc
 
 def test_dedupe_merge_appends_without_resorting_existing():
     existing = [
-        matcher.TrackCandidate(source="tags-only", confidence=0.1, title="Old", artist="Old Artist"),
+        matcher.TrackCandidate(
+            source="tags-only", confidence=0.1, title="Old", artist="Old Artist"
+        ),
     ]
     new = [
         matcher.TrackCandidate(source="itunes", confidence=0.9, title="New", artist="New Artist"),
@@ -179,10 +189,14 @@ def test_dedupe_merge_appends_without_resorting_existing():
 
 def test_dedupe_merge_skips_duplicate_of_existing():
     existing = [
-        matcher.TrackCandidate(source="tags-only", confidence=0.1, title="Wave", artist="Pixies", album="Doolittle"),
+        matcher.TrackCandidate(
+            source="tags-only", confidence=0.1, title="Wave", artist="Pixies", album="Doolittle"
+        ),
     ]
     new = [
-        matcher.TrackCandidate(source="itunes", confidence=0.5, title="Wave", artist="Pixies", album="Doolittle"),
+        matcher.TrackCandidate(
+            source="itunes", confidence=0.5, title="Wave", artist="Pixies", album="Doolittle"
+        ),
     ]
 
     merged = matcher.dedupe_merge(existing, new)

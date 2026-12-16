@@ -88,18 +88,25 @@ class SmokeRun:
 
     # Browser ----------------------------------------------------------------------------------
 
-    def new_context(self, browser: Browser, width: int, height: int, color_scheme: str = "light") -> BrowserContext:
-        ctx = browser.new_context(viewport={"width": width, "height": height}, color_scheme=color_scheme)
+    def new_context(
+        self, browser: Browser, width: int, height: int, color_scheme: str = "light"
+    ) -> BrowserContext:
+        ctx = browser.new_context(
+            viewport={"width": width, "height": height}, color_scheme=color_scheme
+        )
         ctx.set_default_timeout(DEFAULT_TIMEOUT_MS)
         ctx.route("**/*", self._only_local)
         ctx.expose_binding(
-            "__bearsTooManyAudio", lambda source, n: self.fail(f"{n} audio players on the page", source["page"])
+            "__bearsTooManyAudio",
+            lambda source, n: self.fail(f"{n} audio players on the page", source["page"]),
         )
         ctx.add_init_script(_AUDIO_WATCH)
         ctx.on("page", self._watch_console)
         return ctx
 
-    def new_page(self, browser: Browser, width: int, height: int, color_scheme: str = "light") -> Page:
+    def new_page(
+        self, browser: Browser, width: int, height: int, color_scheme: str = "light"
+    ) -> Page:
         return self.new_context(browser, width, height, color_scheme).new_page()
 
     def _only_local(self, route: Route) -> None:

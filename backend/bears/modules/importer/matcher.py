@@ -37,7 +37,10 @@ def _tags_only_candidate(existing_tags: TrackTags) -> TrackCandidate:
     return TrackCandidate(
         source="tags-only",
         confidence=0.1 if has_identifying_tag else 0.0,
-        **{**existing_tags.as_dict(), "album_artist": existing_tags.album_artist or existing_tags.artist},
+        **{
+            **existing_tags.as_dict(),
+            "album_artist": existing_tags.album_artist or existing_tags.artist,
+        },
     )
 
 
@@ -62,7 +65,9 @@ def _parse_filename(path: Path) -> tuple[str | None, str | None]:
 def _filename_candidate(artist: str | None, title: str | None) -> TrackCandidate | None:
     if not title:
         return None
-    return TrackCandidate(source="filename", confidence=0.05, title=title, artist=artist, album_artist=artist)
+    return TrackCandidate(
+        source="filename", confidence=0.05, title=title, artist=artist, album_artist=artist
+    )
 
 
 def _dedupe_key(candidate: TrackCandidate) -> tuple[str, str, str]:
