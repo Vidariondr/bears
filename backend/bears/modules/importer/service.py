@@ -29,6 +29,7 @@ from bears.core.files import atomic_move
 from bears.core.jobs import JobQueue
 from bears.core.library_layout import render_library_path
 from bears.core.navidrome_client import NavidromeClient
+from bears.core.replaygain import LoudnessMeasurementError, measure_track_gain, write_track_gain
 from bears.core.settings_store import get_setting
 from bears.core.tags import TrackTags, UnsupportedTagFormatError, pid_impact, write_tags
 from bears.modules.importer import chosen_cover
@@ -525,6 +526,8 @@ async def accept_pending(
         raise PidCollisionError(collision.message())
 
     write_tags(source_path, target.tags)
+    # Before the move, so the Navidrome scan Accept triggers sees the ReplayGain tags too.
+    replaygain_warning = await _apply_replaygain(session, source_path)
     atomic_move(source_path, target.path)
     # Only once the track is in its album folder: a failed move must leave nothing behind there.
     cover_warning = await _apply_cover(session, pending, target.path, target.candidate)
@@ -545,8 +548,27 @@ async def accept_pending(
         logger.warning("Navidrome rescan trigger failed (non-fatal): %s", exc)
 
     out = _to_out(pending, await _layout_template(session))
-    out.cover_warning = cover_warning
+    out.warning = " ".join(w for w in (replaygain_warning, cover_warning) if w) or None
     return out
+
+
+async def _apply_replaygain(session: AsyncSession, path: Path) -> str | None:
+    """With the ReplayGain setting on, measure the Incoming track and write its ReplayGain track
+    gain/peak (removing any album gain it brought along). Returns a warning for the user when
+    that didn't work out; a ReplayGain problem never stops Accept. Loudness tags aren't in any
+    Navidrome PID expression, so this can't change the track's PID (docs/navidrome-pid.md)."""
+    if await get_setting(session, "library.replaygain") != "on":
+        return None
+    try:
+        gain = await asyncio.to_thread(measure_track_gain, path)
+        await asyncio.to_thread(write_track_gain, path, gain)
+    except (LoudnessMeasurementError, UnsupportedTagFormatError) as exc:
+        logger.warning("ReplayGain for %s not written: %s", path, exc)
+        return f"Accepted without ReplayGain: {exc}."
+    except Exception as exc:
+        logger.warning("ReplayGain for %s not written", path, exc_info=True)
+        return f"Accepted without ReplayGain: couldn't write it ({exc})."
+    return None
 
 
 async def _apply_cover(

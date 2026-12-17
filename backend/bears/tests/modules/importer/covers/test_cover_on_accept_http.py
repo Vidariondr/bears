@@ -32,7 +32,7 @@ async def test_accept_keeps_an_existing_embedded_cover(client, incoming, library
 
     assert response.status_code == 200
     assert read_front_cover(library_dir.joinpath(*TARGET)) == CoverImage.from_bytes(EXISTING)
-    assert response.json()["cover_warning"] is None
+    assert response.json()["warning"] is None
     _, requested = covers
     assert requested == []
 
@@ -46,7 +46,7 @@ async def test_accept_embeds_the_selected_candidates_cover_when_there_is_none(
 
     assert response.status_code == 200
     assert read_front_cover(library_dir.joinpath(*TARGET)) == CoverImage.from_bytes(FROM_DEEZER)
-    assert response.json()["cover_warning"] is None
+    assert response.json()["warning"] is None
 
 
 async def test_accept_without_any_cover_to_use_leaves_the_file_without_one(
@@ -58,7 +58,7 @@ async def test_accept_without_any_cover_to_use_leaves_the_file_without_one(
 
     assert response.status_code == 200
     assert read_front_cover(library_dir.joinpath(*TARGET)) is None
-    assert response.json()["cover_warning"] is None
+    assert response.json()["warning"] is None
 
 
 async def test_a_failed_cover_download_still_accepts_with_a_warning(
@@ -74,7 +74,7 @@ async def test_a_failed_cover_download_still_accepts_with_a_warning(
     assert response.json()["status"] == "accepted"
     assert library_dir.joinpath(*TARGET).is_file()
     assert read_front_cover(library_dir.joinpath(*TARGET)) is None
-    assert "cover" in response.json()["cover_warning"]
+    assert "cover" in response.json()["warning"]
 
 
 async def test_a_cover_that_is_not_jpeg_or_png_still_accepts_with_a_warning(
@@ -88,7 +88,7 @@ async def test_a_cover_that_is_not_jpeg_or_png_still_accepts_with_a_warning(
 
     assert response.status_code == 200
     assert read_front_cover(library_dir.joinpath(*TARGET)) is None
-    assert "JPEG or PNG" in response.json()["cover_warning"]
+    assert "JPEG or PNG" in response.json()["warning"]
 
 
 async def test_an_incoming_tracks_embedded_cover_can_be_fetched(client, incoming, covers):
@@ -128,7 +128,7 @@ async def test_file_mode_keeps_an_existing_folder_cover_and_clears_the_embedded_
     response = await accept(client)
 
     assert response.status_code == 200
-    assert response.json()["cover_warning"] is None
+    assert response.json()["warning"] is None
     assert album_files(library_dir) == {"Folder.JPG", TARGET[-1]}
     assert (album / "Folder.JPG").read_bytes() == FOLDER
     track = library_dir.joinpath(*TARGET)
@@ -147,7 +147,7 @@ async def test_file_mode_writes_the_candidates_cover_as_the_folder_cover(
     response = await accept(client, candidate_index=1)
 
     assert response.status_code == 200
-    assert response.json()["cover_warning"] is None
+    assert response.json()["warning"] is None
     assert album_files(library_dir) == {"cover.jpg", TARGET[-1]}
     assert library_dir.joinpath(*ALBUM, "cover.jpg").read_bytes() == FROM_DEEZER
     track = library_dir.joinpath(*TARGET)
@@ -163,7 +163,7 @@ async def test_file_mode_without_a_candidate_cover_moves_the_embedded_cover_to_t
     response = await accept(client, candidate_index=2)
 
     assert response.status_code == 200
-    assert response.json()["cover_warning"] is None
+    assert response.json()["warning"] is None
     assert album_files(library_dir) == {"cover.png", TARGET[-1]}
     assert library_dir.joinpath(*ALBUM, "cover.png").read_bytes() == EXISTING
     assert read_front_cover(library_dir.joinpath(*TARGET)) is None
@@ -181,7 +181,7 @@ async def test_file_mode_falls_back_to_the_embedded_cover_when_the_download_fail
     assert response.status_code == 200
     assert library_dir.joinpath(*ALBUM, "cover.png").read_bytes() == EXISTING
     assert read_front_cover(library_dir.joinpath(*TARGET)) is None
-    assert "The embedded cover became the folder cover" in response.json()["cover_warning"]
+    assert "The embedded cover became the folder cover" in response.json()["warning"]
 
 
 async def test_file_mode_with_no_art_anywhere_accepts_without_a_cover(
@@ -192,7 +192,7 @@ async def test_file_mode_with_no_art_anywhere_accepts_without_a_cover(
     response = await accept(client, candidate_index=2)
 
     assert response.status_code == 200
-    assert response.json()["cover_warning"] is None
+    assert response.json()["warning"] is None
     assert album_files(library_dir) == {TARGET[-1]}
 
 
@@ -208,7 +208,7 @@ async def test_file_mode_with_a_failed_download_and_no_embedded_cover_warns(
     assert response.status_code == 200
     assert response.json()["status"] == "accepted"
     assert album_files(library_dir) == {TARGET[-1]}
-    assert "Accepted without a cover" in response.json()["cover_warning"]
+    assert "Accepted without a cover" in response.json()["warning"]
 
 
 async def test_file_mode_never_clears_embedded_art_it_could_not_put_in_the_folder(
@@ -226,7 +226,7 @@ async def test_file_mode_never_clears_embedded_art_it_could_not_put_in_the_folde
     track = library_dir.joinpath(*TARGET)
     assert read_front_cover(track) == CoverImage.from_bytes(EXISTING)
     assert back_covers(track) == [BACK]
-    assert "embedded cover was kept" in response.json()["cover_warning"]
+    assert "embedded cover was kept" in response.json()["warning"]
 
 
 async def test_embedded_mode_never_touches_a_folder_cover(client, incoming, library_dir, covers):

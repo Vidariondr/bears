@@ -18,6 +18,7 @@ export default function SettingsPage() {
   const [settings, setSettings] = useState<Record<string, string> | null>(null)
   const [layoutTemplate, setLayoutTemplate] = useState('')
   const [coverArtMode, setCoverArtMode] = useState('embedded')
+  const [replayGain, setReplayGain] = useState(true)
   const [saving, setSaving] = useState(false)
   const [savedAt, setSavedAt] = useState<number | null>(null)
   const [loadError, setLoadError] = useState<string | null>(null)
@@ -33,6 +34,7 @@ export default function SettingsPage() {
         setSettings(data)
         setLayoutTemplate(data['library.layout_template'] ?? '')
         setCoverArtMode(data['library.cover_art_mode'] ?? 'embedded')
+        setReplayGain(data['library.replaygain'] !== 'off')
       })
       .catch((err) => {
         if (!cancelled) setLoadError(errorDetail(err))
@@ -55,8 +57,11 @@ export default function SettingsPage() {
       await apiPut<Record<string, string>>('/settings/library.layout_template', {
         value: layoutTemplate,
       })
-      const updated = await apiPut<Record<string, string>>('/settings/library.cover_art_mode', {
+      await apiPut<Record<string, string>>('/settings/library.cover_art_mode', {
         value: coverArtMode,
+      })
+      const updated = await apiPut<Record<string, string>>('/settings/library.replaygain', {
+        value: replayGain ? 'on' : 'off',
       })
       setSettings(updated)
       setSavedAt(Date.now())
@@ -150,6 +155,32 @@ export default function SettingsPage() {
               ))}
             </div>
           </fieldset>
+
+          <div className="grid gap-x-6 gap-y-2 border-t border-line px-4 py-4 md:grid-cols-[13rem_minmax(0,1fr)]">
+            <div className="space-y-1">
+              <p className="block text-sm font-semibold">ReplayGain</p>
+              <p className="text-xs text-muted">Volume levelling tags for Navidrome and players.</p>
+            </div>
+            <div className="min-w-0">
+              <label className="flex items-start gap-2 text-sm">
+                <input
+                  id="replaygain"
+                  type="checkbox"
+                  checked={replayGain}
+                  onChange={(e) => setReplayGain(e.target.checked)}
+                  className="mt-1 accent-accent"
+                />
+                <span>
+                  <span className="font-semibold">Measure loudness on Accept</span>
+                  <span className="block text-xs text-muted">
+                    Writes each accepted track's ReplayGain track gain and peak, replacing any it
+                    came with, and removes album gain. Off leaves a file's own ReplayGain tags as
+                    they are.
+                  </span>
+                </span>
+              </label>
+            </div>
+          </div>
 
           <div className="flex items-center justify-end gap-3 border-t border-line px-4 py-2">
             {saveError !== null && (

@@ -48,6 +48,15 @@ replacing or clearing cover art can't change a PID, and code that only does that
 A cover change that comes with a tag edit or a move still goes through the check for that
 edit or move.
 
+## ReplayGain is exempt
+
+ReplayGain tags (`REPLAYGAIN_TRACK_GAIN`/`_PEAK`, `REPLAYGAIN_ALBUM_*`, and Opus'
+`R128_TRACK_GAIN`/`R128_ALBUM_GAIN`) are loudness measurements, not identity: Navidrome's
+default PID expressions don't use them, and no realistic custom expression would (a track's
+identity can't hinge on a value that changes whenever it's re-measured or re-encoded). So
+writing or removing them (`bears.core.replaygain`, the importer's ReplayGain step on Accept)
+doesn't call `check_pid_impact`. Accept's PID check on the normal tags it writes is unchanged.
+
 ## Why PID expressions are configurable in Bears, not hardcoded
 
 Rather than hardcode Navidrome's current default (which has already changed once, in v0.65,

@@ -1,4 +1,4 @@
-"""HTTP seam: the settings API, here for the Cover art mode setting."""
+"""HTTP seam: the settings API, here for the Cover art mode and ReplayGain settings."""
 
 import httpx
 import pytest
@@ -49,3 +49,23 @@ async def test_cover_art_mode_refuses_anything_else(client):
 
     assert response.status_code == 400
     assert (await client.get("/api/settings")).json()["library.cover_art_mode"] == "embedded"
+
+
+async def test_replaygain_defaults_to_on(client):
+    settings = (await client.get("/api/settings")).json()
+
+    assert settings["library.replaygain"] == "on"
+
+
+async def test_replaygain_can_be_switched_off(client):
+    response = await client.put("/api/settings/library.replaygain", json={"value": "off"})
+
+    assert response.status_code == 200
+    assert (await client.get("/api/settings")).json()["library.replaygain"] == "off"
+
+
+async def test_replaygain_refuses_anything_else(client):
+    response = await client.put("/api/settings/library.replaygain", json={"value": "true"})
+
+    assert response.status_code == 400
+    assert (await client.get("/api/settings")).json()["library.replaygain"] == "on"

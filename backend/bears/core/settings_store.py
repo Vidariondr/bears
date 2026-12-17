@@ -13,11 +13,15 @@ DEFAULTS: dict[str, str] = {
     # Cover art mode (GLOSSARY.md): "embedded" (a cover inside each file) or "file" (a Folder
     # cover per album, Embedded covers cleared).
     "library.cover_art_mode": "embedded",
+    # ReplayGain (GLOSSARY.md): "on" = Accept measures the track and writes its track gain/peak;
+    # "off" = Accept leaves any ReplayGain tags in the file as they are.
+    "library.replaygain": "on",
 }
 
 # key -> the only values it may take; keys not listed take any string.
 CHOICES: dict[str, tuple[str, ...]] = {
     "library.cover_art_mode": ("embedded", "file"),
+    "library.replaygain": ("on", "off"),
 }
 
 
