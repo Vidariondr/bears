@@ -1,6 +1,6 @@
 import { type ReactNode, type RefObject, useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
-import type { CoverArtMode, PendingImport } from './api'
+import { folderCoverUrl, type CoverArtMode, type LibraryTarget, type PendingImport, type TagsOverride } from './api'
 import { AudioPlayer } from './AudioPlayer'
 import { ChangeCover } from './ChangeCover'
 import { useCoverPreview } from './CoverPreview'
@@ -28,6 +28,11 @@ type Props = {
   /** The selected Candidate, whose cover (and album) Accept uses. */
   candidateIndex: number
   coverArtMode: CoverArtMode
+  /** Where Accept would put the track (null while it loads): its album folder's Folder cover is the
+   * one the preview and Change cover show, manual-edit tags included. */
+  libraryTarget: LibraryTarget | null
+  /** The manual-edit form's live tags, null when it's closed. */
+  tagsOverride: TagsOverride | null
   /** Caption the cover with what Accept will do with it, and offer Change cover (only while
    * awaiting review). */
   showCoverCaption: boolean
@@ -63,10 +68,25 @@ function useStuck(sentinel: RefObject<HTMLElement | null>) {
  * remounted (and playback stopped) when the Incoming track moves from matching to review.
  * Once stuck it gets a soft shadow on its lower edge so the body visibly slides under it.
  */
-export function DetailBand({ track, candidateIndex, coverArtMode, showCoverCaption, onTrackUpdated, onSlots }: Props) {
+export function DetailBand({
+  track,
+  candidateIndex,
+  coverArtMode,
+  libraryTarget,
+  tagsOverride,
+  showCoverCaption,
+  onTrackUpdated,
+  onSlots,
+}: Props) {
   const sentinel = useRef<HTMLDivElement>(null)
   const stuck = useStuck(sentinel)
-  const cover = useCoverPreview(track, candidateIndex, coverArtMode)
+  // The album folder Accept will use: the library target's once it's in, until then the
+  // Candidate's own Existing album.
+  const folderCoverName = libraryTarget
+    ? libraryTarget.folder_cover
+    : track.candidates[candidateIndex]?.folder_cover
+  const folderCover = folderCoverName ? folderCoverUrl(track.id, candidateIndex, tagsOverride) : null
+  const cover = useCoverPreview(track, candidateIndex, coverArtMode, folderCover)
   return (
     <>
       <div ref={sentinel} aria-hidden="true" />
@@ -90,7 +110,13 @@ export function DetailBand({ track, candidateIndex, coverArtMode, showCoverCapti
           </div>
           {showCoverCaption && (
             <div className="ml-auto shrink-0">
-              <ChangeCover track={track} candidateIndex={candidateIndex} onTrackUpdated={onTrackUpdated} />
+              <ChangeCover
+                track={track}
+                candidateIndex={candidateIndex}
+                folderCover={folderCover}
+                tagsOverride={tagsOverride}
+                onTrackUpdated={onTrackUpdated}
+              />
             </div>
           )}
         </div>

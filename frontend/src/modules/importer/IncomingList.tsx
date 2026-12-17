@@ -1,4 +1,4 @@
-import type { PendingImport } from './api'
+import { chosenCoverUrl, type PendingImport } from './api'
 import { CoverArt } from './CoverArt'
 import { displayName, incomingState, isNoMatchFound } from './incomingOrder'
 import { matchingStepText } from './matchingStep'
@@ -40,11 +40,12 @@ export function IncomingList({ tracks, selectedId, selectedCandidate, onSelect }
   return (
     <ul className="divide-y divide-line overflow-hidden rounded border border-line ">
       {tracks.map((track) => {
-        // Title, artist and thumbnail all come from the selected Candidate, falling back to the file.
+        // Title and artist come from the selected Candidate, falling back to the file; the thumbnail
+        // is the Chosen cover when there is one, else the selected Candidate's cover.
         const shown = track.candidates[selectedCandidate[track.id] ?? 0]
         const title = shown?.title ?? track.existing_tags.title ?? displayName(track)
         const artist = shown?.artist ?? track.existing_tags.artist
-        const cover = shown?.cover_url
+        const cover = track.chosen_cover ? chosenCoverUrl(track.id, track.updated_at) : shown?.cover_url
         const status = rowStatus(track)
         const statusText = status === 'matching' ? matchingStepText(track) : STATUS_LABEL[status]
         const selected = track.id === selectedId

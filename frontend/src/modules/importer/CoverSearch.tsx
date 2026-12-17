@@ -8,6 +8,8 @@ import { BUTTON_PRIMARY, INPUT } from './tagFields'
 type Props = {
   /** Album artist + album of the selected Candidate; the user can edit it before searching. */
   initialQuery: string
+  /** The link the Chosen cover was downloaded from, so its tile shows as chosen; null without one. */
+  chosenUrl: string | null
   /** The tile whose pick is in flight, if any (every tile waits while one is checked). */
   busyKey: string | null
   onPick: (key: string, pick: CoverPick) => void
@@ -20,7 +22,7 @@ type Found = { query: string; results: CoverSearchResult[]; failed: string[] }
  * Archive, one tile each. A source that couldn't be searched is named under the results, which
  * still show the others'.
  */
-export function CoverSearch({ initialQuery, busyKey, onPick }: Props) {
+export function CoverSearch({ initialQuery, chosenUrl, busyKey, onPick }: Props) {
   const [query, setQuery] = useState(initialQuery)
   const [searching, setSearching] = useState(false)
   const [found, setFound] = useState<Found | null>(null)
@@ -84,6 +86,7 @@ export function CoverSearch({ initialQuery, busyKey, onPick }: Props) {
                         detail: [result.artist, result.album].filter(Boolean).join(' – ') || null,
                         url: result.url,
                         pick: { kind: 'url', url: result.url, source: result.source },
+                        chosen: result.url === chosenUrl,
                       }}
                       busy={busyKey === key}
                       disabled={busyKey !== null}

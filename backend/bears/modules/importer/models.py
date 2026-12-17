@@ -36,6 +36,8 @@ class PendingImport(Base):
     # Where the Chosen cover came from ("itunes", "embedded", "folder", ...); the image itself is
     # in Bears' data folder (importer.chosen_cover). None when there is no Chosen cover.
     chosen_cover_source: Mapped[str | None] = mapped_column(String, nullable=True)
+    # The link the Chosen cover was downloaded from; None for an embedded, folder or uploaded one.
+    chosen_cover_url: Mapped[str | None] = mapped_column(String, nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime, default=lambda: datetime.now(UTC))
     updated_at: Mapped[datetime] = mapped_column(
         DateTime, default=lambda: datetime.now(UTC), onupdate=lambda: datetime.now(UTC)

@@ -10,8 +10,9 @@ of taggers store the cover that way). Writing a front cover replaces only that p
 back cover or booklet scans alone; `clear_pictures` removes them all. MP4 has no picture types,
 so there the front cover is simply the first picture.
 
-Navidrome PID rule: pictures aren't part of any PID expression, so writing them on their own
-never changes a track's PID (docs/navidrome-pid.md).
+Navidrome PID rule: pictures aren't part of any PID expression, and a Folder cover isn't a track,
+so writing or clearing them on their own never changes a PID. Cover writes are therefore exempt
+from `bears.core.pid.check_pid_impact` (docs/navidrome-pid.md, "Cover art is exempt").
 """
 
 import base64

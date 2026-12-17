@@ -1,5 +1,5 @@
 import { useRef, useState, type DragEvent, type FormEvent } from 'react'
-import { chooseCover, uploadChosenCover, type PendingImport } from './api'
+import { chooseCover, MAX_COVER_MB, uploadChosenCover, type PendingImport } from './api'
 import { BUTTON_SECONDARY, INPUT } from './tagFields'
 
 type Props = {
@@ -52,7 +52,7 @@ export function CoverUploadOrLink({ trackId, busyKey, disabled, run }: Props) {
         className="flex flex-col items-center justify-center gap-1 rounded border border-dashed border-line p-3 text-center data-dragging:border-accent data-dragging:bg-accent/10"
       >
         <span className="text-sm font-semibold">{busyKey === 'upload' ? 'Checking…' : 'Upload an image'}</span>
-        <span className="text-xs text-muted">Drop a JPEG or PNG here, up to 20 MB</span>
+        <span className="text-xs text-muted">Drop a JPEG or PNG here, up to {MAX_COVER_MB} MB</span>
         <button
           type="button"
           disabled={disabled}

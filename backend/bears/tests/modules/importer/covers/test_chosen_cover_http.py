@@ -20,6 +20,9 @@ from bears.tests.modules.importer.covers.scene import (
 )
 
 CHOSEN = "/api/importer/pending/p1/chosen-cover"
+# What a pick of the second Candidate records: its source, and the link it was fetched from so
+# the Change cover modal can mark that tile.
+DEEZER_PICK = {"source": "deezer", "url": "https://covers.test/deezer.jpg"}
 
 
 async def _choose(client, **body):
@@ -32,9 +35,9 @@ async def test_picking_a_candidates_cover_makes_it_the_chosen_cover(client, inco
     response = await _choose(client, kind="candidate", candidate_index=1)
 
     assert response.status_code == 200
-    assert response.json()["chosen_cover"] == {"source": "deezer"}
+    assert response.json()["chosen_cover"] == DEEZER_PICK
     listed = (await client.get("/api/importer/pending")).json()
-    assert listed[0]["chosen_cover"] == {"source": "deezer"}
+    assert listed[0]["chosen_cover"] == DEEZER_PICK
     served = await client.get(CHOSEN)
     assert served.status_code == 200
     assert served.headers["content-type"] == "image/jpeg"
@@ -72,7 +75,10 @@ async def test_a_pasted_link_to_a_jpeg_or_png_becomes_the_chosen_cover(client, i
     response = await _choose(client, kind="url", url="https://elsewhere.test/scan.png")
 
     assert response.status_code == 200
-    assert response.json()["chosen_cover"] == {"source": "url"}
+    assert response.json()["chosen_cover"] == {
+        "source": "url",
+        "url": "https://elsewhere.test/scan.png",
+    }
     assert (await client.get(CHOSEN)).content == BACK
 
 
@@ -101,7 +107,7 @@ async def test_an_uploaded_jpeg_or_png_becomes_the_chosen_cover(client, incoming
     response = await _upload(client, BACK, "scan.png")
 
     assert response.status_code == 200
-    assert response.json()["chosen_cover"] == {"source": "upload"}
+    assert response.json()["chosen_cover"] == {"source": "upload", "url": None}
     served = await client.get(CHOSEN)
     assert served.headers["content-type"] == "image/png"
     assert served.content == BACK
@@ -149,11 +155,11 @@ async def test_the_current_embedded_and_folder_covers_can_be_picked(
     await incoming(embedded=EXISTING)
 
     embedded = await _choose(client, kind="embedded")
-    assert embedded.json()["chosen_cover"] == {"source": "embedded"}
+    assert embedded.json()["chosen_cover"] == {"source": "embedded", "url": None}
     assert (await client.get(CHOSEN)).content == EXISTING
 
     folder = await _choose(client, kind="folder", candidate_index=0)
-    assert folder.json()["chosen_cover"] == {"source": "folder"}
+    assert folder.json()["chosen_cover"] == {"source": "folder", "url": None}
     assert (await client.get(CHOSEN)).content == FOLDER
 
 
@@ -170,9 +176,7 @@ async def test_a_failed_pick_keeps_the_earlier_chosen_cover(client, incoming, co
 
     await _choose(client, kind="url", url="https://covers.test/gone.jpg")
 
-    assert (await client.get("/api/importer/pending/p1")).json()["chosen_cover"] == {
-        "source": "deezer"
-    }
+    assert (await client.get("/api/importer/pending/p1")).json()["chosen_cover"] == DEEZER_PICK
     assert (await client.get(CHOSEN)).content == FROM_DEEZER
 
 

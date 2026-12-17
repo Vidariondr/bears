@@ -41,9 +41,11 @@ class TrackCandidate(BaseModel):
 class ChosenCoverOut(BaseModel):
     """The Chosen cover (GET .../chosen-cover serves it). `source` is where it came from: a
     Candidate source ("itunes", "deezer", "musicbrainz", ...), "embedded", "folder", "upload",
-    or what a url pick named."""
+    or what a url pick named. `url` is the link it was downloaded from (None for an embedded,
+    folder or uploaded one), so the Change cover modal can mark the tile it came from."""
 
     source: str
+    url: str | None = None
 
 
 class CoverSearchResult(BaseModel):

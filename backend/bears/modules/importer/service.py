@@ -101,7 +101,7 @@ def _to_out(pending: PendingImport, layout_template: str) -> PendingImportOut:
         embedded_cover_is_jpeg_or_png=embedded is not None and _is_jpeg_or_png(embedded),
         has_embedded_pictures=has_embedded_pictures,
         chosen_cover=(
-            ChosenCoverOut(source=pending.chosen_cover_source)
+            ChosenCoverOut(source=pending.chosen_cover_source, url=pending.chosen_cover_url)
             if pending.chosen_cover_source and chosen_cover.exists(pending.id)
             else None
         ),
@@ -160,9 +160,10 @@ async def choose_cover(
     pending = await _reviewable(session, pending_id)
     if pending is None:
         return None
-    image, source = await _picked_cover(session, pending, body)
+    image, source, url = await _picked_cover(session, pending, body)
     chosen_cover.store(pending.id, image)
     pending.chosen_cover_source = source
+    pending.chosen_cover_url = url
     await session.commit()
     return _to_out(pending, await _layout_template(session))
 
@@ -179,6 +180,7 @@ async def choose_uploaded_cover(
         raise ChooseCoverError(_sentence(COVER_TOO_LARGE))
     chosen_cover.store(pending.id, _checked(data))
     pending.chosen_cover_source = "upload"
+    pending.chosen_cover_url = None
     await session.commit()
     return _to_out(pending, await _layout_template(session))
 
@@ -190,6 +192,7 @@ async def clear_chosen_cover(session: AsyncSession, pending_id: str) -> PendingI
         return None
     chosen_cover.remove(pending.id)
     pending.chosen_cover_source = None
+    pending.chosen_cover_url = None
     await session.commit()
     return _to_out(pending, await _layout_template(session))
 
@@ -206,18 +209,19 @@ async def _reviewable(session: AsyncSession, pending_id: str) -> PendingImport |
 
 async def _picked_cover(
     session: AsyncSession, pending: PendingImport, body: ChooseCoverRequest
-) -> tuple[CoverImage, str]:
-    """The image a pick refers to, checked, and the source it's recorded under."""
+) -> tuple[CoverImage, str, str | None]:
+    """The image a pick refers to, checked, the source it's recorded under, and the link it was
+    downloaded from (None when it came from a file)."""
     if body.kind == "embedded":
         embedded = find_front_cover(Path(pending.source_path))
         if embedded is None:
             raise ChooseCoverError("This file has no embedded cover.")
-        return _checked(embedded.data), "embedded"
+        return _checked(embedded.data), "embedded", None
 
     if body.kind == "url":
         if not body.url or not body.url.startswith(("http://", "https://")):
             raise ChooseCoverError("The cover link must start with http:// or https://.")
-        return await _downloaded(body.url), body.source or "url"
+        return await _downloaded(body.url), body.source or "url", body.url
 
     if body.kind == "folder":
         path = await folder_cover(session, pending.id, body)
@@ -227,14 +231,14 @@ async def _picked_cover(
             data = path.read_bytes()
         except OSError as exc:
             raise ChooseCoverError(f"Couldn't read the album's cover file ({exc}).") from exc
-        return _checked(data), "folder"
+        return _checked(data), "folder", None
 
     if body.candidate_index is None:
         raise UnknownCandidateError(_UNKNOWN_CANDIDATE)
     candidate = TrackCandidate.model_validate(_candidate_at(pending, body.candidate_index))
     if not candidate.cover_url:
         raise ChooseCoverError("This result has no cover.")
-    return await _downloaded(candidate.cover_url), candidate.source
+    return await _downloaded(candidate.cover_url), candidate.source, candidate.cover_url
 
 
 def _checked(data: bytes) -> CoverImage:
@@ -531,6 +535,7 @@ async def accept_pending(
     pending.library_path = str(target.path)
     pending.handled_at = datetime.now(UTC)
     pending.chosen_cover_source = None
+    pending.chosen_cover_url = None
     await session.commit()
     chosen_cover.remove(pending.id)
 

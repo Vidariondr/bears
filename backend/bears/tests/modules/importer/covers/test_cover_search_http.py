@@ -92,6 +92,9 @@ async def test_picking_a_search_result_makes_it_the_chosen_cover(client, sources
     )
 
     assert response.status_code == 200
-    assert response.json()["chosen_cover"] == {"source": "deezer"}
+    assert response.json()["chosen_cover"] == {
+        "source": "deezer",
+        "url": "https://covers.test/deezer.jpg",
+    }
     served = await client.get("/api/importer/pending/p1/chosen-cover")
     assert served.content == FROM_DEEZER

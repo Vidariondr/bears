@@ -39,6 +39,15 @@ favorite/playlist link.
 move/album change, sequence them — apply the tag edit, let a Navidrome scan settle, then do
 the move (or the reverse) — rather than doing both before Navidrome ever rescans.
 
+## Cover art is exempt
+
+Embedded pictures (front cover, back cover, booklet scans) aren't tags any PID expression can
+name, and a Folder cover (`cover.jpg` beside the tracks) isn't a track at all. So writing,
+replacing or clearing cover art can't change a PID, and code that only does that
+(`bears.core.covers`, the importer's cover step on Accept) doesn't call `check_pid_impact`.
+A cover change that comes with a tag edit or a move still goes through the check for that
+edit or move.
+
 ## Why PID expressions are configurable in Bears, not hardcoded
 
 Rather than hardcode Navidrome's current default (which has already changed once, in v0.65,
