@@ -33,15 +33,22 @@ untouched. Glossary: Loudness → ReplayGain.
   into the library, so the Navidrome scan Accept already triggers picks the tags up. (Measured on
   a real 5-minute mp3: ~0.8 s, so no background job.)
 - Track gain/peak are **always re-measured and overwritten**, even if the download already has them.
-- Album gain/peak tags are **never written or removed**: whatever the file brought along stays.
+- Album gain/peak tags are **never written, and any the download brought along are removed**
+  (`REPLAYGAIN_ALBUM_GAIN`/`_PEAK`, and `R128_ALBUM_GAIN` on Opus). A downloaded album gain was
+  computed for whatever album the uploader had (e.g. a compilation), not the album the track joins
+  in the library; mixed album gains are worse than none, since players in album mode fall back to
+  track gain when it's missing.
 - No other library file is touched; only the track being accepted.
 - Use the conventional tag names per format so Navidrome and players read them (`REPLAYGAIN_TRACK_GAIN`
   / `REPLAYGAIN_TRACK_PEAK` as Vorbis comments, ID3 `TXXX`, MP4 freeform atoms).
-- **Opus is supported, not skipped.** Opus files get `R128_TRACK_GAIN` instead (RFC 7845): an
-  integer in Q7.8 fixed point (dB × 256, rounded), relative to −23 LUFS rather than −18, so it is
-  5 dB lower than the ReplayGain value. Opus has no peak tag. Don't touch the Opus header's output
-  gain. Any `REPLAYGAIN_*` track tags already in an Opus file pass through untouched, the same as
-  album gain does.
+- **Opus is supported, not skipped.** Opus files get **both** `R128_TRACK_GAIN` (RFC 7845: an
+  integer in Q7.8 fixed point, dB × 256 rounded, relative to −23 LUFS so 5 dB lower than the
+  ReplayGain value) **and** `REPLAYGAIN_TRACK_GAIN`/`REPLAYGAIN_TRACK_PEAK`, all from the same
+  measurement. RFC 7845 discourages ReplayGain tags in Opus, but Navidrome needs them: its
+  `mapGain` (model/metadata/map_mediafile.go) prefers `REPLAYGAIN_TRACK_GAIN` over
+  `R128_TRACK_GAIN` (falling back to R128 / 256 + 5), and takes peak only from
+  `REPLAYGAIN_TRACK_PEAK`. Writing both with agreeing values means no stale tag can override the
+  fresh one and Navidrome gets a peak. Don't touch the Opus header's output gain.
 - **Failure never stops Accept.** If measuring or writing fails (ffmpeg error/timeout, format with no
   tag support), the track is still accepted and the user gets a warning, surfaced the same way the
   existing `cover_warning` on the Accept response is (combine both if both occur).
@@ -67,12 +74,13 @@ untouched. Glossary: Loudness → ReplayGain.
 - [ ] Accepting a track with the setting on leaves `REPLAYGAIN_TRACK_GAIN` (formatted like
       `-6.52 dB`) and `REPLAYGAIN_TRACK_PEAK` (linear, e.g. `0.988553`) in the library file, for
       at least mp3 and FLAC (tests use generated audio, like the existing importer tests).
-- [ ] Accepting an Opus track leaves an integer `R128_TRACK_GAIN` equal to
-      round((track gain in dB − 5) × 256), where track gain is the −18 LUFS ReplayGain value
-      the same audio would get as mp3/FLAC; the Opus header's output gain is unchanged.
+- [ ] Accepting an Opus track leaves `REPLAYGAIN_TRACK_GAIN`/`REPLAYGAIN_TRACK_PEAK` and an
+      integer `R128_TRACK_GAIN` equal to round((REPLAYGAIN_TRACK_GAIN in dB − 5) × 256); the
+      Opus header's output gain is unchanged.
 - [ ] A loud generated track gets a more negative gain than a quiet one.
-- [ ] A file that arrives with stale track gain/peak has them replaced; its album gain/peak
-      tags are unchanged after Accept.
+- [ ] A file that arrives with stale track gain/peak (and, for Opus, a stale R128_TRACK_GAIN)
+      has them replaced, and any album gain/peak tags it carried (`REPLAYGAIN_ALBUM_*`,
+      `R128_ALBUM_GAIN`) are gone after Accept.
 - [ ] With the setting off, Accept writes no ReplayGain tags and leaves existing ones alone.
 - [ ] When measurement fails (e.g. ffmpeg made to fail in a test), Accept succeeds, the file is
       in the library, and the response carries a ReplayGain warning shown in the UI.
