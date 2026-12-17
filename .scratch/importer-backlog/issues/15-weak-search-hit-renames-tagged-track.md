@@ -31,3 +31,10 @@ own tags as well as the selected Candidate?
 > "PID-impact warning protects the seeded favorite", step: open The Oscillators – Pure Tone.
 > User's note (both):*
 > "there is no Pure Tone in the incoming"
+>
+> *From manual testing (issue 14, commit `d9e137c`), regression case "Tagged tracks keep their
+> own title in the list", step: look for The Oscillators – Pure Tone in the Incoming list;
+> expected: listed as "Pure Tone". Still seen (this issue isn't fixed yet). User's note:*
+> "it still shows as Pure Wave Motion in the Incoming list. But that's because the Pure Wave
+> Motion is the highest rated candidate. I don't know if the Incoming should show the highest
+> rated candidate or not."
