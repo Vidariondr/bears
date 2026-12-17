@@ -50,9 +50,21 @@ To run the whole stack the way it ships in production (single container, alongsi
 and slskd):
 
 ```sh
-cp .env.example .env   # fill in credentials
+cp .env.example .env   # fill in credentials, and PUID/PGID from `id -u` / `id -g`
+mkdir -p data/{import,library,bears,navidrome,slskd}   # as yourself, not root; or under DATA_DIR
 docker compose up --build
 ```
+
+Every container runs as `PUID:PGID` from `.env`, never as root, and keeps everything in host
+folders under `DATA_DIR` (or edit the library mount to point at your real music folder). Create
+those folders yourself first: Docker would create missing ones owned by root, which no container
+can write. If you change `PUID` on an existing install, Bears refuses to start and prints the
+one command that fixes the ownership.
+
+Installs from before this used Docker named volumes (`bears_import_data` and so on). To move
+one over, copy it into the matching folder, e.g. `docker run --rm -v bears_navidrome_data:/from
+-v "$PWD/data/navidrome:/to" busybox cp -a /from/. /to/`, then `chown -R` the folders to
+yourself on the host.
 
 ## Testing
 

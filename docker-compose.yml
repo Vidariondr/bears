@@ -1,17 +1,22 @@
 # Reference/dev stack: Bears alongside the sibling Navidrome and slskd containers it expects
 # to find on the network. Adjust image tags, credentials, and slskd's exact downloads-dir
 # config to match the versions you're actually running.
+# All three run as PUID:PGID from .env, never as root, so the files they write into shared
+# folders belong to your host user and each container can move or delete what the others wrote.
+# Every folder is a host folder under DATA_DIR that you create yourself first (see README):
+# Docker would create a missing one owned by root, which none of them can write.
 services:
   bears:
     build: .
     container_name: bears
+    user: "${PUID:-1000}:${PGID:-1000}"
     restart: unless-stopped
     ports:
       - "8000:8000"
     volumes:
-      - import_data:/data/import
-      - library_data:/data/library
-      - bears_state:/app/state
+      - ${DATA_DIR:-./data}/import:/data/import
+      - ${DATA_DIR:-./data}/library:/data/library
+      - ${DATA_DIR:-./data}/bears:/app/state
     environment:
       BEARS_NAVIDROME_URL: http://navidrome:4533
       BEARS_NAVIDROME_USERNAME: ${NAVIDROME_USERNAME:-admin}
@@ -25,6 +30,7 @@ services:
   navidrome:
     image: deluan/navidrome:latest
     container_name: navidrome
+    user: "${PUID:-1000}:${PGID:-1000}"
     restart: unless-stopped
     ports:
       - "4533:4533"
@@ -36,12 +42,13 @@ services:
       # ND_PID_TRACK here if you've customized them, and mirror the same values into
       # BEARS_PID_ALBUM_EXPR / BEARS_PID_TRACK_EXPR on the bears service.
     volumes:
-      - library_data:/music:ro
-      - navidrome_data:/data
+      - ${DATA_DIR:-./data}/library:/music:ro
+      - ${DATA_DIR:-./data}/navidrome:/data
 
   slskd:
     image: slskd/slskd:latest
     container_name: slskd
+    user: "${PUID:-1000}:${PGID:-1000}"
     restart: unless-stopped
     ports:
       - "5030:5030"
@@ -49,14 +56,7 @@ services:
       SLSKD_SLSK_USERNAME: ${SOULSEEK_USERNAME:-}
       SLSKD_SLSK_PASSWORD: ${SOULSEEK_PASSWORD:-}
     volumes:
-      - slskd_data:/app
-      # slskd writes finished downloads here; mounting the same volume Bears watches as
+      - ${DATA_DIR:-./data}/slskd:/app
+      # slskd writes finished downloads here; mounting the same folder Bears watches as
       # its import folder means a completed Soulseek download needs no extra copy step.
-      - import_data:/app/downloads
-
-volumes:
-  import_data:
-  library_data:
-  bears_state:
-  navidrome_data:
-  slskd_data:
+      - ${DATA_DIR:-./data}/import:/app/downloads

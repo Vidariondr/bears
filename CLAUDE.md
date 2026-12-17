@@ -77,10 +77,10 @@ player. How it works: `backend/bears/tests/smoke/__main__.py`.
   including cover art (`.scratch/cover-art/issues/`). The frontend has its final look.
 - Tried by hand against real downloads/Navidrome: the importer, except cover art, which isn't yet.
 
-**Next step**: build the manual test environment — importer backlog issue 13 (container
-uid/gid), then issue 10 (`scripts/manual-env` + `/manual-test` skill). Then continue improving
-`importer` based on real-world testing, before moving on to
-`tag_editor`. The user exercises it by hand against a real Navidrome instance and reports back
+**Next step**: build the manual test environment — importer backlog issue 10
+(`scripts/manual-env` + `/manual-test` skill). Then continue
+improving `importer` based on real-world testing, before moving on to `tag_editor`. The user
+exercises it by hand against a real Navidrome instance and reports back
 what breaks or feels wrong — treat that feedback as the actual backlog rather than guessing at
 polish up front. Known follow-ups live in `.scratch/importer-backlog/`.
 

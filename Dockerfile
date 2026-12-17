@@ -30,12 +30,13 @@ COPY backend/ backend/
 COPY alembic.ini docker-entrypoint.sh ./
 COPY --from=frontend-build /app/frontend/dist frontend/dist
 
+# Runs as whatever uid/gid docker-compose.yml sets (PUID/PGID), never as root: the folders it
+# writes are world-writable with the sticky bit instead of chowned to a baked-in uid.
 RUN chmod +x docker-entrypoint.sh \
-    && useradd --create-home --uid 1000 bears \
     && mkdir -p /app/state /data/import /data/library \
-    && chown -R bears:bears /app /data
+    && chmod 1777 /app/state /data/import /data/library
 
-USER bears
+USER 1000:1000
 
 ENV PATH="/app/.venv/bin:$PATH" \
     BEARS_DB_PATH=/app/state/bears.db \
