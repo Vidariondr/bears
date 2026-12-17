@@ -4,7 +4,7 @@
 
 **Blocked by:** None (can start immediately)
 
-**Status:** ready-for-agent
+**Status:** resolved (implemented 2026-12-17, see `.scratch/cover-art/issues/`)
 
 ## Cover art mode (global setting, default: embedded)
 
