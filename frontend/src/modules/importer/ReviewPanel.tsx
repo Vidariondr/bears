@@ -4,6 +4,7 @@ import {
   acceptPending,
   rejectPending,
   searchCandidates,
+  type LibraryTarget,
   type PendingImport,
   type TagsOverride,
 } from './api'
@@ -28,8 +29,14 @@ type Props = {
   onSelectCandidate: (index: number) => void
   /** A search appended Candidates; the page swaps in the updated Incoming track. */
   onTrackUpdated: (track: PendingImport) => void
-  /** The Incoming track was accepted or rejected; the page advances to the next one. */
-  onHandled: () => void
+  /** Where Accept would put the track (DetailPanel fetches it for the band too). */
+  target: LibraryTarget | null
+  /** The manual-edit form's live tags while it's open, null once closed: they change where the
+   * track would land, so the "already in your library" warning and the band's cover follow them. */
+  onTagsOverride: (override: TagsOverride | null) => void
+  /** The Incoming track was accepted or rejected; the page advances to the next one. `warning`
+   * is something the user should still hear about (e.g. it went in without its cover). */
+  onHandled: (warning?: string | null) => void
 }
 
 // FastAPI errors come back as `{"detail": "..."}`; fall back to the raw text.
@@ -47,13 +54,20 @@ export function errorDetail(err: unknown): string {
 type AcceptOpts = { tagsOverride?: TagsOverride }
 
 /** Detail panel body for an Incoming track awaiting review. Remount (via `key`) per track. */
-export function ReviewPanel({ track, slots, selectedIndex, onSelectCandidate, onTrackUpdated, onHandled }: Props) {
+export function ReviewPanel({
+  track,
+  slots,
+  selectedIndex,
+  onSelectCandidate,
+  onTrackUpdated,
+  onHandled,
+  target,
+  onTagsOverride,
+}: Props) {
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [editing, setEditing] = useState(false)
   const [conflict, setConflict] = useState<{ reason: string; opts: AcceptOpts } | null>(null)
-  // Live manual-edit tags, so the "already in your library" warning follows the form.
-  const [editOverride, setEditOverride] = useState<TagsOverride | null>(null)
 
   // These open under the band in answer to a band action, which may have been clicked while
   // scrolled down: bring them into view. Not the "already in your library" warning, which follows
@@ -72,9 +86,9 @@ export function ReviewPanel({ track, slots, selectedIndex, onSelectCandidate, on
     setBusy(true)
     setError(null)
     try {
-      await acceptPending(track.id, candidateIndex, { ...opts, force })
+      const accepted = await acceptPending(track.id, candidateIndex, { ...opts, force })
       setConflict(null)
-      onHandled()
+      onHandled(accepted.cover_warning)
     } catch (err) {
       if (err instanceof ApiError && err.status === 409 && !force) {
         setConflict({ reason: errorDetail(err), opts })
@@ -150,11 +164,7 @@ export function ReviewPanel({ track, slots, selectedIndex, onSelectCandidate, on
 
       <BandPortal slot={slots.notices}>
         {candidate && acceptable && (
-          <LibraryTargetWarning
-            trackId={track.id}
-            candidateIndex={selectedIndex}
-            tagsOverride={editing ? (editOverride ?? undefined) : undefined}
-          />
+          <LibraryTargetWarning target={target} />
         )}
 
         {error && <p className="text-sm text-danger">{error}</p>}
@@ -173,9 +183,9 @@ export function ReviewPanel({ track, slots, selectedIndex, onSelectCandidate, on
             onSaveAndAccept={(override) => accept({ tagsOverride: override })}
             onCancel={() => {
               setEditing(false)
-              setEditOverride(null)
+              onTagsOverride(null)
             }}
-            onChange={setEditOverride}
+            onChange={onTagsOverride}
           />
         ) : (
           !acceptable && (

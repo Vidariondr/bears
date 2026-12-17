@@ -10,15 +10,25 @@ The rules:
   containing "voice memo" gets none, so an untagged "voice memo …" file ends up with **no match
   found**.
 - **Manual search** (the review page's search box): any text gets the same two Candidates,
-  "Searched Song" and "Another Searched Song" by "Search Result Band".
+  "Searched Song" and "Another Searched Song" by "Search Result Band". A query containing "no art"
+  instead gets one Candidate, "Coverless Song", whose cover fails to load (like a Cover Art Archive
+  release with no art), so the "no cover" placeholder must take its place.
+
+- **Cover search** (the Change cover modal): any query finds one "iTunes" cover (700×700) and
+  one "Cover Art Archive" cover (400×400), served by the smoke server itself, while a third
+  source always fails, so the modal must show the others' covers and name the failed one.
 
 So a tagged track ends up with two Candidates (its own tags first, then the weak search hit)
 whose covers differ, and an untagged one with a junk filename gets only the weak search hit
-(plus the importer's own filename/tags fallbacks). Covers are inline SVGs: no network.
+(plus the importer's own filename/tags fallbacks). Covers are PNG data URLs, each its own size so
+the cover caption's resolution tells them apart, and `fetch_cover` stands in for downloading them:
+no network.
 """
 
+import base64
+import struct
+import zlib
 from pathlib import Path
-from urllib.parse import quote
 
 from bears.core.tags import TrackTags, UnsupportedTagFormatError, read_tags
 from bears.modules.importer.candidate_sources import (
@@ -26,17 +36,50 @@ from bears.modules.importer.candidate_sources import (
     CandidateSources,
     StepCallback,
 )
-from bears.modules.importer.schemas import TrackCandidate
+from bears.modules.importer.cover_search import CoverSearchSource
+from bears.modules.importer.schemas import CoverSearchResult, TrackCandidate
 
 
-def _cover(color: str) -> str:
-    svg = f"<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 1 1'><rect width='1' height='1' fill='{color}'/></svg>"
-    return "data:image/svg+xml," + quote(svg)
+def solid_png(rgb: tuple[int, int, int], size: int) -> bytes:
+    """A square PNG of one color, built by hand (no Pillow)."""
+
+    def chunk(kind: bytes, data: bytes) -> bytes:
+        body = kind + data
+        return struct.pack(">I", len(data)) + body + struct.pack(">I", zlib.crc32(body))
+
+    row = b"\x00" + bytes(rgb) * size  # filter byte, then the pixels
+    header = struct.pack(">IIBBBBB", size, size, 8, 2, 0, 0, 0)  # 8-bit RGB
+    return (
+        b"\x89PNG\r\n\x1a\n"
+        + chunk(b"IHDR", header)
+        + chunk(b"IDAT", zlib.compress(row * size, 9))
+        + chunk(b"IEND", b"")
+    )
 
 
-IDENTIFY_COVER = _cover("#c8553d")
-SEARCH_COVER = _cover("#2a7f62")
-MANUAL_SEARCH_COVER = _cover("#3d5a80")
+def _data_url(png: bytes) -> str:
+    return "data:image/png;base64," + base64.b64encode(png).decode("ascii")
+
+
+IDENTIFY_COVER_PNG = solid_png((0xC8, 0x55, 0x3D), 600)
+IDENTIFY_COVER = _data_url(IDENTIFY_COVER_PNG)
+SEARCH_COVER = _data_url(solid_png((0x2A, 0x7F, 0x62), 300))
+MANUAL_SEARCH_COVER = _data_url(solid_png((0x3D, 0x5A, 0x80), 500))
+
+
+async def fetch_cover(url: str) -> bytes:
+    """Accept's cover download, offline: decodes the data URLs above, and answers for the
+    smoke server's own cover search images without a request."""
+    prefix = "data:image/png;base64,"
+    if url.startswith("http://127.0.0.1:") and SEARCH_COVERS_PATH in url:
+        return SEARCH_COVERS[url.rsplit("/", 1)[1]]
+    if not url.startswith(prefix):
+        raise RuntimeError(f"the smoke check never fetches real URLs: {url}")
+    return base64.b64decode(url.removeprefix(prefix))
+
+
+# Not an image, so the browser fails to load it, without a network request.
+BROKEN_COVER = "data:image/png;base64,bm90IGFuIGltYWdl"
 
 
 class FakeIdentify(CandidateSource):
@@ -100,12 +143,65 @@ MANUAL_SEARCH_RESULTS = (
     ),
 )
 
+COVERLESS_RESULT = TrackCandidate(
+    source="fake-manual-search",
+    confidence=0.6,
+    title="Coverless Song",
+    artist="Search Result Band",
+    album="Bare Album",
+    album_artist="Search Result Band",
+    cover_url=BROKEN_COVER,
+)
+
 
 class FakeManualSearch(CandidateSource):
     name = "fake manual search"
 
     async def _search(self, query: str, limit: int, on_step: StepCallback) -> list[TrackCandidate]:
+        if "no art" in query.lower():
+            return [COVERLESS_RESULT.model_copy()][:limit]
         return [c.model_copy() for c in MANUAL_SEARCH_RESULTS[:limit]]
+
+
+# Cover search results are picked as `url` covers, which must be http(s) links, so these are
+# served by the smoke server itself (`server.py` adds the route) rather than as data URLs.
+SEARCH_COVERS_PATH = "/smoke-covers/"
+SEARCH_COVERS = {
+    "itunes.png": solid_png((0x8A, 0x4F, 0x9E), 700),
+    "archive.png": solid_png((0x5E, 0x6B, 0x2D), 400),
+}
+
+
+class FakeCoverSearch(CoverSearchSource):
+    """Any query finds one album cover: `image` from SEARCH_COVERS, labelled as `source`."""
+
+    def __init__(self, base_url: str, source: str, image: str) -> None:
+        self.name = f"fake {source} covers"
+        self._source = source
+        self._url = f"{base_url}{SEARCH_COVERS_PATH}{image}"
+
+    async def _search(self, query: str, limit: int) -> list[CoverSearchResult]:
+        return [
+            CoverSearchResult(source=self._source, url=self._url, artist="Cover Band", album=query)
+        ]
+
+
+class FakeDownCoverSearch(CoverSearchSource):
+    """Always fails, so the modal must still show the other sources' covers and name this one."""
+
+    name = "Fake Down Service"
+
+    async def _search(self, query: str, limit: int) -> list[CoverSearchResult]:
+        raise RuntimeError("the fake service is down")
+
+
+def smoke_cover_search_sources(base_url: str) -> tuple[CoverSearchSource, ...]:
+    """`base_url` is the smoke server's own address, which serves the covers."""
+    return (
+        FakeCoverSearch(base_url, "itunes", "itunes.png"),
+        FakeDownCoverSearch(),
+        FakeCoverSearch(base_url, "coverartarchive", "archive.png"),
+    )
 
 
 def smoke_candidate_sources() -> CandidateSources:

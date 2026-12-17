@@ -73,11 +73,15 @@ player. How it works: `backend/bears/tests/smoke/__main__.py`.
 **`importer` is implemented for real; the other 4 modules are still stubs.**
 
 - Built: the scaffold, the whole `core` kernel (table in `docs/architecture.md`), the settings
-  layer (one setting so far: `library.layout_template`), and the `importer`, covering watching,
+  layer (`library.layout_template` and the Cover art mode), and the `importer`, covering watching,
   matching, the review UI, Accept and Reject. How the importer behaves: `docs/importer.md`.
   The frontend has its final look (theme line above; spec `.scratch/ui-rework/spec.md`).
 - Verified: `uv run pytest`, `pnpm build`, `scripts/smoke-check`, and by hand in a browser
   against real downloads/Navidrome.
+
+- Cover art (issue 07, tickets in `.scratch/cover-art/issues/`) is built, reviewed and merged:
+  Cover art mode setting, cover handling on Accept, Change cover modal (upload, link, search).
+  Not yet tried by hand against real Navidrome.
 
 **Next step**: continue improving `importer` based on real-world testing (the user sets up the
 test environment by hand; issue 10 is wontfix), before moving on to

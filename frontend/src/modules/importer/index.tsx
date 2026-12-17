@@ -1,9 +1,11 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import {
+  getCoverArtMode,
   getImporterStatus,
   listPending,
   listRecentlyHandled,
   rescanImportFolder,
+  type CoverArtMode,
   type PendingImport,
 } from './api'
 import { DetailPanel } from './DetailPanel'
@@ -24,7 +26,11 @@ export default function ImporterPage() {
   const [selectedCandidate, setSelectedCandidate] = useState<Record<string, number>>({})
   const [rescanning, setRescanning] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  // From the last Accept, e.g. the track went in without its cover; shown until dismissed.
+  const [acceptWarning, setAcceptWarning] = useState<string | null>(null)
   const [acoustidEnabled, setAcoustidEnabled] = useState<boolean | null>(null)
+  // Read once per visit: it only changes in Settings, which remounts this page on the way back.
+  const [coverArtMode, setCoverArtMode] = useState<CoverArtMode>('embedded')
 
   const refresh = useCallback(async () => {
     try {
@@ -46,6 +52,9 @@ export default function ImporterPage() {
     getImporterStatus()
       .then((s) => setAcoustidEnabled(s.acoustid_enabled))
       .catch(() => setAcoustidEnabled(null))
+    getCoverArtMode()
+      .then(setCoverArtMode)
+      .catch(() => setCoverArtMode('embedded'))
   }, [])
 
   const incoming = useMemo(() => orderIncoming(pending ?? []), [pending])
@@ -61,7 +70,8 @@ export default function ImporterPage() {
     setPending((prev) => prev?.map((t) => (t.id === updated.id ? updated : t)) ?? prev)
   }
 
-  function handleHandled(handledId: string) {
+  function handleHandled(handledId: string, warning?: string | null) {
+    setAcceptWarning(warning ?? null)
     setSelectedId(nextAwaitingReview(incoming, handledId))
     // Drop it locally right away so the list doesn't show it until the refresh lands.
     setPending((prev) => prev?.filter((t) => t.id !== handledId) ?? prev)
@@ -113,6 +123,15 @@ export default function ImporterPage() {
 
       {error && <p className="text-sm text-danger">{error}</p>}
 
+      {acceptWarning && (
+        <div role="status" className="flex flex-wrap items-center gap-3 text-sm text-warning">
+          <p className="min-w-0 flex-1 break-words">{acceptWarning}</p>
+          <button type="button" onClick={() => setAcceptWarning(null)} className={BUTTON_SECONDARY}>
+            Dismiss
+          </button>
+        </div>
+      )}
+
       {incoming.length === 0 ? (
         <EmptyState hint="New files in your import folder show up here on their own. Just added some? Use Rescan folder." />
       ) : (
@@ -128,9 +147,10 @@ export default function ImporterPage() {
               key={selected.id}
               track={selected}
               selectedCandidate={selectedCandidate[selected.id] ?? 0}
+              coverArtMode={coverArtMode}
               onSelectCandidate={(i) => setSelectedCandidate((prev) => ({ ...prev, [selected.id]: i }))}
               onTrackUpdated={handleTrackUpdated}
-              onHandled={() => handleHandled(selected.id)}
+              onHandled={(warning) => handleHandled(selected.id, warning)}
             />
           ) : (
             <EmptyState hint="The tracks on the left are still matching or need a Retry." />

@@ -16,9 +16,15 @@ class ImporterPage:
         self.rows = incoming_list.locator("li button")
         self.selected_row = incoming_list.locator("[aria-current=true]")
         self.band = pg.locator("section header")
+        # "Inside the file · 700×700 · kept": the cover Accept will produce.
+        self.cover_caption = self.band.locator("[data-cover-caption]")
         self.detail = self.band.locator("xpath=..")
-        self.candidates = pg.locator("section button[aria-pressed]")
-        self.dialog = pg.locator("dialog")
+        # Cover tiles are toggle buttons too (the Chosen cover is pressed); not Candidates.
+        self.candidates = pg.locator("section button[aria-pressed]:not([data-cover-tile])")
+        # The Recently handled modal, and the Change cover modal with one button per cover tile.
+        self.dialog = pg.locator("dialog[aria-labelledby=recently-handled-title]")
+        self.change_cover = pg.locator("dialog[aria-labelledby=change-cover-title]")
+        self.cover_tiles = self.change_cover.locator("button[data-cover-tile]")
         self.recently_handled = pg.get_by_role("button", name="Recently handled (")
 
     def row(self, title: str) -> Locator:

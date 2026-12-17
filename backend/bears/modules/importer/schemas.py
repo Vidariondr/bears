@@ -1,5 +1,5 @@
 from datetime import datetime
-from typing import Any
+from typing import Any, Literal
 
 from pydantic import BaseModel, Field
 
@@ -33,6 +33,35 @@ class TrackCandidate(BaseModel):
     # Both computed at serve time; None/False when the Candidate doesn't add to an Existing album.
     existing_album_tracks: list[ExistingAlbumTrack] | None = None
     track_number_taken: bool = False
+    # The file name of the Existing album's Folder cover (GET .../folder-cover serves it), which
+    # Navidrome shows before any Embedded cover; None for a new album or one without a cover file.
+    folder_cover: str | None = None
+
+
+class ChosenCoverOut(BaseModel):
+    """The Chosen cover (GET .../chosen-cover serves it). `source` is where it came from: a
+    Candidate source ("itunes", "deezer", "musicbrainz", ...), "embedded", "folder", "upload",
+    or what a url pick named. `url` is the link it was downloaded from (None for an embedded,
+    folder or uploaded one), so the Change cover modal can mark the tile it came from."""
+
+    source: str
+    url: str | None = None
+
+
+class CoverSearchResult(BaseModel):
+    """One album cover a cover search found. `source` names where it came from ("itunes",
+    "deezer", "coverartarchive") and becomes the Chosen cover's source when it's picked."""
+
+    source: str
+    url: str
+    artist: str | None = None
+    album: str | None = None
+
+
+class CoverSearchOut(BaseModel):
+    results: list[CoverSearchResult]
+    # The names of the cover search sources that failed, so the modal can say so.
+    failed: list[str]
 
 
 class PendingImportOut(BaseModel):
@@ -46,6 +75,17 @@ class PendingImportOut(BaseModel):
     # "deezer_search" while matching runs; None otherwise.
     matching_step: str | None = None
     existing_tags: dict[str, Any] = {}  # core.tags.TrackTags field names (= Candidate field names)
+    # Whether the file has an Embedded cover (GET .../cover serves it); only checked while the
+    # Incoming track awaits review, False otherwise.
+    has_embedded_cover: bool = False
+    # Whether that Embedded cover really is a JPEG or PNG, i.e. whether file mode can move it into
+    # the album folder (otherwise Accept keeps it embedded).
+    embedded_cover_is_jpeg_or_png: bool = False
+    # Whether the file holds any picture at all, a back cover or booklet scan included: what file
+    # mode's clearing would remove. Only checked while awaiting review.
+    has_embedded_pictures: bool = False
+    # The cover the user picked for Accept to use instead of the default one; None without one.
+    chosen_cover: ChosenCoverOut | None = None
     # Where Reject moved the file (inside the import folder's rejected area); None otherwise.
     rejected_path: str | None = None
     # The final tags Accept wrote (TrackTags field names) and the library path it moved the file
@@ -54,6 +94,9 @@ class PendingImportOut(BaseModel):
     library_path: str | None = None
     # When it was accepted/rejected; None while in flight or if not recorded.
     handled_at: datetime | None = None
+    # Only on Accept's own response: why the track was accepted without the cover it should have
+    # had (e.g. the Candidate's cover couldn't be downloaded). Never stored.
+    cover_warning: str | None = None
     created_at: datetime
     updated_at: datetime
 
@@ -69,6 +112,21 @@ class AcceptRequest(LibraryTargetRequest):
     force: bool = False
 
 
+# Where a `url` pick may say it came from: the image link box, or a cover search source.
+UrlCoverSource = Literal["url", "itunes", "deezer", "coverartarchive"]
+
+
+class ChooseCoverRequest(LibraryTargetRequest):
+    """Which cover to make the Chosen cover: the file's Embedded cover, the Folder cover of the
+    album folder Accept would use (the Candidate at `candidate_index` plus any `tags_override`),
+    the Candidate's cover, or any image `url` (e.g. a cover search result), with `source` naming
+    where it came from."""
+
+    kind: Literal["embedded", "folder", "candidate", "url"]
+    url: str | None = None
+    source: UrlCoverSource | None = None
+
+
 class LibraryTargetOut(BaseModel):
     """Where Accept would put an Incoming track, and whether that replaces a library track."""
 
@@ -78,6 +136,9 @@ class LibraryTargetOut(BaseModel):
     # when a file exists but its tags can't be read (verdict unknown; pid_reason says so).
     pid_changes: bool | None = None
     pid_reason: str | None = None
+    # The Folder cover file name in that album folder (GET .../folder-cover serves it); None when
+    # the folder doesn't exist yet or has none.
+    folder_cover: str | None = None
 
 
 class SearchRequest(BaseModel):

@@ -1,5 +1,6 @@
 import { useRef, useState } from 'react'
 import { undoReject, type PendingImport } from './api'
+import { DIALOG_CLASS, useBackdropClose } from './dialog'
 import { BUTTON_SECONDARY, FIELD_MAP } from './tagFields'
 
 type Props = {
@@ -19,12 +20,6 @@ function formatHandledAt(iso: string): string {
   return new Date(hasZone ? iso : `${iso}Z`).toLocaleString()
 }
 
-/** True when the pointer is outside the dialog's box, i.e. on its backdrop. */
-function isOutside(dialog: HTMLElement, e: { clientX: number; clientY: number }): boolean {
-  const r = dialog.getBoundingClientRect()
-  return e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom
-}
-
 function statusLabel(status: string): string {
   if (status === 'rejected') return 'Rejected'
   if (status === 'accepted') return 'Accepted'
@@ -38,7 +33,7 @@ function statusLabel(status: string): string {
  */
 export function RecentlyHandled({ tracks, onRestored }: Props) {
   const dialogRef = useRef<HTMLDialogElement>(null)
-  const pressedOutside = useRef(false)
+  const backdropClose = useBackdropClose()
   const [busyId, setBusyId] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
 
@@ -65,21 +60,7 @@ export function RecentlyHandled({ tracks, onRestored }: Props) {
       <button type="button" aria-haspopup="dialog" onClick={show} className={BUTTON_SECONDARY}>
         Recently handled ({tracks.length})
       </button>
-      <dialog
-        ref={dialogRef}
-        aria-labelledby="recently-handled-title"
-        // Close only when the press and the release both land outside the dialog box. Checking
-        // `e.target` alone would also close on a click on the dialog's scrollbar, or on a text
-        // selection dragged out onto the backdrop.
-        onPointerDown={(e) => {
-          pressedOutside.current = isOutside(e.currentTarget, e)
-        }}
-        onClick={(e) => {
-          if (pressedOutside.current && isOutside(e.currentTarget, e)) e.currentTarget.close()
-          pressedOutside.current = false
-        }}
-        className="m-auto max-h-[85vh] w-[min(40rem,calc(100vw-2rem))] rounded border border-line bg-raised p-0 text-fg shadow-lg backdrop:bg-surface/80 backdrop:backdrop-blur-sm"
-      >
+      <dialog ref={dialogRef} aria-labelledby="recently-handled-title" {...backdropClose} className={DIALOG_CLASS}>
         <div className="space-y-2 p-4">
           <div className="flex items-center justify-between gap-2">
             <h2 id="recently-handled-title" className="font-semibold">

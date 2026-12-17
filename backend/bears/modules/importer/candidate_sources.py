@@ -20,6 +20,7 @@ import acoustid
 
 from bears.config import settings
 from bears.core.metadata_apis import acoustid as acoustid_api
+from bears.core.metadata_apis import coverartarchive
 from bears.core.metadata_apis import deezer as deezer_api
 from bears.core.metadata_apis import itunes as itunes_api
 from bears.core.metadata_apis import musicbrainz as musicbrainz_api
@@ -117,7 +118,7 @@ class ItunesSource(CandidateSource):
                 track=item.get("trackNumber"),
                 disc=item.get("discNumber"),
                 year=_parse_year(item.get("releaseDate")),
-                cover_url=item.get("artworkUrl100"),
+                cover_url=itunes_api.high_res_artwork_url(item.get("artworkUrl100")),
             )
             for rank, item in enumerate((response.get("results") or [])[:limit])
         ]
@@ -144,7 +145,12 @@ class DeezerSource(CandidateSource):
                     artist=artist.get("name"),
                     album=album.get("title"),
                     album_artist=artist.get("name"),
-                    cover_url=album.get("cover_medium") or album.get("cover"),
+                    cover_url=(
+                        album.get("cover_xl")
+                        or album.get("cover_big")
+                        or album.get("cover_medium")
+                        or album.get("cover")
+                    ),
                 )
             )
         return candidates
@@ -167,6 +173,7 @@ class MusicBrainzSource(CandidateSource):
             artist_credit = recording.get("artist-credit") or []
             artist = artist_credit[0].get("name") if artist_credit else None
             releases = recording.get("releases") or []
+            release_id = releases[0].get("id") if releases else None
             candidates.append(
                 TrackCandidate(
                     source="musicbrainz",
@@ -176,7 +183,8 @@ class MusicBrainzSource(CandidateSource):
                     album=releases[0].get("title") if releases else None,
                     album_artist=artist,
                     musicbrainz_trackid=recording.get("id"),
-                    musicbrainz_albumid=releases[0].get("id") if releases else None,
+                    musicbrainz_albumid=release_id,
+                    cover_url=coverartarchive.front_cover_url(release_id),
                 )
             )
         return candidates
@@ -261,6 +269,7 @@ class AcoustidSource(CandidateSource):
                 album_artist=artist,
                 musicbrainz_trackid=mb_trackid,
                 musicbrainz_albumid=mb_albumid,
+                cover_url=coverartarchive.front_cover_url(mb_albumid),
             )
         ]
 

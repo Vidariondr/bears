@@ -3,11 +3,14 @@ rejects for real, so it runs last.
 """
 
 import json
+import re
 from pathlib import Path
 
-from playwright.sync_api import Browser, Route, expect
+from playwright.sync_api import Browser, Page, Route, expect
 
+from bears.core.covers import read_front_cover
 from bears.tests.smoke import scenario
+from bears.tests.smoke.fake_sources import IDENTIFY_COVER_PNG, solid_png
 from bears.tests.smoke.harness import SmokeRun
 from bears.tests.smoke.importer_page import ImporterPage
 
@@ -94,10 +97,12 @@ def check_flows(run: SmokeRun, browser: Browser, library_dir: Path) -> None:
 
         run.step("switch Candidate")
         importer.select(scenario.PLAIN_ACCEPT)
+        expect(importer.cover_caption).to_have_text("From fake-identify · 600×600 · will embed")
         band_cover = importer.band.locator("img").first
         before = band_cover.get_attribute("src")
         importer.candidates.nth(1).click()
         expect(importer.candidates.nth(1)).to_have_attribute("aria-pressed", "true")
+        expect(importer.cover_caption).to_have_text("From fake-search · 300×300 · will embed")
         after = band_cover.get_attribute("src")
         run.check(before != after, "the band's cover follows the chosen Candidate", pg)
         # The row's title follows the Candidate too, so find it by the one still selected.
@@ -108,6 +113,75 @@ def check_flows(run: SmokeRun, browser: Browser, library_dir: Path) -> None:
             pg,
         )
         importer.candidates.nth(0).click()
+
+        run.step("Change cover: pick another cover, keep it across Candidates, Use default")
+        expect(importer.cover_caption).to_have_text("From fake-identify · 600×600 · will embed")
+        importer.action("Change cover").click()
+        expect(importer.change_cover).to_be_visible()
+        # The file has no Embedded cover and the album is new: both tiles are there, empty.
+        expect(importer.cover_tiles.filter(has_text="Inside the file")).to_contain_text(
+            "None in this file"
+        )
+        expect(importer.cover_tiles.filter(has_text="In the album folder")).to_contain_text(
+            "New album"
+        )
+        expect(importer.cover_tiles.filter(has_text="From fake-identify")).to_contain_text(
+            "600×600"
+        )
+        importer.cover_tiles.filter(has_text="From fake-search").click()
+        expect(importer.change_cover).to_be_hidden()
+        expect(importer.cover_caption).to_have_text("From fake-search · 300×300 · will embed")
+        importer.candidates.nth(1).click()
+        importer.candidates.nth(0).click()
+        expect(importer.cover_caption).to_have_text("From fake-search · 300×300 · will embed")
+        pg.reload()
+        importer.select(scenario.PLAIN_ACCEPT)
+        expect(importer.cover_caption).to_have_text("From fake-search · 300×300 · will embed")
+        # The Incoming list's thumbnail and the modal both show which cover is chosen.
+        expect(importer.selected_row.locator("img")).to_have_attribute(
+            "src", re.compile("chosen-cover")
+        )
+        importer.action("Change cover").click()
+        expect(importer.cover_tiles.filter(has_text="From fake-search")).to_have_attribute(
+            "aria-pressed", "true"
+        )
+        expect(importer.change_cover.get_by_role("button", name="Use default")).to_have_attribute(
+            "aria-pressed", "false"
+        )
+        importer.change_cover.get_by_role("button", name="Use default").click()
+        expect(importer.change_cover).to_be_hidden()
+        expect(importer.cover_caption).to_have_text("From fake-identify · 600×600 · will embed")
+
+        run.step("Change cover: search covers, one source down, pick a result")
+        importer.action("Change cover").click()
+        search = importer.change_cover.get_by_role("searchbox", name="Cover search")
+        expect(search).to_have_value("Sine Collective Test Tones")
+        search.fill("Cover Band Test Tones")
+        importer.change_cover.get_by_role("button", name="Search covers").click()
+        found = importer.cover_tiles.filter(has_text="Cover Band – Cover Band Test Tones")
+        expect(found).to_have_count(2)
+        expect(found.filter(has_text="From Cover Art Archive")).to_contain_text("400×400")
+        expect(importer.change_cover).to_contain_text("Couldn’t search Fake Down Service")
+        found.filter(has_text="From iTunes").click()
+        expect(importer.change_cover).to_be_hidden()
+        expect(importer.cover_caption).to_have_text("From iTunes · 700×700 · will embed")
+
+        run.step("Change cover: an uploaded image becomes the Chosen cover")
+        importer.action("Change cover").click()
+        importer.change_cover.get_by_label("Cover image file").set_input_files(
+            files=[
+                {
+                    "name": "scan.png",
+                    "mimeType": "image/png",
+                    "buffer": solid_png((0x55, 0x3D, 0xC8), 200),
+                }
+            ]
+        )
+        expect(importer.change_cover).to_be_hidden()
+        expect(importer.cover_caption).to_have_text("Uploaded · 200×200 · will embed")
+        importer.action("Change cover").click()
+        importer.change_cover.get_by_role("button", name="Use default").click()
+        expect(importer.cover_caption).to_have_text("From fake-identify · 600×600 · will embed")
 
         run.step("seek bar width")
         seek_width = pg.get_by_label("Seek").bounding_box()["width"]
@@ -150,6 +224,39 @@ def check_flows(run: SmokeRun, browser: Browser, library_dir: Path) -> None:
         importer.candidates.nth(0).click()
         expect(importer.row(scenario.JUNK_FILENAME.title)).to_have_count(1)
 
+        run.step("a cover that fails to load shows the placeholder")
+        search.fill("no art")
+        search.press("Enter")
+        coverless = importer.candidates.filter(has_text="Coverless Song")
+        coverless.click()
+        # Buttons hide their children from the accessibility tree, so find the placeholder by label.
+        placeholder = '[aria-label="No cover art"]'
+        for where in (coverless, importer.band, importer.selected_row):
+            expect(where.locator(placeholder)).to_be_visible()
+        importer.candidates.nth(0).click()
+
+        run.step("Change cover: a bad image fails in the modal, not at Accept")
+        importer.action("Change cover").click()
+        with run.expect_http_errors(422):
+            importer.cover_tiles.filter(has_text="Bare Album").click()
+            expect(importer.change_cover.get_by_role("alert")).to_contain_text("JPEG or PNG")
+        expect(importer.change_cover).to_be_visible()
+        with run.expect_http_errors(422):
+            importer.change_cover.get_by_label("Cover image file").set_input_files(
+                files=[{"name": "cover.gif", "mimeType": "image/gif", "buffer": b"GIF89a"}]
+            )
+            # Unlike the Bare Album message above ("The cover isn't ..."), so this waits for it.
+            expect(importer.change_cover.get_by_role("alert")).to_contain_text(
+                "That cover isn't a JPEG or PNG"
+            )
+        with run.expect_http_errors(422):
+            importer.change_cover.get_by_label("Image link").fill("https://covers.invalid/x.jpg")
+            importer.change_cover.get_by_role("button", name="Use link").click()
+            expect(importer.change_cover.get_by_role("alert")).to_contain_text("Couldn't download")
+        expect(importer.change_cover).to_be_visible()
+        pg.keyboard.press("Escape")
+        expect(importer.change_cover).to_be_hidden()
+
         run.step("no match found")
         importer.select(scenario.NO_MATCH)
         expect(importer.detail.get_by_text("No match found", exact=True)).to_be_visible()
@@ -178,16 +285,38 @@ def check_flows(run: SmokeRun, browser: Browser, library_dir: Path) -> None:
         importer.detail.get_by_role("button", name="Cancel").click()
         expect(importer.action("Accept")).to_be_visible()
 
-        run.step("Accept into an Existing album")
+        run.step("embedded mode warns that Navidrome shows the album's Folder cover")
         importer.select(scenario.EXISTING_ALBUM)
+        size = scenario.EMBEDDED_COVER_SIZE
+        expect(importer.cover_caption).to_have_text(
+            f"Inside the file · {size}×{size} · kept · Navidrome will show the folder cover"
+        )
         expect(importer.detail.get_by_text("Adds to Waveforms (1 track already)")).to_be_visible()
+
+        run.step("file mode: Accept into an Existing album keeps its Folder cover")
+        _set_cover_art_mode(run, pg, "file")
+        importer.select(scenario.EXISTING_ALBUM)
+        size = scenario.FOLDER_COVER_SIZE
+        expect(importer.cover_caption).to_have_text(
+            f"In the album folder · {size}×{size} · kept · embedded will be cleared"
+        )
         importer.action("Accept").click()
         importer.gone(scenario.EXISTING_ALBUM.title)
+        album = library_dir / "The Oscillators" / "Waveforms"
+        accepted = album / "02 - Square Deal.flac"
+        run.check(accepted.is_file(), "the track landed in the Existing album's folder", pg)
         run.check(
-            (library_dir / "The Oscillators" / "Waveforms" / "02 - Square Deal.flac").is_file(),
-            "the track landed in the Existing album's folder",
+            accepted.is_file() and read_front_cover(accepted) is None,
+            "file mode cleared the accepted file's Embedded cover",
             pg,
         )
+        run.check(
+            sorted(p.name for p in album.iterdir() if p.suffix == ".png") == ["folder.png"]
+            and (library_dir / scenario.FOLDER_COVER).read_bytes() == scenario.FOLDER_COVER_PNG,
+            "file mode left the album's Folder cover alone",
+            pg,
+        )
+        _set_cover_art_mode(run, pg, "embedded")
 
         run.step("Accept → already in library → Replace anyway")
         importer.select(scenario.ALREADY_IN_LIBRARY)
@@ -216,10 +345,22 @@ def check_flows(run: SmokeRun, browser: Browser, library_dir: Path) -> None:
         pg.keyboard.press("Escape")
         expect(importer.dialog).to_be_hidden()
 
-        run.step("plain Accept")
+        run.step("plain Accept embeds the Candidate's cover")
         importer.select(scenario.PLAIN_ACCEPT)
         importer.action("Accept").click()
         importer.gone(scenario.PLAIN_ACCEPT.title)
+        accepted = library_dir / "Sine Collective" / "Test Tones" / "01 - Four Forty.mp3"
+        cover = read_front_cover(accepted) if accepted.is_file() else None
+        run.check(
+            cover is not None and cover.data == IDENTIFY_COVER_PNG,
+            "the accepted file has the Candidate's cover embedded",
+            pg,
+        )
+        run.check(
+            pg.get_by_role("status").filter(has_text="without a cover").count() == 0,
+            "no cover warning after a good Accept",
+            pg,
+        )
 
         run.step("Edit manually → Save & Accept")
         importer.select(scenario.REJECT_THEN_EDIT)
@@ -237,3 +378,12 @@ def check_flows(run: SmokeRun, browser: Browser, library_dir: Path) -> None:
         expect(rescan).to_be_enabled()
         expect(importer.rows).to_have_count(len(scenario.INCOMING) - 4)
         pg.context.close()
+
+
+def _set_cover_art_mode(run: SmokeRun, pg: Page, mode: str) -> None:
+    """Switch the Cover art mode setting, then reload: the importer reads it once per visit."""
+    response = pg.request.put(
+        f"{run.base_url}/api/settings/library.cover_art_mode", data={"value": mode}
+    )
+    run.check(response.ok, f"Cover art mode switched to {mode}", pg)
+    pg.reload()

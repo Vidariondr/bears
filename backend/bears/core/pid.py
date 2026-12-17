@@ -5,6 +5,9 @@ and risk orphaning favorites/playlists/ratings in Navidrome.
 Navidrome expression syntax: "priority_field|fallback_field1,fallback_field2,...". The
 priority field wins when present on the track; otherwise the PID is derived from the
 concatenation of the fallback fields. See docs/navidrome-pid.md for the research behind this.
+
+Cover art (embedded pictures, Folder covers) is in no PID expression, so cover-only writes skip
+this check (docs/navidrome-pid.md, "Cover art is exempt").
 """
 
 from dataclasses import dataclass

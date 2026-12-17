@@ -1,0 +1,337 @@
+"""Cover images: the Embedded cover inside an audio file, the Folder cover beside it, and
+fetching one from a URL.
+
+The picture counterpart of `bears.core.tags`, for the same containers (MP3, FLAC, MP4/M4A, Ogg
+Vorbis, Opus; WAV/AIFF raise UnsupportedTagFormatError). Bears only handles JPEG and PNG, told
+apart by their magic bytes; it never decodes or re-encodes an image.
+
+The "front cover" is the picture marked as the front cover, or else one marked "other" (plenty
+of taggers store the cover that way). Writing a front cover replaces only that picture, leaving a
+back cover or booklet scans alone; `clear_pictures` removes them all. MP4 has no picture types,
+so there the front cover is simply the first picture.
+
+Navidrome PID rule: pictures aren't part of any PID expression, and a Folder cover isn't a track,
+so writing or clearing them on their own never changes a PID. Cover writes are therefore exempt
+from `bears.core.pid.check_pid_impact` (docs/navidrome-pid.md, "Cover art is exempt").
+"""
+
+import base64
+import logging
+from collections.abc import Awaitable, Callable
+from dataclasses import dataclass
+from pathlib import Path
+from typing import Any
+
+import httpx
+import mutagen
+from mutagen.aiff import AIFF
+from mutagen.flac import FLAC, Picture
+from mutagen.id3 import APIC, ID3, PictureType
+from mutagen.mp3 import MP3
+from mutagen.mp4 import MP4, MP4Cover
+from mutagen.ogg import OggFileType
+from mutagen.wave import WAVE
+
+from bears.core.files import atomic_write_bytes
+from bears.core.tags import UnsupportedTagFormatError
+
+logger = logging.getLogger(__name__)
+
+_FRONT = PictureType.COVER_FRONT
+_OTHER = PictureType.OTHER
+_VORBIS_PICTURE_KEY = "metadata_block_picture"
+# The pre-METADATA_BLOCK_PICTURE way of embedding art in Vorbis comments; cleared, never written.
+_LEGACY_VORBIS_KEYS = ("coverart", "coverartmime")
+
+_MAGIC = {
+    b"\xff\xd8\xff": ("image/jpeg", "jpg"),
+    b"\x89PNG\r\n\x1a\n": ("image/png", "png"),
+}
+
+
+class UnsupportedImageError(Exception):
+    """The bytes aren't a JPEG or PNG image."""
+
+
+class CoverDownloadError(Exception):
+    """A cover URL couldn't be fetched, or didn't hold a JPEG or PNG image."""
+
+
+@dataclass(frozen=True)
+class CoverImage:
+    data: bytes
+    mime: str  # "image/jpeg" | "image/png"
+
+    @classmethod
+    def from_bytes(cls, data: bytes) -> "CoverImage":
+        for magic, (mime, _ext) in _MAGIC.items():
+            if data.startswith(magic):
+                return cls(data, mime)
+        raise UnsupportedImageError("not a JPEG or PNG image")
+
+    @property
+    def ext(self) -> str:
+        return "png" if self.mime == "image/png" else "jpg"
+
+
+def _sniff(data: bytes, declared_mime: str | None) -> CoverImage:
+    """An embedded picture as found: its real type when recognisable, else what it claims."""
+    try:
+        return CoverImage.from_bytes(data)
+    except UnsupportedImageError:
+        return CoverImage(data, declared_mime or "application/octet-stream")
+
+
+def _open(path: Path) -> Any:
+    try:
+        audio = mutagen.File(path)
+    except Exception as exc:
+        raise UnsupportedTagFormatError(f"cannot read audio file {path}: {exc}") from exc
+    if audio is None:
+        raise UnsupportedTagFormatError(f"unsupported or unreadable audio file: {path}")
+    if isinstance(audio, (WAVE, AIFF)) or not isinstance(audio, (MP3, FLAC, MP4, OggFileType)):
+        raise UnsupportedTagFormatError(
+            f"{type(audio).__name__} files have no supported picture interface: {path}"
+        )
+    if audio.tags is None:
+        audio.add_tags()
+    return audio
+
+
+def _pick_front(pictures: list[Any]) -> Any | None:
+    """The front cover among typed pictures (ID3 APIC / FLAC Picture), else one typed "other"."""
+    for kind in (_FRONT, _OTHER):
+        for picture in pictures:
+            if picture.type == kind:
+                return picture
+    return None
+
+
+def _without_front(pictures: list[Any]) -> list[Any]:
+    """`pictures` minus whatever `_pick_front` treats as the front cover: every picture typed
+    front cover, or else the "other" picture standing in for it. Back covers, booklets and an
+    "other" beside a real front cover stay."""
+    front = _pick_front(pictures)
+    if front is None:
+        return list(pictures)
+    if front.type == _FRONT:
+        return [p for p in pictures if p.type != _FRONT]
+    return [p for p in pictures if p is not front]
+
+
+def _vorbis_pictures(audio: Any) -> list[Picture]:
+    pictures = []
+    for value in audio.tags.get(_VORBIS_PICTURE_KEY) or []:
+        try:
+            pictures.append(Picture(base64.b64decode(value)))
+        except Exception:
+            logger.warning("skipping an unreadable embedded picture in %s", audio.filename)
+    return pictures
+
+
+def read_front_cover(path: Path) -> CoverImage | None:
+    """The file's Embedded cover, or None when it has none."""
+    audio = _open(path)
+    if isinstance(audio, MP4):
+        covers = audio.tags.get("covr") or []
+        if not covers:
+            return None
+        cover = covers[0]
+        declared = "image/png" if cover.imageformat == MP4Cover.FORMAT_PNG else "image/jpeg"
+        return _sniff(bytes(cover), declared)
+    if isinstance(audio, MP3):
+        front = _pick_front(audio.tags.getall("APIC"))
+    elif isinstance(audio, FLAC):
+        front = _pick_front(audio.pictures)
+    else:
+        front = _pick_front(_vorbis_pictures(audio))
+    return _sniff(front.data, front.mime) if front is not None else None
+
+
+def find_front_cover(path: Path) -> CoverImage | None:
+    """Like `read_front_cover`, but a format that can't hold pictures (WAV/AIFF) simply has
+    none instead of raising."""
+    try:
+        return read_front_cover(path)
+    except UnsupportedTagFormatError:
+        return None
+
+
+def write_front_cover(path: Path, image: CoverImage) -> None:
+    """Make `image` the file's front cover, replacing only the picture `read_front_cover` reads
+    as the front cover (see `_without_front`)."""
+    audio = _open(path)
+    if isinstance(audio, MP4):
+        imageformat = MP4Cover.FORMAT_PNG if image.mime == "image/png" else MP4Cover.FORMAT_JPEG
+        rest = list(audio.tags.get("covr") or [])[1:]
+        audio.tags["covr"] = [MP4Cover(image.data, imageformat=imageformat), *rest]
+    elif isinstance(audio, MP3):
+        _write_id3_front(audio.tags, image)
+    elif isinstance(audio, FLAC):
+        kept = _without_front(audio.pictures)
+        audio.metadata_blocks = [
+            block
+            for block in audio.metadata_blocks
+            if not isinstance(block, Picture) or any(block is p for p in kept)
+        ]
+        audio.add_picture(_flac_picture(image))
+    else:
+        kept = _without_front(_vorbis_pictures(audio))
+        audio.tags[_VORBIS_PICTURE_KEY] = [
+            base64.b64encode(p.write()).decode("ascii") for p in [_flac_picture(image), *kept]
+        ]
+    audio.save()
+
+
+def _write_id3_front(tags: ID3, image: CoverImage) -> None:
+    frames = tags.getall("APIC")
+    tags.delall("APIC")
+    kept = _without_front(frames)
+    # ID3 keys APIC frames by description, so a new frame would overwrite a kept one sharing it.
+    taken = {f.desc for f in kept}
+    desc = next(d for d in ("", "Front cover", "Bears front cover") if d not in taken)
+    for frame in [
+        *kept,
+        APIC(encoding=3, mime=image.mime, type=_FRONT, desc=desc, data=image.data),
+    ]:
+        tags.add(frame)
+
+
+def _flac_picture(image: CoverImage) -> Picture:
+    picture = Picture()
+    picture.type = _FRONT
+    picture.mime = image.mime
+    picture.data = image.data
+    return picture
+
+
+def has_pictures(path: Path) -> bool:
+    """Whether the file holds any embedded picture at all (a back cover or booklet scan counts),
+    i.e. whether `clear_pictures` would lose any art. A format that can't hold pictures (WAV/AIFF)
+    has none."""
+    try:
+        audio = _open(path)
+    except UnsupportedTagFormatError:
+        return False
+    if isinstance(audio, MP4):
+        return bool(audio.tags.get("covr"))
+    if isinstance(audio, MP3):
+        return bool(audio.tags.getall("APIC"))
+    if isinstance(audio, FLAC):
+        return bool(audio.pictures)
+    return any(key in audio.tags for key in (_VORBIS_PICTURE_KEY, *_LEGACY_VORBIS_KEYS))
+
+
+def clear_pictures(path: Path) -> None:
+    """Remove every embedded picture: front and back covers, booklet scans, everything."""
+    audio = _open(path)
+    if isinstance(audio, MP4):
+        audio.tags.pop("covr", None)
+    elif isinstance(audio, MP3):
+        audio.tags.delall("APIC")
+    elif isinstance(audio, FLAC):
+        audio.clear_pictures()
+    else:
+        for key in (_VORBIS_PICTURE_KEY, *_LEGACY_VORBIS_KEYS):
+            if key in audio.tags:
+                del audio.tags[key]
+    audio.save()
+
+
+# --- Folder covers ----------------------------------------------------------------------------
+
+# Navidrome's default CoverArtPriority ("cover.*, folder.*, front.*, embedded, external"): these
+# image files beat any Embedded cover, matched case-insensitively, in this order.
+FOLDER_COVER_STEMS = ("cover", "folder", "front")
+_FOLDER_COVER_EXTENSIONS = {".jpg", ".jpeg", ".png", ".gif", ".webp", ".bmp"}
+
+
+def _folder_cover_files(album_dir: Path) -> list[Path]:
+    """Every Folder cover file in the album folder, the one Navidrome shows first."""
+    if not album_dir.is_dir():
+        return []
+    images = sorted(
+        path
+        for path in album_dir.iterdir()
+        if path.suffix.lower() in _FOLDER_COVER_EXTENSIONS and path.is_file()
+    )
+    return [path for stem in FOLDER_COVER_STEMS for path in images if path.stem.lower() == stem]
+
+
+def find_folder_cover(album_dir: Path) -> Path | None:
+    """The album folder's Folder cover (the one Navidrome would show), or None when it has none
+    or doesn't exist yet. Any image format counts here: Bears only writes JPEG/PNG, but it must
+    still notice someone else's `folder.webp`."""
+    files = _folder_cover_files(album_dir)
+    return files[0] if files else None
+
+
+def replace_folder_cover(album_dir: Path, image: CoverImage) -> Path:
+    """Make `image` the album's only Folder cover: write `cover.<ext>`, then remove every other
+    Folder cover file (`folder.webp`, `Front.png`, an old `cover.jpg`, ...), so Navidrome can't
+    keep showing one of those. The old ones go only once the new one is in place."""
+    path = write_folder_cover(album_dir, image)
+    for other in _folder_cover_files(album_dir):
+        if other.name != path.name:
+            other.unlink(missing_ok=True)
+    return path
+
+
+def write_folder_cover(album_dir: Path, image: CoverImage) -> Path:
+    """Write `image` as the album's Folder cover, `cover.jpg` or `cover.png` to match its bytes,
+    creating the folder if needed. Atomic, so a Navidrome scan never sees half an image."""
+    path = album_dir / f"cover.{image.ext}"
+    atomic_write_bytes(path, image.data)
+    return path
+
+
+# --- Fetching a cover from a URL ------------------------------------------------------------
+
+CoverFetcher = Callable[[str], Awaitable[bytes]]
+
+# The size cap on any cover Bears fetches or is handed; the upload box quotes it.
+MAX_COVER_MB = 20
+MAX_COVER_BYTES = MAX_COVER_MB * 1024 * 1024
+COVER_TOO_LARGE = f"the image is larger than {MAX_COVER_MB} MB"
+
+
+async def _http_fetch(url: str) -> bytes:
+    async with (
+        httpx.AsyncClient(timeout=15, follow_redirects=True) as client,
+        client.stream("GET", url) as response,
+    ):
+        response.raise_for_status()
+        data = bytearray()
+        # Streamed, so an oversized image is dropped once past the cap rather than held whole.
+        async for chunk in response.aiter_bytes():
+            data += chunk
+            if len(data) > MAX_COVER_BYTES:
+                raise CoverDownloadError(COVER_TOO_LARGE)
+        return bytes(data)
+
+
+_fetcher: CoverFetcher | None = None
+
+
+def set_cover_fetcher(fetcher: CoverFetcher | None) -> None:
+    """Replace how cover URLs are fetched (tests and the smoke check stay offline this way);
+    None restores real HTTP."""
+    global _fetcher
+    _fetcher = fetcher
+
+
+async def download_cover(url: str) -> CoverImage:
+    """Fetch `url` and check it holds a JPEG or PNG. Raises CoverDownloadError otherwise."""
+    fetch = _fetcher or _http_fetch
+    try:
+        data = await fetch(url)
+    except CoverDownloadError:
+        raise
+    except Exception as exc:
+        raise CoverDownloadError(f"couldn't download the cover: {exc}") from exc
+    if len(data) > MAX_COVER_BYTES:
+        raise CoverDownloadError(COVER_TOO_LARGE)
+    try:
+        return CoverImage.from_bytes(data)
+    except UnsupportedImageError as exc:
+        raise CoverDownloadError("the cover isn't a JPEG or PNG image") from exc

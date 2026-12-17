@@ -19,7 +19,8 @@ Every outside lookup goes through a Candidate source (`candidate_sources.py`): o
 (`search(query, limit)` / `identify(path)`) that never raises, so a failing or unconfigured
 source just contributes nothing. Which sources automatic matching and manual search ask is set
 in one place, `CandidateSources`; tests swap in `FakeCandidateSource` (in the tests package) via
-`set_candidate_sources`, never by monkeypatching HTTP clients.
+`set_candidate_sources`, never by monkeypatching HTTP clients. The Change cover modal's cover
+search works the same way (`cover_search.py`, swapped with `set_cover_search_sources`).
 
 The result is a ranked list of candidates on a `PendingImport` row. The user reviews them via
 `GET /api/importer/pending`, optionally switches to an alternate candidate, then

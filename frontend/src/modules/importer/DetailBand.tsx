@@ -1,8 +1,9 @@
 import { type ReactNode, type RefObject, useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
-import type { PendingImport } from './api'
+import { folderCoverUrl, type CoverArtMode, type LibraryTarget, type PendingImport, type TagsOverride } from './api'
 import { AudioPlayer } from './AudioPlayer'
-import { CoverArt } from './CoverArt'
+import { ChangeCover } from './ChangeCover'
+import { useCoverPreview } from './CoverPreview'
 import { displayName } from './incomingOrder'
 
 // The band stays visible while the detail body scrolls under it. The user isn't sure about this
@@ -24,7 +25,19 @@ export type BandSlots = {
 
 type Props = {
   track: PendingImport
-  coverUrl?: string | null
+  /** The selected Candidate, whose cover (and album) Accept uses. */
+  candidateIndex: number
+  coverArtMode: CoverArtMode
+  /** Where Accept would put the track (null while it loads): its album folder's Folder cover is the
+   * one the preview and Change cover show, manual-edit tags included. */
+  libraryTarget: LibraryTarget | null
+  /** The manual-edit form's live tags, null when it's closed. */
+  tagsOverride: TagsOverride | null
+  /** Caption the cover with what Accept will do with it, and offer Change cover (only while
+   * awaiting review). */
+  showCoverCaption: boolean
+  /** Change cover picked or cleared the Chosen cover; the page swaps in the updated track. */
+  onTrackUpdated: (track: PendingImport) => void
   onSlots: {
     band: (el: HTMLElement | null) => void
     actions: (el: HTMLElement | null) => void
@@ -49,15 +62,31 @@ function useStuck(sentinel: RefObject<HTMLElement | null>) {
 }
 
 /**
- * Header band of the detail panel: cover, title, source path, compact player, then two slots the
+ * Header band of the detail panel: the cover Accept will produce, title, source path, compact player, then two slots the
  * state's body fills through `BandPortal`. Only the actions slot is in the sticky part; the notices
  * slot sits right under the band and scrolls with the body. The player lives here, not in the body, so it isn't
  * remounted (and playback stopped) when the Incoming track moves from matching to review.
  * Once stuck it gets a soft shadow on its lower edge so the body visibly slides under it.
  */
-export function DetailBand({ track, coverUrl, onSlots }: Props) {
+export function DetailBand({
+  track,
+  candidateIndex,
+  coverArtMode,
+  libraryTarget,
+  tagsOverride,
+  showCoverCaption,
+  onTrackUpdated,
+  onSlots,
+}: Props) {
   const sentinel = useRef<HTMLDivElement>(null)
   const stuck = useStuck(sentinel)
+  // The album folder Accept will use: the library target's once it's in, until then the
+  // Candidate's own Existing album.
+  const folderCoverName = libraryTarget
+    ? libraryTarget.folder_cover
+    : track.candidates[candidateIndex]?.folder_cover
+  const folderCover = folderCoverName ? folderCoverUrl(track.id, candidateIndex, tagsOverride) : null
+  const cover = useCoverPreview(track, candidateIndex, coverArtMode, folderCover)
   return (
     <>
       <div ref={sentinel} aria-hidden="true" />
@@ -67,13 +96,29 @@ export function DetailBand({ track, coverUrl, onSlots }: Props) {
         className={`${STICKY} flex flex-col gap-2 rounded-t border-b border-line bg-raised p-3 transition-shadow data-stuck:rounded-none data-stuck:shadow-[0_10px_14px_-12px_light-dark(rgb(0_0_0/0.35),rgb(0_0_0/0.9))]`}
       >
         <div className="flex min-w-0 items-center gap-3">
-          <CoverArt url={coverUrl} />
+          {cover.image}
           <div className="min-w-0">
             <h2 className="truncate font-semibold">{displayName(track)}</h2>
             <p className="truncate text-xs text-muted" title={track.source_path}>
               {track.source_path}
             </p>
+            {showCoverCaption && (
+              <p className="truncate text-xs text-muted" data-cover-caption>
+                {cover.caption}
+              </p>
+            )}
           </div>
+          {showCoverCaption && (
+            <div className="ml-auto shrink-0">
+              <ChangeCover
+                track={track}
+                candidateIndex={candidateIndex}
+                folderCover={folderCover}
+                tagsOverride={tagsOverride}
+                onTrackUpdated={onTrackUpdated}
+              />
+            </div>
+          )}
         </div>
         <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
           <AudioPlayer track={track} />

@@ -1,9 +1,21 @@
-import { useEffect, useState } from 'react'
+import { useState } from 'react'
 
-export function CoverArt({ url, size = 'md' }: { url?: string | null; size?: 'sm' | 'md' }) {
-  const [broken, setBroken] = useState(false)
-  useEffect(() => setBroken(false), [url])
-  const box = size === 'sm' ? 'h-9 w-9' : 'h-12 w-12'
+type Props = {
+  url?: string | null
+  size?: 'sm' | 'md' | 'lg'
+  /** The image loaded; gets its natural size (the cover's real resolution). */
+  onLoad?: (width: number, height: number) => void
+  /** The image failed to load, so the no-cover placeholder shows instead. */
+  onBroken?: () => void
+}
+
+export function CoverArt({ url, size = 'md', onLoad, onBroken }: Props) {
+  // Remembers which URL failed rather than a flag reset by an effect: an image that fails fast
+  // (a cached 404, a bad data URI) can error before an effect would run, and the reset would
+  // then bring the broken image back.
+  const [brokenUrl, setBrokenUrl] = useState<string | null>(null)
+  const broken = url != null && url === brokenUrl
+  const box = { sm: 'h-9 w-9', md: 'h-12 w-12', lg: 'size-28' }[size]
   if (!url || broken) {
     // No cover: a faint record (grooves + label) instead of text, so it reads as "no art" at a
     // glance without competing with real covers.
@@ -24,7 +36,11 @@ export function CoverArt({ url, size = 'md' }: { url?: string | null; size?: 'sm
   return (
     <img
       src={url}
-      onError={() => setBroken(true)}
+      onLoad={(e) => onLoad?.(e.currentTarget.naturalWidth, e.currentTarget.naturalHeight)}
+      onError={() => {
+        setBrokenUrl(url)
+        onBroken?.()
+      }}
       alt="cover art"
       className={`${box} shrink-0 rounded object-cover`}
     />

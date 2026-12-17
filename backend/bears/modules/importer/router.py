@@ -1,26 +1,34 @@
+import json
+import mimetypes
 from pathlib import Path
 
-from fastapi import APIRouter, Depends, HTTPException, Request
-from fastapi.responses import FileResponse
+from fastapi import APIRouter, Depends, HTTPException, Request, UploadFile
+from fastapi.responses import FileResponse, Response
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from bears.config import settings
+from bears.core.covers import MAX_COVER_BYTES, find_front_cover
 from bears.core.db import get_session
 from bears.core.tags import UnsupportedTagFormatError
-from bears.modules.importer import service
+from bears.modules.importer import chosen_cover, cover_search, service
 from bears.modules.importer.models import PendingImport
 from bears.modules.importer.schemas import (
     AcceptRequest,
+    ChooseCoverRequest,
+    CoverSearchOut,
     LibraryTargetOut,
     LibraryTargetRequest,
     PendingImportOut,
     SearchRequest,
 )
 from bears.modules.importer.service import (
+    ChooseCoverError,
+    NotAwaitingReviewError,
     PidCollisionError,
     RejectNotAllowedError,
     RetryNotAllowedError,
     UndoRejectError,
+    UnknownCandidateError,
 )
 
 router = APIRouter(prefix="/api/importer", tags=["importer"])
@@ -162,18 +170,137 @@ async def list_recently_handled(
     return await service.list_recently_handled(session)
 
 
-@router.get("/pending/{pending_id}/audio")
-async def stream_pending_audio(
-    pending_id: str, session: AsyncSession = Depends(get_session)
-) -> FileResponse:
-    """Streams an Incoming track's file for in-browser preview. The path comes only from the
-    row, never the request, and must still sit inside the import folder; FileResponse handles
-    Range requests (206) so the player can seek."""
+async def _incoming_file(session: AsyncSession, pending_id: str) -> Path:
+    """An Incoming track's file. The path comes only from the row, never the request, and must
+    still sit inside the import folder."""
     pending = await session.get(PendingImport, pending_id)
     if pending is None:
         raise HTTPException(status_code=404, detail="Incoming track not found")
     path = Path(pending.source_path).resolve()
     if not path.is_relative_to(settings.import_dir.resolve()) or not path.is_file():
         raise HTTPException(status_code=404, detail="audio file not found")
+    return path
+
+
+@router.get("/pending/{pending_id}/audio")
+async def stream_pending_audio(
+    pending_id: str, session: AsyncSession = Depends(get_session)
+) -> FileResponse:
+    """Streams an Incoming track's file for in-browser preview. FileResponse handles Range
+    requests (206) so the player can seek."""
+    path = await _incoming_file(session, pending_id)
     media_type = _AUDIO_CONTENT_TYPES.get(path.suffix.lower(), "application/octet-stream")
     return FileResponse(path, media_type=media_type)
+
+
+@router.get("/pending/{pending_id}/cover")
+async def get_embedded_cover(
+    pending_id: str, session: AsyncSession = Depends(get_session)
+) -> Response:
+    """An Incoming track's current Embedded cover; 404 when it has none."""
+    path = await _incoming_file(session, pending_id)
+    cover = find_front_cover(path)
+    if cover is None:
+        raise HTTPException(status_code=404, detail="no embedded cover")
+    return Response(content=cover.data, media_type=cover.mime)
+
+
+@router.get("/pending/{pending_id}/folder-cover")
+async def get_folder_cover(
+    pending_id: str,
+    candidate_index: int | None = None,
+    tags: str | None = None,
+    session: AsyncSession = Depends(get_session),
+) -> FileResponse:
+    """The Folder cover of the album folder Accept would put the track in, for the given
+    Candidate plus any manual-edit `tags` (a JSON object, as Accept's `tags_override`); 404 when
+    that folder doesn't exist yet or has none. The path comes from the library layout, never
+    straight from the request."""
+    try:
+        tags_override = json.loads(tags) if tags else None
+        body = LibraryTargetRequest(candidate_index=candidate_index, tags_override=tags_override)
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail="tags must be a JSON object") from exc
+    try:
+        path = await service.folder_cover(session, pending_id, body)
+    except LookupError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    except UnknownCandidateError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    if path is None:
+        raise HTTPException(status_code=404, detail="no folder cover")
+    media_type = mimetypes.guess_type(path.name)[0] or "application/octet-stream"
+    return FileResponse(path, media_type=media_type)
+
+
+@router.get("/cover-search")
+async def search_covers(q: str) -> CoverSearchOut:
+    """Album covers from every cover search source; the ones that failed are named in `failed`
+    rather than failing the search."""
+    return await cover_search.cover_search(q)
+
+
+@router.put("/pending/{pending_id}/chosen-cover")
+async def choose_cover(
+    pending_id: str, body: ChooseCoverRequest, session: AsyncSession = Depends(get_session)
+) -> PendingImportOut:
+    """Pick the Chosen cover. It's fetched and checked right away: 422 with a message for the
+    user when it can't be used."""
+    try:
+        result = await service.choose_cover(session, pending_id, body)
+    except (ChooseCoverError, UnknownCandidateError) as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    except NotAwaitingReviewError as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
+    if result is None:
+        raise HTTPException(status_code=404, detail="Incoming track not found")
+    return result
+
+
+@router.put("/pending/{pending_id}/chosen-cover/upload")
+async def upload_chosen_cover(
+    pending_id: str, file: UploadFile, session: AsyncSession = Depends(get_session)
+) -> PendingImportOut:
+    """Upload an image (multipart field `file`) as the Chosen cover: 422 with a message for the
+    user when it isn't a JPEG or PNG or is over the size cap. The file name and declared type
+    are ignored; the bytes decide."""
+    # One byte past the cap is enough to know it's too large, without reading all of it.
+    data = await file.read(MAX_COVER_BYTES + 1)
+    try:
+        result = await service.choose_uploaded_cover(session, pending_id, data)
+    except ChooseCoverError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    except NotAwaitingReviewError as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
+    if result is None:
+        raise HTTPException(status_code=404, detail="Incoming track not found")
+    return result
+
+
+@router.delete("/pending/{pending_id}/chosen-cover")
+async def clear_chosen_cover(
+    pending_id: str, session: AsyncSession = Depends(get_session)
+) -> PendingImportOut:
+    """Use default: drop the Chosen cover."""
+    try:
+        result = await service.clear_chosen_cover(session, pending_id)
+    except NotAwaitingReviewError as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
+    if result is None:
+        raise HTTPException(status_code=404, detail="Incoming track not found")
+    return result
+
+
+@router.get("/pending/{pending_id}/chosen-cover")
+async def get_chosen_cover(
+    pending_id: str, session: AsyncSession = Depends(get_session)
+) -> Response:
+    """The stored Chosen cover; 404 when there is none. The stored file is found by the row's
+    id, never by the raw request path."""
+    pending = await session.get(PendingImport, pending_id)
+    if pending is None:
+        raise HTTPException(status_code=404, detail="Incoming track not found")
+    image = chosen_cover.load(pending.id)
+    if image is None:
+        raise HTTPException(status_code=404, detail="no chosen cover")
+    return Response(content=image.data, media_type=image.mime)

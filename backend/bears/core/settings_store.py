@@ -10,7 +10,19 @@ from bears.core.models import Setting
 # key -> default value, for settings that are DB-overridable but need a sane out-of-the-box value.
 DEFAULTS: dict[str, str] = {
     "library.layout_template": "{album_artist}/{album}/{track:02d} - {title}.{ext}",
+    # Cover art mode (GLOSSARY.md): "embedded" (a cover inside each file) or "file" (a Folder
+    # cover per album, Embedded covers cleared).
+    "library.cover_art_mode": "embedded",
 }
+
+# key -> the only values it may take; keys not listed take any string.
+CHOICES: dict[str, tuple[str, ...]] = {
+    "library.cover_art_mode": ("embedded", "file"),
+}
+
+
+class InvalidSettingError(ValueError):
+    pass
 
 
 async def get_setting(session: AsyncSession, key: str, default: str | None = None) -> str:
@@ -24,6 +36,9 @@ async def get_setting(session: AsyncSession, key: str, default: str | None = Non
 
 
 async def set_setting(session: AsyncSession, key: str, value: str) -> None:
+    allowed = CHOICES.get(key)
+    if allowed is not None and value not in allowed:
+        raise InvalidSettingError(f"{key} must be one of: {', '.join(allowed)}")
     result = await session.execute(select(Setting).where(Setting.key == key))
     setting = result.scalar_one_or_none()
     if setting is None:

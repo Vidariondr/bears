@@ -1,21 +1,28 @@
 import { useCallback, useState } from 'react'
-import type { PendingImport } from './api'
+import type { CoverArtMode, PendingImport, TagsOverride } from './api'
 import { DetailBand, type BandSlots } from './DetailBand'
 import { incomingState } from './incomingOrder'
 import { ErrorPanel } from './ErrorPanel'
 import { matchingStepText } from './matchingStep'
 import { ReviewPanel } from './ReviewPanel'
+import { useLibraryTarget } from './useLibraryTarget'
 
 type Props = {
   track: PendingImport
   selectedCandidate: number
+  coverArtMode: CoverArtMode
   onSelectCandidate: (index: number) => void
   onTrackUpdated: (track: PendingImport) => void
-  onHandled: () => void
+  /** Accepted or rejected; `warning` is something the user should still hear about. */
+  onHandled: (warning?: string | null) => void
 }
 
 /** Everything about the selected Incoming track: the header band, then a body per state. */
-export function DetailPanel({ track, selectedCandidate, onSelectCandidate, onTrackUpdated, onHandled }: Props) {
+export function DetailPanel({
+  track,
+  selectedCandidate,
+  coverArtMode,
+  onSelectCandidate, onTrackUpdated, onHandled }: Props) {
   const state = incomingState(track)
   const [band, setBand] = useState<HTMLElement | null>(null)
   const [actions, setActions] = useState<HTMLElement | null>(null)
@@ -27,12 +34,22 @@ export function DetailPanel({ track, selectedCandidate, onSelectCandidate, onTra
     if (hidden < 0) window.scrollBy({ top: hidden, behavior: 'smooth' })
   }, [band, notices])
   const slots: BandSlots = { actions, notices, revealNotices }
+  // Where Accept would put the track, following the manual-edit form while it's open: the band's
+  // cover preview and the "already in your library" warning both need it.
+  const [tagsOverride, setTagsOverride] = useState<TagsOverride | null>(null)
+  const reviewable = state === 'awaiting_review' && track.candidates.length > 0
+  const libraryTarget = useLibraryTarget(track.id, reviewable ? selectedCandidate : null, tagsOverride)
   return (
     // No overflow-hidden here: it would stop the band from sticking.
     <div className="min-w-0 rounded border border-line">
       <DetailBand
         track={track}
-        coverUrl={track.candidates[selectedCandidate]?.cover_url}
+        candidateIndex={selectedCandidate}
+        coverArtMode={coverArtMode}
+        libraryTarget={libraryTarget.current ? libraryTarget.target : null}
+        tagsOverride={tagsOverride}
+        showCoverCaption={state === 'awaiting_review'}
+        onTrackUpdated={onTrackUpdated}
         onSlots={{ band: setBand, actions: setActions, notices: setNotices }}
       />
 
@@ -45,6 +62,8 @@ export function DetailPanel({ track, selectedCandidate, onSelectCandidate, onTra
             onSelectCandidate={onSelectCandidate}
             onTrackUpdated={onTrackUpdated}
             onHandled={onHandled}
+            target={libraryTarget.target}
+            onTagsOverride={setTagsOverride}
           />
         )}
 

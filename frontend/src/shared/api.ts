@@ -16,9 +16,12 @@ export class ApiError extends Error {
 
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
   // Headers() accepts every HeadersInit shape (object, array of pairs, Headers); the caller's
-  // Content-Type wins over the JSON default.
+  // Content-Type wins over the JSON default. A FormData body gets none, so the browser can set
+  // multipart/form-data with its boundary.
   const headers = new Headers(init?.headers)
-  if (!headers.has('Content-Type')) headers.set('Content-Type', 'application/json')
+  if (!headers.has('Content-Type') && !(init?.body instanceof FormData)) {
+    headers.set('Content-Type', 'application/json')
+  }
   const response = await fetch(`${BASE_URL}${path}`, { ...init, headers })
   if (!response.ok) {
     const detail = await response.text()
@@ -47,4 +50,13 @@ export function apiPost<T>(path: string, body?: unknown): Promise<T> {
 
 export function apiPut<T>(path: string, body: unknown): Promise<T> {
   return request<T>(path, { method: 'PUT', body: JSON.stringify(body) })
+}
+
+/** PUT a multipart form, e.g. a file upload. */
+export function apiPutForm<T>(path: string, form: FormData): Promise<T> {
+  return request<T>(path, { method: 'PUT', body: form })
+}
+
+export function apiDelete<T>(path: string): Promise<T> {
+  return request<T>(path, { method: 'DELETE' })
 }

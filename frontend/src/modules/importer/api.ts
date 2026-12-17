@@ -1,4 +1,4 @@
-import { apiGet, apiPost } from '../../shared/api'
+import { apiDelete, apiGet, apiPost, apiPut, apiPutForm } from '../../shared/api'
 
 export type TrackCandidate = {
   source: string
@@ -17,6 +17,9 @@ export type TrackCandidate = {
   existing_album_track_count?: number | null
   existing_album_tracks?: ExistingAlbumTrack[] | null
   track_number_taken?: boolean
+  /** File name of the Existing album's Folder cover (served at `folderCoverUrl`); null for a new
+   * album or one without a cover file. */
+  folder_cover?: string | null
 }
 
 export type ExistingAlbumTrack = {
@@ -35,6 +38,19 @@ export type PendingImport = {
   error: string | null
   matching_step: string | null
   existing_tags: Record<string, string | number>
+  /** Whether the file has an Embedded cover (served at `pendingCoverUrl`); only checked while it
+   * awaits review. */
+  has_embedded_cover: boolean
+  /** Whether that Embedded cover really is a JPEG or PNG, so file mode can move it into the album
+   * folder; otherwise Accept keeps it in the file. */
+  embedded_cover_is_jpeg_or_png: boolean
+  /** Whether the file holds any picture at all (a back cover or booklet scan counts): what file
+   * mode clears. Only checked while it awaits review. */
+  has_embedded_pictures: boolean
+  /** The cover the user picked for Accept to use (served at `chosenCoverUrl`); `source` is a
+   * Candidate source, "embedded", "folder", "upload" or what a link pick named; `url` is the link it
+   * was downloaded from (null for an embedded, folder or uploaded one). Null without one. */
+  chosen_cover?: { source: string; url?: string | null } | null
   /** Where Reject moved the file (the import folder's rejected area); null otherwise. */
   rejected_path: string | null
   /** The final tags Accept wrote (Candidate field names); null unless accepted, or if not recorded. */
@@ -43,6 +59,8 @@ export type PendingImport = {
   library_path: string | null
   /** When it was accepted/rejected; null while in flight or if not recorded. */
   handled_at: string | null
+  /** Only on Accept's response: why the track went in without the cover it should have had. */
+  cover_warning?: string | null
   created_at: string
   updated_at: string
 }
@@ -114,6 +132,79 @@ export function pendingAudioUrl(id: string): string {
   return `/api/importer/pending/${encodeURIComponent(id)}/audio`
 }
 
+/** URL of an Incoming track's current Embedded cover (only when `has_embedded_cover`). */
+export function pendingCoverUrl(id: string): string {
+  return `/api/importer/pending/${encodeURIComponent(id)}/cover`
+}
+
+/** URL of the Folder cover in the album folder Accept would put the track in: the Candidate at
+ * `candidateIndex` plus any manual-edit tags (only when the library target names a `folder_cover`). */
+export function folderCoverUrl(id: string, candidateIndex: number, tagsOverride?: TagsOverride | null): string {
+  const params = new URLSearchParams({ candidate_index: String(candidateIndex) })
+  if (tagsOverride) params.set('tags', JSON.stringify(tagsOverride))
+  return `/api/importer/pending/${encodeURIComponent(id)}/folder-cover?${params}`
+}
+
+/** URL of an Incoming track's stored Chosen cover (only when `chosen_cover` is set). `version`
+ * (e.g. `updated_at`) makes a new pick load afresh instead of from the browser cache. */
+export function chosenCoverUrl(id: string, version: string): string {
+  return `/api/importer/pending/${encodeURIComponent(id)}/chosen-cover?v=${encodeURIComponent(version)}`
+}
+
+/** Which cover to make the Chosen cover. `url` takes any image link, `source` naming where it
+ * came from. */
+export type CoverPick =
+  | { kind: 'embedded' }
+  | { kind: 'folder'; candidate_index: number; tags_override?: TagsOverride | null }
+  | { kind: 'candidate'; candidate_index: number }
+  | { kind: 'url'; url: string; source: string }
+
+/** Pick the Chosen cover. The server downloads and checks it at once; a bad image is a 422 whose
+ * detail is meant for the user. */
+export function chooseCover(id: string, pick: CoverPick): Promise<PendingImport> {
+  return apiPut<PendingImport>(`/importer/pending/${encodeURIComponent(id)}/chosen-cover`, pick)
+}
+
+/** The size cap on a cover image; the server (bears.core.covers.MAX_COVER_MB) enforces it and its
+ * 422 says so. */
+export const MAX_COVER_MB = 20
+
+/** Upload an image file as the Chosen cover. The server checks it's a JPEG or PNG within the size
+ * cap; otherwise a 422 whose detail is meant for the user. */
+export function uploadChosenCover(id: string, file: File): Promise<PendingImport> {
+  const form = new FormData()
+  form.append('file', file)
+  return apiPutForm<PendingImport>(`/importer/pending/${encodeURIComponent(id)}/chosen-cover/upload`, form)
+}
+
+/** An album cover a cover search found; pick it as `{ kind: 'url', url, source }`. */
+export type CoverSearchResult = {
+  /** "itunes" | "deezer" | "coverartarchive" */
+  source: string
+  url: string
+  artist?: string | null
+  album?: string | null
+}
+
+/** Album covers from iTunes, Deezer and the Cover Art Archive. `failed` names the sources that
+ * couldn't be searched; the others' results are still there. */
+export function searchCovers(query: string): Promise<{ results: CoverSearchResult[]; failed: string[] }> {
+  return apiGet(`/importer/cover-search?q=${encodeURIComponent(query)}`)
+}
+
+/** "Use default": drop the Chosen cover. */
+export function clearChosenCover(id: string): Promise<PendingImport> {
+  return apiDelete<PendingImport>(`/importer/pending/${encodeURIComponent(id)}/chosen-cover`)
+}
+
+/** Cover art mode (GLOSSARY.md): where Accept keeps cover art. */
+export type CoverArtMode = 'embedded' | 'file'
+
+export async function getCoverArtMode(): Promise<CoverArtMode> {
+  const all = await apiGet<Record<string, string>>('/settings')
+  return all['library.cover_art_mode'] === 'file' ? 'file' : 'embedded'
+}
+
 /** Where Accept would put an Incoming track, and whether that replaces a library track. */
 export type LibraryTarget = {
   target_path: string
@@ -121,6 +212,9 @@ export type LibraryTarget = {
   /** Navidrome PID verdict for replacing the existing file; null when nothing exists there. */
   pid_changes: boolean | null
   pid_reason: string | null
+  /** File name of the Folder cover in that album folder (served at `folderCoverUrl`); null when the
+   * folder doesn't exist yet or has none. */
+  folder_cover: string | null
 }
 
 /** Pre-Accept "already in library" check for the selected Candidate / manual-edit tags. */

@@ -41,7 +41,7 @@ async def test_itunes_maps_results_ranked_by_position_and_reports_its_step():
                     "trackNumber": 3,
                     "discNumber": 1,
                     "releaseDate": "1989-04-17T00:00:00Z",
-                    "artworkUrl100": "https://example/100x100bb.jpg",
+                    "artworkUrl100": "https://example/image/thumb/abc/100x100bb.jpg",
                 },
                 {"trackName": "Wave of Mutilation (UK Surf)", "artistName": "Pixies"},
             ]
@@ -58,7 +58,8 @@ async def test_itunes_maps_results_ranked_by_position_and_reports_its_step():
     assert candidates[1].confidence == pytest.approx(0.49)
     assert (top.artist, top.album, top.album_artist) == ("Pixies", "Doolittle", "Pixies")
     assert (top.track, top.disc, top.year) == (3, 1, 1989)
-    assert top.cover_url == "https://example/100x100bb.jpg"
+    # The 1200×1200 version of the same artwork.
+    assert top.cover_url == "https://example/image/thumb/abc/1200x1200bb.jpg"
 
 
 async def test_itunes_respects_limit():
@@ -82,7 +83,11 @@ async def test_deezer_maps_results_and_reports_its_step():
                 {
                     "title": "Wave of Mutilation",
                     "artist": {"name": "Pixies"},
-                    "album": {"title": "Doolittle", "cover_medium": "https://example/cover.jpg"},
+                    "album": {
+                        "title": "Doolittle",
+                        "cover_medium": "https://example/250x250.jpg",
+                        "cover_xl": "https://example/1000x1000.jpg",
+                    },
                 },
                 {"title": "Wave of Mutilation (Live)", "artist": {"name": "Pixies"}, "album": {}},
             ]
@@ -98,7 +103,7 @@ async def test_deezer_maps_results_and_reports_its_step():
     assert top.confidence == pytest.approx(0.5)
     assert candidates[1].confidence == pytest.approx(0.49)
     assert (top.title, top.artist, top.album) == ("Wave of Mutilation", "Pixies", "Doolittle")
-    assert top.cover_url == "https://example/cover.jpg"
+    assert top.cover_url == "https://example/1000x1000.jpg"
 
 
 async def test_deezer_failure_returns_empty():
@@ -135,6 +140,17 @@ async def test_musicbrainz_maps_score_and_fields():
     assert (top.artist, top.album) == ("Pixies", "Doolittle")
     assert top.musicbrainz_trackid == "mb-track-1"
     assert top.musicbrainz_albumid == "mb-album-1"
+    assert top.cover_url == "https://coverartarchive.org/release/mb-album-1/front-1200"
+
+
+async def test_musicbrainz_recording_without_a_release_has_no_cover():
+    async def _reply(_query: str, _limit: int) -> dict:
+        return {"recordings": [{"id": "mb-track-1", "title": "Demo", "score": 80, "releases": []}]}
+
+    [candidate] = await MusicBrainzSource(fetch=_reply).search("demo", 5)
+
+    assert candidate.musicbrainz_albumid is None
+    assert candidate.cover_url is None
 
 
 async def test_musicbrainz_failure_returns_empty():
@@ -202,6 +218,7 @@ async def test_acoustid_identifies_best_result_with_musicbrainz_album(acoustid_k
     )
     assert top.musicbrainz_trackid == "mb-track-1"
     assert top.musicbrainz_albumid == "mb-album-1"
+    assert top.cover_url == "https://coverartarchive.org/release/mb-album-1/front-1200"
 
 
 async def test_acoustid_unconfigured_runs_no_steps_and_returns_empty(monkeypatch):
@@ -253,6 +270,7 @@ async def test_acoustid_keeps_candidate_when_musicbrainz_follow_up_fails(acousti
     assert len(candidates) == 1
     assert candidates[0].album == "Doolittle"  # from the AcoustID release group
     assert candidates[0].musicbrainz_albumid is None
+    assert candidates[0].cover_url is None
 
 
 async def test_search_only_source_identifies_nothing():

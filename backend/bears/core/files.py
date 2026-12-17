@@ -57,9 +57,3 @@ def _cross_device_move(src: Path, dst: Path) -> None:
             dst,
             exc_info=True,
         )
-
-
-def write_cover_jpg(album_dir: Path, image_bytes: bytes) -> Path:
-    cover_path = album_dir / "cover.jpg"
-    atomic_write_bytes(cover_path, image_bytes)
-    return cover_path

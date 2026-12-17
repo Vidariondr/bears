@@ -39,4 +39,75 @@ steps, endpoints, the 409 / `force` collision rule, the Reject area and its 7-da
   back for review. Recently handled lists the accepts and rejects from the last 7 days.
 - An Incoming track whose file disappears from the import folder is marked `missing`.
 
+## Cover art
+
+- The **Cover art mode** setting (`library.cover_art_mode`: `embedded` or `file`, default
+  `embedded`) sits in Settings next to the layout template.
+- **Embedded mode**: Accept keeps the file's Embedded cover if it has one. Otherwise it
+  downloads the selected Candidate's cover and embeds it as the front cover. It never touches a
+  Folder cover.
+- **File mode**: if the album folder already has a Folder cover (`cover.*`, `folder.*` or
+  `front.*`, any case and image type), Accept leaves it alone. Otherwise it writes `cover.jpg`
+  or `cover.png` (matching the bytes) from the selected Candidate's cover, falling back to the
+  file's own Embedded cover. It then clears every embedded picture (back covers and booklets
+  too), but only once the album has a Folder cover or there was no art at all: if the Folder
+  cover can't be written, or the Embedded cover isn't JPEG/PNG, the embedded art stays. The
+  Folder cover goes into the album folder just before the track is moved there.
+- A failed download, or an image that isn't JPEG/PNG, never blocks Accept: the track goes in
+  without that cover (in file mode, with the Embedded cover as the Folder cover if there is one)
+  and the page shows the warning (`cover_warning` on Accept's response).
+- The detail band shows the cover Accept will produce, not simply the Candidate's, with a
+  caption such as "Embedded · 1000×1000 · kept", "From iTunes · 1200×1200 · will embed" or
+  "Folder cover · 600×600 · already in album · embedded will be cleared". In embedded mode it
+  adds "Navidrome will show the folder cover" when the album has one, since Navidrome's default
+  cover priority puts the Folder cover first. The resolution is the image's natural size as the
+  browser loaded it. The page reads the mode from `/api/settings` once per visit.
+- The Embedded cover is served by `GET /pending/{id}/cover`. Each Candidate's `folder_cover`
+  names its Existing album's Folder cover, served by
+  `GET /pending/{id}/folder-cover?candidate_index=N` (404 for a new album or none).
+- **Change cover** (a button beside the band's cover, while awaiting review) opens a modal of
+  tiles, each with its source and resolution: the file's Embedded cover, the selected
+  Candidate's album Folder cover (empty tiles when there is none, or the album is new), every
+  Candidate's cover (one tile per distinct image), "Use default", an upload drop zone (or
+  "Choose file…"), an image link box, and cover search results (see below). Picking any of them
+  makes it the **Chosen cover**: `PUT /pending/{id}/chosen-cover` with `kind` `embedded`, `folder` or
+  `candidate` (plus `candidate_index`), or `url` (plus `url` and a `source` label; for cover
+  search and the link box, which sends `source` `url`). An upload is
+  `PUT /pending/{id}/chosen-cover/upload`, multipart field `file`, recorded as source `upload`;
+  its file name and declared type are ignored. The server downloads it and checks it's a JPEG
+  or PNG (by its bytes) of at most 20 MB there and then, so a bad pick (other format, too large,
+  dead link) fails in the modal (422, with a message the modal shows) and leaves any earlier
+  Chosen cover alone. It's stored
+  as `<data folder>/chosen-covers/<id>.jpg|png`, the data folder being the database's folder
+  (`BEARS_DB_PATH`'s parent, `/app/state` in Docker), and served by
+  `GET /pending/{id}/chosen-cover`; `chosen_cover.source` on the Incoming track says where it
+  came from. It doesn't depend on the selected Candidate, so it stays when the user picks a
+  different one, and survives reloads, until "Use default" (`DELETE .../chosen-cover`).
+- On Accept a Chosen cover replaces what's there. Embedded mode: it becomes the front-cover
+  picture, leaving back covers and booklets alone. File mode: it's written as `cover.jpg` or
+  `cover.png` and every other Folder cover file in the album (`folder.webp`, `Front.png`, an old
+  `cover.jpg`, ...) is removed once it's in place, so the album ends with exactly one; then the
+  embedded pictures are cleared as usual. The band's caption says so: "will replace embedded"
+  (or "will embed"), or "will replace album cover" since it changes the cover of every track in
+  the album.
+- **Cover search** sits under the modal's tiles: a search box pre-filled with the selected
+  Candidate's album artist and album, editable, searched on demand (never on open). `GET
+  /api/importer/cover-search?q=` asks every cover search source at once (`cover_search.py`):
+  iTunes album search (artwork rewritten to `1200x1200bb`), Deezer album search (`cover_xl`),
+  and a MusicBrainz release search pointing at the Cover Art Archive's 1200px front cover, one
+  per release group (`/release-group/{id}/front-1200`, so every edition collapses into one
+  tile; a release without a group falls back to its own release cover). Up to 8 covers per
+  source; no API keys. A source that fails is named in the answer's `failed` list and the modal
+  says "Couldn't search X just now" under the others' results. Picking a result is a `url`
+  pick whose `source` is `itunes`, `deezer` or `coverartarchive`. A Cover Art Archive tile may
+  show the no-cover placeholder when that release group has no art. Tests and the smoke check
+  swap the sources with `set_cover_search_sources`.
+- The stored Chosen cover is deleted on Accept. Reject keeps it, since Undo can bring the track
+  back; the watcher deletes it once the rejected file is purged, or the track goes missing.
+- Candidate covers are high-res: iTunes artwork URLs are rewritten to `1200x1200bb`, Deezer uses
+  `cover_xl`.
+- Picture read/write/clear and Folder cover detection/writing (`find_folder_cover`,
+  `write_folder_cover`) live in `bears.core.covers`, so the tag editor can reuse them.
+  Pictures aren't part of any Navidrome PID expression, so writing them can't change a PID.
+
 Known follow-ups: `.scratch/importer-backlog/`.

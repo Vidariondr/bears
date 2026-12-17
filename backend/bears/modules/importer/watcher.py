@@ -13,6 +13,7 @@ from sqlalchemy import select
 from bears.config import settings
 from bears.core.db import async_session
 from bears.core.jobs import JobQueue
+from bears.modules.importer import chosen_cover
 from bears.modules.importer.matcher import AUDIO_EXTENSIONS
 from bears.modules.importer.models import PendingImport
 from bears.modules.importer.rejected_area import is_ignored, purge_expired
@@ -84,6 +85,31 @@ class ImportWatcher:
 
         await self._mark_missing_files()
         purge_expired(import_dir)
+        await self._prune_chosen_covers()
+
+    async def _prune_chosen_covers(self) -> None:
+        """A stored Chosen cover lives as long as its Incoming track can still be accepted:
+        while in flight, or rejected with the file still in the rejected area (Undo can bring it
+        back). Once the file is purged or gone, so is the cover. Accept removes its own."""
+        stored = chosen_cover.stored_ids()
+        if not stored:
+            return
+        async with async_session() as session:
+            result = await session.execute(
+                select(PendingImport).where(PendingImport.id.in_(stored))
+            )
+            keep = {
+                pending.id
+                for pending in result.scalars()
+                if pending.status not in TERMINAL_STATUSES
+                or (
+                    pending.status == IncomingStatus.REJECTED
+                    and pending.rejected_path is not None
+                    and Path(pending.rejected_path).is_file()
+                )
+            }
+        for pending_id in stored - keep:
+            chosen_cover.remove(pending_id)
 
     async def _mark_missing_files(self) -> None:
         """A row whose source file vanished without going through accept/reject (e.g. the user
