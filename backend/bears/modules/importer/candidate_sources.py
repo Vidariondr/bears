@@ -231,14 +231,13 @@ class AcoustidSource(CandidateSource):
             logger.warning("AcoustID lookup failed: %s", exc)
             return []
 
-        results = response.get("results") or []
-        if not results:
+        # AcoustID often scores a fingerprint with no linked recording highest; it names nothing.
+        linked = [r for r in response.get("results") or [] if r.get("recordings")]
+        if not linked:
+            logger.debug("AcoustID found no linked recording for %s", path)
             return []
-        best = max(results, key=lambda r: r.get("score", 0))
-        recordings = best.get("recordings") or []
-        if not recordings:
-            return []
-        recording = recordings[0]
+        best = max(linked, key=lambda r: r.get("score", 0))
+        recording = best["recordings"][0]
         mb_trackid = recording.get("id")
 
         artists = recording.get("artists") or []

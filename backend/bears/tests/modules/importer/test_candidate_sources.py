@@ -221,6 +221,48 @@ async def test_acoustid_identifies_best_result_with_musicbrainz_album(acoustid_k
     assert top.cover_url == "https://coverartarchive.org/release/mb-album-1/front-1200"
 
 
+async def test_acoustid_skips_a_higher_scoring_result_without_recordings(acoustid_key):
+    async def reply(_fingerprint: str, _duration: int) -> dict:
+        return {
+            "results": [
+                {"id": "fp-unlinked", "score": 1.0},
+                {
+                    "id": "fp-linked",
+                    "score": 0.8,
+                    "recordings": [{"id": "mb-track-2", "title": "Gymnopedie No 1"}],
+                },
+            ]
+        }
+
+    source = AcoustidSource(
+        lookup_fingerprint=reply,
+        lookup_recording=_recording_reply,
+        fingerprint_file=_fingerprint,
+    )
+
+    candidates = await source.identify(Path("track.mp3"), _Steps())
+
+    assert [(c.title, c.musicbrainz_trackid) for c in candidates] == [
+        ("Gymnopedie No 1", "mb-track-2")
+    ]
+    assert candidates[0].confidence == pytest.approx(0.8)
+
+
+async def test_acoustid_with_no_linked_recording_returns_empty(acoustid_key):
+    async def reply(_fingerprint: str, _duration: int) -> dict:
+        return {"status": "ok", "results": [{"id": "fp-unlinked", "score": 1.0}]}
+
+    source = AcoustidSource(
+        lookup_fingerprint=reply,
+        lookup_recording=_recording_reply,
+        fingerprint_file=_fingerprint,
+    )
+    steps = _Steps()
+
+    assert await source.identify(Path("track.mp3"), steps) == []
+    assert steps.seen == ["fingerprinting", "acoustid_lookup"]
+
+
 async def test_acoustid_unconfigured_runs_no_steps_and_returns_empty(monkeypatch):
     monkeypatch.setattr(candidate_sources.settings, "acoustid_api_key", "")
     source = AcoustidSource(

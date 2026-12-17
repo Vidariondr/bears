@@ -9,7 +9,7 @@ isn't an error.
 
 **Blocked by:** None
 
-**Status:** ready-for-agent
+**Status:** resolved (implemented 2026-12-17; manual check of E and D pending)
 
 Evidence (2026-12-17, manual test environment, commit `dbdcad4`, real AcoustID key). The
 fingerprint is from E (`audio 0001.mp3`, Kevin MacLeod – Gymnopedie No 1, all tags stripped):
@@ -26,7 +26,7 @@ The unit tests pass a fake `lookup_fingerprint`, so none of them saw the real qu
 
 - [ ] An Incoming track that AcoustID knows gets an AcoustID Candidate (E and D in the manual
       test environment)
-- [ ] A test pins the query string actually sent (e.g. httpx `MockTransport`), not just the
+- [x] A test pins the query string actually sent (e.g. httpx `MockTransport`), not just the
       parsing of a canned response
 
 ## Comments
@@ -89,13 +89,13 @@ The unit tests pass a fake `lookup_fingerprint`, so none of them saw the real qu
 > - `AcoustidSource._identify`: change how the result is chosen, nothing else.
 >
 > **Acceptance criteria:**
-> - [ ] A test runs the real `lookup_fingerprint` against an httpx `MockTransport` and asserts
+> - [x] A test runs the real `lookup_fingerprint` against an httpx `MockTransport` and asserts
 >       that the raw query string contains `meta=recordings+releasegroups` (not `%2B`), plus
 >       `client`, `fingerprint`, `duration` and `format=json`.
-> - [ ] A test where the top-scoring result has no recordings and a lower one does gets a
+> - [x] A test where the top-scoring result has no recordings and a lower one does gets a
 >       Candidate from the lower one, with that result's score as confidence.
-> - [ ] A test where no result has recordings gets `[]`.
-> - [ ] Existing importer tests and the smoke check still pass.
+> - [x] A test where no result has recordings gets `[]`.
+> - [x] Existing importer tests and the smoke check still pass.
 > - [ ] Manual check, done by the user after the agent finishes: in `/manual-test`, with a real
 >       AcoustID key, E (Gymnopedie No 1) and D (Le Grand Village) each get an AcoustID
 >       Candidate.
