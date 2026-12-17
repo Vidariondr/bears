@@ -14,6 +14,9 @@ different folder does **not** change its PID by default.
 - **Track PID** default: `musicbrainz_trackid|albumid,discnumber,tracknumber,title`
 - **Album PID** default: `musicbrainz_albumid|albumartistid,album,albumversion`
 
+Field names here are Navidrome's, not the file's tag names: which tags feed each one (e.g. its
+`musicbrainz_trackid` is the *release track* id) is in `navidrome-tags.md`.
+
 Expression syntax: `priority_field|fallback_field1,fallback_field2,...`. The priority field
 wins when present; otherwise the PID is derived from concatenating the fallback fields.
 
