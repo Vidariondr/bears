@@ -36,9 +36,12 @@ untouched. Glossary: Loudness → ReplayGain.
 - Album gain/peak tags are **never written or removed**: whatever the file brought along stays.
 - No other library file is touched; only the track being accepted.
 - Use the conventional tag names per format so Navidrome and players read them (`REPLAYGAIN_TRACK_GAIN`
-  / `REPLAYGAIN_TRACK_PEAK` as Vorbis comments, ID3 `TXXX`, MP4 freeform atoms). Opus is the known
-  odd one out (`R128_TRACK_GAIN`, relative to −23 LUFS, Q7.8); handle it or skip it with the warning
-  below, but don't write misleading values.
+  / `REPLAYGAIN_TRACK_PEAK` as Vorbis comments, ID3 `TXXX`, MP4 freeform atoms).
+- **Opus is supported, not skipped.** Opus files get `R128_TRACK_GAIN` instead (RFC 7845): an
+  integer in Q7.8 fixed point (dB × 256, rounded), relative to −23 LUFS rather than −18, so it is
+  5 dB lower than the ReplayGain value. Opus has no peak tag. Don't touch the Opus header's output
+  gain. Any `REPLAYGAIN_*` track tags already in an Opus file pass through untouched, the same as
+  album gain does.
 - **Failure never stops Accept.** If measuring or writing fails (ffmpeg error/timeout, format with no
   tag support), the track is still accepted and the user gets a warning, surfaced the same way the
   existing `cover_warning` on the Accept response is (combine both if both occur).
@@ -64,6 +67,9 @@ untouched. Glossary: Loudness → ReplayGain.
 - [ ] Accepting a track with the setting on leaves `REPLAYGAIN_TRACK_GAIN` (formatted like
       `-6.52 dB`) and `REPLAYGAIN_TRACK_PEAK` (linear, e.g. `0.988553`) in the library file, for
       at least mp3 and FLAC (tests use generated audio, like the existing importer tests).
+- [ ] Accepting an Opus track leaves an integer `R128_TRACK_GAIN` equal to
+      round((track gain in dB − 5) × 256), where track gain is the −18 LUFS ReplayGain value
+      the same audio would get as mp3/FLAC; the Opus header's output gain is unchanged.
 - [ ] A loud generated track gets a more negative gain than a quiet one.
 - [ ] A file that arrives with stale track gain/peak has them replaced; its album gain/peak
       tags are unchanged after Accept.
