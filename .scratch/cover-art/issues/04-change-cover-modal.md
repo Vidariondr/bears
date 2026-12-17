@@ -6,7 +6,7 @@
 
 **Blocked by:** 02
 
-**Status:** ready-for-agent
+**Status:** resolved
 
 - [x] The modal lists current Embedded and Folder covers (empty tiles when missing), all Candidate covers, and Use default
 - [x] Picking a cover validates it immediately; a bad image fails in the modal, not at Accept

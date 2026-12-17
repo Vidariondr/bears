@@ -6,7 +6,7 @@
 
 **Blocked by:** 01
 
-**Status:** ready-for-agent
+**Status:** resolved
 
 - [x] File mode, folder has a Folder cover: it is untouched, and embedded pictures are cleared
 - [x] File mode, no Folder cover: `cover.<ext>` is written from the Candidate cover, else from the Embedded cover, then embedded pictures are cleared

@@ -6,7 +6,7 @@
 
 **Blocked by:** 04
 
-**Status:** ready-for-agent
+**Status:** resolved
 
 - [x] Uploading a JPEG or PNG makes it the Chosen cover
 - [x] Pasting a URL to a JPEG or PNG makes it the Chosen cover

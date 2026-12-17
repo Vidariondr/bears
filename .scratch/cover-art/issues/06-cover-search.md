@@ -6,7 +6,7 @@
 
 **Blocked by:** 04
 
-**Status:** ready-for-agent
+**Status:** resolved
 
 - [x] The search returns tiles from all three sources; one source failing doesn't hide the others' results
 - [x] Picking a result makes it the Chosen cover

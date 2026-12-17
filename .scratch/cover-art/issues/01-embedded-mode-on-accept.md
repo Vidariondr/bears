@@ -6,7 +6,7 @@
 
 **Blocked by:** None (can start immediately)
 
-**Status:** ready-for-agent
+**Status:** resolved
 
 - [x] The core tag layer can read the front cover, write a front cover (replacing only the front picture), and clear all pictures, for MP3, FLAC, MP4/M4A, Ogg Vorbis and Opus; JPEG/PNG only, detected by magic bytes
 - [x] Cover art mode setting, default embedded, editable in Settings
