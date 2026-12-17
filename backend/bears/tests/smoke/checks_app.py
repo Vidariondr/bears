@@ -1,5 +1,6 @@
 """App-wide smoke checks: every page at desktop and phone width in both themes, the theme
-controls, and Settings' failure handling. None of them change the library or the import folder.
+controls, Settings' failure handling and the ReplayGain setting. None of them change the library
+or the import folder.
 """
 
 import json
@@ -219,6 +220,32 @@ def check_settings_failures(run: SmokeRun, browser: Browser) -> None:
                     pg.get_by_text("Unknown field").count() == 0, "a good save clears the error", pg
                 )
                 pg.context.close()
+
+
+def check_replaygain_setting(run: SmokeRun, browser: Browser) -> None:
+    with run.group("replaygain setting"):
+        pg = run.new_page(browser, 1440, 900)
+        pg.goto(f"{run.base_url}/settings")
+        toggle = pg.get_by_label("Measure loudness on Accept")
+        expect(toggle).to_be_checked()
+        save = pg.get_by_role("button", name="Save", exact=True)
+
+        run.step("switch it off and save")
+        toggle.uncheck()
+        save.click()
+        expect(pg.get_by_text("Saved", exact=True)).to_be_visible()
+        stored = pg.request.get(f"{run.base_url}/api/settings").json()["library.replaygain"]
+        run.check(stored == "off", f"ReplayGain saved as off, not {stored}", pg)
+
+        run.step("reload keeps it off, then back on")
+        pg.reload()
+        expect(toggle).not_to_be_checked()
+        toggle.check()
+        save.click()
+        expect(pg.get_by_text("Saved", exact=True)).to_be_visible()
+        stored = pg.request.get(f"{run.base_url}/api/settings").json()["library.replaygain"]
+        run.check(stored == "on", f"ReplayGain saved as on, not {stored}", pg)
+        pg.context.close()
 
 
 def check_recently_handled_modal_closing(run: SmokeRun, browser: Browser) -> None:

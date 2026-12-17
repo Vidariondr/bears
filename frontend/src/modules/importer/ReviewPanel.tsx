@@ -88,7 +88,7 @@ export function ReviewPanel({
     try {
       const accepted = await acceptPending(track.id, candidateIndex, { ...opts, force })
       setConflict(null)
-      onHandled(accepted.cover_warning)
+      onHandled(accepted.warning)
     } catch (err) {
       if (err instanceof ApiError && err.status === 409 && !force) {
         setConflict({ reason: errorDetail(err), opts })

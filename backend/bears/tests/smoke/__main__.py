@@ -95,6 +95,7 @@ def _run_checks(run: SmokeRun, library_dir: Path) -> None:
         checks_app.check_theme(run, browser)
         checks_app.check_theme_controls_agree(run, browser)
         checks_app.check_settings_failures(run, browser)
+        checks_app.check_replaygain_setting(run, browser)
         checks_app.check_recently_handled_modal_closing(run, browser)
         checks_app.check_phone_band(run, browser)
         checks_importer.check_states(run, browser)

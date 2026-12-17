@@ -34,6 +34,15 @@ steps, endpoints, the 409 / `force` collision rule, the Reject area and its 7-da
   PID verdict (changes / doesn't change / unknown), and Accept becomes **Replace anyway**.
 - On Accept, Bears asks Navidrome to rescan (best effort). It records the final tags and the
   library path, which **Recently handled** then shows.
+- **ReplayGain** (setting `library.replaygain`: `on` or `off`, default `on`): after writing the
+  tags and before the move, Accept measures the track with ffmpeg's `ebur128` filter and writes
+  ReplayGain 2.0 track gain and true peak (−18 LUFS reference, `bears.core.replaygain`),
+  replacing any the file had and removing any album gain/peak, which was computed for whatever
+  album the uploader had. Opus also gets `R128_TRACK_GAIN` from the same measurement (Navidrome
+  prefers the ReplayGain tag, so both are written and agree); its header gain is untouched.
+  Album gain is never written. A failure never blocks Accept: the track goes in without
+  ReplayGain and Accept's `warning` says so (joined with any cover warning). Off leaves the
+  file's ReplayGain tags as they are. Exempt from the PID check (docs/navidrome-pid.md).
 - The UI hides Accept for WAV/AIFF because they have no writable tags.
 - **Reject** is only allowed for tracks awaiting review or in error. **Undo** brings the track
   back for review. Recently handled lists the accepts and rejects from the last 7 days.
@@ -55,7 +64,7 @@ steps, endpoints, the 409 / `force` collision rule, the Reject area and its 7-da
   Folder cover goes into the album folder just before the track is moved there.
 - A failed download, or an image that isn't JPEG/PNG, never blocks Accept: the track goes in
   without that cover (in file mode, with the Embedded cover as the Folder cover if there is one)
-  and the page shows the warning (`cover_warning` on Accept's response).
+  and the page shows the warning (`warning` on Accept's response, shared with ReplayGain).
 - The detail band shows the cover Accept will produce, not simply the Candidate's, with a
   caption such as "Embedded · 1000×1000 · kept", "From iTunes · 1200×1200 · will embed" or
   "Folder cover · 600×600 · already in album · embedded will be cleared". In embedded mode it

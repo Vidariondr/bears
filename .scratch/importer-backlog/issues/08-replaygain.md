@@ -4,9 +4,9 @@
 
 **Blocked by:** None (can start immediately)
 
-**Status:** ready-for-agent
+**Status:** resolved
 
-- [ ] Accepted tracks carry ReplayGain track tags
+- [x] Accepted tracks carry ReplayGain track tags
 - [x] Decide when album gain is (re)calculated, e.g. when a track joins an Existing album (never on Accept: track gain only, see brief)
 - [x] ReplayGain tags don't touch any Navidrome PID field (check with the PID rule) (documented exemption, see brief)
 
@@ -71,24 +71,24 @@ untouched. Glossary: Loudness → ReplayGain.
   `SettingsPage`.
 
 **Acceptance criteria:**
-- [ ] Accepting a track with the setting on leaves `REPLAYGAIN_TRACK_GAIN` (formatted like
+- [x] Accepting a track with the setting on leaves `REPLAYGAIN_TRACK_GAIN` (formatted like
       `-6.52 dB`) and `REPLAYGAIN_TRACK_PEAK` (linear, e.g. `0.988553`) in the library file, for
       at least mp3 and FLAC (tests use generated audio, like the existing importer tests).
-- [ ] Accepting an Opus track leaves `REPLAYGAIN_TRACK_GAIN`/`REPLAYGAIN_TRACK_PEAK` and an
+- [x] Accepting an Opus track leaves `REPLAYGAIN_TRACK_GAIN`/`REPLAYGAIN_TRACK_PEAK` and an
       integer `R128_TRACK_GAIN` equal to round((REPLAYGAIN_TRACK_GAIN in dB − 5) × 256); the
       Opus header's output gain is unchanged.
-- [ ] A loud generated track gets a more negative gain than a quiet one.
-- [ ] A file that arrives with stale track gain/peak (and, for Opus, a stale R128_TRACK_GAIN)
+- [x] A loud generated track gets a more negative gain than a quiet one.
+- [x] A file that arrives with stale track gain/peak (and, for Opus, a stale R128_TRACK_GAIN)
       has them replaced, and any album gain/peak tags it carried (`REPLAYGAIN_ALBUM_*`,
       `R128_ALBUM_GAIN`) are gone after Accept.
-- [ ] With the setting off, Accept writes no ReplayGain tags and leaves existing ones alone.
-- [ ] When measurement fails (e.g. ffmpeg made to fail in a test), Accept succeeds, the file is
+- [x] With the setting off, Accept writes no ReplayGain tags and leaves existing ones alone.
+- [x] When measurement fails (e.g. ffmpeg made to fail in a test), Accept succeeds, the file is
       in the library, and the response carries a ReplayGain warning shown in the UI.
-- [ ] No file other than the accepted track is modified.
-- [ ] The setting defaults to on, round-trips through the Settings API, and is editable on the
+- [x] No file other than the accepted track is modified.
+- [x] The setting defaults to on, round-trips through the Settings API, and is editable on the
       Settings page.
-- [ ] `docs/navidrome-pid.md` documents the ReplayGain exemption.
-- [ ] The pre-commit hook passes (pytest, ruff, frontend lint/build, smoke check).
+- [x] `docs/navidrome-pid.md` documents the ReplayGain exemption.
+- [x] The pre-commit hook passes (pytest, ruff, frontend lint/build, smoke check).
 
 **Out of scope:**
 - Album gain of any kind (a possible later `tag_editor` action).

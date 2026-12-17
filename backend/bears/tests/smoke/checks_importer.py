@@ -9,6 +9,7 @@ from pathlib import Path
 from playwright.sync_api import Browser, Page, Route, expect
 
 from bears.core.covers import read_front_cover
+from bears.tests.core.replaygain_helpers import replaygain_tags
 from bears.tests.smoke import scenario
 from bears.tests.smoke.fake_sources import IDENTIFY_COVER_PNG, solid_png
 from bears.tests.smoke.harness import SmokeRun
@@ -359,6 +360,16 @@ def check_flows(run: SmokeRun, browser: Browser, library_dir: Path) -> None:
         run.check(
             pg.get_by_role("status").filter(has_text="without a cover").count() == 0,
             "no cover warning after a good Accept",
+            pg,
+        )
+        run.check(
+            accepted.is_file() and "REPLAYGAIN_TRACK_GAIN" in replaygain_tags(accepted),
+            "the accepted file has ReplayGain track gain",
+            pg,
+        )
+        run.check(
+            pg.get_by_role("status").filter(has_text="without volume levelling").count() == 0,
+            "no volume levelling warning after a good Accept",
             pg,
         )
 

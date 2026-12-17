@@ -59,8 +59,8 @@ export type PendingImport = {
   library_path: string | null
   /** When it was accepted/rejected; null while in flight or if not recorded. */
   handled_at: string | null
-  /** Only on Accept's response: why the track went in without the cover it should have had. */
-  cover_warning?: string | null
+  /** Only on Accept's response: why the track went in without ReplayGain or the cover it should have had. */
+  warning?: string | null
   created_at: string
   updated_at: string
 }

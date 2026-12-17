@@ -102,9 +102,12 @@ def _leading_int(value: str) -> int | None:
     return int(digits) if digits else None
 
 
-def _open(path: Path) -> Any:
+def open_audio(path: Path, *, easy: bool = True) -> Any:
+    """Open a taggable audio file with mutagen: its "easy" interface by default, or with
+    `easy=False` the raw tag frames/atoms/comments. Raises UnsupportedTagFormatError for a file
+    mutagen can't read and for files without tag support (WAV/AIFF)."""
     try:
-        audio = mutagen.File(path, easy=True)
+        audio = mutagen.File(path, easy=easy)
     except Exception as exc:
         raise UnsupportedTagFormatError(f"cannot read audio file {path}: {exc}") from exc
     if audio is None:
@@ -117,7 +120,7 @@ def _open(path: Path) -> Any:
 
 
 def read_tags(path: Path) -> TrackTags:
-    audio = _open(path)
+    audio = open_audio(path)
     raw: dict[str, str] = {}
     for field, easy_key in _EASY_KEYS.items():
         values = audio.get(easy_key)
@@ -128,7 +131,7 @@ def read_tags(path: Path) -> TrackTags:
 
 def write_tags(path: Path, tags: TrackTags) -> None:
     """Write every field `tags` sets; fields it leaves as None are left untouched in the file."""
-    audio = _open(path)
+    audio = open_audio(path)
     if audio.tags is None:
         audio.add_tags()
     for field, value in tags.as_dict().items():

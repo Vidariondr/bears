@@ -205,7 +205,7 @@ async def test_embedded_mode_replaces_only_the_front_cover_with_the_chosen_one(
     response = await accept(client, candidate_index=0)
 
     assert response.status_code == 200
-    assert response.json()["cover_warning"] is None
+    assert response.json()["warning"] is None
     track = library_dir.joinpath(*TARGET)
     assert read_front_cover(track) == CoverImage.from_bytes(FROM_DEEZER)
     assert back_covers(track) == [BACK]
@@ -226,7 +226,7 @@ async def test_file_mode_replaces_the_album_cover_with_the_chosen_one(
     response = await accept(client, candidate_index=0)
 
     assert response.status_code == 200
-    assert response.json()["cover_warning"] is None
+    assert response.json()["warning"] is None
     assert album_files(library_dir) == {"cover.jpg", "01 - Debaser.mp3", TARGET[-1]}
     assert (album / "cover.jpg").read_bytes() == FROM_DEEZER
     track = library_dir.joinpath(*TARGET)
@@ -246,7 +246,7 @@ async def test_a_chosen_cover_that_went_missing_is_reported_on_accept(
     response = await accept(client, candidate_index=0)
 
     assert response.status_code == 200
-    assert "cover you chose" in response.json()["cover_warning"]
+    assert "cover you chose" in response.json()["warning"]
     # It falls back to the default: the selected Candidate's cover.
     assert read_front_cover(library_dir.joinpath(*TARGET)) == CoverImage.from_bytes(FROM_ITUNES)
 
@@ -265,9 +265,9 @@ async def test_a_chosen_cover_that_cannot_be_embedded_says_the_old_one_was_kept(
     response = await accept(client)
 
     assert response.status_code == 200
-    warning = response.json()["cover_warning"]
-    assert "without a cover" not in warning
-    assert "embedded cover was kept" in warning
+    assert response.json()["warning"] == (
+        "Couldn't embed the cover you chose. The embedded cover was kept."
+    )
     assert read_front_cover(library_dir.joinpath(*TARGET)) == CoverImage.from_bytes(EXISTING)
 
 

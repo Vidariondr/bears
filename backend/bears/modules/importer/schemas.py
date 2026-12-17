@@ -94,9 +94,10 @@ class PendingImportOut(BaseModel):
     library_path: str | None = None
     # When it was accepted/rejected; None while in flight or if not recorded.
     handled_at: datetime | None = None
-    # Only on Accept's own response: why the track was accepted without the cover it should have
-    # had (e.g. the Candidate's cover couldn't be downloaded). Never stored.
-    cover_warning: str | None = None
+    # Only on Accept's own response: what didn't work out while accepting the track, which still
+    # went in: no ReplayGain (e.g. ffmpeg failed to measure it), and/or not the cover it should
+    # have had (e.g. the Candidate's cover couldn't be downloaded). Never stored.
+    warning: str | None = None
     created_at: datetime
     updated_at: datetime
 
