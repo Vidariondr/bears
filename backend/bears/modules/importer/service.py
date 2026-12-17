@@ -231,7 +231,8 @@ async def _picked_cover(
         try:
             data = path.read_bytes()
         except OSError as exc:
-            raise ChooseCoverError(f"Couldn't read the album's cover file ({exc}).") from exc
+            logger.warning("album cover file %s not readable: %s", path, exc)
+            raise ChooseCoverError("Couldn't read the album's cover file.") from exc
         return _checked(data), "folder", None
 
     if body.candidate_index is None:
@@ -555,19 +556,24 @@ async def accept_pending(
 async def _apply_replaygain(session: AsyncSession, path: Path) -> str | None:
     """With the ReplayGain setting on, measure the Incoming track and write its ReplayGain track
     gain/peak (removing any album gain it brought along). Returns a warning for the user when
-    that didn't work out; a ReplayGain problem never stops Accept. Loudness tags aren't in any
-    Navidrome PID expression, so this can't change the track's PID (docs/navidrome-pid.md)."""
+    that didn't work out (plain words; the detail goes to the log); a ReplayGain problem never
+    stops Accept. Loudness tags aren't in any Navidrome PID expression, so this can't change the
+    track's PID (docs/navidrome-pid.md)."""
     if await get_setting(session, "library.replaygain") != "on":
         return None
     try:
         gain = await asyncio.to_thread(measure_track_gain, path)
+    except LoudnessMeasurementError as exc:
+        logger.warning("ReplayGain for %s not measured: %s", path, exc)
+        return "Accepted without volume levelling: couldn't measure the track's loudness."
+    try:
         await asyncio.to_thread(write_track_gain, path, gain)
-    except (LoudnessMeasurementError, UnsupportedTagFormatError) as exc:
+    except UnsupportedTagFormatError as exc:
         logger.warning("ReplayGain for %s not written: %s", path, exc)
-        return f"Accepted without ReplayGain: {exc}."
-    except Exception as exc:
+        return "Accepted without volume levelling: this file type can't store it."
+    except Exception:
         logger.warning("ReplayGain for %s not written", path, exc_info=True)
-        return f"Accepted without ReplayGain: couldn't write it ({exc})."
+        return "Accepted without volume levelling: couldn't save it to the file."
     return None
 
 
@@ -601,11 +607,11 @@ async def _apply_embedded_cover(
     if chosen is not None:
         try:
             write_front_cover(path, chosen)
-        except Exception as exc:
+        except Exception:
             logger.warning("chosen cover for %s not embedded", path, exc_info=True)
             if find_front_cover(path) is not None:
-                return f"Couldn't embed the cover you chose ({exc}). The embedded cover was kept."
-            return f"Accepted without a cover: couldn't embed the cover you chose ({exc})."
+                return "Couldn't embed the cover you chose. The embedded cover was kept."
+            return "Accepted without a cover: couldn't embed the cover you chose."
         return None
     try:
         if find_front_cover(path) is not None or not candidate_cover_url:
@@ -614,9 +620,9 @@ async def _apply_embedded_cover(
     except CoverDownloadError as exc:
         logger.warning("cover for %s not embedded: %s", path, exc)
         return f"Accepted without a cover: {exc}."
-    except Exception as exc:
+    except Exception:
         logger.warning("cover for %s not embedded", path, exc_info=True)
-        return f"Accepted without a cover: couldn't embed it ({exc})."
+        return "Accepted without a cover: couldn't embed it."
     return None
 
 
@@ -632,9 +638,9 @@ async def _apply_folder_cover(
     if chosen is not None:
         try:
             replace_folder_cover(album_dir, chosen)
-        except OSError as exc:
+        except OSError:
             logger.warning("album cover for %s not replaced", path, exc_info=True)
-            return f"Couldn't replace the album cover ({exc}). The embedded cover was kept."
+            return "Couldn't replace the album cover. The embedded cover was kept."
         return _clear_embedded(path)
 
     warning = None
@@ -672,10 +678,10 @@ async def _write_default_folder_cover(path: Path, candidate_cover_url: str | Non
 def _write_folder_cover(path: Path, image: CoverImage) -> str | None:
     try:
         write_folder_cover(path.parent, image)
-    except OSError as exc:
+    except OSError:
         logger.warning("folder cover for %s not written", path, exc_info=True)
         kept = " The embedded cover was kept." if has_pictures(path) else ""
-        return f"Couldn't write the folder cover ({exc}).{kept}"
+        return f"Couldn't write the folder cover.{kept}"
     return None
 
 
@@ -685,7 +691,7 @@ def _clear_embedded(path: Path) -> str | None:
         clear_pictures(path)
     except UnsupportedTagFormatError:
         pass
-    except Exception as exc:
+    except Exception:
         logger.warning("embedded pictures in %s not cleared", path, exc_info=True)
-        return f"The embedded cover couldn't be cleared ({exc})."
+        return "The embedded cover couldn't be cleared."
     return None

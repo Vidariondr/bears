@@ -30,7 +30,10 @@ older than 7 days). `POST /pending/{id}/undo-reject` moves it back for review;
 `GET /api/importer/handled` lists Recently handled Incoming tracks (last 7 days).
 
 `accept` renders the target library path from the `library.layout_template` setting (see
-`bears.core.settings_router` / the frontend Settings page), writes tags, and moves the file.
+`bears.core.settings_router` / the frontend Settings page), writes tags, measures the track's
+loudness and writes its ReplayGain track gain/peak (`bears.core.replaygain`; skipped when the
+`library.replaygain` setting is `off`, and a failure only adds a warning to the response), and
+moves the file.
 If a file already exists at that target path — a re-import colliding with a track Navidrome
 may already have a Persistent ID for — it calls `bears.core.tags.pid_impact` first (which reads
 the library file's real tags, MusicBrainz IDs included) and returns `409` with the reason instead

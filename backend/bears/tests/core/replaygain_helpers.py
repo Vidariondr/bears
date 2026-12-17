@@ -1,5 +1,5 @@
-"""Reading and planting ReplayGain tags under each container's conventional names, the way
-Navidrome and players see them, for tests of `bears.core.replaygain`."""
+"""Reading and planting ReplayGain tags (GLOSSARY.md, ReplayGain) under each container's
+conventional names, the way Navidrome and players see them, for tests of `bears.core.replaygain`."""
 
 from pathlib import Path
 
@@ -7,7 +7,7 @@ import mutagen
 from mutagen.id3 import ID3, TXXX
 from mutagen.mp4 import MP4, MP4FreeForm
 
-_MP4_PREFIX = "----:com.apple.iTunes:"
+from bears.core.replaygain import MP4_FREEFORM_PREFIX as _MP4_PREFIX
 
 
 def replaygain_tags(path: Path) -> dict[str, str]:

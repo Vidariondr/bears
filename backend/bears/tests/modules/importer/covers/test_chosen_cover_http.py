@@ -265,9 +265,9 @@ async def test_a_chosen_cover_that_cannot_be_embedded_says_the_old_one_was_kept(
     response = await accept(client)
 
     assert response.status_code == 200
-    warning = response.json()["warning"]
-    assert "without a cover" not in warning
-    assert "embedded cover was kept" in warning
+    assert response.json()["warning"] == (
+        "Couldn't embed the cover you chose. The embedded cover was kept."
+    )
     assert read_front_cover(library_dir.joinpath(*TARGET)) == CoverImage.from_bytes(EXISTING)
 
 

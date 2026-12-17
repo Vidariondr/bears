@@ -226,7 +226,10 @@ async def test_file_mode_never_clears_embedded_art_it_could_not_put_in_the_folde
     track = library_dir.joinpath(*TARGET)
     assert read_front_cover(track) == CoverImage.from_bytes(EXISTING)
     assert back_covers(track) == [BACK]
-    assert "embedded cover was kept" in response.json()["warning"]
+    # Plain words only: the error and the path stay in the log (CODING_STANDARDS.md).
+    assert response.json()["warning"] == (
+        "Couldn't write the folder cover. The embedded cover was kept."
+    )
 
 
 async def test_embedded_mode_never_touches_a_folder_cover(client, incoming, library_dir, covers):

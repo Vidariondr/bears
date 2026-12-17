@@ -54,15 +54,16 @@ export default function SettingsPage() {
     setSavedAt(null)
     setSaveError(null)
     try {
-      await apiPut<Record<string, string>>('/settings/library.layout_template', {
-        value: layoutTemplate,
-      })
-      await apiPut<Record<string, string>>('/settings/library.cover_art_mode', {
-        value: coverArtMode,
-      })
-      const updated = await apiPut<Record<string, string>>('/settings/library.replaygain', {
-        value: replayGain ? 'on' : 'off',
-      })
+      const values: Record<string, string> = {
+        'library.layout_template': layoutTemplate,
+        'library.cover_art_mode': coverArtMode,
+        'library.replaygain': replayGain ? 'on' : 'off',
+      }
+      // One at a time, in order: each response is the full settings map, so the last one wins.
+      let updated: Record<string, string> | null = null
+      for (const [key, value] of Object.entries(values)) {
+        updated = await apiPut<Record<string, string>>(`/settings/${key}`, { value })
+      }
       setSettings(updated)
       setSavedAt(Date.now())
     } catch (err) {
@@ -158,8 +159,12 @@ export default function SettingsPage() {
 
           <div className="grid gap-x-6 gap-y-2 border-t border-line px-4 py-4 md:grid-cols-[13rem_minmax(0,1fr)]">
             <div className="space-y-1">
-              <p className="block text-sm font-semibold">ReplayGain</p>
-              <p className="text-xs text-muted">Volume levelling tags for Navidrome and players.</p>
+              <p className="block text-sm font-semibold" title="ReplayGain">
+                Volume levelling
+              </p>
+              <p className="text-xs text-muted">
+                So players can play every track at a similar volume.
+              </p>
             </div>
             <div className="min-w-0">
               <label className="flex items-start gap-2 text-sm">
@@ -173,9 +178,9 @@ export default function SettingsPage() {
                 <span>
                   <span className="font-semibold">Measure loudness on Accept</span>
                   <span className="block text-xs text-muted">
-                    Writes each accepted track's ReplayGain track gain and peak, replacing any it
-                    came with, and removes album gain. Off leaves a file's own ReplayGain tags as
-                    they are.
+                    Stores each accepted track's loudness in the file, replacing any it came with,
+                    and removes whole-album levelling it brought along. Off leaves a file's own
+                    levelling as it is.
                   </span>
                 </span>
               </label>

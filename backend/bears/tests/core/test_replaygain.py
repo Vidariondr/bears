@@ -1,7 +1,8 @@
 """Seam: `bears.core.replaygain`, measuring a file's loudness and writing its ReplayGain 2.0
-track tags (GLOSSARY.md, Loudness). Driven with generated tones."""
+track tags (GLOSSARY.md, ReplayGain). Driven with generated tones."""
 
 import pytest
+from mutagen.apev2 import APENoHeaderError, APEv2
 
 from bears.core.replaygain import (
     LoudnessMeasurementError,
@@ -93,6 +94,39 @@ def test_other_tags_are_left_alone(tone_file):
     write_track_gain(path, TrackGain(gain_db=2.0, peak=0.5))
 
     assert read_tags(path) == TrackTags(title="Wave of Mutilation", artist="Pixies")
+
+
+def test_stale_replaygain_in_an_mp3s_apev2_tag_is_removed(tone_file):
+    path = tone_file("mp3")
+    write_tags(path, TrackTags(title="Wave of Mutilation"))
+    ape = APEv2()
+    ape["Replaygain_Track_Gain"] = "+9.99 dB"
+    ape["REPLAYGAIN_ALBUM_GAIN"] = "-1.00 dB"
+    ape["replaygain_album_peak"] = "0.500000"
+    ape.save(path)
+
+    write_track_gain(path, TrackGain(gain_db=2.0, peak=0.5))
+
+    # Nothing else was in the APEv2 tag, so the whole tag is gone.
+    with pytest.raises(APENoHeaderError):
+        APEv2(path)
+    assert replaygain_tags(path) == {
+        "REPLAYGAIN_TRACK_GAIN": "+2.00 dB",
+        "REPLAYGAIN_TRACK_PEAK": "0.500000",
+    }
+    assert read_tags(path).title == "Wave of Mutilation"
+
+
+def test_other_items_in_an_mp3s_apev2_tag_are_kept(tone_file):
+    path = tone_file("mp3")
+    ape = APEv2()
+    ape["REPLAYGAIN_TRACK_PEAK"] = "0.100000"
+    ape["Artist"] = "Pixies"
+    ape.save(path)
+
+    write_track_gain(path, TrackGain(gain_db=2.0, peak=0.5))
+
+    assert {key: str(value) for key, value in APEv2(path).items()} == {"Artist": "Pixies"}
 
 
 def test_a_file_without_tag_support_is_refused(tone_file):

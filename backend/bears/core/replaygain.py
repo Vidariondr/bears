@@ -1,5 +1,5 @@
 """ReplayGain: measuring a file's loudness and writing its ReplayGain 2.0 track tags
-(GLOSSARY.md, Loudness).
+(GLOSSARY.md, ReplayGain).
 
 Measurement is ffmpeg's `ebur128` filter (integrated loudness and true peak); the gain is
 relative to the ReplayGain 2.0 reference of -18 LUFS. Only track gain/peak are ever written:
@@ -8,7 +8,8 @@ along is removed rather than trusted.
 
 Tag names are the conventional ones per container, so Navidrome and players read them: Vorbis
 comments `REPLAYGAIN_TRACK_GAIN`/`_PEAK` (FLAC, Ogg Vorbis, Opus), ID3 `TXXX` frames of the same
-name (MP3), and `----:com.apple.iTunes:replaygain_track_*` freeform atoms (MP4). Opus also gets
+name (MP3; stale ReplayGain items in an APEv2 tag are removed too), and
+`----:com.apple.iTunes:replaygain_track_*` freeform atoms (MP4). Opus also gets
 `R128_TRACK_GAIN` (RFC 7845) from the same measurement, since Navidrome prefers the ReplayGain
 tag but falls back to R128; the Opus header's output gain is never touched.
 
@@ -21,14 +22,13 @@ import subprocess
 from dataclasses import dataclass
 from pathlib import Path
 
-import mutagen
-from mutagen.aiff import AIFF
+from mutagen.apev2 import APENoHeaderError, APEv2
 from mutagen.id3 import ID3, TXXX
+from mutagen.mp3 import MP3
 from mutagen.mp4 import MP4, MP4FreeForm
 from mutagen.oggopus import OggOpus
-from mutagen.wave import WAVE
 
-from bears.core.tags import UnsupportedTagFormatError
+from bears.core.tags import open_audio
 
 # ReplayGain 2.0's reference loudness, and Opus' (RFC 7845) R128 reference.
 REFERENCE_LUFS = -18.0
@@ -97,7 +97,8 @@ _OWNED = {
     _R128_TRACK_GAIN,
     "R128_ALBUM_GAIN",
 }
-_MP4_PREFIX = "----:com.apple.iTunes:"
+# The MP4 freeform atom prefix for tags other taggers write, e.g. replaygain_track_gain.
+MP4_FREEFORM_PREFIX = "----:com.apple.iTunes:"
 
 
 def _values(gain: TrackGain, opus: bool) -> dict[str, str]:
@@ -114,13 +115,9 @@ def _values(gain: TrackGain, opus: bool) -> dict[str, str]:
 def write_track_gain(path: Path, gain: TrackGain) -> None:
     """Write `gain` as the file's ReplayGain track gain/peak (and, for Opus, R128 track gain),
     replacing any already there and removing any album gain/peak. Nothing else in the file
-    changes. Raises UnsupportedTagFormatError for files without tag support (WAV/AIFF)."""
-    try:
-        audio = mutagen.File(path)
-    except Exception as exc:
-        raise UnsupportedTagFormatError(f"cannot read audio file {path}: {exc}") from exc
-    if audio is None or isinstance(audio, (WAVE, AIFF)):
-        raise UnsupportedTagFormatError(f"no supported tag interface for ReplayGain: {path}")
+    changes. Raises UnsupportedTagFormatError (bears.core.tags) for a file mutagen can't read or
+    without tag support (WAV/AIFF)."""
+    audio = open_audio(path, easy=False)
     if audio.tags is None:
         audio.add_tags()
     values = _values(gain, opus=isinstance(audio, OggOpus))
@@ -133,10 +130,11 @@ def write_track_gain(path: Path, gain: TrackGain) -> None:
             tags.add(TXXX(encoding=3, desc=name, text=[value]))
     elif isinstance(audio, MP4):
         for key in list(tags.keys()):
-            if key.startswith(_MP4_PREFIX) and key[len(_MP4_PREFIX) :].upper() in _OWNED:
+            name = key.removeprefix(MP4_FREEFORM_PREFIX)
+            if name != key and name.upper() in _OWNED:
                 del tags[key]
         for name, value in values.items():
-            tags[_MP4_PREFIX + name.lower()] = [MP4FreeForm(value.encode())]
+            tags[MP4_FREEFORM_PREFIX + name.lower()] = [MP4FreeForm(value.encode())]
     else:
         # Vorbis comments (FLAC, Ogg Vorbis, Opus): mutagen matches their keys case-insensitively.
         for name in _OWNED:
@@ -145,3 +143,23 @@ def write_track_gain(path: Path, gain: TrackGain) -> None:
         for name, value in values.items():
             tags[name] = [value]
     audio.save()
+    if isinstance(audio, MP3):
+        _remove_from_apev2(path)
+
+
+def _remove_from_apev2(path: Path) -> None:
+    """Some taggers put ReplayGain in an mp3's APEv2 tag, which mutagen.File doesn't load and
+    players may still read: remove those items, and the whole APEv2 tag if nothing else is left."""
+    try:
+        ape = APEv2(path)
+    except APENoHeaderError:
+        return
+    owned = [key for key in ape if key.upper() in _OWNED]
+    if not owned:
+        return
+    for key in owned:
+        del ape[key]
+    if len(ape) == 0:
+        ape.delete(path)
+    else:
+        ape.save(path)
