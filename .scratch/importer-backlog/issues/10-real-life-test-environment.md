@@ -21,6 +21,12 @@ notes into backlog issues.
       http://localhost:4540), the Navidrome login, where `TEST-CASES.md` is, and the loop (annotate
       it, tell the agent "done")
 - [ ] One environment at a time: running it from a worktree replaces whatever was running
+- [ ] `check`: brings the real `docker-compose.yml` up (Bears from the current checkout, real
+      Navidrome **and slskd**) under a throwaway compose project and a temporary `DATA_DIR`,
+      waits for Bears' `/healthz` and for Navidrome and slskd to be running, checks that every
+      file they wrote is owned by the host user, then tears down. Run it after any change to
+      `Dockerfile`, `docker-compose.yml` or `docker-entrypoint.sh`; not in pre-commit (slow,
+      pulls images)
 
 ### `docker-compose.manual.yml` (tracked)
 - [ ] Compose project name `bears-manual`, separate from the real `docker-compose.yml`;
@@ -29,6 +35,8 @@ notes into backlog issues.
 - [ ] Runs as the host user via issue 13's `PUID`/`PGID`, so `reset` can delete what Bears wrote
 - [ ] Bind mounts only into `.manual-env/`; the script refuses to start if any mounted path
       resolves outside it
+- [ ] The script creates every mounted folder itself, as the host user, before `up`: Docker
+      would create a missing one owned by root, and Navidrome then crashes under `user:` (issue 13)
 - [ ] Real Candidate sources by default; the AcoustID key and app contact come from the user's
       `.env` (gitignored)
 
@@ -106,3 +114,8 @@ with an AcoustID. The Slip also has several releases (digital, CD, vinyl).
 > the sample audio" replaced by the pinned recording set above plus generated tones. Bears runs
 > from the built image rather than dev servers (one implementation a day at most, so build time
 > doesn't matter). Depends on issue 13 for running as the host user.*
+>
+> *2026-12-17: after issue 13, the stack uses host bind mounts under `DATA_DIR` (Navidrome and
+> slskd run as root by default and crash under `user:` on root-owned folders), the containers
+> have no fixed `container_name`, and `docker compose run bears <cmd>` runs `<cmd>`. Added the
+> folder-creation item and `check` (retro on issue 13).*

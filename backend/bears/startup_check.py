@@ -57,7 +57,7 @@ def _state_problem(path: Path, state_dir: Path) -> str:
         return _missing(path)
     return (
         f"Bears can't write to {path} ({_ownership(path)}). "
-        "Fix: docker compose run --rm --no-deps --user 0 --entrypoint chown bears "
+        "Fix: docker compose run --rm --no-deps --user 0 bears chown "
         f"-R {os.getuid()}:{os.getgid()} {state_dir}"
     )
 

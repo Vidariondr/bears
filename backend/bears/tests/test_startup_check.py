@@ -34,8 +34,7 @@ def test_unwritable_state_folder_names_owner_uid_and_chown_fix(folders):
     assert f"owned by uid {uid}, gid {gid}" in message
     assert f"Bears runs as uid {uid}, gid {gid}" in message
     assert message.endswith(
-        "docker compose run --rm --no-deps --user 0 --entrypoint chown bears "
-        f"-R {uid}:{gid} {folders.state_dir}"
+        f"docker compose run --rm --no-deps --user 0 bears chown -R {uid}:{gid} {folders.state_dir}"
     )
 
 

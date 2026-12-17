@@ -46,12 +46,8 @@ cd frontend && pnpm install && pnpm dev
 Agent shells start outside the dev shell, so run tools as `nix develop -c <cmd>`. `git commit`
 needs no wrapper, because the pre-commit hook re-enters the dev shell itself.
 
-Full stack as it ships in production:
-
-```sh
-cp .env.example .env   # fill in credentials
-docker compose up --build
-```
+Full stack as it ships in production: README's production section (its folders must exist
+before `docker compose up`).
 
 ## Testing
 

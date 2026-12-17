@@ -55,9 +55,9 @@ the values must come from `.env`.
 
 > *Implemented 2026-12-17.* Startup check: `backend/bears/startup_check.py`, run from
 > `docker-entrypoint.sh` before `alembic upgrade head`. Fix commands: for Bears' state folder,
-> `docker compose run --rm --no-deps --user 0 --entrypoint chown bears -R <uid>:<gid> /app/state`
-> (`--entrypoint` because the entrypoint ignores its arguments, `--no-deps` because `run` would
-> otherwise start Navidrome and slskd); for the import/library folders, never a chown, but
+> `docker compose run --rm --no-deps --user 0 bears chown -R <uid>:<gid> /app/state`
+> (the entrypoint runs its arguments when given any; `--no-deps` because `run` would otherwise
+> start Navidrome and slskd); for the import/library folders, never a chown, but
 > "set PUID/PGID to the folder's owner" (or, if root owns it, give it to your user on the host).
 > SQLite's `-wal`/`-shm`/`-journal` files are checked alongside `bears.db`.
 >

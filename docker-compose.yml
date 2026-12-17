@@ -8,7 +8,6 @@
 services:
   bears:
     build: .
-    container_name: bears
     user: "${PUID:-1000}:${PGID:-1000}"
     restart: unless-stopped
     ports:
@@ -29,7 +28,6 @@ services:
 
   navidrome:
     image: deluan/navidrome:latest
-    container_name: navidrome
     user: "${PUID:-1000}:${PGID:-1000}"
     restart: unless-stopped
     ports:
@@ -47,7 +45,6 @@ services:
 
   slskd:
     image: slskd/slskd:latest
-    container_name: slskd
     user: "${PUID:-1000}:${PGID:-1000}"
     restart: unless-stopped
     ports:

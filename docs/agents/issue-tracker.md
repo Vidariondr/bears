@@ -9,6 +9,10 @@ Issues and specs for this repo live as markdown files in `.scratch/`.
 - Implementation issues are one file per ticket at `.scratch/<feature-slug>/issues/<NN>-<slug>.md`, numbered from `01`, never a single combined tickets file
 - Triage state is recorded as a `Status:` line near the top of each issue file (see `triage-labels.md` for the role strings)
 - Comments and conversation history append to the bottom of the file under a `## Comments` heading
+- When an issue relies on how a third-party image, service or API behaves (default user, folder
+  ownership, response shape), check it while writing the issue (`docker image inspect`, one
+  request) and quote the evidence in the issue. Issue 13 assumed Navidrome and slskd would run
+  fine under `user:`; both run as root by default and crashed on first start
 
 ## When a skill says "publish to the issue tracker"
 
