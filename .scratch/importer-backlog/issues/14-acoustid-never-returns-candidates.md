@@ -9,7 +9,7 @@ isn't an error.
 
 **Blocked by:** None
 
-**Status:** resolved (implemented 2026-12-17; manual check of E and D pending)
+**Status:** resolved (implemented 2026-12-17, manual check passed)
 
 Evidence (2026-12-17, manual test environment, commit `dbdcad4`, real AcoustID key). The
 fingerprint is from E (`audio 0001.mp3`, Kevin MacLeod – Gymnopedie No 1, all tags stripped):
@@ -24,7 +24,7 @@ releases that iTunes and Deezer don't have, AcoustID is the only route to a real
 
 The unit tests pass a fake `lookup_fingerprint`, so none of them saw the real query string.
 
-- [ ] An Incoming track that AcoustID knows gets an AcoustID Candidate (E and D in the manual
+- [x] An Incoming track that AcoustID knows gets an AcoustID Candidate (E and D in the manual
       test environment)
 - [x] A test pins the query string actually sent (e.g. httpx `MockTransport`), not just the
       parsing of a canned response
@@ -96,7 +96,7 @@ The unit tests pass a fake `lookup_fingerprint`, so none of them saw the real qu
 >       Candidate from the lower one, with that result's score as confidence.
 > - [x] A test where no result has recordings gets `[]`.
 > - [x] Existing importer tests and the smoke check still pass.
-> - [ ] Manual check, done by the user after the agent finishes: in `/manual-test`, with a real
+> - [x] Manual check, done by the user after the agent finishes: in `/manual-test`, with a real
 >       AcoustID key, E (Gymnopedie No 1) and D (Le Grand Village) each get an AcoustID
 >       Candidate.
 >
@@ -106,3 +106,7 @@ The unit tests pass a fake `lookup_fingerprint`, so none of them saw the real qu
 > - The MusicBrainz rate limit and the 503s (issue 16).
 > - Returning more than one AcoustID Candidate per track, or changing how Candidates are ranked
 >   against the iTunes, Deezer and tags-only ones.
+>
+> *2026-12-17, manual test at `d9e137c`:* E and D each got an AcoustID Candidate, and C got a
+> real Candidate too, so MusicBrainz text search stays out of automatic matching for now. The
+> AcoustID Candidate's missing year and track number are filed as issue 18.
