@@ -36,6 +36,14 @@ _Avoid_: provider, metadata API, matcher
 An album already in the library that a Candidate would add a track to.
 _Avoid_: album fit, matching album
 
+### Loudness
+
+**ReplayGain**:
+Loudness tags (a gain and a peak) that players use to level volume. **Track gain** levels each
+track on its own; **album gain** levels an album as a whole, keeping the loudness differences
+between its tracks. On Accept, Bears measures and writes track gain only.
+_Avoid_: normalization, volume tags, loudness
+
 ### Cover art
 
 **Embedded cover**:
