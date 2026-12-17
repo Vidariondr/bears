@@ -3,6 +3,7 @@ rejects for real, so it runs last.
 """
 
 import json
+import re
 from pathlib import Path
 
 from playwright.sync_api import Browser, Page, Route, expect
@@ -118,10 +119,12 @@ def check_flows(run: SmokeRun, browser: Browser, library_dir: Path) -> None:
         importer.action("Change cover").click()
         expect(importer.change_cover).to_be_visible()
         # The file has no Embedded cover and the album is new: both tiles are there, empty.
-        expect(importer.cover_tiles.filter(has_text="Embedded")).to_contain_text(
+        expect(importer.cover_tiles.filter(has_text="Inside the file")).to_contain_text(
             "None in this file"
         )
-        expect(importer.cover_tiles.filter(has_text="Folder cover")).to_contain_text("New album")
+        expect(importer.cover_tiles.filter(has_text="In the album folder")).to_contain_text(
+            "New album"
+        )
         expect(importer.cover_tiles.filter(has_text="From fake-identify")).to_contain_text(
             "600×600"
         )
@@ -134,7 +137,17 @@ def check_flows(run: SmokeRun, browser: Browser, library_dir: Path) -> None:
         pg.reload()
         importer.select(scenario.PLAIN_ACCEPT)
         expect(importer.cover_caption).to_have_text("From fake-search · 300×300 · will embed")
+        # The Incoming list's thumbnail and the modal both show which cover is chosen.
+        expect(importer.selected_row.locator("img")).to_have_attribute(
+            "src", re.compile("chosen-cover")
+        )
         importer.action("Change cover").click()
+        expect(importer.cover_tiles.filter(has_text="From fake-search")).to_have_attribute(
+            "aria-pressed", "true"
+        )
+        expect(importer.change_cover.get_by_role("button", name="Use default")).to_have_attribute(
+            "aria-pressed", "false"
+        )
         importer.change_cover.get_by_role("button", name="Use default").click()
         expect(importer.change_cover).to_be_hidden()
         expect(importer.cover_caption).to_have_text("From fake-identify · 600×600 · will embed")
@@ -276,7 +289,7 @@ def check_flows(run: SmokeRun, browser: Browser, library_dir: Path) -> None:
         importer.select(scenario.EXISTING_ALBUM)
         size = scenario.EMBEDDED_COVER_SIZE
         expect(importer.cover_caption).to_have_text(
-            f"Embedded · {size}×{size} · kept · Navidrome will show the folder cover"
+            f"Inside the file · {size}×{size} · kept · Navidrome will show the folder cover"
         )
         expect(importer.detail.get_by_text("Adds to Waveforms (1 track already)")).to_be_visible()
 
@@ -285,7 +298,7 @@ def check_flows(run: SmokeRun, browser: Browser, library_dir: Path) -> None:
         importer.select(scenario.EXISTING_ALBUM)
         size = scenario.FOLDER_COVER_SIZE
         expect(importer.cover_caption).to_have_text(
-            f"Folder cover · {size}×{size} · already in album · embedded will be cleared"
+            f"In the album folder · {size}×{size} · kept · embedded will be cleared"
         )
         importer.action("Accept").click()
         importer.gone(scenario.EXISTING_ALBUM.title)

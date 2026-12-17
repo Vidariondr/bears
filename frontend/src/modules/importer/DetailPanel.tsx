@@ -1,10 +1,11 @@
 import { useCallback, useState } from 'react'
-import type { CoverArtMode, PendingImport } from './api'
+import type { CoverArtMode, PendingImport, TagsOverride } from './api'
 import { DetailBand, type BandSlots } from './DetailBand'
 import { incomingState } from './incomingOrder'
 import { ErrorPanel } from './ErrorPanel'
 import { matchingStepText } from './matchingStep'
 import { ReviewPanel } from './ReviewPanel'
+import { useLibraryTarget } from './useLibraryTarget'
 
 type Props = {
   track: PendingImport
@@ -33,6 +34,11 @@ export function DetailPanel({
     if (hidden < 0) window.scrollBy({ top: hidden, behavior: 'smooth' })
   }, [band, notices])
   const slots: BandSlots = { actions, notices, revealNotices }
+  // Where Accept would put the track, following the manual-edit form while it's open: the band's
+  // cover preview and the "already in your library" warning both need it.
+  const [tagsOverride, setTagsOverride] = useState<TagsOverride | null>(null)
+  const reviewable = state === 'awaiting_review' && track.candidates.length > 0
+  const libraryTarget = useLibraryTarget(track.id, reviewable ? selectedCandidate : null, tagsOverride)
   return (
     // No overflow-hidden here: it would stop the band from sticking.
     <div className="min-w-0 rounded border border-line">
@@ -40,6 +46,8 @@ export function DetailPanel({
         track={track}
         candidateIndex={selectedCandidate}
         coverArtMode={coverArtMode}
+        libraryTarget={libraryTarget.current ? libraryTarget.target : null}
+        tagsOverride={tagsOverride}
         showCoverCaption={state === 'awaiting_review'}
         onTrackUpdated={onTrackUpdated}
         onSlots={{ band: setBand, actions: setActions, notices: setNotices }}
@@ -54,6 +62,8 @@ export function DetailPanel({
             onSelectCandidate={onSelectCandidate}
             onTrackUpdated={onTrackUpdated}
             onHandled={onHandled}
+            target={libraryTarget.target}
+            onTagsOverride={setTagsOverride}
           />
         )}
 

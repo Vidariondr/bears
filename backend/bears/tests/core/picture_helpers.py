@@ -10,6 +10,7 @@ from mutagen.id3 import APIC, PictureType
 from mutagen.mp3 import MP3
 
 BACK = PictureType.COVER_BACK
+FRONT = PictureType.COVER_FRONT
 OTHER = PictureType.OTHER
 
 
@@ -32,14 +33,19 @@ def add_back_cover(path: Path, data: bytes) -> None:
 
 
 def back_covers(path: Path) -> list[bytes]:
+    return [data for kind, data in pictures(path) if kind == BACK]
+
+
+def pictures(path: Path) -> list[tuple[int, bytes]]:
+    """Every embedded picture as (picture type, image bytes)."""
     audio = mutagen.File(path)
     if isinstance(audio, MP3):
         frames = audio.tags.getall("APIC") if audio.tags is not None else []
-        return [f.data for f in frames if f.type == BACK]
+        return [(f.type, f.data) for f in frames]
     if isinstance(audio, FLAC):
-        return [p.data for p in audio.pictures if p.type == BACK]
-    pictures = [Picture(base64.b64decode(v)) for v in (audio.get("metadata_block_picture") or [])]
-    return [p.data for p in pictures if p.type == BACK]
+        return [(p.type, p.data) for p in audio.pictures]
+    found = [Picture(base64.b64decode(v)) for v in (audio.get("metadata_block_picture") or [])]
+    return [(p.type, p.data) for p in found]
 
 
 def _picture(data: bytes, kind: int) -> Picture:

@@ -14,6 +14,8 @@ export type Tile = {
   pick: CoverPick | null
   /** Says why an empty tile is empty. */
   emptyText?: string
+  /** This cover is the Chosen cover. */
+  chosen?: boolean
 }
 
 export const TILE =
@@ -39,6 +41,7 @@ export function CoverTile({
       type="button"
       disabled={disabled || pick === null}
       onClick={() => pick && onPick(pick)}
+      aria-pressed={tile.chosen ?? false}
       data-cover-tile={tile.key}
       className={TILE}
     >

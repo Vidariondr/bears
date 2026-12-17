@@ -6,7 +6,11 @@ from the Candidate's cover, else the Embedded cover, then clears the embedded pi
 once the art is safe in the folder. A cover failure never blocks Accept. The UI can fetch an
 Incoming track's current Embedded cover and its album's Folder cover."""
 
-from bears.core.covers import CoverImage, read_front_cover
+import json
+
+import pytest
+
+from bears.core.covers import CoverImage, read_front_cover, write_front_cover
 from bears.tests.core.picture_helpers import add_back_cover, back_covers
 from bears.tests.modules.importer.covers.scene import (
     ALBUM,
@@ -273,3 +277,81 @@ async def test_a_new_album_or_one_without_a_cover_file_has_no_folder_cover(
     library_dir.joinpath(*ALBUM).mkdir(parents=True)
     listed = (await client.get("/api/importer/pending")).json()
     assert listed[0]["candidates"][0]["folder_cover"] is None
+
+
+async def test_file_mode_keeps_a_back_cover_when_there_is_no_cover_to_put_in_the_folder(
+    client, incoming, library_dir, covers, file_mode
+):
+    # Only a back cover and no Candidate cover: there was art, and none of it reached the folder.
+    source = await incoming()
+    add_back_cover(source, BACK)
+
+    response = await accept(client, candidate_index=2)
+
+    assert response.status_code == 200
+    assert album_files(library_dir) == {TARGET[-1]}
+    assert back_covers(library_dir.joinpath(*TARGET)) == [BACK]
+
+
+async def test_an_incoming_track_lists_any_embedded_picture_not_just_its_cover(
+    client, incoming, covers
+):
+    source = await incoming()
+    add_back_cover(source, BACK)
+
+    listed = (await client.get("/api/importer/pending")).json()
+
+    assert listed[0]["has_embedded_cover"] is False
+    assert listed[0]["has_embedded_pictures"] is True
+
+
+async def test_a_failed_move_leaves_no_folder_cover_behind(
+    client, incoming, library_dir, covers, file_mode
+):
+    # A non-empty folder squatting on the track's library path: the move into the library fails.
+    squatter = library_dir.joinpath(*TARGET)
+    squatter.mkdir(parents=True)
+    (squatter / "keep").write_bytes(b"x")
+    source = await incoming(embedded=EXISTING)
+
+    with pytest.raises(OSError):
+        await client.post(
+            "/api/importer/pending/p1/accept", json={"candidate_index": 0, "force": True}
+        )
+
+    assert album_files(library_dir) == {TARGET[-1]}
+    assert read_front_cover(source) == CoverImage.from_bytes(EXISTING)
+
+
+async def test_an_embedded_cover_that_is_not_jpeg_or_png_is_flagged(client, incoming, covers):
+    source = await incoming()
+    write_front_cover(source, CoverImage(b"GIF89a an old gif", "image/gif"))
+
+    listed = (await client.get("/api/importer/pending")).json()
+
+    assert listed[0]["has_embedded_cover"] is True
+    assert listed[0]["embedded_cover_is_jpeg_or_png"] is False
+
+
+async def test_the_folder_cover_follows_manual_edit_tags_to_the_real_album_folder(
+    client, incoming, library_dir, covers
+):
+    # The Candidate says Doolittle, but the user typed Surfer Rosa: that's where Accept goes.
+    other = library_dir / "Pixies" / "Surfer Rosa"
+    other.mkdir(parents=True)
+    (other / "cover.jpg").write_bytes(FOLDER)
+    await incoming()
+    override = {"album": "Surfer Rosa"}
+
+    target = await client.post(
+        "/api/importer/pending/p1/library-target",
+        json={"candidate_index": 0, "tags_override": override},
+    )
+    served = await client.get(
+        "/api/importer/pending/p1/folder-cover",
+        params={"candidate_index": 0, "tags": json.dumps(override)},
+    )
+
+    assert target.json()["folder_cover"] == "cover.jpg"
+    assert served.status_code == 200
+    assert served.content == FOLDER

@@ -41,9 +41,16 @@ export type PendingImport = {
   /** Whether the file has an Embedded cover (served at `pendingCoverUrl`); only checked while it
    * awaits review. */
   has_embedded_cover: boolean
+  /** Whether that Embedded cover really is a JPEG or PNG, so file mode can move it into the album
+   * folder; otherwise Accept keeps it in the file. */
+  embedded_cover_is_jpeg_or_png: boolean
+  /** Whether the file holds any picture at all (a back cover or booklet scan counts): what file
+   * mode clears. Only checked while it awaits review. */
+  has_embedded_pictures: boolean
   /** The cover the user picked for Accept to use (served at `chosenCoverUrl`); `source` is a
-   * Candidate source, "embedded", "folder", "upload" or what a link pick named. Null without one. */
-  chosen_cover?: { source: string } | null
+   * Candidate source, "embedded", "folder", "upload" or what a link pick named; `url` is the link it
+   * was downloaded from (null for an embedded, folder or uploaded one). Null without one. */
+  chosen_cover?: { source: string; url?: string | null } | null
   /** Where Reject moved the file (the import folder's rejected area); null otherwise. */
   rejected_path: string | null
   /** The final tags Accept wrote (Candidate field names); null unless accepted, or if not recorded. */
@@ -130,10 +137,12 @@ export function pendingCoverUrl(id: string): string {
   return `/api/importer/pending/${encodeURIComponent(id)}/cover`
 }
 
-/** URL of the Folder cover of the album a Candidate would add the track to (only when the
- * Candidate's `folder_cover` is set). */
-export function folderCoverUrl(id: string, candidateIndex: number): string {
-  return `/api/importer/pending/${encodeURIComponent(id)}/folder-cover?candidate_index=${candidateIndex}`
+/** URL of the Folder cover in the album folder Accept would put the track in: the Candidate at
+ * `candidateIndex` plus any manual-edit tags (only when the library target names a `folder_cover`). */
+export function folderCoverUrl(id: string, candidateIndex: number, tagsOverride?: TagsOverride | null): string {
+  const params = new URLSearchParams({ candidate_index: String(candidateIndex) })
+  if (tagsOverride) params.set('tags', JSON.stringify(tagsOverride))
+  return `/api/importer/pending/${encodeURIComponent(id)}/folder-cover?${params}`
 }
 
 /** URL of an Incoming track's stored Chosen cover (only when `chosen_cover` is set). `version`
@@ -146,7 +155,7 @@ export function chosenCoverUrl(id: string, version: string): string {
  * came from. */
 export type CoverPick =
   | { kind: 'embedded' }
-  | { kind: 'folder'; candidate_index: number }
+  | { kind: 'folder'; candidate_index: number; tags_override?: TagsOverride | null }
   | { kind: 'candidate'; candidate_index: number }
   | { kind: 'url'; url: string; source: string }
 
@@ -155,6 +164,10 @@ export type CoverPick =
 export function chooseCover(id: string, pick: CoverPick): Promise<PendingImport> {
   return apiPut<PendingImport>(`/importer/pending/${encodeURIComponent(id)}/chosen-cover`, pick)
 }
+
+/** The size cap on a cover image; the server (bears.core.covers.MAX_COVER_MB) enforces it and its
+ * 422 says so. */
+export const MAX_COVER_MB = 20
 
 /** Upload an image file as the Chosen cover. The server checks it's a JPEG or PNG within the size
  * cap; otherwise a 422 whose detail is meant for the user. */
@@ -199,6 +212,9 @@ export type LibraryTarget = {
   /** Navidrome PID verdict for replacing the existing file; null when nothing exists there. */
   pid_changes: boolean | null
   pid_reason: string | null
+  /** File name of the Folder cover in that album folder (served at `folderCoverUrl`); null when the
+   * folder doesn't exist yet or has none. */
+  folder_cover: string | null
 }
 
 /** Pre-Accept "already in library" check for the selected Candidate / manual-edit tags. */

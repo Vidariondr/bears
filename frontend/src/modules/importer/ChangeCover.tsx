@@ -3,11 +3,11 @@ import { createPortal } from 'react-dom'
 import {
   chooseCover,
   clearChosenCover,
-  folderCoverUrl,
   pendingCoverUrl,
   type PendingImport,
+  type TagsOverride,
 } from './api'
-import { coverSourceLabel } from './CoverPreview'
+import { coverSourceLabel, IN_THE_ALBUM_FOLDER, INSIDE_THE_FILE } from './CoverPreview'
 import { CoverSearch } from './CoverSearch'
 import { CoverTile, TILE, type Tile } from './CoverTile'
 import { CoverUploadOrLink } from './CoverUploadOrLink'
@@ -19,26 +19,38 @@ type Props = {
   track: PendingImport
   /** The selected Candidate, whose album's Folder cover gets a tile. */
   candidateIndex: number
+  /** URL of the Folder cover in the album folder Accept will use, or null when it has none. */
+  folderCover: string | null
+  /** The manual-edit form's live tags (they can change that album folder), null when closed. */
+  tagsOverride: TagsOverride | null
   /** A pick or "Use default" changed the Chosen cover; the page swaps in the updated track. */
   onTrackUpdated: (track: PendingImport) => void
 }
 
-function tilesFor(track: PendingImport, candidateIndex: number): Tile[] {
+function tilesFor(
+  track: PendingImport,
+  candidateIndex: number,
+  folderCover: string | null,
+  tagsOverride: TagsOverride | null,
+): Tile[] {
   const selected = track.candidates[candidateIndex]
+  const chosen = track.chosen_cover
   const tiles: Tile[] = [
     {
       key: 'embedded',
-      label: 'Embedded',
+      label: INSIDE_THE_FILE,
       url: track.has_embedded_cover ? pendingCoverUrl(track.id) : null,
       pick: track.has_embedded_cover ? { kind: 'embedded' } : null,
       emptyText: 'None in this file',
+      chosen: chosen?.source === 'embedded',
     },
     {
       key: 'folder',
-      label: 'Folder cover',
-      url: selected?.folder_cover ? folderCoverUrl(track.id, candidateIndex) : null,
-      pick: selected?.folder_cover ? { kind: 'folder', candidate_index: candidateIndex } : null,
+      label: IN_THE_ALBUM_FOLDER,
+      url: folderCover,
+      pick: folderCover ? { kind: 'folder', candidate_index: candidateIndex, tags_override: tagsOverride } : null,
       emptyText: selected?.fits_existing_album ? 'None in this album' : 'New album',
+      chosen: chosen?.source === 'folder',
     },
   ]
   // A search can bring back the same cover more than once; one tile each.
@@ -52,6 +64,7 @@ function tilesFor(track: PendingImport, candidateIndex: number): Tile[] {
       detail: candidate.album,
       url: candidate.cover_url,
       pick: { kind: 'candidate', candidate_index: i },
+      chosen: !!chosen?.url && chosen.url === candidate.cover_url,
     })
   })
   return tiles
@@ -70,7 +83,7 @@ function coverSearchQuery(track: PendingImport, candidateIndex: number): string 
  * it the Chosen cover; the server downloads and checks it there and then, so a bad image fails
  * here rather than at Accept.
  */
-export function ChangeCover({ track, candidateIndex, onTrackUpdated }: Props) {
+export function ChangeCover({ track, candidateIndex, folderCover, tagsOverride, onTrackUpdated }: Props) {
   const dialogRef = useRef<HTMLDialogElement>(null)
   const backdropClose = useBackdropClose()
   const [busyKey, setBusyKey] = useState<string | null>(null)
@@ -94,7 +107,7 @@ export function ChangeCover({ track, candidateIndex, onTrackUpdated }: Props) {
     dialogRef.current?.showModal()
   }
 
-  const tiles = tilesFor(track, candidateIndex)
+  const tiles = tilesFor(track, candidateIndex, folderCover, tagsOverride)
   const busy = busyKey !== null
   return (
     <>
@@ -145,6 +158,7 @@ export function ChangeCover({ track, candidateIndex, onTrackUpdated }: Props) {
             <CoverSearch
               key={`${track.id}:${coverSearchQuery(track, candidateIndex)}`}
               initialQuery={coverSearchQuery(track, candidateIndex)}
+              chosenUrl={track.chosen_cover?.url ?? null}
               busyKey={busyKey}
               onPick={(key, pick) => run(key, () => chooseCover(track.id, pick))}
             />

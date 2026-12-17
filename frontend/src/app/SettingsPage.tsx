@@ -6,10 +6,10 @@ const LAYOUT_FIELDS = ['album_artist', 'album', 'track', 'title', 'ext']
 
 // Cover art mode (GLOSSARY.md): where Bears keeps cover art.
 const COVER_ART_MODES = [
-  { value: 'embedded', label: 'Embedded', hint: 'A cover inside each file.' },
+  { value: 'embedded', label: 'Inside each file', hint: 'Every track carries its own cover.' },
   {
     value: 'file',
-    label: 'Folder cover',
+    label: 'Image in the album folder',
     hint: 'One cover.jpg or cover.png per album folder; covers inside the files are cleared.',
   },
 ]

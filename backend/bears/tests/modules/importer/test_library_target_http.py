@@ -122,6 +122,7 @@ async def test_no_collision_reports_the_target_path_and_no_existing_file(
         "exists": False,
         "pid_changes": None,
         "pid_reason": None,
+        "folder_cover": None,
     }
 
 
