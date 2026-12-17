@@ -38,3 +38,15 @@ The unit tests pass a fake `lookup_fingerprint`, so none of them saw the real qu
 > *Regression case "Untagged: identified from the audio", step: open E; expected: an AcoustID
 > Candidate names it Gymnopedie No 1 by Kevin MacLeod. User's note:*
 > "no musicbrainz candidates"
+>
+> *2026-12-17, triage note: why automatic matching doesn't search MusicBrainz by text.* No
+> recorded decision. MusicBrainz text search arrived with the review page's search box
+> (`46d15ac`, 2026-12-02), when automatic matching already used AcoustID (with its MusicBrainz
+> lookup) plus iTunes and Deezer, and it was never added there. Issue 06 (`b71cef7`) kept "which
+> sources each one asks" unchanged. `docs/importer.md`'s "AcoustID → MusicBrainz" means that
+> follow-up lookup, not a text search. Unrecorded reasons to keep the split: MusicBrainz's ~1
+> request/second limit (a batch of downloads would hit the 503s issue 16 already sees) and its
+> fuzzy search ranking compilations and covers above the obvious release. Reason to change it:
+> releases only MusicBrainz knows (D, C). Plan: fix this issue first, re-run D and C, and add
+> MusicBrainz to `match_search` only if they still lack a real Candidate, sharing one MusicBrainz
+> rate limit with cover search (issue 16).
