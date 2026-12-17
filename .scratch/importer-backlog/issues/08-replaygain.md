@@ -4,7 +4,7 @@
 
 **Blocked by:** None (can start immediately)
 
-**Status:** ready-for-agent
+**Status:** resolved
 
 - [x] Accepted tracks carry ReplayGain track tags
 - [x] Decide when album gain is (re)calculated, e.g. when a track joins an Existing album (never on Accept: track gain only, see brief)
