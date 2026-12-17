@@ -207,7 +207,7 @@ async def test_a_failed_measurement_still_accepts_with_a_warning(
     assert accepted_file(library_dir, "mp3").is_file()
     # Plain words only: no service name, error text or path (CODING_STANDARDS.md).
     assert response.json()["warning"] == (
-        "Accepted without volume levelling: couldn't measure the track's loudness."
+        "Accepted without ReplayGain: couldn't measure the track's loudness."
     )
     assert replaygain_tags(accepted_file(library_dir, "mp3")) == {}
 

@@ -565,15 +565,15 @@ async def _apply_replaygain(session: AsyncSession, path: Path) -> str | None:
         gain = await asyncio.to_thread(measure_track_gain, path)
     except LoudnessMeasurementError as exc:
         logger.warning("ReplayGain for %s not measured: %s", path, exc)
-        return "Accepted without volume levelling: couldn't measure the track's loudness."
+        return "Accepted without ReplayGain: couldn't measure the track's loudness."
     try:
         await asyncio.to_thread(write_track_gain, path, gain)
     except UnsupportedTagFormatError as exc:
         logger.warning("ReplayGain for %s not written: %s", path, exc)
-        return "Accepted without volume levelling: this file type can't store it."
+        return "Accepted without ReplayGain: this file type can't store it."
     except Exception:
         logger.warning("ReplayGain for %s not written", path, exc_info=True)
-        return "Accepted without volume levelling: couldn't save it to the file."
+        return "Accepted without ReplayGain: couldn't save it to the file."
     return None
 
 

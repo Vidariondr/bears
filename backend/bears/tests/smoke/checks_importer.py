@@ -368,8 +368,8 @@ def check_flows(run: SmokeRun, browser: Browser, library_dir: Path) -> None:
             pg,
         )
         run.check(
-            pg.get_by_role("status").filter(has_text="without volume levelling").count() == 0,
-            "no volume levelling warning after a good Accept",
+            pg.get_by_role("status").filter(has_text="without ReplayGain").count() == 0,
+            "no ReplayGain warning after a good Accept",
             pg,
         )
 
