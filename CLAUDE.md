@@ -65,6 +65,12 @@ the suite first: the hook is the check, and a failing hook leaves nothing commit
 generated audio and fake Candidate sources, and fails on any console error or a second audio
 player. How it works: `backend/bears/tests/smoke/__main__.py`.
 
+**Manual testing**: once an issue is committed and the smoke check passed, suggest the user run
+`/manual-test`: it starts a throwaway Bears + real Navidrome with seeded music
+(`scripts/manual-env`), writes test cases for the issue, and files the user's notes as backlog
+issues. After changing `Dockerfile`, `docker-compose.yml` or `docker-entrypoint.sh`, run
+`scripts/manual-env check` (the real stack, slow, not in pre-commit).
+
 ## Current state / next steps
 
 **`importer` is implemented for real; the other 4 modules are still stubs.**
@@ -73,10 +79,8 @@ player. How it works: `backend/bears/tests/smoke/__main__.py`.
   including cover art (`.scratch/cover-art/issues/`). The frontend has its final look.
 - Tried by hand against real downloads/Navidrome: the importer, except cover art, which isn't yet.
 
-**Next step**: build the manual test environment — importer backlog issue 10
-(`scripts/manual-env` + `/manual-test` skill). Then continue
-improving `importer` based on real-world testing, before moving on to `tag_editor`. The user
-exercises it by hand against a real Navidrome instance and reports back
+**Next step**: continue improving `importer` based on real-world testing, before moving on to
+`tag_editor`. The user exercises it by hand (`/manual-test`, or their own Navidrome) and reports back
 what breaks or feels wrong — treat that feedback as the actual backlog rather than guessing at
 polish up front. Known follow-ups live in `.scratch/importer-backlog/`.
 

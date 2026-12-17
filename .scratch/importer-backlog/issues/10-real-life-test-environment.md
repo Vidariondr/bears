@@ -8,20 +8,20 @@ notes into backlog issues.
 
 **Blocked by:** 13
 
-**Status:** ready-for-agent
+**Status:** resolved
 
 ### `scripts/manual-env`
-- [ ] Subcommands: `up` (rebuild the image from the current checkout, then reset and start),
+- [x] Subcommands: `up` (rebuild the image from the current checkout, then reset and start),
       `reset` (back to the seeded state, no rebuild), `down`, `status` (running or not, and the
       commit and branch loaded), `help` (also shown with no arguments). `--offline` on `up`/`reset`
       swaps in the smoke check's fake Candidate sources (they ship in the image under
       `bears.tests.smoke`)
-- [ ] Help text covers: what it is, **when** to use it (after an issue is committed and the smoke
+- [x] Help text covers: what it is, **when** to use it (after an issue is committed and the smoke
       check passed), the commands, URLs (Bears http://localhost:8100, Navidrome
       http://localhost:4540), the Navidrome login, where `TEST-CASES.md` is, and the loop (annotate
       it, tell the agent "done")
-- [ ] One environment at a time: running it from a worktree replaces whatever was running
-- [ ] `check`: brings the real `docker-compose.yml` up (Bears from the current checkout, real
+- [x] One environment at a time: running it from a worktree replaces whatever was running
+- [x] `check`: brings the real `docker-compose.yml` up (Bears from the current checkout, real
       Navidrome **and slskd**) under a throwaway compose project and a temporary `DATA_DIR`,
       waits for Bears' `/healthz` and for Navidrome and slskd to be running, checks that every
       file they wrote is owned by the host user, then tears down. Run it after any change to
@@ -29,29 +29,29 @@ notes into backlog issues.
       pulls images)
 
 ### `docker-compose.manual.yml` (tracked)
-- [ ] Compose project name `bears-manual`, separate from the real `docker-compose.yml`;
+- [x] Compose project name `bears-manual`, separate from the real `docker-compose.yml`;
       services Bears (built from the current checkout) and Navidrome; no slskd
-- [ ] Ports: Bears 8100, Navidrome 4540
-- [ ] Runs as the host user via issue 13's `PUID`/`PGID`, so `reset` can delete what Bears wrote
-- [ ] Bind mounts only into `.manual-env/`; the script refuses to start if any mounted path
+- [x] Ports: Bears 8100, Navidrome 4540
+- [x] Runs as the host user via issue 13's `PUID`/`PGID`, so `reset` can delete what Bears wrote
+- [x] Bind mounts only into `.manual-env/`; the script refuses to start if any mounted path
       resolves outside it
-- [ ] The script creates every mounted folder itself, as the host user, before `up`: Docker
+- [x] The script creates every mounted folder itself, as the host user, before `up`: Docker
       would create a missing one owned by root, and Navidrome then crashes under `user:` (issue 13)
-- [ ] Real Candidate sources by default; the AcoustID key and app contact come from the user's
+- [x] Real Candidate sources by default; the AcoustID key and app contact come from the user's
       `.env` (gitignored)
 
 ### `.manual-env/` (gitignored **and** dockerignored)
-- [ ] Holds import folder, library, Bears state, Navidrome data, audio cache and `TEST-CASES.md`
-- [ ] Added to `.dockerignore` so image builds don't send the cache and library as build context
+- [x] Holds import folder, library, Bears state, Navidrome data, audio cache and `TEST-CASES.md`
+- [x] Added to `.dockerignore` so image builds don't send the cache and library as build context
 
 ### What `reset` does
-- [ ] Wipes: import folder, library, Bears' database (so persisted settings like cover art mode
+- [x] Wipes: import folder, library, Bears' database (so persisted settings like cover art mode
       return to defaults), the reject area, Navidrome's data
-- [ ] Keeps: the audio cache and the image
-- [ ] Seeds Navidrome: fixed admin `admin` / `bears-manual` created on first start and passed to
+- [x] Keeps: the audio cache and the image
+- [x] Seeds Navidrome: fixed admin `admin` / `bears-manual` created on first start and passed to
       Bears, a rescan, then one favorite and one playlist (via the Subsonic API) on the seeded
       library track, so the PID-impact warning and rescan have something real to protect
-- [ ] Seeds real recordings (below) and generated tones (structural cases, reusing the smoke
+- [x] Seeds real recordings (below) and generated tones (structural cases, reusing the smoke
       check's `scenario.py`: WAV/AIFF, duplicate of a library track, very long names, embedded
       cover, folder cover)
 
@@ -86,23 +86,23 @@ release choice is genuinely ambiguous. E has two MusicBrainz recordings of the p
 with an AcoustID. The Slip also has several releases (digital, CD, vinyl).
 
 ### `docs/manual-test-cases.md` (tracked)
-- [ ] The standing regression list: Accept, Reject and bring back, Existing album, already in
+- [x] The standing regression list: Accept, Reject and bring back, Existing album, already in
       library → Replace, PID-impact warning on the seeded favorite, cover art modes, Chosen cover,
       ReplayGain, untagged/audio-only identification. Grows a case for every bug found by hand
 
 ### `/manual-test` skill (`.claude/skills/manual-test/SKILL.md`)
-- [ ] Runs `scripts/manual-env up` against the current checkout
-- [ ] Writes `.manual-env/TEST-CASES.md`: targeted cases for the issue just finished (from the
+- [x] Runs `scripts/manual-env up` against the current checkout
+- [x] Writes `.manual-env/TEST-CASES.md`: targeted cases for the issue just finished (from the
       issue file and the diff since it started) first, then the regression list. Each case has
       steps, the expected result, and a blank result/notes line
-- [ ] Ends by printing the same summary as `scripts/manual-env help`
-- [ ] When the user says "done": each failed or "feels wrong" case becomes a `needs-triage` issue
+- [x] Ends by printing the same summary as `scripts/manual-env help`
+- [x] When the user says "done": each failed or "feels wrong" case becomes a `needs-triage` issue
       in `.scratch/importer-backlog/issues/` quoting the note, plus a new regression case in
       `docs/manual-test-cases.md`; passed cases leave no trace; then it runs
       `scripts/manual-env down`
 
 ### Docs
-- [ ] CLAUDE.md: remove "issue 10 is wontfix / the user sets up the test environment by hand";
+- [x] CLAUDE.md: remove "issue 10 is wontfix / the user sets up the test environment by hand";
       add a short "Manual testing" paragraph to Testing telling agents to suggest `/manual-test`
       after an issue is committed and the smoke check passed
 
@@ -119,3 +119,20 @@ with an AcoustID. The Slip also has several releases (digital, CD, vinyl).
 > slskd run as root by default and crash under `user:` on root-owned folders), the containers
 > have no fixed `container_name`, and `docker compose run bears <cmd>` runs `<cmd>`. Added the
 > folder-creation item and `check` (retro on issue 13).*
+>
+> *Implemented 2026-12-17.* `scripts/manual-env` (bash; `up`/`reset` re-enter the dev shell
+> for the seeding), `docker-compose.manual.yml` (profiles `online` and `offline`: the offline
+> service runs the smoke launcher, which now takes `--host` and `--public-url`), seeding and
+> the mount guard in `backend/bears/tests/manual_env/`, `docs/manual-test-cases.md`,
+> `.claude/skills/manual-test/SKILL.md`. Deviations: Navidrome's admin comes from
+> `ND_DEVAUTOCREATEADMINPASSWORD`; **both** library tracks (A and the tone "Pure Tone") get a
+> favorite and sit in one playlist, since only Pure Tone has an Incoming copy that can reach
+> Replace and the PID warning; E is seeded as `audio 0001.mp3` so its name gives nothing away;
+> an AIFF tone is added next to the smoke scenario's.
+>
+> Verified for real: `up` (16 s with a warm cache) seeds 13 Incoming tracks, all matched with
+> the real sources; both favorites and the playlist exist in Navidrome 0.65; every file under
+> `.manual-env/` is the host user's; `reset --offline` replaces the online container; `status`
+> and `down` work. `check` passed after one real finding: Docker created `slskd/downloads`
+> (the import folder's mount point inside slskd's folder) as root. README now has users create
+> it too, and `check` creates what README says.

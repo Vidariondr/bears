@@ -7,9 +7,12 @@ their images itself, at `SEARCH_COVERS_PATH`.
 Run as its own process (`python -m bears.tests.smoke.server <port>`) by `bears.tests.smoke`,
 which sets the BEARS_* env vars first: `bears.config` reads them once, at import. Production
 code knows nothing about this; the swap goes through the importer's replaceable source list.
+
+`scripts/manual-env --offline` runs it in the container too, with `--host 0.0.0.0` and the
+`--public-url` the browser reaches it at (the port is mapped), for the cover search links.
 """
 
-import sys
+import argparse
 
 import uvicorn
 from fastapi import HTTPException
@@ -36,13 +39,19 @@ async def _search_cover(name: str) -> Response:
 
 
 def main() -> None:
-    port = int(sys.argv[1])
+    parser = argparse.ArgumentParser()
+    parser.add_argument("port", type=int)
+    parser.add_argument("--host", default="127.0.0.1")
+    parser.add_argument("--public-url")
+    args = parser.parse_args()
     set_candidate_sources(smoke_candidate_sources())
-    set_cover_search_sources(smoke_cover_search_sources(f"http://127.0.0.1:{port}"))
+    set_cover_search_sources(
+        smoke_cover_search_sources(args.public_url or f"http://127.0.0.1:{args.port}")
+    )
     set_cover_fetcher(fetch_cover)
     # Ahead of the frontend's catch-all mount at "/", which would otherwise answer first.
     app.router.routes.insert(0, APIRoute(f"{SEARCH_COVERS_PATH}{{name}}", _search_cover))
-    uvicorn.run(app, host="127.0.0.1", port=port, log_level="warning")
+    uvicorn.run(app, host=args.host, port=args.port, log_level="warning")
 
 
 if __name__ == "__main__":

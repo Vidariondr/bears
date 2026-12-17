@@ -119,7 +119,8 @@ def _tone(frequency: int, dest: Path) -> None:
     )  # fmt: skip
 
 
-def _make(track: Track, dest: Path) -> None:
+def make_track(track: Track, dest: Path) -> None:
+    """Generate `track` at `dest`: its tone, then its tags and Embedded cover, if any."""
     _tone(track.frequency, dest)
     if track.tags is not None:
         write_tags(dest, track.tags)
@@ -130,7 +131,7 @@ def _make(track: Track, dest: Path) -> None:
 def generate(import_dir: Path, library_dir: Path) -> None:
     """Fill both (empty) folders: one album track in the library, every Incoming track in the
     import folder."""
-    _make(LIBRARY_TRACK, library_dir / LIBRARY_TRACK.filename)
+    make_track(LIBRARY_TRACK, library_dir / LIBRARY_TRACK.filename)
     (library_dir / FOLDER_COVER).write_bytes(FOLDER_COVER_PNG)
     for track in INCOMING:
         dest = import_dir / track.filename
@@ -138,4 +139,4 @@ def generate(import_dir: Path, library_dir: Path) -> None:
             dest.parent.mkdir(parents=True, exist_ok=True)
             shutil.copyfile(library_dir / LIBRARY_TRACK.filename, dest)
         else:
-            _make(track, dest)
+            make_track(track, dest)

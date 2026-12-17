@@ -11,3 +11,4 @@ backend/bears/**/__pycache__
 data
 *.db
 .env
+.manual-env
