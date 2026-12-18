@@ -1,0 +1,46 @@
+# Map: Library
+
+Label: wayfinder:map
+
+## Destination
+
+A spec for the **Library** module, split into `ready-for-agent` issues. It covers browsing
+artists, albums and tracks; the album view with Missing tracks; editing (tags, Separate artists,
+cover art, moving to another album); the handoff contracts for trimming and redownload; and the
+importer using the Library to show which album an Incoming track fits.
+
+## Notes
+
+- Domain: `GLOSSARY.md` (Library, Missing track, Release, Existing album, Separate artists).
+  Every session: call the Skill tool for "grilling" and "domain-modeling" on grilling tickets.
+- Settled while charting:
+  - `modules/tag_editor` becomes `modules/library` (`BEARS_MODULE_LIBRARY_ENABLED`,
+    `/api/library`, nav "Library"); the rename is one of the first build issues.
+  - The Library's knowledge (albums, tracks, Release links) lives in `bears.core` so the
+    importer can read it; the screen and editing are the `library` module. Module boundary
+    rule is kept as is.
+  - Bears scans the music folder itself (via `core.tags`) into its own SQLite tables; it never
+    depends on Navidrome. Its own edits update the tables immediately.
+  - Albums are grouped by tags like Navidrome's album PID (release id, else album artist +
+    album), not by folder. An album spread over several folders is flagged ("scattered").
+  - Assume tens of thousands of tracks: scans must be incremental, not full-on-startup.
+  - Preview playback only, sharing the one app audio player.
+- Every tag write or move goes through `bears.core.pid.check_pid_impact`
+  (`docs/navidrome-pid.md`). Writing a release id onto an album changes its album PID.
+
+## Decisions so far
+
+## Not yet specified
+
+- How rescans are triggered for outside changes (Navidrome watches its folder and also scans on
+  a schedule; Bears needs its own: watcher, periodic, on-demand, mtime-based incremental).
+- How the importer's current folder-based Existing album badge gives way to Library-based fit
+  (once "When an Incoming track fits an album" is resolved).
+- Bulk editing beyond a single album (artist-wide renames), if wanted at all.
+
+## Out of scope
+
+- Building the audio editor and downloader themselves (only their handoff contracts are here).
+- Playback beyond previewing a track: listening is Navidrome's job.
+- Rethinking the module architecture.
+- Album gain.

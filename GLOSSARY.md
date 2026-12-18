@@ -6,6 +6,19 @@ library.
 
 ## Language
 
+### Library
+
+**Library**:
+The artists, albums and tracks in the user's music folder, as Bears knows them, and the screen
+for browsing and editing them: hand-editing tags, Separate artists, cover art, moving a track to
+another album. It can play a track to preview it, but it is not a music player; listening is
+Navidrome's job.
+_Avoid_: tag editor, collection, catalogue
+
+**Missing track**:
+A track on an album's Release that isn't in the Library.
+_Avoid_: gap, absent track, hole
+
 ### Importing
 
 **Incoming track**:
