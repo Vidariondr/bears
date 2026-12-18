@@ -2,6 +2,12 @@
 
 Judgement calls for review. Anything mechanical is enforced by `.githooks/pre-commit` instead.
 
+## Test coverage claims
+
+An acceptance criterion counts as untested only after a search of all of
+`backend/bears/tests/` finds no test for it. Name the test that covers it, or quote the search
+that found none: a test outside the diff covers a criterion as well as a new one does.
+
 ## User-facing copy
 
 UI text speaks to the user in plain words about what happens to *their* music: "Replacing it is safe: favorites, ratings and playlists carry over", not "priority field present and untouched".

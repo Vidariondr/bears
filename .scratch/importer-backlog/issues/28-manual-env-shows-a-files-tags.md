@@ -23,3 +23,11 @@ setting or clearing tags for a case stays ad hoc.
 - [ ] An unreadable file (WAV, not audio) gives a one-line error, not a traceback
 - [ ] `scripts/manual-env help` lists it; the regression case using `ffprobe` in
       `docs/manual-test-cases.md` uses it instead
+
+## Comments
+
+> *From the retro on issue 19 (2026-12-18):* issue 19's manual test needed this. A false fail
+> ("there is no year") took about eight ad-hoc calls to explain: a home-made mutagen script for the
+> file's raw tags, then Navidrome login and `/api/song` to see that it kept the year and showed
+> the file's full date. The `manual-test` skill now checks expected Navidrome values against
+> Navidrome's API when writing cases, which this would make one command.

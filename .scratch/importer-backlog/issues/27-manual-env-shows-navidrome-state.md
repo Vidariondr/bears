@@ -35,3 +35,11 @@ docs or one experiment), and quote the evidence here; if it doesn't, print what 
       playlist's tracks; fails clearly when the environment isn't running
 - [ ] `scripts/manual-env help` lists it
 - [ ] The `/manual-test` skill (`.claude/skills/manual-test/SKILL.md`) mentions it for PID cases
+
+## Comments
+
+> *From the retro on issue 19 (2026-12-18):* issue 19's manual test needed this. A false fail
+> ("there is no year") took about eight ad-hoc calls to explain: a home-made mutagen script for the
+> file's raw tags, then Navidrome login and `/api/song` to see that it kept the year and showed
+> the file's full date. The `manual-test` skill now checks expected Navidrome values against
+> Navidrome's API when writing cases, which this would make one command.

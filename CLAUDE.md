@@ -43,7 +43,8 @@ uv run uvicorn bears.main:app --reload --app-dir backend --port 8000
 cd frontend && pnpm install && pnpm dev
 ```
 
-Agent shells start outside the dev shell, so run tools, including `python3` for one-off scripts, as `nix develop -c <cmd>` (to import `bears`:
+`python3` and `ruff` are only on PATH inside the dev shell, and agent shells start outside
+it: run them as `nix develop -c <cmd>` (to import `bears`:
 `nix develop -c env PYTHONPATH=backend uv run python`). `git commit`
 needs no wrapper, because the pre-commit hook re-enters the dev shell itself.
 
