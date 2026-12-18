@@ -31,9 +31,14 @@ track's favorites and playlist entries.
 _Avoid_: queued move, deferred move
 
 **Undo**:
-Putting back the tags and path a Library track had before an edit. An undo is itself an edit and
-gets the same warnings.
+Putting back the tags, path and (after a trim or Redownload) audio a Library track had before an
+edit. An undo is itself an edit and gets the same warnings.
 _Avoid_: revert, rollback
+
+**Redownload**:
+Asking for a new copy of a Library track's audio, to replace a bad rip. The new file is reviewed
+like any Incoming track; the Library track keeps its tags and its place.
+_Avoid_: re-fetch, replace download, upgrade
 
 ### Importing
 
@@ -91,6 +96,11 @@ recording, though the track arrived from another Release (a single, a compilatio
 the album's own album tags, so the track joins that album rather than starting a new one. It
 either fills a Missing track or duplicates a track the album already has.
 _Avoid_: library match, fit candidate, album suggestion
+
+**Replacement Candidate**:
+The Candidate a Redownload gives the file it brings in: accepting it replaces that Library
+track's audio and keeps the track's tags. Sorted above every other Candidate.
+_Avoid_: redownload candidate, swap
 
 ### Loudness
 

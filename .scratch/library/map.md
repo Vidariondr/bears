@@ -47,6 +47,11 @@ importer using the Library to show which album an Incoming track fits.
   Candidate (fills a Missing track, or a duplicate) sorted on top, album fields copied from the
   album's files; needs stable Candidate ids first.
 
+- [Handoff contracts for trimming and redownload](issues/05-handoff-contracts.md): trimming is
+  a link to the audio editor, in place, undoable; Redownload is a `download.request` job plus a
+  core requests table, and the file is reviewed in the importer as a Replacement Candidate that
+  keeps the track's tags.
+
 ## Not yet specified
 
 - How rescans are triggered for outside changes (Navidrome watches its folder and also scans on
@@ -61,3 +66,5 @@ importer using the Library to show which album an Incoming track fits.
 - Playback beyond previewing a track: listening is Navidrome's job.
 - Rethinking the module architecture.
 - Album gain.
+- Trimming Incoming tracks ([Handoff contracts for trimming and redownload](issues/05-handoff-contracts.md)):
+  the Library only hands off its own tracks; an Incoming track can be Rejected and redownloaded.
