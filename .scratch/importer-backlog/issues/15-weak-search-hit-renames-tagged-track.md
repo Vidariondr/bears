@@ -13,7 +13,7 @@ path, so with the wrong song selected, Replace and the PID-impact warning are ne
 
 **Category:** bug
 
-**Status:** ready-for-agent
+**Status:** resolved (implemented 2026-12-18)
 
 Seen 2026-12-17, manual test environment, commit `dbdcad4`, real Candidate sources. Candidates
 for `The Oscillators - Pure Tone.mp3`: `itunes 'Pure Wave Motion' 0.5`,
@@ -24,7 +24,7 @@ Open questions for triage: should the file's own complete tags rank above a sear
 title or artist doesn't match them? Should "already in library" be checked against the file's
 own tags as well as the selected Candidate?
 
-- [ ] A tagged file whose search hits don't match its tags is listed under its own title
+- [x] A tagged file whose search hits don't match its tags is listed under its own title
 - [ ] A byte-for-byte copy of a library track is recognisable in the list and reaches Replace
 
 ## Comments
@@ -58,6 +58,15 @@ Decisions (grilled with the maintainer):
   library-target check finds the copy. A duplicate check belongs with issue 05.
 - Accepted trade-off: placeholder tags ("Unknown Artist" / "Track 01") now win over
   disagreeing search hits; AcoustID usually identifies such files and outranks both.
+
+### Implemented (2026-12-18)
+
+`gather_candidates` compares each text-search hit with the file's tags when it has both a title
+and an artist; a disagreeing hit's confidence is scaled below the tags-only Candidate's (0.5
+shows as 5%), so the ranking is visible in the Candidate list too. Normalising removes
+punctuation outright, so "Don't" agrees with "Dont" but "Pure-Tone" doesn't agree with
+"Pure Tone". An Incoming list row shows the file's title/artist tags, else its filename without
+extension, underscores or bracketed junk; its thumbnail still follows the selected Candidate.
 
 ## Agent Brief
 
@@ -98,16 +107,16 @@ warning are never offered.
   because the right Candidate is now selected by default.
 
 **Acceptance criteria:**
-- [ ] Matcher test with a fake search source returning a different song for a fully tagged
+- [x] Matcher test with a fake search source returning a different song for a fully tagged
       file: the tags-only Candidate is first and the hit is still in the list below it
-- [ ] Matcher test where the hit agrees after normalisation (e.g. "Pure Tone (Remastered)" by
+- [x] Matcher test where the hit agrees after normalisation (e.g. "Pure Tone (Remastered)" by
       "the oscillators"): the hit ranks above the tags-only Candidate, as today
-- [ ] A file with only a title tag (no artist) ranks as today
-- [ ] The Incoming list shows the file's own title/artist, and an untagged file its filename;
+- [x] A file with only a title tag (no artist) ranks as today
+- [x] The Incoming list shows the file's own title/artist, and an untagged file its filename;
       choosing another Candidate doesn't rename the row
 - [ ] Manual check via `/manual-test`, not by the agent: "The Oscillators – Pure Tone" is listed
       as "Pure Tone" and its review offers Replace with the PID-impact warning
-- [ ] The full pre-commit hook passes
+- [x] The full pre-commit hook passes
 
 **Out of scope:**
 - Fuzzy similarity beyond the normalisation above

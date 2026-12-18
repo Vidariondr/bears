@@ -28,17 +28,17 @@ class Track:
     filename: str
     frequency: int
     tags: TrackTags | None = None
-    # An untagged track has no tag to show, so the list shows its best Candidate's title: this.
-    list_title_if_untagged: str | None = None
     # PNG bytes to embed as the file's Embedded cover.
     embedded_cover: bytes | None = None
 
     @property
     def title(self) -> str:
         """What the Incoming list shows for this track before anything is changed."""
-        title = self.tags.title if self.tags else self.list_title_if_untagged
-        assert title
-        return title
+        # An untagged track has no tag to show, so the list shows its filename without the
+        # extension or bracketed junk (only JUNK_FILENAME has any, all after " (").
+        if self.tags and self.tags.title:
+            return self.tags.title
+        return Path(self.filename).stem.split(" (")[0]
 
 
 # Seeded into the library before the app starts.
@@ -85,12 +85,11 @@ LONG_NAMES = Track(
 JUNK_FILENAME = Track(
     "Some Artist - Untitled Song (Official Video) [HD].mp3",
     698,
-    list_title_if_untagged="Some Artist Untitled Song",
 )
 # Untagged, and match search knows no "voice memo": no match found.
-NO_MATCH = Track("voice memo 0042.mp3", 740, list_title_if_untagged="voice memo 0042")
+NO_MATCH = Track("voice memo 0042.mp3", 740)
 # WAV can't hold tags: Accept is hidden.
-WAV = Track("Rain - Field Recording.wav", 784, list_title_if_untagged="Rain Field Recording")
+WAV = Track("Rain - Field Recording.wav", 784)
 
 INCOMING = (
     ALREADY_IN_LIBRARY,

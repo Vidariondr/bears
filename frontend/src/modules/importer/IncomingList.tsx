@@ -1,6 +1,6 @@
 import { chosenCoverUrl, type PendingImport } from './api'
 import { CoverArt } from './CoverArt'
-import { displayName, incomingState, isNoMatchFound } from './incomingOrder'
+import { filenameTitle, incomingState, isNoMatchFound } from './incomingOrder'
 import { matchingStepText } from './matchingStep'
 import { type RowStatus, StatusGlyph } from './StatusGlyph'
 
@@ -26,8 +26,7 @@ const STATUS_TEXT: Record<RowStatus, string> = {
 type Props = {
   tracks: PendingImport[]
   selectedId: string | null
-  /** Selected Candidate index per Incoming track id (0 when absent); the row shows its title,
-   * artist and cover. */
+  /** Selected Candidate index per Incoming track id (0 when absent); the row shows its cover. */
   selectedCandidate: Record<string, number>
   onSelect: (id: string) => void
 }
@@ -40,12 +39,13 @@ export function IncomingList({ tracks, selectedId, selectedCandidate, onSelect }
   return (
     <ul className="divide-y divide-line overflow-hidden rounded border border-line ">
       {tracks.map((track) => {
-        // Title and artist come from the selected Candidate, falling back to the file; the thumbnail
-        // is the Chosen cover when there is one, else the selected Candidate's cover.
-        const shown = track.candidates[selectedCandidate[track.id] ?? 0]
-        const title = shown?.title ?? track.existing_tags.title ?? displayName(track)
-        const artist = shown?.artist ?? track.existing_tags.artist
-        const cover = track.chosen_cover ? chosenCoverUrl(track.id, track.updated_at) : shown?.cover_url
+        // Title and artist are the file's own (its tags, else its cleaned filename), so picking a Candidate
+        // never renames the row; the thumbnail is the Chosen cover when there is one, else the
+        // selected Candidate's cover.
+        const selectedMatch = track.candidates[selectedCandidate[track.id] ?? 0]
+        const title = track.existing_tags.title ?? filenameTitle(track)
+        const artist = track.existing_tags.artist
+        const cover = track.chosen_cover ? chosenCoverUrl(track.id, track.updated_at) : selectedMatch?.cover_url
         const status = rowStatus(track)
         const statusText = status === 'matching' ? matchingStepText(track) : STATUS_LABEL[status]
         const selected = track.id === selectedId

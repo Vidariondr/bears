@@ -106,7 +106,9 @@ def check_flows(run: SmokeRun, browser: Browser, library_dir: Path) -> None:
         expect(importer.cover_caption).to_have_text("From fake-search · 300×300 · will embed")
         after = band_cover.get_attribute("src")
         run.check(before != after, "the band's cover follows the chosen Candidate", pg)
-        # The row's title follows the Candidate too, so find it by the one still selected.
+        # The row keeps the file's own title and artist, not the search hit's ("Fake Search").
+        expect(importer.selected_row).to_contain_text(scenario.PLAIN_ACCEPT.title)
+        expect(importer.selected_row).not_to_contain_text("Fake Search")
         thumbnail = importer.selected_row.locator("img")
         run.check(
             thumbnail.get_attribute("src") == after,
@@ -221,7 +223,7 @@ def check_flows(run: SmokeRun, browser: Browser, library_dir: Path) -> None:
         search.press("Enter")
         expect(importer.candidates).to_have_count(before_count + 2)
         expect(importer.candidates.nth(before_count)).to_have_attribute("aria-pressed", "true")
-        expect(importer.selected_row).to_contain_text("Searched Song")
+        expect(importer.selected_row).not_to_contain_text("Searched Song")
         importer.candidates.nth(0).click()
         expect(importer.row(scenario.JUNK_FILENAME.title)).to_have_count(1)
 

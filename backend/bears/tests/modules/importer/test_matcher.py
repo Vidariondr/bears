@@ -54,18 +54,76 @@ async def test_text_search_candidates_rank_above_tags_only(candidate_sources, in
         match_search=[FakeCandidateSource(search_results=[WAVE_ITUNES]), FakeCandidateSource()]
     )
 
-    candidates = await matcher.gather_candidates(incoming(title="Wave", artist="Pixies"))
+    candidates = await matcher.gather_candidates(
+        incoming(title="Wave of Mutilation", artist="Pixies")
+    )
 
     assert candidates[0].source == "itunes"
     assert candidates[-1].source == "tags-only"
     assert candidates[0].confidence >= candidates[-1].confidence
 
 
+async def test_search_hit_for_a_different_song_ranks_below_the_files_own_tags(
+    candidate_sources, incoming
+):
+    other_song = TrackCandidate(
+        source="itunes", confidence=0.5, title="Pure Wave Motion", artist="Relaxing Sounds"
+    )
+    candidate_sources(match_search=[FakeCandidateSource(search_results=[other_song])])
+
+    candidates = await matcher.gather_candidates(
+        incoming(title="Pure Tone", artist="The Oscillators")
+    )
+
+    assert [(c.source, c.title) for c in candidates] == [
+        ("tags-only", "Pure Tone"),
+        ("itunes", "Pure Wave Motion"),
+    ]
+
+
+@pytest.mark.parametrize(
+    ("hit_title", "hit_artist"),
+    [
+        ("Pure Tone (Remastered)", "the oscillators"),
+        ("Pure Tone [Live]", "The Oscillators feat. Sine Choir"),
+        ("Püre Tone!", "The  Oscillators ft. Someone"),
+        ("Pure Tone", "The Oscillators feat.Someone"),
+        ("Pure Tone", "The Oscillators'"),
+    ],
+)
+async def test_search_hit_that_agrees_after_normalising_ranks_above_tags_only(
+    candidate_sources, incoming, hit_title, hit_artist
+):
+    hit = TrackCandidate(source="itunes", confidence=0.5, title=hit_title, artist=hit_artist)
+    candidate_sources(match_search=[FakeCandidateSource(search_results=[hit])])
+
+    candidates = await matcher.gather_candidates(
+        incoming(title="Pure Tone", artist="The Oscillators")
+    )
+
+    assert [c.source for c in candidates] == ["itunes", "tags-only"]
+    assert candidates[0].confidence == pytest.approx(0.5)
+
+
+async def test_search_hit_still_outranks_a_file_with_only_a_title_tag(candidate_sources, incoming):
+    other_song = TrackCandidate(
+        source="itunes", confidence=0.5, title="Pure Wave Motion", artist="Relaxing Sounds"
+    )
+    candidate_sources(match_search=[FakeCandidateSource(search_results=[other_song])])
+
+    candidates = await matcher.gather_candidates(incoming(title="Pure Tone"))
+
+    assert [c.source for c in candidates] == ["itunes", "tags-only"]
+    assert candidates[0].confidence == pytest.approx(0.5)
+
+
 async def test_matching_takes_only_the_best_hit_of_each_text_search(candidate_sources, incoming):
     runner_up = WAVE_ITUNES.model_copy(update={"title": "Wave (UK Surf)", "confidence": 0.49})
     candidate_sources(match_search=[FakeCandidateSource(search_results=[WAVE_ITUNES, runner_up])])
 
-    candidates = await matcher.gather_candidates(incoming(title="Wave", artist="Pixies"))
+    candidates = await matcher.gather_candidates(
+        incoming(title="Wave of Mutilation", artist="Pixies")
+    )
 
     assert [c.source for c in candidates] == ["itunes", "tags-only"]
 

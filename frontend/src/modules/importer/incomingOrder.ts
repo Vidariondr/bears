@@ -49,3 +49,19 @@ export function isNoMatchFound(track: PendingImport): boolean {
 export function displayName(track: PendingImport): string {
   return track.source_path.split(/[\\/]/).pop() ?? track.source_path
 }
+
+/**
+ * The file name as a title, for a list row without a title tag: extension, underscores and
+ * bracketed junk ("(Official Video)", "[HD]") dropped. The full name if nothing is left.
+ */
+export function filenameTitle(track: PendingImport): string {
+  const name = displayName(track)
+  const cleaned = name
+    .replace(/\.[^.]+$/, '')
+    .replaceAll('_', ' ')
+    .replace(/\([^()]*\)|\[[^[\]]*\]/g, ' ')
+    .split(/\s+/)
+    .filter(Boolean)
+    .join(' ')
+  return cleaned || name
+}

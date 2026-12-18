@@ -1,6 +1,7 @@
 """The `importer.match` job: identify a newly-arrived file (AcoustID/MusicBrainz), add the best
 hit of each text search (iTunes/Deezer), and rank the candidates — every source reached through
-`candidate_sources`. (Whether a candidate adds to an Existing album is resolved when the row is
+`candidate_sources`. A text-search hit that disagrees with the file's complete tags (title and
+artist) ranks below them. (Whether a candidate adds to an Existing album is resolved when the row is
 served — see `existing_album.py`.) A Candidate source never raises, so a single
 flaky/unconfigured API can't fail the whole job — if everything fails, the file's own existing
 tags (if any) become a last-resort, low-confidence candidate so the user always has something
@@ -9,6 +10,7 @@ to review."""
 import json
 import logging
 import re
+import unicodedata
 from pathlib import Path
 
 from bears.core.db import async_session
@@ -19,6 +21,12 @@ from bears.modules.importer.schemas import TrackCandidate
 from bears.modules.importer.status import IncomingStatus
 
 logger = logging.getLogger(__name__)
+
+# The tags-only Candidate's confidence when the file has a title or artist tag.
+TAGS_ONLY_CONFIDENCE = 0.1
+# Scales a disagreeing text-search hit's confidence (at most 1.0) below TAGS_ONLY_CONFIDENCE,
+# keeping the hits' own order among themselves.
+DISAGREEING_HIT_FACTOR = TAGS_ONLY_CONFIDENCE * 0.9
 
 AUDIO_EXTENSIONS = {".mp3", ".flac", ".m4a", ".ogg", ".oga", ".opus", ".wav", ".aiff", ".aif"}
 
@@ -36,7 +44,7 @@ def _tags_only_candidate(existing_tags: TrackTags) -> TrackCandidate:
     has_identifying_tag = bool(existing_tags.title or existing_tags.artist)
     return TrackCandidate(
         source="tags-only",
-        confidence=0.1 if has_identifying_tag else 0.0,
+        confidence=TAGS_ONLY_CONFIDENCE if has_identifying_tag else 0.0,
         **{
             **existing_tags.as_dict(),
             "album_artist": existing_tags.album_artist or existing_tags.artist,
@@ -68,6 +76,38 @@ def _filename_candidate(artist: str | None, title: str | None) -> TrackCandidate
     return TrackCandidate(
         source="filename", confidence=0.05, title=title, artist=artist, album_artist=artist
     )
+
+
+_TRAILING_FEATURING = re.compile(r"\s+(?:feat\.|ft\.|feat\s|ft\s).*$", re.IGNORECASE)
+
+
+def _normalise(text: str | None, *, artist: bool = False) -> str:
+    """For comparing a search hit with the file's tags: bracketed suffixes ("(Remastered)",
+    "[Live]", "(feat. X)") and, on an artist, a trailing " feat. X" dropped; case, accents,
+    punctuation and repeated whitespace ignored."""
+    text = _BRACKETED_JUNK.sub(" ", text or "")
+    if artist:
+        text = _TRAILING_FEATURING.sub("", text)
+    text = unicodedata.normalize("NFKD", text)
+    text = "".join(ch for ch in text if not unicodedata.combining(ch))
+    text = re.sub(r"[^\w\s]|_", "", text.casefold())
+    return " ".join(text.split())
+
+
+def _agrees_with_tags(hit: TrackCandidate, tags: TrackTags) -> bool:
+    same_title = _normalise(hit.title) == _normalise(tags.title)
+    return same_title and _normalise(hit.artist, artist=True) == _normalise(
+        tags.artist, artist=True
+    )
+
+
+def _demote_if_disagreeing(hit: TrackCandidate, tags: TrackTags) -> TrackCandidate:
+    """A text-search hit only matched the query's words, so one whose title or artist disagrees
+    with the file's complete tags is probably a different song: it drops below the tags-only
+    Candidate (kept, not dropped, in case the tags are the ones that are wrong)."""
+    if _agrees_with_tags(hit, tags):
+        return hit
+    return hit.model_copy(update={"confidence": hit.confidence * DISAGREEING_HIT_FACTOR})
 
 
 def _dedupe_key(candidate: TrackCandidate) -> tuple[str, str, str]:
@@ -122,6 +162,8 @@ async def gather_candidates(path: Path, on_step: StepCallback = no_step) -> list
     if query:
         for source in sources.match_search:
             search_hits.extend(await source.search(query, 1, on_step))
+    if existing_tags.title and existing_tags.artist:
+        search_hits = [_demote_if_disagreeing(hit, existing_tags) for hit in search_hits]
     candidates.extend(search_hits)
 
     if tags_unreliable and identified is None and not search_hits:

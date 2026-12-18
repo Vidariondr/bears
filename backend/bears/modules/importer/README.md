@@ -8,7 +8,8 @@ that:
 1. Reads any existing tags (`bears.core.tags.read_tags`, via `matcher.read_existing_tags`).
 2. Fingerprints via AcoustID and resolves the match through MusicBrainz, if `BEARS_ACOUSTID_API_KEY`
    is set.
-3. Supplements with the best hit of iTunes/Deezer text search.
+3. Supplements with the best hit of iTunes/Deezer text search. When the file has both a title
+   and an artist tag, a hit that disagrees with them ranks below the tags-only candidate.
 4. Falls back to a low-confidence "tags-only" candidate if every external lookup fails or
    returns nothing, so there's always something to review.
 5. When a row is served, each candidate is checked against the library for an Existing album

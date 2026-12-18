@@ -10,8 +10,13 @@ steps, endpoints, the 409 / `force` collision rule, the Reject area and its 7-da
 
 - The fallback order is AcoustID → MusicBrainz, then iTunes/Deezer text search. If the tags
   are empty and AcoustID found nothing, a Candidate parsed from the filename is added, and a
-  tags-only Candidate always comes last. That way every Incoming track has something to
-  review.
+  tags-only Candidate (the file's own tags) is always added. That way every Incoming track has
+  something to review.
+- A text-search hit only matched the query's words, so when the file has both a title and an
+  artist tag, a hit that disagrees with them ranks below the tags-only Candidate (kept, not
+  dropped). "Agrees" means equal after ignoring case, accents, punctuation, bracketed suffixes
+  ("(Remastered)", "[Live]") and a trailing " feat. X" on the artist. Placeholder tags
+  ("Unknown Artist") therefore win over a disagreeing hit; AcoustID outranks both.
 - While a track is matching, the UI shows the current matching step (`matching_step`).
 - **The Candidate list is never re-sorted.** Manual search results are appended after
   de-duplication, because Accept and the pre-Accept check pick a Candidate by its position in
@@ -19,9 +24,11 @@ steps, endpoints, the 409 / `force` collision rule, the Reject area and its 7-da
 
 ## Review UI (`/importer`)
 
-- The page has a list of Incoming tracks and a detail panel. The detail panel shows the
-  Candidate list, a comparison of the file's current tags against the chosen Candidate, a
-  manual edit form, cover art and in-browser playback.
+- The page has a list of Incoming tracks and a detail panel. A list row shows the file's own
+  title and artist (its tags, else its filename without extension or bracketed junk), never
+  the selected Candidate's. The detail panel shows the Candidate list, a comparison of the
+  file's current tags against the chosen Candidate, a manual edit form, cover art and
+  in-browser playback.
 - Tracks where matching found nothing show **No match found**, with manual search. Tracks that
   failed show an error panel. Both offer **Retry**.
 - **Existing album**: a Candidate gets a badge when its album folder already exists in the
