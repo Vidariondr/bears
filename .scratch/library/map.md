@@ -73,11 +73,6 @@ importer using the Library to show which album an Incoming track fits.
 
 ## Not yet specified
 
-- How rescans are triggered for outside changes (Navidrome watches its folder and also scans on
-  a schedule; Bears needs its own: watcher, periodic, on-demand, mtime-based incremental).
-- A user-started "Link all albums" job that links only unambiguous albums; depends on how often
-  an exact tracklist match still picks the wrong reissue.
-
 ## Out of scope
 
 - Building the audio editor and downloader themselves (only their handoff contracts are here).
