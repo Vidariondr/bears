@@ -26,8 +26,13 @@ class TrackCandidate(BaseModel):
     disc: int | None = None
     year: int | None = None
     musicbrainz_trackid: str | None = None
+    # The track's id on its Release (TrackTags.musicbrainz_releasetrackid).
+    musicbrainz_releasetrackid: str | None = None
     musicbrainz_albumid: str | None = None
     cover_url: str | None = None
+    # For display only, never a tag: the Release's type when it isn't a plain Album ("Single",
+    # "Compilation", "EP · Live", ...); None for an Album or a Candidate without a Release.
+    release_type: str | None = None
 
     fits_existing_album: bool = False
     existing_album_track_count: int | None = None

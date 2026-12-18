@@ -17,6 +17,15 @@ steps, endpoints, the 409 / `force` collision rule, the Reject area and its 7-da
   dropped). "Agrees" means equal after ignoring case, accents, punctuation, bracketed suffixes
   ("(Remastered)", "[Live]") and a trailing " feat. X" on the artist. Placeholder tags
   ("Unknown Artist") therefore win over a disagreeing hit; AcoustID outranks both.
+- A MusicBrainz-backed match (AcoustID, or MusicBrainz in manual search) gives **one Candidate
+  per Release**, so the user picks the edition. Its album, album id, year (the Release's own
+  date, not the original year), disc, track number, release track id and cover all come from
+  that one Release. Releases that would write identical tags are merged. The order is the
+  Release whose title equals the file's album tag first, then official non-compilation Albums,
+  then the rest, each earliest date first. At most 5 Candidates per identified track and 2 per
+  manual-search recording. A Candidate whose Release isn't a plain Album shows its type.
+- Two Candidates are duplicates (only the first is kept) when they'd write the same title,
+  artist, album, year, disc and track number.
 - While a track is matching, the UI shows the current matching step (`matching_step`).
 - **The Candidate list is never re-sorted.** Manual search results are appended after
   de-duplication, because Accept and the pre-Accept check pick a Candidate by its position in

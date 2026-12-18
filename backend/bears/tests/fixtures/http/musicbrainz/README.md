@@ -3,8 +3,11 @@
 | File | Request (`bears.core.metadata_apis.musicbrainz`) |
 |---|---|
 | `search_recordings.json` | `search_recordings("Pixies Wave of Mutilation", 10)`: `GET https://musicbrainz.org/ws/2/recording?query=Pixies+Wave+of+Mutilation&limit=10&fmt=json` |
+| `search_recordings_nin.json` | `search_recordings("Nine Inch Nails 999,999", 10)`: `GET https://musicbrainz.org/ws/2/recording?query=Nine+Inch+Nails+999%2C999&limit=10&fmt=json`. Kept for its recordings with several Releases ("Hypercloser": 3, one a Compilation) and one on disc 2 ("Paper Nickels") |
 | `search_releases.json` | `search_releases("Pixies Doolittle", 24)` (what the Cover Art Archive cover search asks): `GET https://musicbrainz.org/ws/2/release?query=Pixies+Doolittle&limit=24&fmt=json` |
-| `lookup_recording.json` | `lookup_recording("30f3f33e-8d0c-4e69-8539-cbd701d18f28")`, the recording `../acoustid/lookup.json` names (Nine Inch Nails, 999,999): `GET https://musicbrainz.org/ws/2/recording/30f3f33e-8d0c-4e69-8539-cbd701d18f28?fmt=json&inc=releases%2Bartist-credits` |
+| `lookup_recording.json` | `lookup_recording("30f3f33e-8d0c-4e69-8539-cbd701d18f28")`, the recording `../acoustid/lookup.json` names (Nine Inch Nails, 999,999; 8 Releases of The Slip): `GET https://musicbrainz.org/ws/2/recording/30f3f33e-8d0c-4e69-8539-cbd701d18f28?fmt=json&inc=releases%2Bartist-credits%2Bmedia%2Brelease-groups` |
+| `lookup_recording_e.json` | `lookup_recording("5b9b9d94-82df-44c7-bfa9-9e02ee0905ca")`, manual-env recording E (Gymnopedie No 1, on Pretentious Game OST, 2011): the same request for that recording |
 
-`recordings` and `releases` in the searches trimmed to 3 (`count` is untrimmed); the lookup is
-whole.
+`search_recordings.json`: `recordings` and `releases` trimmed to 3 (`count` is untrimmed).
+`search_recordings_nin.json`: `recordings` trimmed to the first 6, every Release kept. The
+lookups are whole.

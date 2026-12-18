@@ -41,6 +41,7 @@ function CandidateRow({
   const meta = [
     candidate.year != null ? String(candidate.year) : null,
     candidate.track != null ? `track ${candidate.track}` : null,
+    candidate.release_type ?? null,
   ]
     .filter(Boolean)
     .join(' · ')

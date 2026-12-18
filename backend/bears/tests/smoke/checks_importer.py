@@ -224,6 +224,8 @@ def check_flows(run: SmokeRun, browser: Browser, library_dir: Path) -> None:
         expect(importer.candidates).to_have_count(before_count + 2)
         expect(importer.candidates.nth(before_count)).to_have_attribute("aria-pressed", "true")
         expect(importer.selected_row).not_to_contain_text("Searched Song")
+        expect(importer.candidates.nth(before_count + 1)).to_contain_text("· Compilation")
+        expect(importer.candidates.nth(before_count)).not_to_contain_text("Compilation")
         importer.candidates.nth(0).click()
         expect(importer.row(scenario.JUNK_FILENAME.title)).to_have_count(1)
 

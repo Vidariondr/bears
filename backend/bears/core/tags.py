@@ -53,7 +53,7 @@ class TrackTags:
     # reads it as musicbrainz_recordingid, which no default PID expression uses.
     musicbrainz_trackid: str | None = None
     # The MusicBrainz *release track* id: what Navidrome calls musicbrainz_trackid, the track
-    # PID's priority field. Bears reads it but nothing sets it yet (docs/navidrome-tags.md).
+    # PID's priority field (docs/navidrome-tags.md). MusicBrainz-backed Candidates set it.
     musicbrainz_releasetrackid: str | None = None
     musicbrainz_albumid: str | None = None
 

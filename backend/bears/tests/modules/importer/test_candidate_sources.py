@@ -10,6 +10,7 @@ from pathlib import Path
 import httpx
 import pytest
 
+from bears.core.tags import TrackTags, write_tags
 from bears.modules.importer import candidate_sources
 from bears.modules.importer.candidate_sources import (
     AcoustidSource,
@@ -132,6 +133,68 @@ async def test_musicbrainz_maps_score_and_fields(http_wire):
     assert top.cover_url == (
         "https://coverartarchive.org/release/6e561d34-c4e6-4cb0-a687-052a314aaaa2/front-1200"
     )
+    # Its Release is an undated live bootleg: track 12 (offset 11), no year, but still offered.
+    assert (top.disc, top.track, top.year) == (1, 12, None)
+    assert top.musicbrainz_releasetrackid == "72534bcf-23fd-30e5-b7e4-aac8a76a9277"
+    assert top.release_type == "Live"
+
+
+def _nin_search_candidates(candidates, title):
+    return [c for c in candidates if c.title == title]
+
+
+async def test_musicbrainz_search_gives_at_most_two_releases_per_recording(http_wire):
+    http_wire.respond(recorded("musicbrainz/search_recordings_nin"))
+
+    candidates = await MusicBrainzSource().search("Nine Inch Nails 999,999", 10)
+
+    # One request: each Release's medium, track and type come with the search.
+    assert len(http_wire.requests) == 1
+    # "Hypercloser" is on 3 Releases: the official Album first, then the earlier-dated of the
+    # two Compilations; the third (2019) is cut.
+    hypercloser = _nin_search_candidates(
+        candidates, "Hypercloser (Nine Inch Nails vs. Nine Inch Nails)"
+    )
+    assert [(c.album, c.year, c.track, c.release_type) for c in hypercloser] == [
+        ("Bootleg Is Resistance, Volume I", 2008, 1, None),
+        (
+            "Bootleg is Resistance [complete vol. I, II & III re-issue]",
+            2008,
+            1,
+            "Compilation · Remix",
+        ),
+    ]
+    assert [c.musicbrainz_albumid for c in hypercloser] == [
+        "5b27020b-db8f-483e-9223-6f710e5a5425",
+        "1b2a7d1d-3e20-4629-864d-77750d6cd4cf",
+    ]
+    assert hypercloser[0].confidence == pytest.approx(0.95)
+    assert hypercloser[1].confidence == pytest.approx(0.94)
+    # Every recording with one Release still gives one Candidate: 5 of them, plus 2.
+    assert len(candidates) == 7
+
+
+async def test_musicbrainz_search_takes_disc_and_track_from_the_release(http_wire):
+    http_wire.respond(recorded("musicbrainz/search_recordings_nin"))
+
+    candidates = await MusicBrainzSource().search("Nine Inch Nails 999,999", 10)
+
+    [paper_nickels] = [c for c in candidates if c.album == "Paper Nickels"]
+    assert (paper_nickels.disc, paper_nickels.track, paper_nickels.year) == (2, 9, 2013)
+    assert paper_nickels.musicbrainz_releasetrackid == "0324108c-5c04-49f3-83cb-9661f5610ae3"
+    assert paper_nickels.release_type is None  # a plain Album
+    [ep] = [c for c in candidates if c.album == "life around death"]
+    assert ep.release_type == "EP"
+
+
+async def test_musicbrainz_album_title_and_id_name_the_same_release(http_wire):
+    reply = recorded("musicbrainz/search_recordings_nin")
+    http_wire.respond(reply)
+
+    candidates = await MusicBrainzSource().search("Nine Inch Nails 999,999", 10)
+
+    titles = {r["id"]: r["title"] for rec in reply["recordings"] for r in rec["releases"]}
+    assert [c.album for c in candidates] == [titles[c.musicbrainz_albumid] for c in candidates]
 
 
 async def test_musicbrainz_recording_without_a_release_has_no_cover():
@@ -143,6 +206,7 @@ async def test_musicbrainz_recording_without_a_release_has_no_cover():
 
     assert candidate.musicbrainz_albumid is None
     assert candidate.cover_url is None
+    assert (candidate.album, candidate.year, candidate.track) == (None, None, None)
 
 
 async def test_musicbrainz_failure_returns_empty():
@@ -151,9 +215,11 @@ async def test_musicbrainz_failure_returns_empty():
 
 # --- AcoustID (+ MusicBrainz follow-up) ------------------------------------------------------
 
-# The recordings are Nine Inch Nails, "999,999" (manual-env recording A).
+# The recordings are Nine Inch Nails, "999,999" (manual-env recording A), on 8 Releases of The
+# Slip: seven from 2008 (one a Pseudo-Release), one 2025 reissue, each with it as disc 1 track 1.
 _NIN_RECORDING = "30f3f33e-8d0c-4e69-8539-cbd701d18f28"
-_NIN_RELEASE = "12b57d46-a192-499e-a91f-7da66790a1c1"
+_NIN_RELEASE = "12b57d46-a192-499e-a91f-7da66790a1c1"  # The Slip, 2008-05-05: the earliest
+_NIN_REISSUE = "d3252f73-5a42-4ab7-b20a-4d65debd8b10"  # The Slip, 2025-12-17
 
 
 def _recorded_services(request: httpx.Request) -> httpx.Response:
@@ -177,34 +243,137 @@ def _fingerprint(_path: Path) -> tuple[int, str]:
     return request["duration"], request["fingerprint"]
 
 
+def _acoustid_with(lookup_recording, album_tag=None) -> AcoustidSource:
+    return AcoustidSource(
+        lookup_fingerprint=_acoustid_reply,
+        lookup_recording=lookup_recording,
+        fingerprint_file=_fingerprint,
+        album_tag=lambda _path: album_tag,
+    )
+
+
 @pytest.fixture
 def acoustid_key(monkeypatch):
     monkeypatch.setattr(candidate_sources.settings, "acoustid_api_key", "testkey")
 
 
-async def test_acoustid_identifies_best_result_with_musicbrainz_album(acoustid_key, http_wire):
+async def test_acoustid_gives_one_candidate_per_distinct_release(acoustid_key, http_wire):
     http_wire.respond(_recorded_services)
-    source = AcoustidSource(fingerprint_file=_fingerprint)
+    source = AcoustidSource(fingerprint_file=_fingerprint, album_tag=lambda _path: None)
     steps = _Steps()
 
     candidates = await source.identify(Path("track.mp3"), steps)
 
     assert steps.seen == ["fingerprinting", "acoustid_lookup", "musicbrainz_lookup"]
     assert [r.url.host for r in http_wire.requests] == ["api.acoustid.org", "musicbrainz.org"]
-    assert len(candidates) == 1
-    top = candidates[0]
-    assert top.source == "acoustid+musicbrainz"
-    # The better of the two results.
-    assert top.confidence == pytest.approx(0.9980293)
-    assert (top.title, top.artist, top.album, top.album_artist) == (
+    assert http_wire.requests[1].url.params["inc"] == (
+        "releases+artist-credits+media+release-groups"
+    )
+    # The seven 2008 Releases would write the same tags: one Candidate, the earliest official.
+    assert [(c.album, c.year, c.disc, c.track) for c in candidates] == [
+        ("The Slip", 2008, 1, 1),
+        ("The Slip", 2025, 1, 1),
+    ]
+    first, reissue = candidates
+    assert first.source == "acoustid+musicbrainz"
+    # The better of the two AcoustID results, stepping down per rank.
+    assert first.confidence == pytest.approx(0.9980293)
+    assert reissue.confidence == pytest.approx(0.9880293)
+    assert (first.title, first.artist, first.album_artist) == (
         "999,999",
         "Nine Inch Nails",
-        "The Slip",
         "Nine Inch Nails",
     )
-    assert top.musicbrainz_trackid == _NIN_RECORDING
-    assert top.musicbrainz_albumid == _NIN_RELEASE
-    assert top.cover_url == f"https://coverartarchive.org/release/{_NIN_RELEASE}/front-1200"
+    assert first.musicbrainz_trackid == reissue.musicbrainz_trackid == _NIN_RECORDING
+    assert first.musicbrainz_albumid == _NIN_RELEASE
+    assert first.musicbrainz_releasetrackid == "311f950d-9954-35ff-904c-636a2a06c276"
+    assert first.cover_url == f"https://coverartarchive.org/release/{_NIN_RELEASE}/front-1200"
+    assert reissue.musicbrainz_albumid == _NIN_REISSUE
+    assert reissue.musicbrainz_releasetrackid == "e7312f71-d59c-4924-9685-b089c4c6bc30"
+    assert reissue.cover_url == f"https://coverartarchive.org/release/{_NIN_REISSUE}/front-1200"
+    assert first.release_type is reissue.release_type is None
+
+
+async def test_acoustid_candidate_proposes_its_releases_year_and_track(acoustid_key):
+    # Manual-env recording E: its one Release is Pretentious Game OST (2011), track 1 of 3.
+    async def reply(_mbid: str) -> dict:
+        return recorded("musicbrainz/lookup_recording_e")
+
+    [candidate] = await _acoustid_with(reply).identify(Path("track.mp3"))
+
+    assert (candidate.album, candidate.year, candidate.disc, candidate.track) == (
+        "Pretentious Game OST",
+        2011,
+        1,
+        1,
+    )
+    assert candidate.musicbrainz_albumid == "4ec4805d-5693-4c2d-bcb5-e9430d89fc22"
+    assert candidate.musicbrainz_releasetrackid == "7ebf7616-4f10-4816-818e-6c600b544b5f"
+    assert candidate.release_type == "Soundtrack"
+
+
+def _hypercloser_as_a_lookup() -> dict:
+    """The NIN search's "Hypercloser" recording: 3 Releases with different titles, the only
+    recording that has them. A search lists a Release's track the way a lookup does, under
+    "track" instead of "tracks", which the source reads either way."""
+    [recording] = [
+        r
+        for r in recorded("musicbrainz/search_recordings_nin")["recordings"]
+        if r["title"].startswith("Hypercloser")
+    ]
+    return recording
+
+
+@pytest.mark.parametrize(
+    ("album_tag", "expected_first"),
+    [
+        (None, "Bootleg Is Resistance, Volume I"),
+        # Equal ignoring case and whitespace: the file's own album wins, even a Compilation.
+        ("  closer TO   bored ", "Closer to Bored"),
+    ],
+)
+async def test_acoustid_puts_the_release_matching_the_files_album_first(
+    acoustid_key, album_tag, expected_first
+):
+    async def reply(_mbid: str) -> dict:
+        return _hypercloser_as_a_lookup()
+
+    candidates = await _acoustid_with(reply, album_tag).identify(Path("track.mp3"))
+
+    assert candidates[0].album == expected_first
+    assert len(candidates) == 3
+
+
+async def test_acoustid_keeps_at_most_five_releases(acoustid_key):
+    # The NIN lookup with each Release dated a different year, so none merge: 8 distinct.
+    async def reply(_mbid: str) -> dict:
+        recording = recorded("musicbrainz/lookup_recording")
+        for year, release in enumerate(recording["releases"], start=2001):
+            release["date"] = str(year)
+        return recording
+
+    candidates = await _acoustid_with(reply).identify(Path("track.mp3"))
+
+    # Official Albums by date; the Pseudo-Release (2003) ranks after them and is cut.
+    assert [c.year for c in candidates] == [2001, 2002, 2004, 2005, 2006]
+
+
+async def test_acoustid_reads_the_files_album_tag(acoustid_key, audio_file, tmp_path):
+    path = audio_file("mp3", tmp_path / "track.mp3")
+    write_tags(path, TrackTags(album="Closer to Bored"))
+
+    async def reply(_mbid: str) -> dict:
+        return _hypercloser_as_a_lookup()
+
+    source = AcoustidSource(
+        lookup_fingerprint=_acoustid_reply,
+        lookup_recording=reply,
+        fingerprint_file=_fingerprint,
+    )
+
+    candidates = await source.identify(path)
+
+    assert candidates[0].album == "Closer to Bored"
 
 
 async def test_acoustid_skips_a_higher_scoring_result_without_recordings(acoustid_key):
@@ -221,10 +390,14 @@ async def test_acoustid_skips_a_higher_scoring_result_without_recordings(acousti
             ]
         }
 
+    async def recording_e(_mbid: str) -> dict:
+        return recorded("musicbrainz/lookup_recording_e")
+
     source = AcoustidSource(
         lookup_fingerprint=reply,
-        lookup_recording=_recording_reply,
+        lookup_recording=recording_e,
         fingerprint_file=_fingerprint,
+        album_tag=lambda _path: None,
     )
 
     candidates = await source.identify(Path("track.mp3"), _Steps())
@@ -299,7 +472,10 @@ async def test_acoustid_keeps_candidate_when_musicbrainz_follow_up_fails(acousti
 
     assert len(candidates) == 1
     assert candidates[0].album == "The Slip"  # from the AcoustID release group
+    # No Release, so nothing that would have to come from one.
     assert candidates[0].musicbrainz_albumid is None
+    assert candidates[0].musicbrainz_releasetrackid is None
+    assert (candidates[0].year, candidates[0].track) == (None, None)
     assert candidates[0].cover_url is None
 
 

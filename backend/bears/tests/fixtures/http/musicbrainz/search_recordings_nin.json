@@ -1,0 +1,581 @@
+{
+  "created": "2026-12-18T13:04:37.989Z",
+  "count": 74416,
+  "offset": 0,
+  "recordings": [
+    {
+      "id": "8003e8e3-dc3d-45cc-bbfb-f5a445b8c854",
+      "score": 100,
+      "artist-credit-id": "742794d1-ed70-38a5-b2b9-496c887673bb",
+      "title": "Nine Inch Nails",
+      "length": 236453,
+      "video": null,
+      "artist-credit": [
+        {
+          "name": "Ridley Bent",
+          "artist": {
+            "id": "72a142d2-1945-45bc-8f2d-de8f55844368",
+            "name": "Ridley Bent",
+            "sort-name": "Bent, Ridley"
+          }
+        }
+      ],
+      "first-release-date": "2007",
+      "releases": [
+        {
+          "id": "7bc94f08-9df9-4364-bd9a-7b6fa8cc1d26",
+          "status-id": "4e304316-386d-3409-af2e-78857eec5cfe",
+          "count": 1,
+          "title": "Buckles and Boots",
+          "status": "Official",
+          "release-group": {
+            "id": "1bb98828-e40f-3c8c-981e-e2b7aa0aafc1",
+            "type-id": "f529b476-6e62-324f-b0aa-1f3e33d313fc",
+            "primary-type-id": "f529b476-6e62-324f-b0aa-1f3e33d313fc",
+            "title": "Buckles and Boots",
+            "primary-type": "Album"
+          },
+          "date": "2007",
+          "country": "CA",
+          "release-events": [
+            {
+              "date": "2007",
+              "area": {
+                "id": "71bbafaa-e825-3e15-8ca9-017dcad1748b",
+                "name": "Canada",
+                "sort-name": "Canada",
+                "iso-3166-1-codes": [
+                  "CA"
+                ]
+              }
+            }
+          ],
+          "track-count": 11,
+          "media": [
+            {
+              "id": "02ca29a7-b5ca-3218-b625-3cd1e15830ce",
+              "position": 1,
+              "format": "CD",
+              "track": [
+                {
+                  "id": "858f5edf-7968-33e9-8012-1d3cc5931a2a",
+                  "number": "3",
+                  "title": "Nine Inch Nails",
+                  "length": 236453
+                }
+              ],
+              "track-count": 11,
+              "track-offset": 2
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "c09f1e48-e27c-45ca-8ef4-9ddd306af56c",
+      "score": 100,
+      "artist-credit-id": "2d142927-daec-33f2-8ea4-2fde2a1aa27f",
+      "title": "Nine Inch Nails",
+      "length": 92000,
+      "video": null,
+      "artist-credit": [
+        {
+          "name": "Morfeo",
+          "artist": {
+            "id": "8e126d8a-9502-4c02-8bfc-c56d31ab3f3b",
+            "name": "Morfeo",
+            "sort-name": "Morfeo",
+            "disambiguation": "electronic"
+          }
+        }
+      ],
+      "first-release-date": "2010",
+      "releases": [
+        {
+          "id": "6aab0e96-39c2-4d0e-bdcd-557b39cc1f51",
+          "count": 1,
+          "title": "First Album",
+          "release-group": {
+            "id": "a9df1d7b-6ce8-43c1-9cd3-b32e92b55661",
+            "type-id": "f529b476-6e62-324f-b0aa-1f3e33d313fc",
+            "primary-type-id": "f529b476-6e62-324f-b0aa-1f3e33d313fc",
+            "title": "First Album",
+            "primary-type": "Album"
+          },
+          "date": "2010",
+          "country": "PL",
+          "release-events": [
+            {
+              "date": "2010",
+              "area": {
+                "id": "dd7f80c8-f017-3d01-8608-2a8c9c32b954",
+                "name": "Poland",
+                "sort-name": "Poland",
+                "iso-3166-1-codes": [
+                  "PL"
+                ]
+              }
+            }
+          ],
+          "track-count": 11,
+          "media": [
+            {
+              "id": "9e1eb445-c6e6-3c15-8523-b5ae72c2b7ec",
+              "position": 1,
+              "format": "Digital Media",
+              "track": [
+                {
+                  "id": "027b2430-d117-4652-955e-e4ef0b51d1c1",
+                  "number": "5",
+                  "title": "Nine Inch Nails",
+                  "length": 92000
+                }
+              ],
+              "track-count": 11,
+              "track-offset": 4
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "b92a48da-4501-4c14-959c-bc01d136611e",
+      "score": 100,
+      "artist-credit-id": "39c2dbda-c163-475f-a01a-96a3497c2248",
+      "title": "nine inch nails",
+      "length": 109138,
+      "video": null,
+      "artist-credit": [
+        {
+          "name": "Kimonshi",
+          "artist": {
+            "id": "230ccfda-8748-4467-bccf-0cecf4b5023d",
+            "name": "Kimonshi",
+            "sort-name": "Kimonshi"
+          }
+        }
+      ],
+      "first-release-date": "2025-05-15",
+      "releases": [
+        {
+          "id": "b15436d3-38f8-48a6-8547-83a2c1657098",
+          "status-id": "4e304316-386d-3409-af2e-78857eec5cfe",
+          "count": 1,
+          "title": "life around death",
+          "status": "Official",
+          "release-group": {
+            "id": "2a63b614-4b43-4929-ac51-658cc557bd42",
+            "type-id": "6d0c5bf6-7a33-3420-a519-44fc63eedebf",
+            "primary-type-id": "6d0c5bf6-7a33-3420-a519-44fc63eedebf",
+            "title": "life around death",
+            "primary-type": "EP"
+          },
+          "date": "2025-05-15",
+          "country": "XW",
+          "release-events": [
+            {
+              "date": "2025-05-15",
+              "area": {
+                "id": "525d4e18-3d00-31b9-a58b-a146a916de8f",
+                "name": "[Worldwide]",
+                "sort-name": "[Worldwide]",
+                "iso-3166-1-codes": [
+                  "XW"
+                ]
+              }
+            }
+          ],
+          "track-count": 4,
+          "media": [
+            {
+              "id": "9bb37a96-3c3f-490d-acb7-cde6faf13bfb",
+              "position": 1,
+              "format": "Digital Media",
+              "track": [
+                {
+                  "id": "3329e15e-8055-4435-828b-ba3234a53297",
+                  "number": "1",
+                  "title": "nine inch nails",
+                  "length": 109138
+                }
+              ],
+              "track-count": 4,
+              "track-offset": 0
+            }
+          ]
+        }
+      ],
+      "isrcs": [
+        "QZNWW2525910"
+      ]
+    },
+    {
+      "id": "913cd3c3-b434-49e5-9bae-5c226ab8428f",
+      "score": 100,
+      "artist-credit-id": "9b866dbe-c0c9-3579-a081-bbd9ea4a58ef",
+      "title": "Nine Inch Nails",
+      "length": 226306,
+      "video": null,
+      "artist-credit": [
+        {
+          "name": "Corin Raymond",
+          "artist": {
+            "id": "5e275739-485c-42d4-ac3a-96f65bbcc1b3",
+            "name": "Corin Raymond",
+            "sort-name": "Raymond, Corin"
+          }
+        }
+      ],
+      "first-release-date": "2013",
+      "releases": [
+        {
+          "id": "028bb15a-20fa-4731-bfcc-6a3a51813e71",
+          "status-id": "4e304316-386d-3409-af2e-78857eec5cfe",
+          "count": 2,
+          "title": "Paper Nickels",
+          "status": "Official",
+          "release-group": {
+            "id": "8858233b-2a3a-44dd-9a93-e8689fee56ad",
+            "type-id": "f529b476-6e62-324f-b0aa-1f3e33d313fc",
+            "primary-type-id": "f529b476-6e62-324f-b0aa-1f3e33d313fc",
+            "title": "Paper Nickels",
+            "primary-type": "Album"
+          },
+          "date": "2013",
+          "country": "CA",
+          "release-events": [
+            {
+              "date": "2013",
+              "area": {
+                "id": "71bbafaa-e825-3e15-8ca9-017dcad1748b",
+                "name": "Canada",
+                "sort-name": "Canada",
+                "iso-3166-1-codes": [
+                  "CA"
+                ]
+              }
+            }
+          ],
+          "track-count": 37,
+          "media": [
+            {
+              "id": "a16c413f-4832-386a-89e1-afee0298985f",
+              "position": 2,
+              "format": "CD",
+              "track": [
+                {
+                  "id": "0324108c-5c04-49f3-83cb-9661f5610ae3",
+                  "number": "9",
+                  "title": "Nine Inch Nails",
+                  "length": 226306
+                }
+              ],
+              "track-count": 19,
+              "track-offset": 8
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "7c541fa0-1c6d-4da4-bf2d-1a0ccbf7315c",
+      "score": 100,
+      "artist-credit-id": "faa725f1-f8b1-47bb-9ea9-08a22a0096e8",
+      "title": "Nine Inch Nails",
+      "length": 221002,
+      "video": null,
+      "artist-credit": [
+        {
+          "joinphrase": " & ",
+          "name": "The 17th Cipher",
+          "artist": {
+            "id": "3c85ab0c-9832-465e-8d6b-92fb9b310031",
+            "name": "The 17th Cipher",
+            "sort-name": "The 17th Cipher"
+          }
+        },
+        {
+          "name": "Rique Wit Da Wickz",
+          "artist": {
+            "id": "481a8ef5-ce81-4a34-9f15-1fdeaa7e8e89",
+            "name": "Rique Wit Da Wickz",
+            "sort-name": "Rique Wit Da Wickz"
+          }
+        }
+      ],
+      "first-release-date": "2026-06-11",
+      "releases": [
+        {
+          "id": "854d6084-bb85-4694-86a7-9c9acdf4da4d",
+          "status-id": "4e304316-386d-3409-af2e-78857eec5cfe",
+          "count": 1,
+          "title": "Cold Grits You Can't Eat",
+          "status": "Official",
+          "release-group": {
+            "id": "f3264044-1ff4-4754-b231-688cf9e26d71",
+            "type-id": "f529b476-6e62-324f-b0aa-1f3e33d313fc",
+            "primary-type-id": "f529b476-6e62-324f-b0aa-1f3e33d313fc",
+            "title": "Cold Grits You Can't Eat",
+            "primary-type": "Album"
+          },
+          "date": "2026-06-11",
+          "country": "XW",
+          "release-events": [
+            {
+              "date": "2026-06-11",
+              "area": {
+                "id": "525d4e18-3d00-31b9-a58b-a146a916de8f",
+                "name": "[Worldwide]",
+                "sort-name": "[Worldwide]",
+                "iso-3166-1-codes": [
+                  "XW"
+                ]
+              }
+            }
+          ],
+          "track-count": 7,
+          "media": [
+            {
+              "id": "caf7ad8b-6622-48d5-8261-f68ae4a91826",
+              "position": 1,
+              "format": "Digital Media",
+              "track": [
+                {
+                  "id": "6d4600fb-5800-48d3-ae5e-46d59f614738",
+                  "number": "1",
+                  "title": "Nine Inch Nails",
+                  "length": 221002
+                }
+              ],
+              "track-count": 7,
+              "track-offset": 0
+            }
+          ]
+        }
+      ],
+      "isrcs": [
+        "QZZ7W2674703"
+      ]
+    },
+    {
+      "id": "52f3fd87-7224-457d-b72f-4f047373622e",
+      "score": 95,
+      "artist-credit-id": "cce782e3-1a1a-36b9-861d-dc3c80ac72e3",
+      "title": "Hypercloser (Nine Inch Nails vs. Nine Inch Nails)",
+      "length": 99000,
+      "video": null,
+      "artist-credit": [
+        {
+          "name": "ToToM",
+          "artist": {
+            "id": "7e6f166b-af4d-4168-84e6-dfc938be87c2",
+            "name": "ToToM",
+            "sort-name": "ToToM",
+            "aliases": [
+              {
+                "sort-name": "Totom",
+                "name": "Totom",
+                "locale": null,
+                "type": null,
+                "primary": null,
+                "begin-date": null,
+                "end-date": null
+              }
+            ]
+          }
+        }
+      ],
+      "first-release-date": "2008-04-15",
+      "releases": [
+        {
+          "id": "1b2a7d1d-3e20-4629-864d-77750d6cd4cf",
+          "status-id": "4e304316-386d-3409-af2e-78857eec5cfe",
+          "artist-credit-id": "cce782e3-1a1a-36b9-861d-dc3c80ac72e3",
+          "count": 1,
+          "title": "Bootleg is Resistance [complete vol. I, II & III re-issue]",
+          "status": "Official",
+          "artist-credit": [
+            {
+              "name": "ToToM",
+              "artist": {
+                "id": "7e6f166b-af4d-4168-84e6-dfc938be87c2",
+                "name": "ToToM",
+                "sort-name": "ToToM"
+              }
+            }
+          ],
+          "release-group": {
+            "id": "88502a91-ed60-4865-a1dc-6a22d333d673",
+            "type-id": "dd2a21e1-0c00-3729-a7a0-de60b84eb5d1",
+            "primary-type-id": "f529b476-6e62-324f-b0aa-1f3e33d313fc",
+            "title": "Bootleg is Resistance [complete vol. I, II & III re-issue]",
+            "primary-type": "Album",
+            "secondary-types": [
+              "Compilation",
+              "Remix"
+            ],
+            "secondary-type-ids": [
+              "dd2a21e1-0c00-3729-a7a0-de60b84eb5d1",
+              "0c60f497-ff81-3818-befd-abfc84a4858b"
+            ]
+          },
+          "date": "2008-04-15",
+          "country": "XW",
+          "release-events": [
+            {
+              "date": "2008-04-15",
+              "area": {
+                "id": "525d4e18-3d00-31b9-a58b-a146a916de8f",
+                "name": "[Worldwide]",
+                "sort-name": "[Worldwide]",
+                "iso-3166-1-codes": [
+                  "XW"
+                ]
+              }
+            }
+          ],
+          "track-count": 52,
+          "media": [
+            {
+              "id": "b63447ea-5f65-4bdf-883a-558a48372582",
+              "position": 1,
+              "format": "Digital Media",
+              "track": [
+                {
+                  "id": "a95cbfbb-130c-478c-95b1-fa88de012fd6",
+                  "number": "1",
+                  "title": "Hypercloser (NIN vs. NIN)",
+                  "length": 100666
+                }
+              ],
+              "track-count": 52,
+              "track-offset": 0
+            }
+          ]
+        },
+        {
+          "id": "5b27020b-db8f-483e-9223-6f710e5a5425",
+          "status-id": "4e304316-386d-3409-af2e-78857eec5cfe",
+          "artist-credit-id": "cce782e3-1a1a-36b9-861d-dc3c80ac72e3",
+          "count": 1,
+          "title": "Bootleg Is Resistance, Volume I",
+          "status": "Official",
+          "artist-credit": [
+            {
+              "name": "ToToM",
+              "artist": {
+                "id": "7e6f166b-af4d-4168-84e6-dfc938be87c2",
+                "name": "ToToM",
+                "sort-name": "ToToM"
+              }
+            }
+          ],
+          "release-group": {
+            "id": "eefcd222-1e55-45c7-acd6-c7b75fc45124",
+            "type-id": "f529b476-6e62-324f-b0aa-1f3e33d313fc",
+            "primary-type-id": "f529b476-6e62-324f-b0aa-1f3e33d313fc",
+            "title": "Bootleg Is Resistance, Volume I",
+            "primary-type": "Album"
+          },
+          "date": "2008-04-15",
+          "country": "XW",
+          "release-events": [
+            {
+              "date": "2008-04-15",
+              "area": {
+                "id": "525d4e18-3d00-31b9-a58b-a146a916de8f",
+                "name": "[Worldwide]",
+                "sort-name": "[Worldwide]",
+                "iso-3166-1-codes": [
+                  "XW"
+                ]
+              }
+            }
+          ],
+          "track-count": 16,
+          "media": [
+            {
+              "id": "141b1ed4-6b35-3664-a58d-211bc9f4f97c",
+              "position": 1,
+              "format": "Digital Media",
+              "track": [
+                {
+                  "id": "43240d58-3ef3-35fa-8bc6-f49f910c7c63",
+                  "number": "1",
+                  "title": "Hypercloser (Nine Inch Nails – Closer vs. HYPERPOWER!)",
+                  "length": 99000
+                }
+              ],
+              "track-count": 16,
+              "track-offset": 0
+            }
+          ]
+        },
+        {
+          "id": "e4e5eeaa-e022-4886-8449-0c4b2d8ef7ba",
+          "status-id": "4e304316-386d-3409-af2e-78857eec5cfe",
+          "artist-credit-id": "cce782e3-1a1a-36b9-861d-dc3c80ac72e3",
+          "count": 1,
+          "title": "Closer to Bored",
+          "status": "Official",
+          "artist-credit": [
+            {
+              "name": "ToToM",
+              "artist": {
+                "id": "7e6f166b-af4d-4168-84e6-dfc938be87c2",
+                "name": "ToToM",
+                "sort-name": "ToToM"
+              }
+            }
+          ],
+          "release-group": {
+            "id": "3692427e-a5f3-4398-a8a5-ecea1b3cb9f9",
+            "type-id": "dd2a21e1-0c00-3729-a7a0-de60b84eb5d1",
+            "primary-type-id": "f529b476-6e62-324f-b0aa-1f3e33d313fc",
+            "title": "Closer to Bored",
+            "primary-type": "Album",
+            "secondary-types": [
+              "Compilation"
+            ],
+            "secondary-type-ids": [
+              "dd2a21e1-0c00-3729-a7a0-de60b84eb5d1"
+            ]
+          },
+          "date": "2019-02-09",
+          "country": "XW",
+          "release-events": [
+            {
+              "date": "2019-02-09",
+              "area": {
+                "id": "525d4e18-3d00-31b9-a58b-a146a916de8f",
+                "name": "[Worldwide]",
+                "sort-name": "[Worldwide]",
+                "iso-3166-1-codes": [
+                  "XW"
+                ]
+              }
+            }
+          ],
+          "track-count": 10,
+          "media": [
+            {
+              "id": "fd6d1e1f-011f-39d4-ade7-decf38d2002a",
+              "position": 1,
+              "format": "Digital Media",
+              "track": [
+                {
+                  "id": "7741dc0c-8e49-44d5-922f-713bcfd09755",
+                  "number": "1",
+                  "title": "Hypercloser",
+                  "length": 98667
+                }
+              ],
+              "track-count": 10,
+              "track-offset": 0
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

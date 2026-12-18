@@ -7,7 +7,8 @@ async def lookup_recording(mbid: str) -> dict:
     async with http.client("musicbrainz") as client:
         response = await client.get(
             f"{MUSICBRAINZ_BASE_URL}/recording/{mbid}",
-            params={"fmt": "json", "inc": "releases+artist-credits"},
+            # media: the recording's medium and track on each release; release-groups: its type.
+            params={"fmt": "json", "inc": "releases+artist-credits+media+release-groups"},
         )
         response.raise_for_status()
         return response.json()

@@ -1,0 +1,128 @@
+{
+  "length": 187089,
+  "releases": [
+    {
+      "text-representation": {
+        "script": null,
+        "language": null
+      },
+      "release-events": [
+        {
+          "date": "2011",
+          "area": null
+        }
+      ],
+      "artist-credit": [
+        {
+          "artist": {
+            "country": "US",
+            "disambiguation": "royalty‐free library music composer",
+            "sort-name": "MacLeod, Kevin",
+            "type": "Person",
+            "name": "Kevin MacLeod",
+            "type-id": "b6e035f4-3ce9-331c-97df-83397230b0df",
+            "id": "8292bf44-2dd1-4bad-8019-276ec38f28e7"
+          },
+          "joinphrase": "",
+          "name": "Kevin MacLeod"
+        }
+      ],
+      "packaging-id": null,
+      "release-group": {
+        "first-release-date": "2011",
+        "primary-type": "Album",
+        "releases": [],
+        "artist-credit": [
+          {
+            "joinphrase": "",
+            "name": "Kevin MacLeod",
+            "artist": {
+              "type-id": "b6e035f4-3ce9-331c-97df-83397230b0df",
+              "id": "8292bf44-2dd1-4bad-8019-276ec38f28e7",
+              "country": "US",
+              "disambiguation": "royalty‐free library music composer",
+              "sort-name": "MacLeod, Kevin",
+              "type": "Person",
+              "name": "Kevin MacLeod"
+            }
+          }
+        ],
+        "id": "8bf61ba4-9efe-4dce-824e-0365f21365d0",
+        "title": "Pretentious Game OST",
+        "secondary-type-ids": [
+          "22a628ad-c082-3c4f-b1b6-d41665107b88"
+        ],
+        "primary-type-id": "f529b476-6e62-324f-b0aa-1f3e33d313fc",
+        "secondary-types": [
+          "Soundtrack"
+        ],
+        "disambiguation": ""
+      },
+      "title": "Pretentious Game OST",
+      "disambiguation": "",
+      "media": [
+        {
+          "track-count": 3,
+          "format-id": "907a28d9-b3b2-3ef6-89a8-7b18d91d4794",
+          "id": "28aacfb9-f8d6-322a-8886-8cecf3f6ad43",
+          "format": "Digital Media",
+          "position": 1,
+          "track-offset": 0,
+          "title": "",
+          "tracks": [
+            {
+              "position": 1,
+              "length": 187089,
+              "title": "Gymnopedie No 1",
+              "number": "1",
+              "id": "7ebf7616-4f10-4816-818e-6c600b544b5f",
+              "artist-credit": [
+                {
+                  "artist": {
+                    "sort-name": "MacLeod, Kevin",
+                    "disambiguation": "royalty‐free library music composer",
+                    "country": "US",
+                    "name": "Kevin MacLeod",
+                    "type": "Person",
+                    "type-id": "b6e035f4-3ce9-331c-97df-83397230b0df",
+                    "id": "8292bf44-2dd1-4bad-8019-276ec38f28e7"
+                  },
+                  "joinphrase": "",
+                  "name": "Kevin MacLeod"
+                }
+              ]
+            }
+          ]
+        }
+      ],
+      "quality": "normal",
+      "date": "2011",
+      "country": null,
+      "id": "4ec4805d-5693-4c2d-bcb5-e9430d89fc22",
+      "status": "Official",
+      "status-id": "4e304316-386d-3409-af2e-78857eec5cfe",
+      "packaging": null,
+      "barcode": null
+    }
+  ],
+  "video": false,
+  "first-release-date": "2011",
+  "title": "Gymnopedie No 1",
+  "disambiguation": "",
+  "artist-credit": [
+    {
+      "name": "Kevin MacLeod",
+      "joinphrase": "",
+      "artist": {
+        "type-id": "b6e035f4-3ce9-331c-97df-83397230b0df",
+        "id": "8292bf44-2dd1-4bad-8019-276ec38f28e7",
+        "sort-name": "MacLeod, Kevin",
+        "country": "US",
+        "disambiguation": "royalty‐free library music composer",
+        "name": "Kevin MacLeod",
+        "type": "Person"
+      }
+    }
+  ],
+  "id": "5b9b9d94-82df-44c7-bfa9-9e02ee0905ca"
+}

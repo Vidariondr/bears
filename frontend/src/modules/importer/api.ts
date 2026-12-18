@@ -11,8 +11,12 @@ export type TrackCandidate = {
   disc?: number | null
   year?: number | null
   musicbrainz_trackid?: string | null
+  musicbrainz_releasetrackid?: string | null
   musicbrainz_albumid?: string | null
   cover_url?: string | null
+  /** The Release's type when it isn't a plain Album ("Single", "Compilation", "EP · Live"); for
+   * display only, never a tag. */
+  release_type?: string | null
   fits_existing_album: boolean
   existing_album_track_count?: number | null
   existing_album_tracks?: ExistingAlbumTrack[] | null

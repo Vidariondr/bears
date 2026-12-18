@@ -84,6 +84,12 @@ Decisions (grilled with the maintainer):
 - UI: two fields in Edit manually; in the comparison, one pill per artist Navidrome will create.
 - New glossary term: **Separate artists**.
 
+> *From issue 18's implementation (2026-12-18):* Releases that would write identical tags are
+> merged in `candidate_sources._release_candidates` on `(album, year, disc, track)`, without
+> album artist, because every Release's Candidate takes the recording artist as album artist for
+> now. When this issue takes album artist from the Release, add it to that merge key (and to
+> `matcher._dedupe_key`, which says when two Candidates would write the same tags).
+
 ## Agent Brief
 
 **Category:** bug

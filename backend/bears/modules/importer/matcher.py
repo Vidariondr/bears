@@ -110,11 +110,19 @@ def _demote_if_disagreeing(hit: TrackCandidate, tags: TrackTags) -> TrackCandida
     return hit.model_copy(update={"confidence": hit.confidence * DISAGREEING_HIT_FACTOR})
 
 
-def _dedupe_key(candidate: TrackCandidate) -> tuple[str, str, str]:
+_BLANK_KEY = ("", "", "", None, None, None)
+
+
+def _dedupe_key(candidate: TrackCandidate) -> tuple:
+    """Two Candidates are duplicates when they'd write the same tags; one Release per Candidate
+    means the same song and album title in different years or track numbers are not."""
     return (
         (candidate.title or "").strip().lower(),
         (candidate.artist or "").strip().lower(),
         (candidate.album or "").strip().lower(),
+        candidate.year,
+        candidate.disc,
+        candidate.track,
     )
 
 
@@ -126,7 +134,7 @@ def dedupe_merge(existing: list[TrackCandidate], new: list[TrackCandidate]) -> l
     merged = list(existing)
     for candidate in new:
         key = _dedupe_key(candidate)
-        if key != ("", "", "") and key in seen:
+        if key != _BLANK_KEY and key in seen:
             continue
         seen.add(key)
         merged.append(candidate)
@@ -174,10 +182,10 @@ async def gather_candidates(path: Path, on_step: StepCallback = no_step) -> list
     candidates.append(_tags_only_candidate(existing_tags))
 
     deduped: list[TrackCandidate] = []
-    seen: set[tuple[str, str, str]] = set()
+    seen: set[tuple] = set()
     for candidate in sorted(candidates, key=lambda c: c.confidence, reverse=True):
         key = _dedupe_key(candidate)
-        if key != ("", "", "") and key in seen:
+        if key != _BLANK_KEY and key in seen:
             continue
         seen.add(key)
         deduped.append(candidate)

@@ -25,6 +25,7 @@ from bears.core.metadata_apis import coverartarchive
 from bears.core.metadata_apis import deezer as deezer_api
 from bears.core.metadata_apis import itunes as itunes_api
 from bears.core.metadata_apis import musicbrainz as musicbrainz_api
+from bears.core.tags import UnsupportedTagFormatError, read_tags
 from bears.modules.importer.schemas import TrackCandidate
 
 logger = logging.getLogger(__name__)
@@ -159,6 +160,131 @@ class DeezerSource(CandidateSource):
         return candidates
 
 
+# How many Candidates one identified recording yields (one per distinct Release), and how many
+# each recording of a manual MusicBrainz search does.
+IDENTIFY_RELEASE_LIMIT = 5
+SEARCH_RELEASE_LIMIT = 2
+# Each later Release's Candidate is this much less confident, so the list keeps the rank order.
+RELEASE_RANK_STEP = 0.01
+
+
+@dataclass(frozen=True)
+class _ReleaseTrack:
+    """The recording's track on one Release: everything a Candidate proposes about the album."""
+
+    release_id: str | None
+    album: str | None
+    date: str
+    disc: int | None
+    track: int | None
+    releasetrackid: str | None
+    status: str | None
+    primary_type: str | None
+    secondary_types: tuple[str, ...]
+
+    @property
+    def year(self) -> int | None:
+        return _parse_year(self.date)
+
+    @property
+    def release_type(self) -> str | None:
+        """None for a plain Album, otherwise its types: "Single", "Compilation", "EP · Live"."""
+        types = list(self.secondary_types)
+        if self.primary_type and self.primary_type != "Album":
+            types.insert(0, self.primary_type)
+        return " · ".join(types) or None
+
+
+def _release_track(release: dict) -> _ReleaseTrack:
+    """A recording lookup (`inc=media`) lists, per medium, the recording's own tracks under
+    "tracks" with a position; a recording search lists them under "track", numbered from the
+    medium's "track-offset". If the recording is on the Release twice, the first one wins."""
+    disc = track = releasetrackid = None
+    for medium in release.get("media") or []:
+        tracks = medium.get("tracks") or medium.get("track") or []
+        if not tracks:
+            continue
+        first = tracks[0]
+        disc = medium.get("position")
+        track = first.get("position")
+        if track is None and medium.get("track-offset") is not None:
+            track = medium["track-offset"] + 1
+        releasetrackid = first.get("id")
+        break
+    group = release.get("release-group") or {}
+    return _ReleaseTrack(
+        release_id=release.get("id"),
+        album=release.get("title"),
+        date=release.get("date") or "",
+        disc=disc,
+        track=track,
+        releasetrackid=releasetrackid,
+        status=release.get("status"),
+        primary_type=group.get("primary-type"),
+        secondary_types=tuple(group.get("secondary-types") or ()),
+    )
+
+
+def _same_title(a: str | None, b: str | None) -> bool:
+    return " ".join((a or "").split()).casefold() == " ".join((b or "").split()).casefold()
+
+
+def _rank_key(release: _ReleaseTrack, album_tag: str | None) -> tuple:
+    """The file's own album first, then official non-compilation Albums, then the rest; each
+    group earliest date first, undated last."""
+    matches_file = bool(album_tag) and _same_title(release.album, album_tag)
+    official_album = (
+        release.status == "Official"
+        and release.primary_type == "Album"
+        and "Compilation" not in release.secondary_types
+    )
+    return (not matches_file, not official_album, not release.date, release.date)
+
+
+def _release_candidates(
+    *,
+    source: str,
+    confidence: float,
+    title: str | None,
+    artist: str | None,
+    recording_id: str | None,
+    releases: list[dict],
+    album_tag: str | None,
+    limit: int,
+) -> list[TrackCandidate]:
+    """One Candidate per Release, ranked, with Releases that would write identical tags merged
+    into the highest-ranked one; confidence steps down per rank so the list keeps this order."""
+    ranked = sorted((_release_track(r) for r in releases), key=lambda r: _rank_key(r, album_tag))
+    kept: list[_ReleaseTrack] = []
+    seen: set[tuple] = set()
+    for release in ranked:
+        # Album artist is the same for every Release of a recording (for now: issue 20).
+        tags = (release.album, release.year, release.disc, release.track)
+        if tags in seen:
+            continue
+        seen.add(tags)
+        kept.append(release)
+    return [
+        TrackCandidate(
+            source=source,
+            confidence=confidence - RELEASE_RANK_STEP * rank,
+            title=title,
+            artist=artist,
+            album=release.album,
+            album_artist=artist,
+            track=release.track,
+            disc=release.disc,
+            year=release.year,
+            musicbrainz_trackid=recording_id,
+            musicbrainz_releasetrackid=release.releasetrackid,
+            musicbrainz_albumid=release.release_id,
+            cover_url=coverartarchive.front_cover_url(release.release_id),
+            release_type=release.release_type,
+        )
+        for rank, release in enumerate(kept[:limit])
+    ]
+
+
 class MusicBrainzSource(CandidateSource):
     # Only manual search asks MusicBrainz directly (automatic matching reaches it through
     # AcoustID), so this search reports no matching step.
@@ -175,19 +301,29 @@ class MusicBrainzSource(CandidateSource):
         for recording in (response.get("recordings") or [])[:limit]:
             artist_credit = recording.get("artist-credit") or []
             artist = artist_credit[0].get("name") if artist_credit else None
+            fields = {
+                "source": "musicbrainz",
+                "confidence": float(recording.get("score", 0)) / 100.0,
+                "title": recording.get("title"),
+                "artist": artist,
+            }
             releases = recording.get("releases") or []
-            release_id = releases[0].get("id") if releases else None
-            candidates.append(
-                TrackCandidate(
-                    source="musicbrainz",
-                    confidence=float(recording.get("score", 0)) / 100.0,
-                    title=recording.get("title"),
-                    artist=artist,
-                    album=releases[0].get("title") if releases else None,
-                    album_artist=artist,
-                    musicbrainz_trackid=recording.get("id"),
-                    musicbrainz_albumid=release_id,
-                    cover_url=coverartarchive.front_cover_url(release_id),
+            if not releases:
+                candidates.append(
+                    TrackCandidate(
+                        **fields, album_artist=artist, musicbrainz_trackid=recording.get("id")
+                    )
+                )
+                continue
+            # The search response already carries each Release's medium, track and type: no
+            # extra request per recording. No album tag to prefer: the query is all there is.
+            candidates.extend(
+                _release_candidates(
+                    **fields,
+                    recording_id=recording.get("id"),
+                    releases=releases,
+                    album_tag=None,
+                    limit=SEARCH_RELEASE_LIMIT,
                 )
             )
         return candidates
@@ -200,8 +336,19 @@ def _fingerprint_file(path: Path) -> tuple[int, str]:
     return int(duration), fingerprint
 
 
+def _album_tag(path: Path) -> str | None:
+    """The file's album tag, to rank its own Release first; None if the tags can't be read
+    (WAVE/AIFF, a file mutagen doesn't recognize, or gone)."""
+    try:
+        return read_tags(path).album
+    except (UnsupportedTagFormatError, OSError) as exc:
+        logger.debug("no album tag to rank Releases by for %s: %s", path, exc)
+        return None
+
+
 class AcoustidSource(CandidateSource):
-    """Fingerprints the file, looks it up on AcoustID, then asks MusicBrainz for the release."""
+    """Fingerprints the file, looks it up on AcoustID, then asks MusicBrainz for the recording's
+    Releases: one Candidate per Release (see `_release_candidates`)."""
 
     name = "AcoustID"
 
@@ -210,10 +357,12 @@ class AcoustidSource(CandidateSource):
         lookup_fingerprint: Callable[[str, int], Awaitable[dict]] = acoustid_api.lookup_fingerprint,
         lookup_recording: Callable[[str], Awaitable[dict]] = musicbrainz_api.lookup_recording,
         fingerprint_file: Callable[[Path], tuple[int, str]] = _fingerprint_file,
+        album_tag: Callable[[Path], str | None] = _album_tag,
     ) -> None:
         self._lookup_fingerprint = lookup_fingerprint
         self._lookup_recording = lookup_recording
         self._fingerprint_file = fingerprint_file
+        self._album_tag = album_tag
 
     async def _identify(self, path: Path, on_step: StepCallback) -> list[TrackCandidate]:
         if not settings.acoustid_api_key:
@@ -245,35 +394,41 @@ class AcoustidSource(CandidateSource):
 
         artists = recording.get("artists") or []
         artist = artists[0].get("name") if artists else None
-        releasegroups = recording.get("releasegroups") or []
-        album = releasegroups[0].get("title") if releasegroups else None
-        mb_albumid = None
+        fields = {
+            "source": "acoustid+musicbrainz",
+            "confidence": float(best.get("score", 0.0)),
+            "title": recording.get("title"),
+            "artist": artist,
+        }
 
+        releases: list[dict] = []
         if mb_trackid:
             await on_step("musicbrainz_lookup")
-            # A failed follow-up still leaves a usable Candidate, just without the release.
+            # A failed follow-up still leaves a usable Candidate, just without a Release.
             try:
-                mb_data = await self._lookup_recording(mb_trackid)
-                releases = mb_data.get("releases") or []
-                if releases:
-                    album = album or releases[0].get("title")
-                    mb_albumid = releases[0].get("id")
+                releases = (await self._lookup_recording(mb_trackid)).get("releases") or []
             except Exception as exc:
                 logger.warning(
                     "MusicBrainz lookup failed for %s: %s", mb_trackid, http.describe_error(exc)
                 )
+        if releases:
+            return _release_candidates(
+                **fields,
+                recording_id=mb_trackid,
+                releases=releases,
+                album_tag=self._album_tag(path),
+                limit=IDENTIFY_RELEASE_LIMIT,
+            )
 
+        # No Release to name: AcoustID's release group gives the album title alone, never an
+        # album id (which would have to name the same Release).
+        releasegroups = recording.get("releasegroups") or []
         return [
             TrackCandidate(
-                source="acoustid+musicbrainz",
-                confidence=float(best.get("score", 0.0)),
-                title=recording.get("title"),
-                artist=artist,
-                album=album,
+                **fields,
+                album=releasegroups[0].get("title") if releasegroups else None,
                 album_artist=artist,
                 musicbrainz_trackid=mb_trackid,
-                musicbrainz_albumid=mb_albumid,
-                cover_url=coverartarchive.front_cover_url(mb_albumid),
             )
         ]
 

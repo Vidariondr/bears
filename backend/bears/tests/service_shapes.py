@@ -5,6 +5,36 @@ the real service shows up there."""
 
 from typing import Any
 
+# A recording lookup's Releases, each with the recording's medium and track (`inc=media`).
+_RECORDING_LOOKUP = (
+    "releases.0.id",
+    "releases.0.title",
+    "releases.0.status",
+    "releases.0.date",
+    "releases.0.release-group.primary-type",
+    "releases.0.release-group.secondary-types",
+    "releases.0.media.0.position",
+    "releases.0.media.0.tracks.0.position",
+    "releases.0.media.0.tracks.0.id",
+)
+
+# A recording search's recordings, each Release with its medium and track. (A search leaves
+# out a release group's secondary-types when there are none, so they aren't required here.)
+_RECORDING_SEARCH = (
+    "id",
+    "title",
+    "score",
+    "artist-credit.0.name",
+    "releases.0.id",
+    "releases.0.title",
+    "releases.0.status",
+    "releases.0.date",
+    "releases.0.release-group.primary-type",
+    "releases.0.media.0.position",
+    "releases.0.media.0.track-offset",
+    "releases.0.media.0.track.0.id",
+)
+
 # Recording name → (the list Bears reads entries from, or None for the reply itself; the dotted
 # paths it reads in an entry; a number in a path indexes a list).
 SHAPES: dict[str, tuple[str | None, tuple[str, ...]]] = {
@@ -25,13 +55,24 @@ SHAPES: dict[str, tuple[str | None, tuple[str, ...]]] = {
     "deezer/search_album": ("data", ("title", "artist.name", "cover_xl")),
     "musicbrainz/search_recordings": (
         "recordings",
-        ("id", "title", "score", "artist-credit.0.name", "releases.0.id", "releases.0.title"),
+        _RECORDING_SEARCH,
+    ),
+    "musicbrainz/search_recordings_nin": (
+        "recordings",
+        _RECORDING_SEARCH,
     ),
     "musicbrainz/search_releases": (
         "releases",
         ("id", "title", "release-group.id", "artist-credit.0.name"),
     ),
-    "musicbrainz/lookup_recording": (None, ("releases.0.id", "releases.0.title")),
+    "musicbrainz/lookup_recording": (
+        None,
+        _RECORDING_LOOKUP,
+    ),
+    "musicbrainz/lookup_recording_e": (
+        None,
+        _RECORDING_LOOKUP,
+    ),
     "acoustid/lookup": (
         "results",
         (

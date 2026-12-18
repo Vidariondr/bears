@@ -112,7 +112,9 @@ async def test_musicbrainz_recording_lookup(http_wire, contact):
     request = http_wire.request
     assert _endpoint(request) == "GET https://musicbrainz.org/ws/2/recording/mb-1"
     # httpx sends the "+" as "%2B"; MusicBrainz accepts either (checked 2026-12-17, issue 18).
-    assert request.url.query.decode() == "fmt=json&inc=releases%2Bartist-credits"
+    assert request.url.query.decode() == (
+        "fmt=json&inc=releases%2Bartist-credits%2Bmedia%2Brelease-groups"
+    )
     assert request.headers["User-Agent"] == "Bears/0.1 (bears@example.test)"
 
 

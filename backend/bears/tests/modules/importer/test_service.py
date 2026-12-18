@@ -1,6 +1,7 @@
 import json
 
 import httpx
+import mutagen
 import pytest
 from fastapi import FastAPI
 from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
@@ -193,6 +194,58 @@ async def test_accept_writes_the_candidate_tags_and_moves_into_the_library(
         year=1989,
         musicbrainz_trackid=MB_TRACK_ID,
     )
+
+
+def _release_track_id_as_picard_reads_it(path) -> str | None:
+    """Raw mutagen, under the tag names Picard writes, so the test doesn't trust Bears' own key
+    registration."""
+    audio = mutagen.File(path)
+    if path.suffix == ".mp3":
+        frames = audio.tags.getall("TXXX:MusicBrainz Release Track Id")
+        return str(frames[0].text[0]) if frames else None
+    if path.suffix == ".m4a":
+        values = audio.tags.get("----:com.apple.iTunes:MusicBrainz Release Track Id")
+        return bytes(values[0]).decode() if values else None
+    values = audio.tags.get("musicbrainz_releasetrackid")
+    return values[0] if values else None
+
+
+@pytest.mark.parametrize("ext", ["flac", "mp3", "m4a", "ogg"])
+async def test_accept_writes_the_release_track_id_and_disc_of_the_candidates_release(
+    monkeypatch, tmp_path, session, audio_file, ext
+):
+    monkeypatch.setattr(service.settings, "library_dir", tmp_path / "library")
+    source_path = audio_file(ext, tmp_path / "import" / f"track.{ext}")
+    candidate = {
+        "source": "acoustid+musicbrainz",
+        "confidence": 0.9,
+        "title": "Wave of Mutilation",
+        "artist": "Pixies",
+        "album": "Doolittle",
+        "album_artist": "Pixies",
+        "track": 3,
+        "disc": 1,
+        "year": 1989,
+        "musicbrainz_trackid": MB_TRACK_ID,
+        "musicbrainz_releasetrackid": MB_RELEASE_TRACK_ID,
+        "release_type": "Compilation",  # display only: never written
+        "cover_url": None,
+    }
+    session.add(
+        PendingImport(
+            id="p3",
+            source_path=str(source_path),
+            status="needs_review",
+            candidates_json=json.dumps([candidate]),
+        )
+    )
+    await session.commit()
+
+    result = await service.accept_pending(session, "p3", AcceptRequest(candidate_index=0))
+
+    target = tmp_path / "library" / result.library_path
+    assert _release_track_id_as_picard_reads_it(target) == MB_RELEASE_TRACK_ID
+    assert read_tags(target).disc == 1
 
 
 async def test_reimport_with_a_changed_release_track_id_is_a_pid_collision(

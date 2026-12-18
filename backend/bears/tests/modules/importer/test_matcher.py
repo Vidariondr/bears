@@ -269,3 +269,18 @@ def test_dedupe_merge_keeps_multiple_all_blank_candidates():
     merged = matcher.dedupe_merge(existing, new)
 
     assert len(merged) == 2
+
+
+async def test_releases_with_the_same_album_title_are_not_duplicates(candidate_sources, incoming):
+    # One Candidate per Release: the same song and album title, but a different year, would
+    # write different tags, so both stay.
+    original = WAVE_ACOUSTID.model_copy(update={"year": 1989, "track": 3})
+    reissue = WAVE_ACOUSTID.model_copy(update={"year": 2014, "track": 3, "confidence": 0.94})
+    candidate_sources(identify=[FakeCandidateSource(identify_results=[original, reissue])])
+
+    candidates = await matcher.gather_candidates(incoming())
+
+    assert [(c.source, c.year) for c in candidates[:2]] == [
+        ("acoustid+musicbrainz", 1989),
+        ("acoustid+musicbrainz", 2014),
+    ]

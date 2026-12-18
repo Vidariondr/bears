@@ -10,7 +10,7 @@ release's date or the track's position.
 
 **Category:** bug
 
-**Status:** ready-for-agent
+**Status:** resolved (implemented 2026-12-18)
 
 Seen 2026-12-17, manual test environment, commit `d9e137c`, real Candidate sources.
 
@@ -24,8 +24,8 @@ doesn't apply there.)
 Open question for triage: which release to take when the recording is on several (now it takes
 `releases[0]`); year and track number must come from that same release.
 
-- [ ] An AcoustID Candidate proposes the year of the release it names
-- [ ] An AcoustID Candidate proposes the track number (and disc) on that release
+- [x] An AcoustID Candidate proposes the year of the release it names
+- [x] An AcoustID Candidate proposes the track number (and disc) on that release
 
 ## Comments
 
@@ -141,21 +141,21 @@ album/year/track text when it isn't a plain Album (`· Single`, `· EP`, `· Com
 - Glossary term **Release**.
 
 **Acceptance criteria:**
-- [ ] Tests use recorded real MusicBrainz responses (issue 21's lesson), e.g. the E recording
+- [x] Tests use recorded real MusicBrainz responses (issue 21's lesson), e.g. the E recording
       `5b9b9d94-82df-44c7-bfa9-9e02ee0905ca` (`releases[0].date = "2011"`, track position 1 of 3)
-- [ ] An AcoustID match on a recording with several Releases yields one Candidate per distinct
+- [x] An AcoustID match on a recording with several Releases yields one Candidate per distinct
       Release, at most 5, ranked as above, each with its own album, album id, year, disc, track
       number, release track id and cover
-- [ ] Two Releases identical in album title, year, disc, track and album artist yield one Candidate
-- [ ] A file whose album tag matches one Release's title gets that Release first
-- [ ] Album title and album id of every Candidate name the same Release
-- [ ] MusicBrainz manual search: at most 2 Candidates per recording, same fields, no extra
+- [x] Two Releases identical in album title, year, disc, track and album artist yield one Candidate
+- [x] A file whose album tag matches one Release's title gets that Release first
+- [x] Album title and album id of every Candidate name the same Release
+- [x] MusicBrainz manual search: at most 2 Candidates per recording, same fields, no extra
       requests
-- [ ] Accept writes the release track id in every supported format
-- [ ] A Compilation/Single Release's row shows its type; an Album's row shows none
+- [x] Accept writes the release track id in every supported format
+- [x] A Compilation/Single Release's row shows its type; an Album's row shows none
 - [ ] Manual check via `/manual-test`, not by the agent: C ("Un désert") proposes its year and
       track number
-- [ ] The full pre-commit hook passes
+- [x] The full pre-commit hook passes
 
 **Out of scope:**
 - The original release year (`originaldate`)

@@ -33,9 +33,15 @@ CALLS: dict[str, Callable[[], Awaitable[dict]]] = {
     "musicbrainz/search_recordings": lambda: musicbrainz.search_recordings(
         "Pixies Wave of Mutilation", 10
     ),
+    "musicbrainz/search_recordings_nin": lambda: musicbrainz.search_recordings(
+        "Nine Inch Nails 999,999", 10
+    ),
     "musicbrainz/search_releases": lambda: musicbrainz.search_releases("Pixies Doolittle", 24),
     "musicbrainz/lookup_recording": lambda: musicbrainz.lookup_recording(
         "30f3f33e-8d0c-4e69-8539-cbd701d18f28"
+    ),
+    "musicbrainz/lookup_recording_e": lambda: musicbrainz.lookup_recording(
+        "5b9b9d94-82df-44c7-bfa9-9e02ee0905ca"
     ),
     "acoustid/lookup": _acoustid_lookup,
 }

@@ -10,9 +10,10 @@ The rules:
   containing "voice memo" gets none, so an untagged "voice memo …" file ends up with **no match
   found**.
 - **Manual search** (the review page's search box): any text gets the same two Candidates,
-  "Searched Song" and "Another Searched Song" by "Search Result Band". A query containing "no art"
-  instead gets one Candidate, "Coverless Song", whose cover fails to load (like a Cover Art Archive
-  release with no art), so the "no cover" placeholder must take its place.
+  "Searched Song" and "Another Searched Song" by "Search Result Band", the second from a
+  Compilation Release (its row must say so, the first's must not). A query containing "no art"
+  instead gets one Candidate, "Coverless Song", whose cover fails to load (like a Cover Art
+  Archive release with no art), so the "no cover" placeholder must take its place.
 
 - **Cover search** (the Change cover modal): any query finds one "iTunes" cover (700×700) and
   one "Cover Art Archive" cover (400×400), served by the smoke server itself, while a third
@@ -140,6 +141,7 @@ MANUAL_SEARCH_RESULTS = (
         album_artist="Search Result Band",
         track=2,
         cover_url=MANUAL_SEARCH_COVER,
+        release_type="Compilation",
     ),
 )
 
