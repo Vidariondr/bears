@@ -66,10 +66,7 @@ the suite first: the hook is the check, and a failing hook leaves nothing commit
 generated audio and fake Candidate sources, and fails on any console error or a second audio
 player. How it works: `backend/bears/tests/smoke/__main__.py`.
 
-**Outbound HTTP**: every client in core gets its httpx client from `bears.core.http`; tests are
-offline because the `http_wire` fixture (`tests/http_wire.py`) replaces its transport, and a
-request with no reply set fails the test. Parse tests answer with recorded real responses
-(`tests/fixtures/http/`, origin in each folder's README).
+**Outbound HTTP**: `bears.core.http`; faked in tests by `tests/http_wire.py`.
 
 **Manual testing**: once an issue is committed and the smoke check passed, suggest the user run
 `/manual-test`: it starts a throwaway Bears + real Navidrome with seeded music
