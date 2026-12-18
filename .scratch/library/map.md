@@ -66,6 +66,11 @@ importer using the Library to show which album an Incoming track fits.
   template; Gather moves every track to its full layout path, no retag, blocked on clashes,
   all-or-nothing with one Undo, sidecars follow, only empty folders deleted.
 
+- [Rename an artist across the Library](issues/09-rename-artist.md): whole-name matches (Navidrome's
+  split rules) in artist, album artist and Separate artists, Library-wide; renaming onto an
+  existing name merges; all-or-nothing, one prompt (artist star always lost), one Undo, two-step
+  moves; the artist filter also matches track artists.
+
 ## Not yet specified
 
 - How rescans are triggered for outside changes (Navidrome watches its folder and also scans on

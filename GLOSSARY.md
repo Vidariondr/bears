@@ -41,6 +41,12 @@ Moving every track of a Scattered album to the path the layout template gives it
 ends up in one album folder. A move only: no tags change.
 _Avoid_: consolidate, merge folders, tidy
 
+**Rename artist**:
+Changing an artist's name everywhere the Library credits it: as album artist, as artist (also
+inside "X feat. Y"), and in Separate artists. Renaming onto a name that already exists merges
+the two spellings into one artist. Navidrome sees the new name as a new artist.
+_Avoid_: merge artists, find and replace, artist edit
+
 **Undo**:
 Putting back the tags, path and (after a trim or Redownload) audio a Library track had before an
 edit. An undo is itself an edit and gets the same warnings.
