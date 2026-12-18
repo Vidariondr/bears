@@ -21,6 +21,9 @@ Issues and specs for this repo live as markdown files in `.scratch/`.
   that was a different case, caught only at triage. Issue 27 asked for a command to replace the
   `/manual-test` skill's native-API steps, which were also used for years and dates the command
   doesn't print
+- A breakpoint is named by its Tailwind prefix and width, with what the app changes there (`md`,
+  768px: the side rail becomes the top bar). Issue 17 said "the app's existing small breakpoint";
+  `sm` (640px) and `md` both fit, and the choice came back as a review question
 - Before marking an issue `ready-for-agent`, read its acceptance criteria against each other
   and settle any conflict in the brief, especially among time limits, retries and fallbacks.
   Issue 16 asked for both "survives a timeout" (retry once) and "gives up after ~5 s", which a

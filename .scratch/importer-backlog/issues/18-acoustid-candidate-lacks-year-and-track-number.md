@@ -10,7 +10,7 @@ release's date or the track's position.
 
 **Category:** bug
 
-**Status:** resolved (implemented 2026-12-18)
+**Status:** resolved (implemented 2026-12-18; manual check pending)
 
 Seen 2026-12-17, manual test environment, commit `d9e137c`, real Candidate sources.
 
