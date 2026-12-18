@@ -11,7 +11,7 @@ disagree with the artist Bears wrote.
 
 **Category:** bug
 
-**Status:** resolved (implemented 2026-12-18; Navidrome check pending /manual-test)
+**Status:** resolved (implemented 2026-12-18, manual check passed)
 
 Evidence (2026-12-17): Navidrome 0.65.0 (`deluan/navidrome:latest`, the image in
 `docker-compose.yml`). Its built-in tag mappings, read from the binary:
