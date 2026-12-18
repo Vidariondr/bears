@@ -13,6 +13,10 @@ export type TrackCandidate = {
   musicbrainz_trackid?: string | null
   musicbrainz_releasetrackid?: string | null
   musicbrainz_albumid?: string | null
+  /** Separate artists (GLOSSARY.md) for `artist` / `album_artist`; empty when the source doesn't
+   * name them one by one, and then Accept writes no list. */
+  artists?: string[]
+  album_artists?: string[]
   cover_url?: string | null
   /** The Release's type when it isn't a plain Album ("Single", "Compilation", "EP · Live"); for
    * display only, never a tag. */
@@ -41,7 +45,7 @@ export type PendingImport = {
   chosen_index: number | null
   error: string | null
   matching_step: string | null
-  existing_tags: Record<string, string | number>
+  existing_tags: Record<string, string | number | string[]>
   /** Whether the file has an Embedded cover (served at `pendingCoverUrl`); only checked while it
    * awaits review. */
   has_embedded_cover: boolean
@@ -58,7 +62,7 @@ export type PendingImport = {
   /** Where Reject moved the file (the import folder's rejected area); null otherwise. */
   rejected_path: string | null
   /** The final tags Accept wrote (Candidate field names); null unless accepted, or if not recorded. */
-  final_tags: Record<string, string | number> | null
+  final_tags: Record<string, string | number | string[]> | null
   /** The library path Accept moved the file to; null unless accepted, or if not recorded. */
   library_path: string | null
   /** When it was accepted/rejected; null while in flight or if not recorded. */
@@ -73,6 +77,8 @@ export type ImporterStatus = {
   module: string
   status: string
   acoustid_enabled: boolean
+  /** Navidrome's split rules for a single artist string, as Bears mirrors them. */
+  artist_split: string[]
 }
 
 export type TagsOverride = {
@@ -82,6 +88,9 @@ export type TagsOverride = {
   album_artist?: string | null
   track?: number | null
   year?: number | null
+  /** Empty: Accept writes no list. */
+  artists?: string[]
+  album_artists?: string[]
 }
 
 export function listPending(): Promise<PendingImport[]> {

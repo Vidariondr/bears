@@ -48,6 +48,10 @@ def _tags_only_candidate(existing_tags: TrackTags) -> TrackCandidate:
         **{
             **existing_tags.as_dict(),
             "album_artist": existing_tags.album_artist or existing_tags.artist,
+            # Lists only come from a source that names each artist (MusicBrainz); a download's
+            # own may contradict its artist tag, so Accept drops them.
+            "artists": [],
+            "album_artists": [],
         },
     )
 
@@ -110,7 +114,7 @@ def _demote_if_disagreeing(hit: TrackCandidate, tags: TrackTags) -> TrackCandida
     return hit.model_copy(update={"confidence": hit.confidence * DISAGREEING_HIT_FACTOR})
 
 
-_BLANK_KEY = ("", "", "", None, None, None)
+_BLANK_KEY = ("", "", "", "", None, None, None)
 
 
 def _dedupe_key(candidate: TrackCandidate) -> tuple:
@@ -120,6 +124,7 @@ def _dedupe_key(candidate: TrackCandidate) -> tuple:
         (candidate.title or "").strip().lower(),
         (candidate.artist or "").strip().lower(),
         (candidate.album or "").strip().lower(),
+        (candidate.album_artist or "").strip().lower(),
         candidate.year,
         candidate.disc,
         candidate.track,

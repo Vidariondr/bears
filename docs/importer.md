@@ -24,8 +24,20 @@ steps, endpoints, the 409 / `force` collision rule, the Reject area and its 7-da
   Release whose title equals the file's album tag first, then official non-compilation Albums,
   then the rest, each earliest date first. At most 5 Candidates per identified track and 2 per
   manual-search recording. A Candidate whose Release isn't a plain Album shows its type.
+- **Separate artists** (GLOSSARY.md): `artist`/`album_artist` are display strings; the
+  Candidate's `artists`/`album_artists` lists name each artist Navidrome should create, and
+  Accept writes them as the multi-valued `ARTISTS`/`ALBUMARTISTS` tags (an empty list writes
+  none and removes the file's). Only MusicBrainz-backed Candidates have lists: the artist is
+  the whole artist credit with its join phrases ("Calvin Harris feat. Rihanna"), the lists its
+  credited names, and the album artist the Release's own credit (the recording's when a search
+  leaves the Release's out). iTunes takes the album artist from `collectionArtistName`, Deezer
+  from the album's artist when the response has one; neither gives lists, and Bears never splits
+  a string into names itself. The tag comparison shows one pill per artist Navidrome will create:
+  the lists, else the string cut by Navidrome's split rules, mirrored in
+  `BEARS_NAVIDROME_ARTIST_SPLIT` (JSON list, default Navidrome's) and served by
+  `GET /api/importer/status`.
 - Two Candidates are duplicates (only the first is kept) when they'd write the same title,
-  artist, album, year, disc and track number.
+  artist, album, album artist, year, disc and track number.
 - While a track is matching, the UI shows the current matching step (`matching_step`).
 - **The Candidate list is never re-sorted.** Manual search results are appended after
   de-duplication, because Accept and the pre-Accept check pick a Candidate by its position in
@@ -53,9 +65,11 @@ steps, endpoints, the 409 / `force` collision rule, the Reject area and its 7-da
 - **Leftover tags** (GLOSSARY.md): Accept first removes every tag the file arrived with except
   the fields Bears writes, genre, lyrics (plain and synced), composer, ReplayGain and embedded
   pictures (`bears.core.tags.remove_leftover_tags`), then writes the final tags. So download
-  comments and URLs, encoder names, BPM/key, copyright, other taggers' ids and stray
-  `ARTISTS` go, in every format, including an MP3's ID3v1 tag and APEv2 leftovers and a FLAC's
-  ID3 tag. A field the final tags leave blank keeps the file's value. Always on, and the review
+  comments and URLs, encoder names, BPM/key, copyright and other taggers' ids go, in every
+  format, including an MP3's ID3v1 tag and APEv2 leftovers and a FLAC's
+  ID3 tag. A field the final tags leave blank keeps the file's value, except the Separate
+  artists: Accept always writes both lists, so a download's own `ARTISTS` never outlives
+  it. Always on, and the review
   page doesn't list what goes. The keep list for Bears' own fields is derived from what
   `write_tags` writes, so a new written field is kept automatically.
 - **ReplayGain** (setting `library.replaygain`: `on` or `off`, default `on`): after writing the

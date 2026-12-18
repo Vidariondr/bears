@@ -45,6 +45,13 @@ A PID changes only when a tag referenced in its expression changes:
 - If the priority field is **present** and untouched, editing fallback fields (even `title`)
   does **not** change the PID.
 
+Separate artists (`ARTISTS`/`ALBUMARTISTS`, `TrackTags.artists`/`album_artists`) feed no PID
+expression: they only decide which artists Navidrome creates, and an artist's id is a hash of its
+name. `albumartistid` is a hash of the **display** album artist string (`ALBUMARTIST`), so
+changing that string changes the album PID's fallback, which the check already treats as an edit
+of `albumartist`/`albumartistid`; the lists never do (Navidrome source, `model/metadata/
+persistent_ids.go` and `map_participants.go`, read 2026-12-18).
+
 When a PID does change via a normal rescan, Navidrome generally carries over stars, ratings,
 playlists, and play counts to the new PID automatically.
 

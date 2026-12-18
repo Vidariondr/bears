@@ -36,6 +36,8 @@ BEARS_TAGS = TrackTags(
     musicbrainz_trackid="9a2a7e8c-0000-4000-8000-000000000001",
     musicbrainz_releasetrackid="9a2a7e8c-0000-4000-8000-000000000003",
     musicbrainz_albumid="9a2a7e8c-0000-4000-8000-000000000002",
+    artists=("Komiku",),
+    album_artists=("Komiku",),
 )
 
 
@@ -58,6 +60,23 @@ def test_comments_urls_encoder_bpm_and_stray_artists_are_removed(download, ext):
 
     assert leftovers(path) == []
     assert read_tags(path) == BEARS_TAGS  # something is still there to compare against
+
+
+@pytest.mark.parametrize("ext", FORMATS)
+@pytest.mark.parametrize("written", [(), ("Calvin Harris", "Rihanna")])
+def test_a_downloads_separate_artists_never_outlive_accepts_write(audio_file, ext, written):
+    # A stray ARTISTS in Bears' own spelling is a tag Bears writes, so the removal keeps it; what
+    # Accept writes next (a Candidate always carries its lists) replaces or removes it.
+    path = audio_file(ext)
+    write_tags(path, TrackTags(artist="Someone", artists=("Someone Else",), album_artists=("X",)))
+
+    remove_leftover_tags(path)
+    write_tags(
+        path, TrackTags(artist="Calvin Harris feat. Rihanna", artists=written, album_artists=())
+    )
+
+    after = read_tags(path)
+    assert (after.artists, after.album_artists) == ((written or None), None)
 
 
 @pytest.mark.parametrize("ext", FORMATS)

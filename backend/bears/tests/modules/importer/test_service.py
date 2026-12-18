@@ -233,6 +233,57 @@ async def test_accept_removes_leftover_tags_and_keeps_genre_lyrics_composer_and_
     assert read_tags(target).title == "Le Grand Village"
 
 
+_FEATURED = {
+    "source": "acoustid+musicbrainz",
+    "confidence": 0.9,
+    "title": "We Found Love",
+    "artist": "Rihanna feat. Calvin Harris",
+    "artists": ["Rihanna", "Calvin Harris"],
+    "album": "Talk That Talk",
+    "album_artist": "Rihanna",
+    "album_artists": ["Rihanna"],
+    "cover_url": None,
+}
+# A Candidate stored before it had lists: Accept treats it as having none.
+_STORED_WITHOUT_LISTS = {
+    k: v for k, v in _FEATURED.items() if k not in ("artists", "album_artists")
+}
+
+
+@pytest.mark.parametrize(
+    ("candidate", "override", "expected"),
+    [
+        (_FEATURED, None, (("Rihanna", "Calvin Harris"), ("Rihanna",))),
+        # Edit manually with both fields cleared sends empty lists: none are written.
+        (_FEATURED, {"artists": [], "album_artists": []}, (None, None)),
+        (_STORED_WITHOUT_LISTS, None, (None, None)),
+    ],
+)
+async def test_accept_writes_the_separate_artists_and_never_keeps_the_downloads(
+    monkeypatch, tmp_path, session, audio_file, candidate, override, expected
+):
+    monkeypatch.setattr(service.settings, "library_dir", tmp_path / "library")
+    source_path = audio_file("mp3", tmp_path / "import" / "track.mp3")
+    # The download brought a list of its own, in the spelling Bears writes.
+    write_tags(source_path, TrackTags(artists=("Someone Else",), album_artists=("Someone Else",)))
+    session.add(
+        PendingImport(
+            id="p5",
+            source_path=str(source_path),
+            status="needs_review",
+            candidates_json=json.dumps([candidate]),
+        )
+    )
+    await session.commit()
+
+    body = AcceptRequest(candidate_index=0, tags_override=override)
+    result = await service.accept_pending(session, "p5", body)
+
+    tags = read_tags(tmp_path / "library" / result.library_path)
+    assert (tags.artists, tags.album_artists) == expected
+    assert tags.artist == "Rihanna feat. Calvin Harris"
+
+
 def _release_track_id_as_picard_reads_it(path) -> str | None:
     """Raw mutagen, under the tag names Picard writes, so the test doesn't trust Bears' own key
     registration."""

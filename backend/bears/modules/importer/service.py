@@ -471,7 +471,10 @@ async def _library_target(
     else:
         candidates = json.loads(pending.candidates_json)
         candidate = candidates[0] if candidates else {}
-    tags = TrackTags.from_mapping({**candidate, **(body.tags_override or {})})
+    # Both lists always set, so Accept never leaves the download's own (a Candidate stored before
+    # it had lists counts as having none).
+    no_lists = {"artists": [], "album_artists": []}
+    tags = TrackTags.from_mapping({**no_lists, **candidate, **(body.tags_override or {})})
     source_path = Path(pending.source_path)
     path = render_library_path(
         settings.library_dir,

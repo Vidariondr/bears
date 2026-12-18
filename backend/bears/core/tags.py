@@ -40,7 +40,12 @@ _MUSICBRAINZ_FREEFORM = {
     "musicbrainz_releasetrackid": "MusicBrainz Release Track Id",
     "musicbrainz_albumid": "MusicBrainz Album Id",
 }
-for _key, _description in _MUSICBRAINZ_FREEFORM.items():
+# Separate artists (GLOSSARY.md) as the multi-valued tags Navidrome reads instead of splitting the
+# single artist string: TXXX:ARTISTS / TXXX:ALBUMARTISTS, the same names as freeform MP4 atoms,
+# and Vorbis ARTISTS / ALBUMARTISTS. Navidrome reads TXXX and freeform atoms by their name alone,
+# so "ALBUM ARTISTS" (with a space) wouldn't match its `albumartists` (docs/navidrome-tags.md).
+_SEPARATE_ARTISTS_FREEFORM = {"artists": "ARTISTS", "albumartists": "ALBUMARTISTS"}
+for _key, _description in {**_MUSICBRAINZ_FREEFORM, **_SEPARATE_ARTISTS_FREEFORM}.items():
     EasyID3.RegisterTXXXKey(_key, _description)
     EasyMP4Tags.RegisterFreeformKey(_key, _description)
 
@@ -61,14 +66,25 @@ class TrackTags:
     # PID's priority field (docs/navidrome-tags.md). MusicBrainz-backed Candidates set it.
     musicbrainz_releasetrackid: str | None = None
     musicbrainz_albumid: str | None = None
+    # Separate artists (GLOSSARY.md): the names Navidrome makes artists of, while `artist` /
+    # `album_artist` stay the display strings ("Calvin Harris feat. Rihanna"). None leaves the
+    # file's list alone; an empty tuple means no list, so writing it removes the file's.
+    artists: tuple[str, ...] | None = None
+    album_artists: tuple[str, ...] | None = None
 
     @classmethod
     def from_mapping(cls, values: Mapping[str, Any]) -> "TrackTags":
         """Build from any mapping in this vocabulary (e.g. a Candidate dict plus user overrides).
-        Unknown keys are ignored; blank values count as absent; numeric fields are coerced."""
+        Unknown keys are ignored; blank values count as absent; numeric fields are coerced. A list
+        field takes a list of names, blank ones dropped; present but empty, it means no list."""
         kwargs: dict[str, Any] = {}
         for f in fields(cls):
             value = values.get(f.name)
+            if f.name in _LIST_FIELDS:
+                if value is not None:
+                    names = [value] if isinstance(value, str) else value
+                    kwargs[f.name] = tuple(str(n).strip() for n in names if str(n).strip())
+                continue
             if value is None or (isinstance(value, str) and not value.strip()):
                 continue
             kwargs[f.name] = (
@@ -77,15 +93,22 @@ class TrackTags:
         return cls(**kwargs)
 
     def as_dict(self) -> dict[str, Any]:
-        """Only the fields that are set."""
-        return {k: v for k, v in asdict(self).items() if v is not None}
+        """Only the fields that are set (lists as JSON-ready lists, an empty one included)."""
+        return {
+            k: list(v) if isinstance(v, tuple) else v
+            for k, v in asdict(self).items()
+            if v is not None
+        }
 
     def merged_with(self, other: "TrackTags") -> "TrackTags":
         """`self` with every field `other` sets taking precedence."""
-        return replace(self, **other.as_dict())
+        return replace(
+            self, **{f.name: v for f in fields(other) if (v := getattr(other, f.name)) is not None}
+        )
 
 
 _INT_FIELDS = {"track", "disc", "year"}
+_LIST_FIELDS = {"artists", "album_artists"}
 
 # TrackTags field -> mutagen easy key.
 _EASY_KEYS = {
@@ -99,6 +122,8 @@ _EASY_KEYS = {
     "musicbrainz_trackid": "musicbrainz_trackid",
     "musicbrainz_releasetrackid": "musicbrainz_releasetrackid",
     "musicbrainz_albumid": "musicbrainz_albumid",
+    "artists": "artists",
+    "album_artists": "albumartists",
 }
 
 
@@ -138,21 +163,28 @@ def open_audio(path: Path, *, easy: bool = True) -> Any:
 
 def read_tags(path: Path) -> TrackTags:
     audio = open_audio(path)
-    raw: dict[str, str] = {}
+    raw: dict[str, Any] = {}
     for field, easy_key in _EASY_KEYS.items():
         values = audio.get(easy_key)
         if values:
-            raw[field] = str(values[0])
+            raw[field] = [str(v) for v in values] if field in _LIST_FIELDS else str(values[0])
     return TrackTags.from_mapping(raw)
 
 
 def write_tags(path: Path, tags: TrackTags) -> None:
-    """Write every field `tags` sets; fields it leaves as None are left untouched in the file."""
+    """Write every field `tags` sets; fields it leaves as None are left untouched in the file. A
+    list is written as a multi-valued tag, and an empty one removes the file's."""
     audio = open_audio(path)
     if audio.tags is None:
         audio.add_tags()
     for field, value in tags.as_dict().items():
-        audio[_EASY_KEYS[field]] = str(value)
+        key = _EASY_KEYS[field]
+        if field not in _LIST_FIELDS:
+            audio[key] = str(value)
+        elif value:
+            audio[key] = value
+        elif key in audio:
+            del audio[key]
     audio.save()
 
 

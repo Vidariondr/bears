@@ -41,7 +41,17 @@ roles:
 ```
 
 So "K/DA" (no spaces) stays one artist, "A / B" and "A feat. B" split, "A, B" and "A & B" don't;
-an `ARTISTS`/`ALBUMARTISTS` tag, when present, wins outright (issue 20).
+an `ARTISTS`/`ALBUMARTISTS` tag, when present, wins outright (issue 20). The split matches
+ignoring case ("A Feat. B" splits), trims each part and drops empty ones
+(`model/tag_mappings.go`, `compileSplitRegex`, Navidrome master, read 2026-12-18).
+
+Bears writes the lists as ID3 `TXXX:ARTISTS` / `TXXX:ALBUMARTISTS`, Vorbis `ARTISTS` /
+`ALBUMARTISTS` and MP4 `----:com.apple.iTunes:ARTISTS` / `----:com.apple.iTunes:ALBUMARTISTS`.
+Navidrome's tag reader (`adapters/gotaglib/gotaglib.go`) names a TXXX frame by its description
+(TagLib's property map) and an MP4 freeform atom by its name after `----:com.apple.iTunes:`,
+lowercased, so these become `artists` / `albumartists`. A description with a space,
+`ALBUM ARTISTS`, would become `album artists` and match no alias, despite the
+`txxx:album artists` entry above.
 
 ## MusicBrainz ids: "track id" means two different things
 

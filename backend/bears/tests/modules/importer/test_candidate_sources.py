@@ -62,6 +62,26 @@ async def test_itunes_maps_results_ranked_by_position_and_reports_its_step(http_
     )
 
 
+async def test_itunes_gives_no_separate_artists(http_wire):
+    http_wire.respond(recorded("itunes/search_song"))
+
+    [top, *_] = await ItunesSource().search("Pixies Wave of Mutilation", 10)
+
+    assert (top.artists, top.album_artists) == ([], [])
+
+
+async def test_itunes_takes_album_artist_from_the_collection_artist(http_wire):
+    # The recorded results have no collectionArtistName (iTunes sends it only when it differs
+    # from the track artist): added by hand, as a compilation track would have it.
+    reply = recorded("itunes/search_song")
+    reply["results"][0]["collectionArtistName"] = "Various Artists"
+    http_wire.respond(reply)
+
+    [top, *_] = await ItunesSource().search("Pixies Wave of Mutilation", 10)
+
+    assert (top.artist, top.album_artist) == ("Pixies", "Various Artists")
+
+
 async def test_itunes_respects_limit(http_wire):
     http_wire.respond(recorded("itunes/search_song"))
 
@@ -101,6 +121,19 @@ async def test_deezer_maps_results_and_reports_its_step(http_wire):
         "https://cdn-images.dzcdn.net/images/cover/4ca682e61a245cb93065a0e4ec61e404/"
         "1000x1000-000000-80-0-0.jpg"
     )
+
+
+async def test_deezer_takes_album_artist_from_the_album_when_it_names_one(http_wire):
+    # A track search's album carries no artist (recorded): added by hand, as the album lookup has.
+    reply = recorded("deezer/search_track")
+    reply["data"][0]["album"]["artist"] = {"name": "Various Artists"}
+    http_wire.respond(reply)
+
+    first, second, *_ = await DeezerSource().search("Pixies Wave of Mutilation", 10)
+
+    assert (first.artist, first.album_artist) == ("Pixies", "Various Artists")
+    assert second.album_artist == "Pixies"  # the track artist, when the album names none
+    assert (first.artists, first.album_artists) == ([], [])
 
 
 async def test_deezer_failure_returns_empty():
@@ -209,6 +242,40 @@ async def test_musicbrainz_recording_without_a_release_has_no_cover():
     assert (candidate.album, candidate.year, candidate.track) == (None, None, None)
 
 
+# "We Found Love (Calvin Harris extended mix)", credited "Rihanna feat. Calvin Harris", on
+# Rihanna's album Talk That Talk.
+_FEAT_RECORDING = "80c7772f-0a28-4d1a-80c2-983c245730ce"
+
+
+async def test_musicbrainz_proposes_the_whole_credit_and_each_credited_artist(http_wire):
+    http_wire.respond(recorded("musicbrainz/search_recordings_feat"))
+
+    candidates = await MusicBrainzSource().search("Rihanna We Found Love Calvin Harris", 10)
+
+    [feat] = [c for c in candidates if c.musicbrainz_trackid == _FEAT_RECORDING]
+    assert feat.artist == "Rihanna feat. Calvin Harris"
+    assert feat.artists == ["Rihanna", "Calvin Harris"]
+    # The album's own credit, not the track's: else Navidrome would make it a separate album.
+    assert (feat.album, feat.album_artist, feat.album_artists) == (
+        "Talk That Talk",
+        "Rihanna",
+        ["Rihanna"],
+    )
+
+
+async def test_musicbrainz_album_artist_is_the_recordings_when_the_release_credits_no_one(
+    http_wire,
+):
+    # A search leaves out a Release's credit when it is the recording's (Paper Nickels has none).
+    http_wire.respond(recorded("musicbrainz/search_recordings_nin"))
+
+    candidates = await MusicBrainzSource().search("Nine Inch Nails 999,999", 10)
+
+    [paper_nickels] = [c for c in candidates if c.album == "Paper Nickels"]
+    assert paper_nickels.album_artist == paper_nickels.artist
+    assert paper_nickels.album_artists == paper_nickels.artists != []
+
+
 async def test_musicbrainz_failure_returns_empty():
     assert await MusicBrainzSource(fetch=_network_down).search("whatever", 10) == []
 
@@ -310,6 +377,25 @@ async def test_acoustid_candidate_proposes_its_releases_year_and_track(acoustid_
     assert candidate.musicbrainz_albumid == "4ec4805d-5693-4c2d-bcb5-e9430d89fc22"
     assert candidate.musicbrainz_releasetrackid == "7ebf7616-4f10-4816-818e-6c600b544b5f"
     assert candidate.release_type == "Soundtrack"
+
+
+async def test_acoustid_candidate_takes_its_artists_from_the_musicbrainz_credit(acoustid_key):
+    # The AcoustID reply names Nine Inch Nails; the MusicBrainz lookup answers for the featured
+    # recording instead, and its credit is what the Candidate proposes.
+    async def reply(_mbid: str) -> dict:
+        return recorded("musicbrainz/lookup_recording_feat")
+
+    [candidate] = await _acoustid_with(reply).identify(Path("track.mp3"))
+
+    assert (candidate.artist, candidate.artists) == (
+        "Rihanna feat. Calvin Harris",
+        ["Rihanna", "Calvin Harris"],
+    )
+    assert (candidate.album, candidate.album_artist, candidate.album_artists) == (
+        "Talk That Talk",
+        "Rihanna",
+        ["Rihanna"],
+    )
 
 
 def _hypercloser_as_a_lookup() -> dict:
@@ -477,6 +563,9 @@ async def test_acoustid_keeps_candidate_when_musicbrainz_follow_up_fails(acousti
     assert candidates[0].musicbrainz_releasetrackid is None
     assert (candidates[0].year, candidates[0].track) == (None, None)
     assert candidates[0].cover_url is None
+    # AcoustID's own artist list stands in for the credit.
+    assert (candidates[0].artist, candidates[0].artists) == ("Nine Inch Nails", ["Nine Inch Nails"])
+    assert candidates[0].album_artists == ["Nine Inch Nails"]
 
 
 async def test_search_only_source_identifies_nothing():

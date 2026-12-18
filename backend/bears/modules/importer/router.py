@@ -69,11 +69,13 @@ _AUDIO_CONTENT_TYPES = {
 
 
 @router.get("/status")
-async def status() -> dict[str, str | bool]:
+async def status() -> dict[str, str | bool | list[str]]:
     return {
         "module": "importer",
         "status": "ok",
         "acoustid_enabled": bool(settings.acoustid_api_key),
+        # The review page splits a Candidate's artist string by these, as Navidrome will.
+        "artist_split": settings.navidrome_artist_split,
     }
 
 

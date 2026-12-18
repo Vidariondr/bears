@@ -284,3 +284,23 @@ async def test_releases_with_the_same_album_title_are_not_duplicates(candidate_s
         ("acoustid+musicbrainz", 1989),
         ("acoustid+musicbrainz", 2014),
     ]
+
+
+def test_candidates_with_different_album_artists_are_not_duplicates():
+    # The same track on its artist's album and on a compilation would write different tags.
+    album = WAVE_ACOUSTID.model_copy(update={"album_artist": "Pixies"})
+    compilation = WAVE_ITUNES.model_copy(update={"album_artist": "Various Artists"})
+
+    assert len(matcher.dedupe_merge([album], [compilation])) == 2
+
+
+async def test_tags_only_candidate_proposes_no_separate_artists(candidate_sources, incoming):
+    # The download's own list may contradict its artist tag: only MusicBrainz names artists.
+    candidate_sources(identify=[], match_search=[])
+
+    [candidate] = await matcher.gather_candidates(
+        incoming(title="We Found Love", artist="Rihanna", artists=("Someone Else",))
+    )
+
+    assert candidate.source == "tags-only"
+    assert (candidate.artist, candidate.artists, candidate.album_artists) == ("Rihanna", [], [])

@@ -1,7 +1,7 @@
 import mutagen
 import pytest
-from mutagen.id3 import TXXX
-from mutagen.mp4 import MP4FreeForm
+from mutagen.id3 import ID3, TXXX
+from mutagen.mp4 import MP4, MP4FreeForm
 
 from bears.core.tags import TrackTags, UnsupportedTagFormatError, pid_impact, read_tags, write_tags
 
@@ -32,6 +32,75 @@ def test_written_tags_read_back_including_musicbrainz_ids(audio_file, ext):
     write_tags(path, tags)
 
     assert read_tags(path) == tags
+
+
+FEATURED = TrackTags(
+    title="This Is What You Came For",
+    artist="Calvin Harris feat. Rihanna",
+    album="Motion",
+    album_artist="Calvin Harris",
+    artists=("Calvin Harris", "Rihanna"),
+    album_artists=("Calvin Harris",),
+)
+
+
+def _raw_values(path, name: str) -> list[str]:
+    """A tag's values under the names Navidrome reads (docs/navidrome-tags.md), via raw mutagen
+    so the test doesn't trust Bears' own key mapping."""
+    audio = mutagen.File(path)
+    if audio.tags is None:
+        return []
+    if isinstance(audio.tags, ID3):
+        frame = audio.tags.get(f"TXXX:{name}")
+        return list(frame.text) if frame else []
+    if isinstance(audio, MP4):
+        return [bytes(v).decode() for v in audio.tags.get(f"----:com.apple.iTunes:{name}", [])]
+    return list(audio.tags.get(name, []))
+
+
+@pytest.mark.parametrize("ext", SUPPORTED)
+def test_separate_artists_are_written_as_multi_valued_tags_and_read_back(audio_file, ext):
+    path = audio_file(ext)
+
+    write_tags(path, FEATURED)
+
+    assert _raw_values(path, "ARTISTS") == ["Calvin Harris", "Rihanna"]
+    assert _raw_values(path, "ALBUMARTISTS") == ["Calvin Harris"]
+    assert read_tags(path) == FEATURED
+
+
+@pytest.mark.parametrize("ext", SUPPORTED)
+def test_an_empty_list_writes_no_artists_tag_and_removes_one_already_there(audio_file, ext):
+    path = audio_file(ext)
+    write_tags(path, FEATURED)
+
+    write_tags(
+        path, TrackTags(artist="Daft Punk & Pharrell Williams", artists=(), album_artists=())
+    )
+
+    assert _raw_values(path, "ARTISTS") == []
+    assert _raw_values(path, "ALBUMARTISTS") == []
+    assert read_tags(path).artists is None
+
+
+@pytest.mark.parametrize("ext", SUPPORTED)
+def test_lists_left_unset_leave_the_files_lists_alone(audio_file, ext):
+    path = audio_file(ext)
+    write_tags(path, FEATURED)
+
+    write_tags(path, TrackTags(title="Retitled"))
+
+    assert read_tags(path).artists == ("Calvin Harris", "Rihanna")
+
+
+def test_lists_come_from_a_mapping_without_blank_names():
+    tags = TrackTags.from_mapping(
+        {"artists": [" Calvin Harris ", "", "Rihanna"], "album_artists": []}
+    )
+
+    assert tags.artists == ("Calvin Harris", "Rihanna")
+    assert tags.album_artists == ()
+    assert tags.as_dict() == {"artists": ["Calvin Harris", "Rihanna"], "album_artists": []}
 
 
 @pytest.mark.parametrize("ext", ["wav", "aiff"])

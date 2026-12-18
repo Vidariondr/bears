@@ -1,0 +1,150 @@
+{
+  "length": 346000,
+  "video": false,
+  "first-release-date": "2023-01-30",
+  "id": "80c7772f-0a28-4d1a-80c2-983c245730ce",
+  "title": "We Found Love (Calvin Harris extended mix)",
+  "artist-credit": [
+    {
+      "joinphrase": " feat. ",
+      "name": "Rihanna",
+      "artist": {
+        "sort-name": "Rihanna",
+        "country": "US",
+        "type-id": "b6e035f4-3ce9-331c-97df-83397230b0df",
+        "disambiguation": "Barbadian R&B/pop singer",
+        "type": "Person",
+        "name": "Rihanna",
+        "id": "73e5e69d-3554-40d8-8516-00cb38737a1c"
+      }
+    },
+    {
+      "name": "Calvin Harris",
+      "joinphrase": "",
+      "artist": {
+        "country": "GB",
+        "type-id": "b6e035f4-3ce9-331c-97df-83397230b0df",
+        "sort-name": "Harris, Calvin",
+        "name": "Calvin Harris",
+        "id": "8dd98bdc-80ec-4e93-8509-2f46bafc09a7",
+        "type": "Person",
+        "disambiguation": "Scottish DJ and producer"
+      }
+    }
+  ],
+  "releases": [
+    {
+      "status": "Official",
+      "country": null,
+      "artist-credit": [
+        {
+          "name": "Rihanna",
+          "joinphrase": "",
+          "artist": {
+            "type": "Person",
+            "disambiguation": "Barbadian R&B/pop singer",
+            "id": "73e5e69d-3554-40d8-8516-00cb38737a1c",
+            "name": "Rihanna",
+            "sort-name": "Rihanna",
+            "type-id": "b6e035f4-3ce9-331c-97df-83397230b0df",
+            "country": "US"
+          }
+        }
+      ],
+      "disambiguation": "Dolby Atmos mix",
+      "status-id": "4e304316-386d-3409-af2e-78857eec5cfe",
+      "id": "c02196b0-1d33-43b4-a746-d077a78f886c",
+      "date": "2023-01-30",
+      "packaging": "Jewel Case",
+      "quality": "normal",
+      "packaging-id": "ec27701a-4a22-37f4-bfac-6616e0f9750a",
+      "text-representation": {
+        "script": "Latn",
+        "language": "eng"
+      },
+      "release-events": [
+        {
+          "area": null,
+          "date": "2023-01-30"
+        }
+      ],
+      "title": "Talk That Talk",
+      "release-group": {
+        "primary-type": "Album",
+        "primary-type-id": "f529b476-6e62-324f-b0aa-1f3e33d313fc",
+        "title": "Talk That Talk",
+        "first-release-date": "2011-11-18",
+        "id": "15818ec5-bf34-47de-a4e5-260f98828d64",
+        "disambiguation": "",
+        "artist-credit": [
+          {
+            "artist": {
+              "name": "Rihanna",
+              "id": "73e5e69d-3554-40d8-8516-00cb38737a1c",
+              "type": "Person",
+              "disambiguation": "Barbadian R&B/pop singer",
+              "country": "US",
+              "type-id": "b6e035f4-3ce9-331c-97df-83397230b0df",
+              "sort-name": "Rihanna"
+            },
+            "joinphrase": "",
+            "name": "Rihanna"
+          }
+        ],
+        "releases": [],
+        "secondary-types": [],
+        "secondary-type-ids": []
+      },
+      "media": [
+        {
+          "id": "835342f8-8ad8-3039-b19b-cee71431d875",
+          "title": "",
+          "format-id": "907a28d9-b3b2-3ef6-89a8-7b18d91d4794",
+          "format": "Digital Media",
+          "tracks": [
+            {
+              "length": 346000,
+              "number": "12",
+              "artist-credit": [
+                {
+                  "artist": {
+                    "type-id": "b6e035f4-3ce9-331c-97df-83397230b0df",
+                    "country": "US",
+                    "sort-name": "Rihanna",
+                    "id": "73e5e69d-3554-40d8-8516-00cb38737a1c",
+                    "name": "Rihanna",
+                    "type": "Person",
+                    "disambiguation": "Barbadian R&B/pop singer"
+                  },
+                  "name": "Rihanna",
+                  "joinphrase": " feat. "
+                },
+                {
+                  "joinphrase": "",
+                  "name": "Calvin Harris",
+                  "artist": {
+                    "country": "GB",
+                    "type-id": "b6e035f4-3ce9-331c-97df-83397230b0df",
+                    "sort-name": "Harris, Calvin",
+                    "name": "Calvin Harris",
+                    "id": "8dd98bdc-80ec-4e93-8509-2f46bafc09a7",
+                    "type": "Person",
+                    "disambiguation": "Scottish DJ and producer"
+                  }
+                }
+              ],
+              "position": 12,
+              "id": "54f9d77d-50df-4e10-bac3-c7f39a1bc8c9",
+              "title": "We Found Love (Calvin Harris extended mix)"
+            }
+          ],
+          "position": 1,
+          "track-offset": 11,
+          "track-count": 12
+        }
+      ],
+      "barcode": "00602455256843"
+    }
+  ],
+  "disambiguation": "Dolby Atmos mix"
+}

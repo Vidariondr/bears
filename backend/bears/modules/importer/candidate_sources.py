@@ -97,6 +97,24 @@ def _parse_year(value: str | None) -> int | None:
         return None
 
 
+@dataclass(frozen=True)
+class _Credit:
+    """An artist credit: the display string and the Separate artists (GLOSSARY.md) in it."""
+
+    display: str | None = None
+    names: tuple[str, ...] = ()
+
+
+def _credit(credit: list[dict] | None) -> _Credit:
+    """A MusicBrainz `artist-credit` (or AcoustID's `artists`, shaped the same): each credited name
+    with its join phrase makes the display string, "Calvin Harris feat. Rihanna"."""
+    names = tuple(c["name"] for c in credit or [] if c.get("name"))
+    if not names:
+        return _Credit()
+    display = "".join(c.get("name", "") + (c.get("joinphrase") or "") for c in credit or [])
+    return _Credit(display.strip(), names)
+
+
 def _rank_confidence(rank: int) -> float:
     # iTunes/Deezer give no score of their own: the top hit gets 0.5, each later one a bit less.
     return 0.5 - 0.01 * rank
@@ -118,7 +136,7 @@ class ItunesSource(CandidateSource):
                 title=item.get("trackName"),
                 artist=item.get("artistName"),
                 album=item.get("collectionName"),
-                album_artist=item.get("artistName"),
+                album_artist=item.get("collectionArtistName") or item.get("artistName"),
                 track=item.get("trackNumber"),
                 disc=item.get("discNumber"),
                 year=_parse_year(item.get("releaseDate")),
@@ -148,7 +166,7 @@ class DeezerSource(CandidateSource):
                     title=item.get("title"),
                     artist=artist.get("name"),
                     album=album.get("title"),
-                    album_artist=artist.get("name"),
+                    album_artist=(album.get("artist") or {}).get("name") or artist.get("name"),
                     cover_url=(
                         album.get("cover_xl")
                         or album.get("cover_big")
@@ -174,6 +192,7 @@ class _ReleaseTrack:
 
     release_id: str | None
     album: str | None
+    album_artist: _Credit
     date: str
     disc: int | None
     track: int | None
@@ -195,10 +214,12 @@ class _ReleaseTrack:
         return " · ".join(types) or None
 
 
-def _release_track(release: dict) -> _ReleaseTrack:
+def _release_track(release: dict, recording_credit: _Credit) -> _ReleaseTrack:
     """A recording lookup (`inc=media`) lists, per medium, the recording's own tracks under
     "tracks" with a position; a recording search lists them under "track", numbered from the
-    medium's "track-offset". If the recording is on the Release twice, the first one wins."""
+    medium's "track-offset". If the recording is on the Release twice, the first one wins.
+    The album artist is the Release's own credit; a search leaves that out when it is the
+    recording's, so then it is the recording's."""
     disc = track = releasetrackid = None
     for medium in release.get("media") or []:
         tracks = medium.get("tracks") or medium.get("track") or []
@@ -215,6 +236,9 @@ def _release_track(release: dict) -> _ReleaseTrack:
     return _ReleaseTrack(
         release_id=release.get("id"),
         album=release.get("title"),
+        album_artist=_credit(release["artist-credit"])
+        if release.get("artist-credit")
+        else recording_credit,
         date=release.get("date") or "",
         disc=disc,
         track=track,
@@ -246,7 +270,7 @@ def _release_candidates(
     source: str,
     confidence: float,
     title: str | None,
-    artist: str | None,
+    credit: _Credit,
     recording_id: str | None,
     releases: list[dict],
     album_tag: str | None,
@@ -254,12 +278,13 @@ def _release_candidates(
 ) -> list[TrackCandidate]:
     """One Candidate per Release, ranked, with Releases that would write identical tags merged
     into the highest-ranked one; confidence steps down per rank so the list keeps this order."""
-    ranked = sorted((_release_track(r) for r in releases), key=lambda r: _rank_key(r, album_tag))
+    ranked = sorted(
+        (_release_track(r, credit) for r in releases), key=lambda r: _rank_key(r, album_tag)
+    )
     kept: list[_ReleaseTrack] = []
     seen: set[tuple] = set()
     for release in ranked:
-        # Album artist is the same for every Release of a recording (for now: issue 20).
-        tags = (release.album, release.year, release.disc, release.track)
+        tags = (release.album, release.album_artist, release.year, release.disc, release.track)
         if tags in seen:
             continue
         seen.add(tags)
@@ -269,9 +294,11 @@ def _release_candidates(
             source=source,
             confidence=confidence - RELEASE_RANK_STEP * rank,
             title=title,
-            artist=artist,
+            artist=credit.display,
+            artists=list(credit.names),
             album=release.album,
-            album_artist=artist,
+            album_artist=release.album_artist.display,
+            album_artists=list(release.album_artist.names),
             track=release.track,
             disc=release.disc,
             year=release.year,
@@ -283,6 +310,17 @@ def _release_candidates(
         )
         for rank, release in enumerate(kept[:limit])
     ]
+
+
+def _artist_fields(credit: _Credit) -> dict:
+    """A Candidate without a Release: the recording's credit stands for the album's too."""
+    names = list(credit.names)
+    return {
+        "artist": credit.display,
+        "artists": names,
+        "album_artist": credit.display,
+        "album_artists": names,
+    }
 
 
 class MusicBrainzSource(CandidateSource):
@@ -299,19 +337,19 @@ class MusicBrainzSource(CandidateSource):
         response = await self._fetch(query, limit)
         candidates = []
         for recording in (response.get("recordings") or [])[:limit]:
-            artist_credit = recording.get("artist-credit") or []
-            artist = artist_credit[0].get("name") if artist_credit else None
+            credit = _credit(recording.get("artist-credit"))
             fields = {
                 "source": "musicbrainz",
                 "confidence": float(recording.get("score", 0)) / 100.0,
                 "title": recording.get("title"),
-                "artist": artist,
             }
             releases = recording.get("releases") or []
             if not releases:
                 candidates.append(
                     TrackCandidate(
-                        **fields, album_artist=artist, musicbrainz_trackid=recording.get("id")
+                        **fields,
+                        **_artist_fields(credit),
+                        musicbrainz_trackid=recording.get("id"),
                     )
                 )
                 continue
@@ -320,6 +358,7 @@ class MusicBrainzSource(CandidateSource):
             candidates.extend(
                 _release_candidates(
                     **fields,
+                    credit=credit,
                     recording_id=recording.get("id"),
                     releases=releases,
                     album_tag=None,
@@ -392,13 +431,12 @@ class AcoustidSource(CandidateSource):
         recording = best["recordings"][0]
         mb_trackid = recording.get("id")
 
-        artists = recording.get("artists") or []
-        artist = artists[0].get("name") if artists else None
+        # AcoustID's artists have MusicBrainz's credit shape; the lookup's own credit wins.
+        credit = _credit(recording.get("artists"))
         fields = {
             "source": "acoustid+musicbrainz",
             "confidence": float(best.get("score", 0.0)),
             "title": recording.get("title"),
-            "artist": artist,
         }
 
         releases: list[dict] = []
@@ -406,7 +444,10 @@ class AcoustidSource(CandidateSource):
             await on_step("musicbrainz_lookup")
             # A failed follow-up still leaves a usable Candidate, just without a Release.
             try:
-                releases = (await self._lookup_recording(mb_trackid)).get("releases") or []
+                looked_up = await self._lookup_recording(mb_trackid)
+                releases = looked_up.get("releases") or []
+                if looked_up.get("artist-credit"):
+                    credit = _credit(looked_up["artist-credit"])
             except Exception as exc:
                 logger.warning(
                     "MusicBrainz lookup failed for %s: %s", mb_trackid, http.describe_error(exc)
@@ -414,6 +455,7 @@ class AcoustidSource(CandidateSource):
         if releases:
             return _release_candidates(
                 **fields,
+                credit=credit,
                 recording_id=mb_trackid,
                 releases=releases,
                 album_tag=self._album_tag(path),
@@ -427,7 +469,7 @@ class AcoustidSource(CandidateSource):
             TrackCandidate(
                 **fields,
                 album=releasegroups[0].get("title") if releasegroups else None,
-                album_artist=artist,
+                **_artist_fields(credit),
                 musicbrainz_trackid=mb_trackid,
             )
         ]

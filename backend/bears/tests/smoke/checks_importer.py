@@ -226,6 +226,8 @@ def check_flows(run: SmokeRun, browser: Browser, library_dir: Path) -> None:
         expect(importer.selected_row).not_to_contain_text("Searched Song")
         expect(importer.candidates.nth(before_count + 1)).to_contain_text("· Compilation")
         expect(importer.candidates.nth(before_count)).not_to_contain_text("Compilation")
+        # Its Separate artists: one pill each in the Proposed artist cell.
+        expect(pg.get_by_role("list", name="2 artists in Navidrome")).to_contain_text("feat.")
         importer.candidates.nth(0).click()
         expect(importer.row(scenario.JUNK_FILENAME.title)).to_have_count(1)
 

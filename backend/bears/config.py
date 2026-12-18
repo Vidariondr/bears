@@ -34,6 +34,11 @@ class Settings(BaseSettings):
     # Navidrome's own current defaults; override if the user has customized their Navidrome config.
     pid_track_expr: str = "musicbrainz_trackid|albumid,discnumber,tracknumber,title"
     pid_album_expr: str = "musicbrainz_albumid|albumartistid,album,albumversion"
+    # Navidrome's split rules for a single artist/album artist string (its `Tags.Artists.Split`),
+    # mirrored the same way so the review page can show which artists Navidrome will make of a
+    # Candidate without Separate artists. Matched ignoring case. Set as JSON, e.g.
+    # BEARS_NAVIDROME_ARTIST_SPLIT='[" / ", "; "]', if you've customized Navidrome's.
+    navidrome_artist_split: list[str] = [" / ", " feat. ", " feat ", " ft. ", " ft ", "; "]
 
     module_discovery_enabled: bool = True
     module_downloader_enabled: bool = True

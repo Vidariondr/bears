@@ -29,6 +29,10 @@ class TrackCandidate(BaseModel):
     # The track's id on its Release (TrackTags.musicbrainz_releasetrackid).
     musicbrainz_releasetrackid: str | None = None
     musicbrainz_albumid: str | None = None
+    # Separate artists (GLOSSARY.md) for `artist` / `album_artist`: only from a source that names
+    # them one by one (MusicBrainz), else empty, and then Accept writes no list.
+    artists: list[str] = []
+    album_artists: list[str] = []
     cover_url: str | None = None
     # For display only, never a tag: the Release's type when it isn't a plain Album ("Single",
     # "Compilation", "EP · Live", ...); None for an Album or a Candidate without a Release.

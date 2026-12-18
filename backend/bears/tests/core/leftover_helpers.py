@@ -50,7 +50,6 @@ def plant_download_tags(path: Path) -> None:
         tags.add(TDOR(encoding=Encoding.UTF8, text=["2016"]))
         tags.add(TCMP(encoding=Encoding.UTF8, text=["1"]))
         tags.add(TXXX(encoding=Encoding.UTF8, desc="MusicBrainz Artist Id", text=["x"]))
-        tags.add(TXXX(encoding=Encoding.UTF8, desc="ARTISTS", text=["Someone Else"]))
         tags.add(COMM(encoding=Encoding.UTF8, lang="eng", desc="iTunNORM", text=[" 0000"]))
         tags.add(TCON(encoding=Encoding.UTF8, text=[KEPT["genre"]]))
         tags.add(TCOM(encoding=Encoding.UTF8, text=[KEPT["composer"]]))
@@ -65,7 +64,6 @@ def plant_download_tags(path: Path) -> None:
         tags[FREEFORM + "ISRC"] = [MP4FreeForm(b"USABC1234567")]
         tags[FREEFORM + "LABEL"] = [MP4FreeForm(b"Free Music Label")]
         tags[FREEFORM + "MusicBrainz Artist Id"] = [MP4FreeForm(b"x")]
-        tags[FREEFORM + "ARTISTS"] = [MP4FreeForm(b"Someone Else")]
         tags[FREEFORM + "iTunNORM"] = [MP4FreeForm(b" 0000")]
         tags["©gen"] = [KEPT["genre"]]
         tags["©wrt"] = [KEPT["composer"]]
@@ -84,7 +82,6 @@ def plant_download_tags(path: Path) -> None:
         tags["COMPILATION"] = ["1"]
         tags["DISCTOTAL"] = ["2"]
         tags["MUSICBRAINZ_ARTISTID"] = ["x"]
-        tags["ARTISTS"] = ["Someone Else"]
         tags["TRACKTOTAL"] = ["12"]
         tags["GENRE"] = [KEPT["genre"]]
         tags["COMPOSER"] = [KEPT["composer"]]
@@ -144,5 +141,4 @@ def leftovers(path: Path) -> list[str]:
         or "artist id" in key
         or key == "musicbrainz_artistid"
         or "freemusicarchive" in value
-        or "Someone Else" in value  # the stray ARTISTS
     ]

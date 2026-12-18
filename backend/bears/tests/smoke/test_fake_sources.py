@@ -57,7 +57,7 @@ async def test_manual_search_returns_the_same_fixed_results_for_any_text():
         return [(c.title, c.artist, c.album) for c in results]
 
     expected = [
-        ("Searched Song", "Search Result Band", "Results Album"),
+        ("Searched Song", "Search Result Band feat. Guest Singer", "Results Album"),
         ("Another Searched Song", "Search Result Band", "Results Album"),
     ]
     assert await manual_search("anything at all") == expected

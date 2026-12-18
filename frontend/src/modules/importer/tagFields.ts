@@ -7,6 +7,9 @@ export type ManualFormState = {
   album_artist: string
   track: string
   year: string
+  /** Separate artists, names separated by "; ". */
+  artists: string
+  album_artists: string
 }
 
 export const EMPTY_FORM: ManualFormState = {
@@ -16,6 +19,8 @@ export const EMPTY_FORM: ManualFormState = {
   album_artist: '',
   track: '',
   year: '',
+  artists: '',
+  album_artists: '',
 }
 
 export const FORM_FIELDS = [
@@ -25,7 +30,12 @@ export const FORM_FIELDS = [
   ['album_artist', 'Album artist'],
   ['track', 'Track'],
   ['year', 'Year'],
+  ['artists', 'Separate artists'],
+  ['album_artists', 'Separate album artists'],
 ] as const
+
+/** How the form writes Separate artists in one field. */
+export const NAME_SEPARATOR = '; '
 
 // `existing_tags` uses the Candidate field names (core.tags vocabulary), so the tag
 // comparison can show "what's in the file now" next to "what accepting will write".
@@ -50,6 +60,8 @@ export function formFromCandidate(candidate: TrackCandidate | undefined): Manual
     album_artist: candidate.album_artist ?? '',
     track: candidate.track != null ? String(candidate.track) : '',
     year: candidate.year != null ? String(candidate.year) : '',
+    artists: (candidate.artists ?? []).join(NAME_SEPARATOR),
+    album_artists: (candidate.album_artists ?? []).join(NAME_SEPARATOR),
   }
 }
 
@@ -64,7 +76,17 @@ export function buildOverride(form: ManualFormState): TagsOverride {
     album_artist: form.album_artist.trim() || null,
     track: form.track.trim() && !Number.isNaN(Number(form.track)) ? Number(form.track) : null,
     year: form.year.trim() && !Number.isNaN(Number(form.year)) ? Number(form.year) : null,
+    artists: names(form.artists),
+    album_artists: names(form.album_artists),
   }
+}
+
+/** A Separate artists field's names; blank entries dropped, so a cleared field sends no list. */
+function names(field: string): string[] {
+  return field
+    .split(NAME_SEPARATOR.trim())
+    .map((name) => name.trim())
+    .filter((name) => name !== '')
 }
 
 export const BUTTON_PRIMARY =

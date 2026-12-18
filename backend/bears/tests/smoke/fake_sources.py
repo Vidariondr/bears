@@ -126,9 +126,12 @@ MANUAL_SEARCH_RESULTS = (
         source="fake-manual-search",
         confidence=0.6,
         title="Searched Song",
-        artist="Search Result Band",
+        # Separate artists, so the tag comparison shows one pill per artist.
+        artist="Search Result Band feat. Guest Singer",
+        artists=["Search Result Band", "Guest Singer"],
         album="Results Album",
         album_artist="Search Result Band",
+        album_artists=["Search Result Band"],
         track=1,
         cover_url=MANUAL_SEARCH_COVER,
     ),
