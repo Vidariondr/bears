@@ -28,7 +28,13 @@ from mutagen.mp3 import MP3
 from mutagen.mp4 import MP4, MP4FreeForm
 from mutagen.oggopus import OggOpus
 
-from bears.core.tags import open_audio
+from bears.core.tags import (
+    MP4_FREEFORM_PREFIX,
+    REPLAYGAIN_TAGS,
+    is_replaygain_id3_frame,
+    is_replaygain_mp4_key,
+    open_audio,
+)
 
 # ReplayGain 2.0's reference loudness, and Opus' (RFC 7845) R128 reference.
 REFERENCE_LUFS = -18.0
@@ -88,17 +94,6 @@ def measure_track_gain(path: Path) -> TrackGain:
 _TRACK_GAIN = "REPLAYGAIN_TRACK_GAIN"
 _TRACK_PEAK = "REPLAYGAIN_TRACK_PEAK"
 _R128_TRACK_GAIN = "R128_TRACK_GAIN"
-# Every tag write_track_gain owns: it removes them all (any spelling) before writing its own.
-_OWNED = {
-    _TRACK_GAIN,
-    _TRACK_PEAK,
-    "REPLAYGAIN_ALBUM_GAIN",
-    "REPLAYGAIN_ALBUM_PEAK",
-    _R128_TRACK_GAIN,
-    "R128_ALBUM_GAIN",
-}
-# The MP4 freeform atom prefix for tags other taggers write, e.g. replaygain_track_gain.
-MP4_FREEFORM_PREFIX = "----:com.apple.iTunes:"
 
 
 def _values(gain: TrackGain, opus: bool) -> dict[str, str]:
@@ -124,20 +119,19 @@ def write_track_gain(path: Path, gain: TrackGain) -> None:
     tags = audio.tags
     if isinstance(tags, ID3):
         for frame in tags.getall("TXXX"):
-            if frame.desc.upper() in _OWNED:
+            if is_replaygain_id3_frame(frame):
                 del tags[frame.HashKey]
         for name, value in values.items():
             tags.add(TXXX(encoding=3, desc=name, text=[value]))
     elif isinstance(audio, MP4):
         for key in list(tags.keys()):
-            name = key.removeprefix(MP4_FREEFORM_PREFIX)
-            if name != key and name.upper() in _OWNED:
+            if is_replaygain_mp4_key(key):
                 del tags[key]
         for name, value in values.items():
             tags[MP4_FREEFORM_PREFIX + name.lower()] = [MP4FreeForm(value.encode())]
     else:
         # Vorbis comments (FLAC, Ogg Vorbis, Opus): mutagen matches their keys case-insensitively.
-        for name in _OWNED:
+        for name in REPLAYGAIN_TAGS:
             if name in tags:
                 del tags[name]
         for name, value in values.items():
@@ -154,7 +148,7 @@ def _remove_from_apev2(path: Path) -> None:
         ape = APEv2(path)
     except APENoHeaderError:
         return
-    owned = [key for key in ape if key.upper() in _OWNED]
+    owned = [key for key in ape if key.upper() in REPLAYGAIN_TAGS]
     if not owned:
         return
     for key in owned:

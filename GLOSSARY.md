@@ -41,7 +41,7 @@ _Avoid_: artists list, multi-artist, ARTISTS tag
 **Leftover tag**:
 A tag an Incoming track arrived with that Bears neither writes nor keeps (a download site's
 comment or URL, an encoder name, another tagger's ids). Accept removes leftover tags; it keeps
-genre, lyrics, composer, ReplayGain and the Embedded cover.
+genre, lyrics, composer, ReplayGain and embedded pictures (the Embedded cover among them).
 _Avoid_: junk tags, extra tags, stale tags
 
 **Release**:

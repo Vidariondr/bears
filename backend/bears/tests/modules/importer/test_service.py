@@ -14,6 +14,7 @@ from bears.modules.importer.models import PendingImport
 from bears.modules.importer.router import router
 from bears.modules.importer.schemas import AcceptRequest
 from bears.modules.importer.service import PidCollisionError
+from bears.tests.core.leftover_helpers import KEPT, kept_extras, leftovers, plant_download_tags
 from bears.tests.modules.importer.fake_candidate_source import FakeCandidateSource
 
 MB_TRACK_ID = "9a2a7e8c-0000-4000-8000-000000000001"  # the recording id, in no PID
@@ -194,6 +195,42 @@ async def test_accept_writes_the_candidate_tags_and_moves_into_the_library(
         year=1989,
         musicbrainz_trackid=MB_TRACK_ID,
     )
+
+
+@pytest.mark.parametrize("ext", ["mp3", "flac", "ogg", "opus", "m4a"])
+async def test_accept_removes_leftover_tags_and_keeps_genre_lyrics_composer_and_year(
+    monkeypatch, tmp_path, session, audio_file, ext
+):
+    monkeypatch.setattr(service.settings, "library_dir", tmp_path / "library")
+    source_path = audio_file(ext, tmp_path / "import" / f"track.{ext}")
+    write_tags(source_path, TrackTags(title="02 Le Grand Village", year=2017))
+    plant_download_tags(source_path)
+    candidate = {  # no year: the file's stays
+        "source": "itunes",
+        "confidence": 0.8,
+        "title": "Le Grand Village",
+        "artist": "Komiku",
+        "album": "It's time for adventure",
+        "track": 2,
+        "cover_url": None,
+    }
+    session.add(
+        PendingImport(
+            id="p4",
+            source_path=str(source_path),
+            status="needs_review",
+            candidates_json=json.dumps([candidate]),
+        )
+    )
+    await session.commit()
+
+    result = await service.accept_pending(session, "p4", AcceptRequest(candidate_index=0))
+
+    target = tmp_path / "library" / result.library_path
+    assert leftovers(target) == []
+    assert kept_extras(target) == KEPT
+    assert read_tags(target).year == 2017
+    assert read_tags(target).title == "Le Grand Village"
 
 
 def _release_track_id_as_picard_reads_it(path) -> str | None:

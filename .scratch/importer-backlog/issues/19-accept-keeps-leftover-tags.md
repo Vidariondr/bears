@@ -10,7 +10,7 @@ it came. In Navidrome the accepted track then shows the comment the download sit
 
 **Category:** bug
 
-**Status:** ready-for-agent
+**Status:** resolved (implemented 2026-12-18; manual check pending)
 
 Seen 2026-12-17, manual test environment, commit `d9e137c`. Tags (besides the modelled ones) in
 the seeded recordings, read with mutagen from `.manual-env/cache/`:
@@ -37,8 +37,8 @@ Open questions for triage:
 - PID rule: removing tags that aren't in Navidrome's PID expressions doesn't change the PID, but
   `check_pid_impact` should still see the final tags.
 
-- [ ] An accepted track has no download comment/URL tags (D: no "URL: http://freemusicarchive…")
-- [ ] The tags triage decides to keep survive Accept; the cover and ReplayGain tags are unaffected
+- [x] An accepted track has no download comment/URL tags (D: no "URL: http://freemusicarchive…")
+- [x] The tags triage decides to keep survive Accept; the cover and ReplayGain tags are unaffected
 
 ## Comments
 
@@ -139,21 +139,36 @@ is written, as today.
 - Glossary term **Leftover tag** (`GLOSSARY.md`).
 
 **Acceptance criteria:**
-- [ ] For each supported format: a file with a comment, a URL, an encoder tag, BPM and a stray
+- [x] For each supported format: a file with a comment, a URL, an encoder tag, BPM and a stray
       `ARTISTS`, after Accept, has none of them
-- [ ] Same files: genre, lyrics and composer survive Accept unchanged
-- [ ] With ReplayGain off, ReplayGain tags the file had survive; with it on, behavior is as today
-- [ ] An Embedded cover the file had is handled exactly as today in both Cover art modes
-- [ ] A Candidate with no year leaves the file's year in place
-- [ ] An MP3 with an APEv2 tag carrying a comment has no APEv2 comment after Accept
-- [ ] Replacing a library track whose file has a PID priority field the accepted file won't
+- [x] Same files: genre, lyrics and composer survive Accept unchanged
+- [x] With ReplayGain off, ReplayGain tags the file had survive; with it on, behavior is as today
+- [x] An Embedded cover the file had is handled exactly as today in both Cover art modes
+- [x] A Candidate with no year leaves the file's year in place
+- [x] An MP3 with an APEv2 tag carrying a comment has no APEv2 comment after Accept
+- [x] Replacing a library track whose file has a PID priority field the accepted file won't
       have is reported as changing the PID
 - [ ] Manual-test seeded track D (Komiku) shows no "URL: http://freemusicarchive…" comment in
       Navidrome after Accept (verified by `/manual-test`, not by the agent)
-- [ ] The full pre-commit hook passes
+- [x] The full pre-commit hook passes
 
 **Out of scope:**
 - Writing `ARTISTS`/`ALBUMARTISTS` (issue 20) or the release track id (issue 18)
 - Clearing a field when the Candidate leaves it blank
 - A setting to turn clearing off, or a "Removed" list on the review page
 - The tag editor module
+
+### Implementation (2026-12-18)
+
+`bears.core.tags.remove_leftover_tags`, called by Accept just before `write_tags`. The keep list
+for Bears' own fields is probed from what the easy interface writes for `_EASY_KEYS`, so a new
+written field is kept automatically. Tests: `tests/core/test_leftover_tags.py` (every format,
+APEv2, ID3v1, FLAC ID3, pictures, ReplayGain) and the Accept test in
+`tests/modules/importer/test_service.py`. Already covered by existing tests that now run through
+the new step: ReplayGain off (`test_replaygain_on_accept_http.py`), both Cover art modes
+(`covers/`), and the PID criterion
+(`test_reimport_of_a_file_without_the_library_tracks_release_track_id_changes_the_pid`).
+
+Known edge, by the "blank Candidate field keeps the file's value" rule: when the Candidate has no
+track (or disc) number, an ID3 `TRCK 2/12` or MP4 `trkn (2, 12)` keeps its total, since the total
+lives in the same tag as the number. Vorbis `TRACKTOTAL`/`DISCTOTAL` always go.

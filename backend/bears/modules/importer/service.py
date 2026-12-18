@@ -34,6 +34,7 @@ from bears.core.settings_store import get_setting
 from bears.core.tags import (
     TrackTags,
     UnsupportedTagFormatError,
+    remove_leftover_tags,
     replacement_pid_impact,
     write_tags,
 )
@@ -541,6 +542,8 @@ async def accept_pending(
     if collision is not None and not body.force:
         raise PidCollisionError(collision.message())
 
+    # Leftover tags go first, so a field the Candidate leaves blank keeps the file's value.
+    remove_leftover_tags(source_path)
     write_tags(source_path, target.tags)
     # Before the move, so the Navidrome scan Accept triggers sees the ReplayGain tags too.
     replaygain_warning = await _apply_replaygain(session, source_path)

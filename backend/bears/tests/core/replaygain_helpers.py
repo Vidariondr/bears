@@ -7,7 +7,7 @@ import mutagen
 from mutagen.id3 import ID3, TXXX
 from mutagen.mp4 import MP4, MP4FreeForm
 
-from bears.core.replaygain import MP4_FREEFORM_PREFIX as _MP4_PREFIX
+from bears.core.tags import MP4_FREEFORM_PREFIX as _MP4_PREFIX
 
 
 def replaygain_tags(path: Path) -> dict[str, str]:

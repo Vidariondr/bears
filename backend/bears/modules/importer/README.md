@@ -31,7 +31,9 @@ older than 7 days). `POST /pending/{id}/undo-reject` moves it back for review;
 `GET /api/importer/handled` lists Recently handled Incoming tracks (last 7 days).
 
 `accept` renders the target library path from the `library.layout_template` setting (see
-`bears.core.settings_router` / the frontend Settings page), writes tags, measures the track's
+`bears.core.settings_router` / the frontend Settings page), removes Leftover tags
+(`bears.core.tags.remove_leftover_tags`: everything but Bears' own fields, genre, lyrics,
+composer, ReplayGain and embedded pictures), writes tags, measures the track's
 loudness and writes its ReplayGain track gain/peak (`bears.core.replaygain`; skipped when the
 `library.replaygain` setting is `off`, and a failure only adds a warning to the response), and
 moves the file.

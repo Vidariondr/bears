@@ -50,6 +50,14 @@ steps, endpoints, the 409 / `force` collision rule, the Reject area and its 7-da
   PID verdict (changes / doesn't change / unknown), and Accept becomes **Replace anyway**.
 - On Accept, Bears asks Navidrome to rescan (best effort). It records the final tags and the
   library path, which **Recently handled** then shows.
+- **Leftover tags** (GLOSSARY.md): Accept first removes every tag the file arrived with except
+  the fields Bears writes, genre, lyrics (plain and synced), composer, ReplayGain and embedded
+  pictures (`bears.core.tags.remove_leftover_tags`), then writes the final tags. So download
+  comments and URLs, encoder names, BPM/key, copyright, other taggers' ids and stray
+  `ARTISTS` go, in every format, including an MP3's ID3v1 tag and APEv2 leftovers and a FLAC's
+  ID3 tag. A field the final tags leave blank keeps the file's value. Always on, and the review
+  page doesn't list what goes. The keep list for Bears' own fields is derived from what
+  `write_tags` writes, so a new written field is kept automatically.
 - **ReplayGain** (setting `library.replaygain`: `on` or `off`, default `on`): after writing the
   tags and before the move, Accept measures the track with ffmpeg's `ebur128` filter and writes
   ReplayGain 2.0 track gain and true peak (−18 LUFS reference, `bears.core.replaygain`),

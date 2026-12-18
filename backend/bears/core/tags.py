@@ -17,8 +17,13 @@ from typing import Any
 
 import mutagen
 from mutagen.aiff import AIFF
+from mutagen.apev2 import APENoHeaderError, APEv2
 from mutagen.easyid3 import EasyID3
 from mutagen.easymp4 import EasyMP4Tags
+from mutagen.flac import FLAC
+from mutagen.id3 import ID3
+from mutagen.mp3 import MP3
+from mutagen.mp4 import MP4, MP4Tags
 from mutagen.wave import WAVE
 
 from bears.config import settings
@@ -151,6 +156,132 @@ def write_tags(path: Path, tags: TrackTags) -> None:
     audio.save()
 
 
+# ReplayGain tag names, as every container spells them once upper-cased. bears.core.replaygain
+# writes them; Leftover-tag removal keeps them.
+REPLAYGAIN_TAGS = frozenset(
+    {
+        "REPLAYGAIN_TRACK_GAIN",
+        "REPLAYGAIN_TRACK_PEAK",
+        "REPLAYGAIN_ALBUM_GAIN",
+        "REPLAYGAIN_ALBUM_PEAK",
+        "R128_TRACK_GAIN",
+        "R128_ALBUM_GAIN",
+    }
+)
+# The MP4 freeform atom prefix for tags other taggers write, e.g. replaygain_track_gain.
+MP4_FREEFORM_PREFIX = "----:com.apple.iTunes:"
+
+# Besides what Bears writes, Accept keeps genre, composer, lyrics (plain and synced), ReplayGain
+# and embedded pictures, which the Cover art mode step owns (GLOSSARY.md, Leftover tag).
+_KEPT_ID3_FRAMES = {"TCON", "TCOM", "USLT", "SYLT", "APIC", "RVA2"}  # RVA2: ID3's ReplayGain
+_KEPT_MP4_KEYS = {"©gen", "gnre", "©wrt", "©lyr", "covr"}  # gnre: the legacy numeric genre
+_KEPT_VORBIS_KEYS = {
+    *_EASY_KEYS.values(),  # Vorbis comment keys are the easy keys
+    "genre",
+    "composer",
+    "lyrics",
+    "unsyncedlyrics",
+    "metadata_block_picture",
+    "coverart",
+    "coverartmime",
+    *(name.lower() for name in REPLAYGAIN_TAGS),
+}
+# APEv2 items (on an MP3) worth keeping; Bears' own fields aren't among them, since Bears writes
+# those to ID3 and a stale APEv2 copy would contradict it.
+_KEPT_APE_KEYS = {"genre", "composer", "lyrics", *(name.lower() for name in REPLAYGAIN_TAGS)}
+
+
+def _raw_keys_written(setters: Mapping[str, Any], empty_tags: Any) -> set[str]:
+    """The raw keys `write_tags` writes, found by writing each of `_EASY_KEYS` into an empty tag
+    object, so the keep list follows what Bears writes rather than copying it."""
+    for key in _EASY_KEYS.values():
+        setters[key](empty_tags, key, ["1"])
+    return set(empty_tags.keys())
+
+
+_KEPT_ID3_KEYS = _raw_keys_written(EasyID3.Set, ID3())
+_KEPT_MP4_EASY_KEYS = _raw_keys_written(EasyMP4Tags.Set, MP4Tags())
+
+
+def is_replaygain_id3_frame(frame: Any) -> bool:
+    """An ID3 TXXX frame holding a ReplayGain tag, in any spelling."""
+    return frame.FrameID == "TXXX" and frame.desc.upper() in REPLAYGAIN_TAGS
+
+
+def is_replaygain_mp4_key(key: str) -> bool:
+    """An MP4 freeform atom key holding a ReplayGain tag, in any spelling."""
+    name = key.removeprefix(MP4_FREEFORM_PREFIX)
+    return name != key and name.upper() in REPLAYGAIN_TAGS
+
+
+def _keeps_id3(key: str, frame: Any) -> bool:
+    return (
+        key in _KEPT_ID3_KEYS or frame.FrameID in _KEPT_ID3_FRAMES or is_replaygain_id3_frame(frame)
+    )
+
+
+def _keeps_mp4(key: str) -> bool:
+    return key in _KEPT_MP4_EASY_KEYS or key in _KEPT_MP4_KEYS or is_replaygain_mp4_key(key)
+
+
+def remove_leftover_tags(path: Path) -> None:
+    """Remove every Leftover tag (GLOSSARY.md): keep only the fields Bears writes (`TrackTags`,
+    with whatever values the file holds now), genre, lyrics, composer, ReplayGain and embedded
+    pictures. Tag blocks Bears never writes go too: an MP3's ID3v1 tag and the leftovers in its
+    APEv2 tag, a FLAC's ID3 tag.
+
+    Call it before `write_tags`, so a field the written `TrackTags` leaves as None keeps the
+    file's value. Every tag it removes is outside the fields `pid_impact` and
+    `replacement_pid_impact` model, so their verdicts already describe the cleared file.
+    Raises UnsupportedTagFormatError like `open_audio`."""
+    audio = open_audio(path, easy=False)
+    tags = audio.tags
+    if isinstance(tags, ID3):
+        for key, frame in list(tags.items()):
+            if not _keeps_id3(key, frame):
+                del tags[key]
+    elif isinstance(audio, MP4):
+        for key in list(tags or {}):
+            if not _keeps_mp4(key):
+                del tags[key]
+    elif tags is not None:
+        # Vorbis comments (FLAC, Ogg Vorbis, Opus): keys are case-insensitive. Iterating the
+        # comments themselves yields (key, value) pairs, hence keys().
+        for key in {key.lower() for key in tags.keys()}:  # noqa: SIM118
+            if key not in _KEPT_VORBIS_KEYS:
+                del tags[key]
+    if isinstance(audio, MP3):
+        if tags is not None:
+            audio.save(v1=0)  # v1=0 removes the ID3v1 tag
+        _remove_apev2_leftovers(path)
+    elif isinstance(audio, FLAC):
+        audio.save(deleteid3=True)
+    elif tags is not None:
+        audio.save()
+
+
+def _remove_apev2_leftovers(path: Path) -> None:
+    """An MP3's APEv2 tag isn't loaded by mutagen.File, but players and Navidrome may read it:
+    remove its Leftover tags (pictures stay), and the whole tag if nothing is left."""
+    try:
+        ape = APEv2(path)
+    except APENoHeaderError:
+        return
+    leftovers = [
+        key
+        for key in ape
+        if key.lower() not in _KEPT_APE_KEYS and not key.lower().startswith("cover art")
+    ]
+    if not leftovers:
+        return
+    for key in leftovers:
+        del ape[key]
+    if len(ape) == 0:
+        ape.delete(path)
+    else:
+        ape.save(path)
+
+
 # Navidrome PID expression field name -> TrackTags field. Navidrome's names are not the file's
 # tag names: its musicbrainz_trackid is the release track id, not the recording id Bears keeps in
 # TrackTags.musicbrainz_trackid (docs/navidrome-tags.md). Names Bears doesn't model (e.g.
@@ -244,8 +375,10 @@ def replacement_pid_impact(
     change that track's Navidrome PID?
 
     Unlike `pid_impact`, a field `proposed` leaves as None isn't untouched: it ends up with
-    whatever `source` holds, or absent, since `target`'s own tags don't survive the move. A
-    `source` whose tags can't be read counts as untagged (writing to it will fail anyway).
+    whatever `source` holds, or absent, since `target`'s own tags don't survive the move.
+    `remove_leftover_tags` keeps every field read here, so Accept clearing `source` first
+    doesn't change the verdict. A `source` whose tags can't be read counts as untagged
+    (writing to it will fail anyway).
     Raises UnsupportedTagFormatError if `target`'s tags can't be read.
     """
     current = read_tags(target)
