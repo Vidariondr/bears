@@ -53,10 +53,13 @@ def http_wire(request):
         return
     wire = Wire()
     http.set_transport(wire.transport)
+    # No waiting between calls unless a test asks for it (tests/core/test_outbound_pacing.py).
+    http.set_pacing(http.Pacing())
     try:
         yield wire
     finally:
         http.set_transport(None)
+        http.set_pacing(None)
     if wire.unanswered:
         pytest.fail(
             "the test tried to go online: "

@@ -19,6 +19,7 @@ from pathlib import Path
 import acoustid
 
 from bears.config import settings
+from bears.core import http
 from bears.core.metadata_apis import acoustid as acoustid_api
 from bears.core.metadata_apis import coverartarchive
 from bears.core.metadata_apis import deezer as deezer_api
@@ -65,7 +66,7 @@ class CandidateSource:
         except _StepReportFailed as exc:
             raise exc.__cause__ from None
         except Exception as exc:
-            logger.warning("%s search failed: %s", self.name, exc)
+            logger.warning("%s search failed: %s", self.name, http.describe_error(exc))
             return []
 
     async def identify(self, path: Path, on_step: StepCallback = no_step) -> list[TrackCandidate]:
@@ -74,7 +75,9 @@ class CandidateSource:
         except _StepReportFailed as exc:
             raise exc.__cause__ from None
         except Exception as exc:
-            logger.warning("%s identify failed for %s: %s", self.name, path, exc)
+            logger.warning(
+                "%s identify failed for %s: %s", self.name, path, http.describe_error(exc)
+            )
             return []
 
     async def _search(self, query: str, limit: int, on_step: StepCallback) -> list[TrackCandidate]:
@@ -228,7 +231,7 @@ class AcoustidSource(CandidateSource):
         try:
             response = await self._lookup_fingerprint(fingerprint, duration)
         except Exception as exc:
-            logger.warning("AcoustID lookup failed: %s", exc)
+            logger.warning("AcoustID lookup failed: %s", http.describe_error(exc))
             return []
 
         # AcoustID often scores a fingerprint with no linked recording highest; it names nothing.
@@ -256,7 +259,9 @@ class AcoustidSource(CandidateSource):
                     album = album or releases[0].get("title")
                     mb_albumid = releases[0].get("id")
             except Exception as exc:
-                logger.warning("MusicBrainz lookup failed for %s: %s", mb_trackid, exc)
+                logger.warning(
+                    "MusicBrainz lookup failed for %s: %s", mb_trackid, http.describe_error(exc)
+                )
 
         return [
             TrackCandidate(

@@ -10,7 +10,7 @@ retry or space its MusicBrainz calls. A timeout is logged with an empty message
 
 **Category:** bug
 
-**Status:** ready-for-agent
+**Status:** resolved (implemented 2026-12-18; manual check pending)
 
 Seen 2026-12-17, manual test environment, commit `dbdcad4`. Three cover searches in a row,
 2 s apart: "Sine Collective Test Tones" failed, "Nine Inch Nails The Slip" failed with 503,
@@ -18,9 +18,9 @@ Seen 2026-12-17, manual test environment, commit `dbdcad4`. Three cover searches
 MusicBrainz release search from inside the container returned 24 releases in 0.7 s. The matcher's
 MusicBrainz calls hit the same limit (a `503` on a recording search was logged the same session).
 
-- [ ] Cover search survives a single MusicBrainz 503 or timeout (retry with backoff, or a shared
+- [x] Cover search survives a single MusicBrainz 503 or timeout (retry with backoff, or a shared
       rate limit for all MusicBrainz calls)
-- [ ] Failures are logged with the exception type, so a timeout isn't a blank line
+- [x] Failures are logged with the exception type, so a timeout isn't a blank line
 
 ## Comments
 
@@ -115,14 +115,14 @@ Art Archive just now"), and the log line is blank for a timeout.
 - The four failure log call sites in the importer (Candidate sources, cover search).
 
 **Acceptance criteria:**
-- [ ] Tests (fake clock or short real intervals) show that N back-to-back calls to one source
+- [x] Tests (fake clock or short real intervals) show that N back-to-back calls to one source
       are spaced per its limit, and that limits are per source (a Deezer call doesn't wait for
       MusicBrainz)
-- [ ] A user-triggered call queued behind background calls goes first; one that can't get a
+- [x] A user-triggered call queued behind background calls goes first; one that can't get a
       slot within ~5 s fails as a normal failure
-- [ ] A 503 then 200 succeeds (one retry); a 503 twice fails; `Retry-After` is honoured within
+- [x] A 503 then 200 succeeds (one retry); a 503 twice fails; `Retry-After` is honoured within
       the cap; a 404 isn't retried
-- [ ] A timeout in cover search logs a line containing `Timeout`
+- [x] A timeout in cover search logs a line containing `Timeout`
 - [ ] Manual check via `/manual-test`, not by the agent: three cover searches in a row all
       return Cover Art Archive results (or a real "no covers"), not "Couldn't search"
 - [ ] The full pre-commit hook passes
@@ -132,3 +132,9 @@ Art Archive just now"), and the log line is blank for a timeout.
 - Wire tests for every client beyond what the limiter/retry tests need (issue 21)
 - Changing the user-facing error wording (housekeeping 02)
 - Rate-limiting image downloads
+
+> *Implemented 2026-12-18.* The limiter and retry live in `bears.core.http` (`Pacing`,
+> `DEFAULT_PACING`, `user_waiting()`, `describe_error`); every client made by `http.client()` for
+> a paced service goes through them, so no client function changed. The review page's manual
+> search and cover search run inside `user_waiting()`. Tests: `tests/core/test_outbound_pacing.py`
+> (the test fixture turns pacing off unless a test sets it, so the suite stays fast).

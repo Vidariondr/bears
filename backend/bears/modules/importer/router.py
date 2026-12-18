@@ -8,6 +8,7 @@ from fastapi.responses import FileResponse, Response
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from bears.config import settings
+from bears.core import http
 from bears.core.covers import MAX_COVER_BYTES, find_front_cover
 from bears.core.db import get_session
 from bears.core.library_layout import UnusableLayoutError
@@ -139,7 +140,8 @@ async def accept_pending(
 async def search_pending(
     pending_id: str, body: SearchRequest, session: AsyncSession = Depends(get_session)
 ) -> PendingImportOut:
-    result = await service.search_candidates(session, pending_id, body.query)
+    with http.user_waiting():
+        result = await service.search_candidates(session, pending_id, body.query)
     if result is None:
         raise HTTPException(status_code=404, detail="Incoming track not found")
     return result
@@ -259,7 +261,8 @@ async def get_folder_cover(
 async def search_covers(q: str) -> CoverSearchOut:
     """Album covers from every cover search source; the ones that failed are named in `failed`
     rather than failing the search."""
-    return await cover_search.cover_search(q)
+    with http.user_waiting():
+        return await cover_search.cover_search(q)
 
 
 @router.put("/pending/{pending_id}/chosen-cover")

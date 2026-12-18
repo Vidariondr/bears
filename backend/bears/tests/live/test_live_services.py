@@ -3,8 +3,6 @@ with the request its recording came from (`fixtures/http/*/README.md`), and chec
 still has every field Bears reads (`service_shapes.SHAPES`). Never in the pre-commit hook (rate
 limits, flakiness, offline commits). A test skips without network or without the key it needs."""
 
-import asyncio
-import time
 from collections.abc import Awaitable, Callable
 from typing import Any
 
@@ -19,20 +17,6 @@ from bears.tests.service_shapes import SHAPES, missing_fields
 
 pytestmark = pytest.mark.live
 
-_last_musicbrainz_call = 0.0
-
-
-async def _spaced_for_musicbrainz(call: Awaitable[dict]) -> dict:
-    # MusicBrainz allows about one request a second.
-    global _last_musicbrainz_call
-    wait = _last_musicbrainz_call + 1.1 - time.monotonic()
-    if wait > 0:
-        await asyncio.sleep(wait)
-    try:
-        return await call
-    finally:
-        _last_musicbrainz_call = time.monotonic()
-
 
 def _acoustid_lookup() -> Awaitable[dict]:
     if not settings.acoustid_api_key:
@@ -46,33 +30,28 @@ CALLS: dict[str, Callable[[], Awaitable[dict]]] = {
     "itunes/search_album": lambda: itunes.search("Pixies Doolittle", "album"),
     "deezer/search_track": lambda: deezer.search_track("Pixies Wave of Mutilation"),
     "deezer/search_album": lambda: deezer.search_album("Pixies Doolittle"),
-    "musicbrainz/search_recordings": lambda: _spaced_for_musicbrainz(
-        musicbrainz.search_recordings("Pixies Wave of Mutilation", 10)
+    "musicbrainz/search_recordings": lambda: musicbrainz.search_recordings(
+        "Pixies Wave of Mutilation", 10
     ),
-    "musicbrainz/search_releases": lambda: _spaced_for_musicbrainz(
-        musicbrainz.search_releases("Pixies Doolittle", 24)
-    ),
-    "musicbrainz/lookup_recording": lambda: _spaced_for_musicbrainz(
-        musicbrainz.lookup_recording("30f3f33e-8d0c-4e69-8539-cbd701d18f28")
+    "musicbrainz/search_releases": lambda: musicbrainz.search_releases("Pixies Doolittle", 24),
+    "musicbrainz/lookup_recording": lambda: musicbrainz.lookup_recording(
+        "30f3f33e-8d0c-4e69-8539-cbd701d18f28"
     ),
     "acoustid/lookup": _acoustid_lookup,
 }
 
 
 async def _online(make_call: Callable[[], Awaitable[Any]]) -> Any:
-    for attempt in (1, 2):
-        try:
-            return await make_call()
-        except httpx.TransportError as exc:
-            pytest.skip(f"no network: {type(exc).__name__}")
-        except httpx.HTTPStatusError as exc:
-            # Rate limited or briefly down says nothing about the reply's shape (MusicBrainz
-            # answers 503 when busy; issue 16): one more try after a pause, then skip.
-            if exc.response.status_code not in (429, 503):
-                raise
-            if attempt == 2:
-                pytest.skip(f"{exc.request.url.host} busy: {exc.response.status_code}")
-            await asyncio.sleep(3)
+    try:
+        return await make_call()
+    except httpx.TransportError as exc:
+        pytest.skip(f"no network: {type(exc).__name__}")
+    except httpx.HTTPStatusError as exc:
+        # Rate limited or briefly down says nothing about the reply's shape (MusicBrainz
+        # answers 503 when busy). `bears.core.http` already paces calls and retried once.
+        if exc.response.status_code not in (429, 503):
+            raise
+        pytest.skip(f"{exc.request.url.host} busy: {exc.response.status_code}")
 
 
 def test_every_recording_has_a_live_call():

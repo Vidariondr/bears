@@ -14,6 +14,7 @@ import asyncio
 import logging
 from collections.abc import Awaitable, Callable, Sequence
 
+from bears.core import http
 from bears.core.metadata_apis import coverartarchive
 from bears.core.metadata_apis import deezer as deezer_api
 from bears.core.metadata_apis import itunes as itunes_api
@@ -134,7 +135,7 @@ async def cover_search(query: str, limit: int = RESULTS_PER_SOURCE) -> CoverSear
     failed: list[str] = []
     for source, answer in zip(sources, answers, strict=True):
         if isinstance(answer, BaseException):
-            logger.warning("%s cover search failed: %s", source.name, answer)
+            logger.warning("%s cover search failed: %s", source.name, http.describe_error(answer))
             failed.append(source.name)
         else:
             results.extend(answer)

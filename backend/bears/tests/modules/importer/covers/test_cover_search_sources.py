@@ -5,10 +5,14 @@ The mapping tests answer through the real client functions with recorded real re
 (`tests/fixtures/http/`, via `http_wire`); hand-built replies remain only for what the recordings
 don't show, and say so."""
 
+import httpx
+
 from bears.modules.importer.cover_search import (
     CoverArtArchiveCoverSearch,
     DeezerCoverSearch,
     ItunesCoverSearch,
+    cover_search,
+    set_cover_search_sources,
 )
 from bears.tests.http_wire import recorded
 
@@ -110,3 +114,17 @@ async def test_results_are_capped_at_the_limit(http_wire):
         "Doolittle",
         "Doolittle 25: B-Sides, Peel Sessions And Demos",
     ]
+
+
+async def test_a_timed_out_source_is_logged_by_its_error_type(http_wire, caplog):
+    # httpx timeouts have an empty message, which used to leave a blank log line.
+    def _time_out(request: httpx.Request) -> httpx.Response:
+        raise httpx.ReadTimeout("", request=request)
+
+    http_wire.respond(_time_out)
+    set_cover_search_sources((CoverArtArchiveCoverSearch(),))
+
+    answer = await cover_search("Nine Inch Nails The Slip")
+
+    assert answer.failed == ["Cover Art Archive"]
+    assert "Cover Art Archive cover search failed: ReadTimeout" in caplog.text
