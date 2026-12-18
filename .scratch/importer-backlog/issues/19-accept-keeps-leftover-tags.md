@@ -10,7 +10,7 @@ it came. In Navidrome the accepted track then shows the comment the download sit
 
 **Category:** bug
 
-**Status:** resolved (implemented 2026-12-18; manual check pending)
+**Status:** resolved (implemented 2026-12-18, manual check passed)
 
 Seen 2026-12-17, manual test environment, commit `d9e137c`. Tags (besides the modelled ones) in
 the seeded recordings, read with mutagen from `.manual-env/cache/`:
@@ -148,7 +148,7 @@ is written, as today.
 - [x] An MP3 with an APEv2 tag carrying a comment has no APEv2 comment after Accept
 - [x] Replacing a library track whose file has a PID priority field the accepted file won't
       have is reported as changing the PID
-- [ ] Manual-test seeded track D (Komiku) shows no "URL: http://freemusicarchive…" comment in
+- [x] Manual-test seeded track D (Komiku) shows no "URL: http://freemusicarchive…" comment in
       Navidrome after Accept (verified by `/manual-test`, not by the agent)
 - [x] The full pre-commit hook passes
 
