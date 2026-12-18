@@ -94,6 +94,11 @@ So a Bears Replace, which writes to the library file's own path, keeps every tra
 ratings and playlist entries whatever the tags do; only an album PID change shows, as above
 (`LibraryCollision` in the importer turns that into the Replace warning).
 
+Navidrome's file watcher (on by default) scans a changed library file within about a minute,
+without `--rescan`. A library file left broken or half-changed for a while is therefore
+something Navidrome sees: a file overwritten with junk kept its id and favorite but showed as
+"01 - Pure Tone" under [Unknown Album] until a Replace restored it (issue 25's manual test).
+
 That's retags and one move, not the retag + move case below. Check a new claim before
 relying on it: `scripts/manual-env navidrome` prints each track's id and PID, each album's id,
 the starred albums, the favorites and the playlist; make the change, then `scripts/manual-env navidrome --rescan` and compare. Check

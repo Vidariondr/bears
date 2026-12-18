@@ -32,11 +32,8 @@ see `docs/navidrome-pid.md` for why.
 
 ## Tests
 
-```sh
-uv run pytest
-cd frontend && pnpm lint && pnpm build && pnpm test   # oxlint, TS type-check, Vitest (pure logic)
-scripts/smoke-check         # headless browser check of the built frontend
-```
+The commands are in CLAUDE.md's "Testing" section; `.githooks/pre-commit` runs them all on
+commit (`git config core.hooksPath .githooks` to enable it).
 
 ## Before opening a PR
 

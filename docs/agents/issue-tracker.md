@@ -28,6 +28,14 @@ Issues and specs for this repo live as markdown files in `.scratch/`.
   and settle any conflict in the brief, especially among time limits, retries and fallbacks.
   Issue 16 asked for both "survives a timeout" (retry once) and "gives up after ~5 s", which a
   10 s client timeout can't both meet; the implementer picked one and review flagged the other
+- A brief whose behaviour depends on a measurement the implementer still has to make lists its
+  expected outcomes and says what to do when the result fits none of them. Each sighting it
+  cites as evidence gets its cause confirmed one by one. Issue 25's two outcomes for the album
+  ("keeps its id" / "new id, stars lost") both missed: the album got a new id and its star
+  moved with it. And issue 18's sighting, filed as the same bug, had another cause (issue 32)
+- A brief names the behaviour to test, not the test's place. Issue 25 asked for frontend tests
+  of the warning text, which meant a second copy of backend strings; review undid it by
+  having the backend send the text
 
 ## When a skill says "publish to the issue tracker"
 
