@@ -32,6 +32,12 @@ An outside service that proposes Candidates, either from a text search ("artist 
 identifying the audio of a file. iTunes, Deezer, MusicBrainz and AcoustID are Candidate sources.
 _Avoid_: provider, metadata API, matcher
 
+**Separate artists**:
+The individual artists a track (or album) is credited to, each its own artist in Navidrome with
+its own page: "Calvin Harris" and "Rihanna" for a track whose Artist reads "Calvin Harris feat.
+Rihanna". Without them, Navidrome splits the Artist string by its own rules.
+_Avoid_: artists list, multi-artist, ARTISTS tag
+
 **Leftover tag**:
 A tag an Incoming track arrived with that Bears neither writes nor keeps (a download site's
 comment or URL, an encoder name, another tagger's ids). Accept removes leftover tags; it keeps
