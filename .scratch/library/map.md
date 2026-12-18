@@ -52,13 +52,16 @@ importer using the Library to show which album an Incoming track fits.
   core requests table, and the file is reviewed in the importer as a Replacement Candidate that
   keeps the track's tags.
 
+- [Library screens](issues/06-library-screens.md): one filterable album table (artist is a
+  filter, album expands in place with Missing tracks as greyed rows); a track opens a modal with
+  editable tags; the preview player is a small floating window with volume.
+
 ## Not yet specified
 
 - How rescans are triggered for outside changes (Navidrome watches its folder and also scans on
   a schedule; Bears needs its own: watcher, periodic, on-demand, mtime-based incremental).
 - A user-started "Link all albums" job that links only unambiguous albums; depends on how often
   an exact tracklist match still picks the wrong reissue.
-- Bulk editing beyond a single album (artist-wide renames), if wanted at all.
 
 ## Out of scope
 
