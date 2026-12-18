@@ -13,7 +13,7 @@ path, so with the wrong song selected, Replace and the PID-impact warning are ne
 
 **Category:** bug
 
-**Status:** resolved (implemented 2026-12-18)
+**Status:** resolved (implemented 2026-12-18, manual check passed)
 
 Seen 2026-12-17, manual test environment, commit `dbdcad4`, real Candidate sources. Candidates
 for `The Oscillators - Pure Tone.mp3`: `itunes 'Pure Wave Motion' 0.5`,
@@ -114,7 +114,7 @@ warning are never offered.
 - [x] A file with only a title tag (no artist) ranks as today
 - [x] The Incoming list shows the file's own title/artist, and an untagged file its filename;
       choosing another Candidate doesn't rename the row
-- [ ] Manual check via `/manual-test`, not by the agent: "The Oscillators – Pure Tone" is listed
+- [x] Manual check via `/manual-test`, not by the agent: "The Oscillators – Pure Tone" is listed
       as "Pure Tone" and its review offers Replace with the PID-impact warning
 - [x] The full pre-commit hook passes
 

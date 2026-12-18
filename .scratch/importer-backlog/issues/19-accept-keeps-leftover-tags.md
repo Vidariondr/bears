@@ -69,6 +69,13 @@ Decisions (grilled with the maintainer):
   won't counts as edited.
 - New glossary term: **Leftover tag**.
 
+> *From manual testing (issue 15, commit `76bccac`), regression case "Download leftovers are
+> cleared on Accept", step: Accept D (Komiku – Le Grand Village); expected: no download-URL
+> comment in Navidrome, and Bears' tags, cover and ReplayGain still there. Still seen (this
+> issue isn't fixed yet). User's note:*
+> "it does have replaygain and cover, but the URL is still there, but I'm pretty sure issue 19
+> isn't done yet"
+
 ## Agent Brief
 
 **Category:** bug

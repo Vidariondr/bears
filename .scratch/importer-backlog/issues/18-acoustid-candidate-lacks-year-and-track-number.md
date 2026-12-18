@@ -72,6 +72,15 @@ Issue 20 takes album artist and Separate artists from the Release chosen here.
 > Candidate (`TrackCandidate`) and have the sources set it; Accept's `TrackTags.from_mapping`
 > then writes it with no further change.
 
+> *From manual testing (issue 15, commit `76bccac`), regression cases "Identified track gets
+> year and track number" (E and C; expected: the AcoustID Candidate proposes the release's year
+> and track number) and "Mis-tagged title is corrected on Accept" (C; note which MusicBrainz
+> release is offered). Still seen (this issue isn't fixed yet). User's notes:*
+> "It shows blank for track and year, but I think it's because it's the same as the one in the
+> file? Not intuitive"
+> "I don't know which one MB provides since Proposed doesn't have year."
+> The display side ("—" for a value Accept keeps) is issue 30.
+
 ## Agent Brief
 
 **Category:** bug

@@ -32,3 +32,10 @@ Questions for triage:
 
 - [ ] The disc number can be set by hand before Accept, and Accept writes it
 - [ ] The PID-impact regression case can be followed as written
+
+> *From manual testing (issue 15, commit `76bccac`), regression cases "PID-impact warning
+> protects the seeded favorite" (open The Oscillators – Pure Tone, set its disc number to 2 by
+> hand, Replace) and "Disc number can be set by hand". Still seen (this issue isn't fixed yet).
+> User's notes:*
+> "can't set disc number by hand. There is an issue for that already"
+> "the issue isn't done, so there isn't a disc field"
