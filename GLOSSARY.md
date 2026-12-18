@@ -57,8 +57,9 @@ A complete proposed set of tags for one file, from one source, with a confidence
 _Avoid_: match, suggestion, proposal
 
 **Candidate source**:
-An outside service that proposes Candidates, either from a text search ("artist title") or by
-identifying the audio of a file. iTunes, Deezer, MusicBrainz and AcoustID are Candidate sources.
+Something that proposes Candidates: an outside service, from a text search ("artist title") or
+by identifying the audio of a file, or the Library itself. iTunes, Deezer, MusicBrainz, AcoustID
+and the Library are Candidate sources.
 _Avoid_: provider, metadata API, matcher
 
 **Separate artists**:
@@ -80,8 +81,16 @@ per Release, and everything a Candidate proposes about the album comes from its 
 _Avoid_: edition, version, pressing
 
 **Existing album**:
-An album already in the library that a Candidate would add a track to.
+An album already in the Library that a Candidate's own album is: accepting the Candidate adds
+the track to it as is.
 _Avoid_: album fit, matching album
+
+**Library Candidate**:
+A Candidate for putting an Incoming track into a Library album whose Release has the same
+recording, though the track arrived from another Release (a single, a compilation). It takes
+the album's own album tags, so the track joins that album rather than starting a new one. It
+either fills a Missing track or duplicates a track the album already has.
+_Avoid_: library match, fit candidate, album suggestion
 
 ### Loudness
 

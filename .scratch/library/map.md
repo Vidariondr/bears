@@ -42,12 +42,15 @@ importer using the Library to show which album an Incoming track fits.
   taken from `musicbrainz_albumid` when the files have it (tags win); linked by hand on demand
   (MusicBrainz/Deezer), never in the background; "Write Release to files" is a separate edit.
 
+- [When an Incoming track fits an album](issues/03-incoming-fit.md): Existing album becomes
+  Library-based (PID grouping); a recording on a linked album's Release adds a Library
+  Candidate (fills a Missing track, or a duplicate) sorted on top, album fields copied from the
+  album's files; needs stable Candidate ids first.
+
 ## Not yet specified
 
 - How rescans are triggered for outside changes (Navidrome watches its folder and also scans on
   a schedule; Bears needs its own: watcher, periodic, on-demand, mtime-based incremental).
-- How the importer's current folder-based Existing album badge gives way to Library-based fit
-  (once "When an Incoming track fits an album" is resolved).
 - A user-started "Link all albums" job that links only unambiguous albums; depends on how often
   an exact tracklist match still picks the wrong reissue.
 - Bulk editing beyond a single album (artist-wide renames), if wanted at all.
