@@ -30,6 +30,10 @@ importer using the Library to show which album an Incoming track fits.
 
 ## Decisions so far
 
+- [Which Candidate sources return a Release's full tracklist](issues/01-release-tracklist-sources.md):
+  MusicBrainz does tracklists and track-to-every-Release; Deezer and iTunes give tracklists but
+  map a track to one album only; iTunes has no ISRCs.
+
 - [Edit safety in the Library](issues/04-edit-safety.md): path-changing edits retag, wait for a
   Navidrome scan, then move; album-wide edits all-or-nothing with rollback; prompt only when the
   PID changes; every edit recorded with Undo.
