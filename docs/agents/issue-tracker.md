@@ -15,6 +15,9 @@ Issues and specs for this repo live as markdown files in `.scratch/`.
   ownership, response shape), check it while writing the issue (`docker image inspect`, one
   request) and quote the evidence in the issue. Issue 13 assumed Navidrome and slskd would run
   fine under `user:`; both run as root by default and crashed on first start
+- The same goes for the repo's own material an issue names (a test case, a command, a file, a
+  function): open it while writing the issue and quote what it says. Issue 28 said a regression
+  case used `ffprobe`; that was a different case, caught only at triage
 - Before marking an issue `ready-for-agent`, read its acceptance criteria against each other
   and settle any conflict in the brief, especially among time limits, retries and fallbacks.
   Issue 16 asked for both "survives a timeout" (retry once) and "gives up after ~5 s", which a

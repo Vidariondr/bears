@@ -40,6 +40,10 @@ setting or clearing tags for a case stays ad hoc.
 > `TrackTags` has no ReplayGain fields. The maintainer chose to have the command print ReplayGain
 > tags too, so that case can use it.
 
+> *From the retro on issue 28 (2026-12-18):* Navidrome's track info shows ReplayGain, so the
+> ReplayGain case now checks it there, which fits the `/manual-test` rule that users read tags in
+> Navidrome. The command stays for the agent's look-first step.
+
 ## Agent Brief
 
 **Category:** enhancement
