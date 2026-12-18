@@ -10,7 +10,7 @@ MusicBrainz is busy" falls back to `ffprobe`, whose tag names differ per format.
 
 **Category:** enhancement
 
-**Status:** ready-for-agent
+**Status:** resolved (implemented 2026-12-18)
 
 From the retro on issue 22 (2026-12-18).
 
@@ -19,9 +19,9 @@ Proposal: `scripts/manual-env tags FILE` prints `bears.core.tags.read_tags(FILE)
 from the host needs `nix develop -c env PYTHONPATH=backend uv run python` (CLAUDE.md). Read-only:
 setting or clearing tags for a case stays ad hoc.
 
-- [ ] `scripts/manual-env tags FILE` prints every `TrackTags` field of the file, set or not
-- [ ] An unreadable file (WAV, not audio) gives a one-line error, not a traceback
-- [ ] `scripts/manual-env help` lists it; the regression case using `ffprobe` in
+- [x] `scripts/manual-env tags FILE` prints every `TrackTags` field of the file, set or not
+- [x] An unreadable file (WAV, not audio) gives a one-line error, not a traceback
+- [x] `scripts/manual-env help` lists it; the regression case using `ffprobe` in
       `docs/manual-test-cases.md` uses it instead
 
 ## Comments
@@ -79,15 +79,15 @@ The `/manual-test` skill tells the agent to check files on disk with `bears.core
   `scripts/manual-env` dispatch and `usage()`.
 
 **Acceptance criteria:**
-- [ ] On a seeded library track, `scripts/manual-env tags FILE` prints every `TrackTags` field,
+- [x] On a seeded library track, `scripts/manual-env tags FILE` prints every `TrackTags` field,
       set or not, then a line saying there are no ReplayGain tags
-- [ ] On a file after `write_track_gain`, it prints `REPLAYGAIN_TRACK_GAIN` and
+- [x] On a file after `write_track_gain`, it prints `REPLAYGAIN_TRACK_GAIN` and
       `REPLAYGAIN_TRACK_PEAK` with their values, for mp3, flac and m4a at least
-- [ ] A WAV, a non-audio file and a missing path each give a one-line error and a non-zero exit
-- [ ] `scripts/manual-env help` lists it; the ReplayGain regression case in
+- [x] A WAV, a non-audio file and a missing path each give a one-line error and a non-zero exit
+- [x] `scripts/manual-env help` lists it; the ReplayGain regression case in
       `docs/manual-test-cases.md` uses it instead of `ffprobe`; the `/manual-test` skill's
       look-first step points to it instead of running `read_tags` by hand
-- [ ] Nothing in the repo refers to `.manual-env/rtid`
+- [x] Nothing in the repo refers to `.manual-env/rtid`
 
 **Out of scope:**
 - Setting or clearing tags (stays ad hoc per case)

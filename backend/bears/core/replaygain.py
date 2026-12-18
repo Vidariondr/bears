@@ -141,6 +141,31 @@ def write_track_gain(path: Path, gain: TrackGain) -> None:
         _remove_from_apev2(path)
 
 
+def read_replaygain(path: Path) -> dict[str, str]:
+    """Every ReplayGain/R128 tag the file holds (`REPLAYGAIN_TAGS`, any spelling), by upper-cased
+    name, as text. An mp3's APEv2 tag isn't read. Raises UnsupportedTagFormatError like
+    `open_audio`."""
+    audio = open_audio(path, easy=False)
+    tags = audio.tags
+    found: dict[str, str] = {}
+    if tags is None:
+        return found
+    if isinstance(tags, ID3):
+        for frame in tags.getall("TXXX"):
+            if is_replaygain_id3_frame(frame):
+                found[frame.desc.upper()] = str(frame.text[0])
+    elif isinstance(audio, MP4):
+        for key, values in tags.items():
+            if is_replaygain_mp4_key(key):
+                found[key.removeprefix(MP4_FREEFORM_PREFIX).upper()] = bytes(values[0]).decode()
+    else:
+        # Vorbis comments: iterating them yields (key, value) pairs.
+        for key, value in tags:
+            if key.upper() in REPLAYGAIN_TAGS:
+                found[key.upper()] = value
+    return found
+
+
 def _remove_from_apev2(path: Path) -> None:
     """Some taggers put ReplayGain in an mp3's APEv2 tag, which mutagen.File doesn't load and
     players may still read: remove those items, and the whole APEv2 tag if nothing else is left."""

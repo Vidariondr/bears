@@ -8,6 +8,7 @@ from bears.core.replaygain import (
     LoudnessMeasurementError,
     TrackGain,
     measure_track_gain,
+    read_replaygain,
     write_track_gain,
 )
 from bears.core.tags import TrackTags, UnsupportedTagFormatError, read_tags, write_tags
@@ -132,3 +133,35 @@ def test_other_items_in_an_mp3s_apev2_tag_are_kept(tone_file):
 def test_a_file_without_tag_support_is_refused(tone_file):
     with pytest.raises(UnsupportedTagFormatError):
         write_track_gain(tone_file("wav"), TrackGain(gain_db=2.0, peak=0.5))
+
+
+@pytest.mark.parametrize("ext", ["mp3", "flac", "m4a", "ogg", "opus"])
+def test_read_replaygain_reads_back_what_was_written(tone_file, ext):
+    path = tone_file(ext)
+    write_track_gain(path, TrackGain(gain_db=-6.5234, peak=0.98855312))
+
+    assert read_replaygain(path) == replaygain_tags(path)
+    assert read_replaygain(path)["REPLAYGAIN_TRACK_GAIN"] == "-6.52 dB"
+
+
+@pytest.mark.parametrize("ext", ["mp3", "flac", "m4a", "opus"])
+def test_read_replaygain_reads_another_taggers_spelling(tone_file, ext):
+    path = tone_file(ext)
+    plant(path, {"replaygain_album_gain": "-1.00 dB"})
+
+    assert read_replaygain(path) == {"REPLAYGAIN_ALBUM_GAIN": "-1.00 dB"}
+
+
+@pytest.mark.parametrize("ext", ["mp3", "flac", "m4a"])
+def test_read_replaygain_ignores_other_tags(tone_file, ext):
+    path = tone_file(ext)
+    assert read_replaygain(path) == {}
+
+    write_tags(path, TrackTags(title="Wave of Mutilation", artist="Pixies"))
+
+    assert read_replaygain(path) == {}
+
+
+def test_read_replaygain_refuses_a_file_without_tag_support(tone_file):
+    with pytest.raises(UnsupportedTagFormatError):
+        read_replaygain(tone_file("wav"))
