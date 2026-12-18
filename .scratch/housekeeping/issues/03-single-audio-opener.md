@@ -4,7 +4,7 @@
 
 **Blocked by:** None (can start immediately)
 
-**Status:** ready-for-agent
+**Status:** resolved
 
-- [ ] `core/covers.py` has no `_open`; it calls `core.tags.open_audio`
-- [ ] Cover behaviour unchanged (existing cover tests pass untouched)
+- [x] `core/covers.py` has no `_open`; it calls `core.tags.open_audio`
+- [x] Cover behaviour unchanged (existing cover tests pass untouched)

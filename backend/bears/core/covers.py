@@ -23,17 +23,14 @@ from pathlib import Path
 from typing import Any
 
 import httpx
-import mutagen
-from mutagen.aiff import AIFF
 from mutagen.flac import FLAC, Picture
 from mutagen.id3 import APIC, ID3, PictureType
 from mutagen.mp3 import MP3
 from mutagen.mp4 import MP4, MP4Cover
 from mutagen.ogg import OggFileType
-from mutagen.wave import WAVE
 
 from bears.core.files import atomic_write_bytes
-from bears.core.tags import UnsupportedTagFormatError
+from bears.core.tags import UnsupportedTagFormatError, open_audio
 
 logger = logging.getLogger(__name__)
 
@@ -82,16 +79,12 @@ def _sniff(data: bytes, declared_mime: str | None) -> CoverImage:
         return CoverImage(data, declared_mime or "application/octet-stream")
 
 
-def _open(path: Path) -> Any:
-    try:
-        audio = mutagen.File(path)
-    except Exception as exc:
-        raise UnsupportedTagFormatError(f"cannot read audio file {path}: {exc}") from exc
-    if audio is None:
-        raise UnsupportedTagFormatError(f"unsupported or unreadable audio file: {path}")
-    if isinstance(audio, (WAVE, AIFF)) or not isinstance(audio, (MP3, FLAC, MP4, OggFileType)):
+def _picture_capable(audio: Any) -> Any:
+    """Narrow an `open_audio(path, easy=False)` result to the containers whose pictures Bears
+    handles, giving it an empty tag block if it has none yet."""
+    if not isinstance(audio, (MP3, FLAC, MP4, OggFileType)):
         raise UnsupportedTagFormatError(
-            f"{type(audio).__name__} files have no supported picture interface: {path}"
+            f"{type(audio).__name__} files have no supported picture interface: {audio.filename}"
         )
     if audio.tags is None:
         audio.add_tags()
@@ -131,7 +124,7 @@ def _vorbis_pictures(audio: Any) -> list[Picture]:
 
 def read_front_cover(path: Path) -> CoverImage | None:
     """The file's Embedded cover, or None when it has none."""
-    audio = _open(path)
+    audio = _picture_capable(open_audio(path, easy=False))
     if isinstance(audio, MP4):
         covers = audio.tags.get("covr") or []
         if not covers:
@@ -160,7 +153,7 @@ def find_front_cover(path: Path) -> CoverImage | None:
 def write_front_cover(path: Path, image: CoverImage) -> None:
     """Make `image` the file's front cover, replacing only the picture `read_front_cover` reads
     as the front cover (see `_without_front`)."""
-    audio = _open(path)
+    audio = _picture_capable(open_audio(path, easy=False))
     if isinstance(audio, MP4):
         imageformat = MP4Cover.FORMAT_PNG if image.mime == "image/png" else MP4Cover.FORMAT_JPEG
         rest = list(audio.tags.get("covr") or [])[1:]
@@ -210,7 +203,7 @@ def has_pictures(path: Path) -> bool:
     i.e. whether `clear_pictures` would lose any art. A format that can't hold pictures (WAV/AIFF)
     has none."""
     try:
-        audio = _open(path)
+        audio = _picture_capable(open_audio(path, easy=False))
     except UnsupportedTagFormatError:
         return False
     if isinstance(audio, MP4):
@@ -224,7 +217,7 @@ def has_pictures(path: Path) -> bool:
 
 def clear_pictures(path: Path) -> None:
     """Remove every embedded picture: front and back covers, booklet scans, everything."""
-    audio = _open(path)
+    audio = _picture_capable(open_audio(path, easy=False))
     if isinstance(audio, MP4):
         audio.tags.pop("covr", None)
     elif isinstance(audio, MP3):
