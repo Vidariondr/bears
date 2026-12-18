@@ -28,17 +28,27 @@ def sanitize_component(value: str) -> str:
     return value or "_"
 
 
+class UnusableLayoutError(ValueError):
+    """The layout template can't place a track: it doesn't render (unknown field, stray brace)
+    or the rendered path would land outside `library_dir` (a template like `../x`). The message
+    is technical, for the log."""
+
+
 def render_library_path(library_dir: Path, template: str, tags: dict[str, Any]) -> Path:
     safe_tags = {
         key: sanitize_component(value) if isinstance(value, str) else value
         for key, value in tags.items()
     }
-    rendered = template.format(**safe_tags)
+    try:
+        rendered = template.format(**safe_tags)
+    except (KeyError, IndexError, ValueError, AttributeError) as exc:
+        reason = f"layout template {template!r} doesn't render: {exc!r}"  # exc-text-ok: for logs
+        raise UnusableLayoutError(reason) from exc
 
     library_dir_resolved = library_dir.resolve()
     resolved = (library_dir_resolved / rendered).resolve()
     if not resolved.is_relative_to(library_dir_resolved):
-        raise ValueError(
+        raise UnusableLayoutError(
             f"rendered library path {resolved} escapes library_dir {library_dir_resolved}"
         )
     return resolved

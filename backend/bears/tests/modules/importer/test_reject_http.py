@@ -89,6 +89,7 @@ async def test_undo_is_refused_when_the_rejected_file_is_gone(client):
     resp = await client.post("/api/importer/pending/p1/undo-reject")
 
     assert resp.status_code == 409
+    _assert_plain(resp.json()["detail"])
     assert (await client.get("/api/importer/pending/p1")).json()["status"] == "rejected"
 
 
@@ -107,6 +108,7 @@ async def test_reject_is_refused_unless_the_track_awaits_review_or_errored(clien
     resp = await client.post("/api/importer/pending/p1/reject")
 
     assert resp.status_code == 409
+    _assert_plain(resp.json()["detail"])
     assert client.source.exists()
     assert (await client.get("/api/importer/pending/p1")).json()["status"] == status
 
@@ -132,6 +134,14 @@ async def test_undo_is_refused_for_an_incoming_track_that_was_not_rejected(clien
     resp = await client.post("/api/importer/pending/p1/undo-reject")
 
     assert resp.status_code == 409
+    _assert_plain(resp.json()["detail"])
+
+
+def _assert_plain(detail: str) -> None:
+    """A refusal the user reads: no status value or GLOSSARY term (CODING_STANDARDS.md)."""
+    assert "status" not in detail
+    assert "Incoming" not in detail
+    assert detail.endswith(".")
 
 
 async def test_recently_handled_lists_rejections_from_the_last_7_days(client):

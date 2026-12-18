@@ -8,5 +8,7 @@ UI text speaks to the user in plain words about what happens to *their* music: "
 
 Internal names stay out of visible text: service names (AcoustID, MusicBrainz), Navidrome PID field names, status values, and capitalised `GLOSSARY.md` terms ("Candidate"). Put technical detail in a tooltip, a log line, or the API response instead.
 
+Raw exception text is technical detail too: log it, and give the user a plain message (an `HTTPException.detail`, an Accept `warning`). An exception whose message is written as user copy says so in its docstring. `scripts/check-exception-text` (pre-commit) fails on a string built from a caught exception outside a log call; mark a site that's fine with `# exc-text-ok: <why>`.
+
 - Exception: industry terms the user already knows from other music software (ReplayGain, FLAC, Opus) are fine in visible text, even when they are also `GLOSSARY.md` terms.
 - Exception: cover tiles and cover captions name the service a cover comes from ("From iTunes", "Cover Art Archive") on purpose; the user asked to see each cover's source.

@@ -48,6 +48,7 @@ async def test_cover_art_mode_refuses_anything_else(client):
     response = await client.put("/api/settings/library.cover_art_mode", json={"value": "folder"})
 
     assert response.status_code == 400
+    assert response.json()["detail"] == "That isn't one of the choices for this setting."
     assert (await client.get("/api/settings")).json()["library.cover_art_mode"] == "embedded"
 
 

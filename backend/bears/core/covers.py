@@ -51,7 +51,8 @@ class UnsupportedImageError(Exception):
 
 
 class CoverDownloadError(Exception):
-    """A cover URL couldn't be fetched, or didn't hold a JPEG or PNG image."""
+    """A cover URL couldn't be fetched, or didn't hold a JPEG or PNG image. The message is plain
+    copy for the user ("couldn't download the cover"); the underlying error goes to the log."""
 
 
 @dataclass(frozen=True)
@@ -321,7 +322,9 @@ async def download_cover(url: str) -> CoverImage:
     except CoverDownloadError:
         raise
     except Exception as exc:
-        raise CoverDownloadError(f"couldn't download the cover: {exc}") from exc
+        # The HTTP library's error text is for the log; the message reaches the user.
+        logger.warning("cover download from %s failed: %s", url, exc)
+        raise CoverDownloadError("couldn't download the cover") from exc
     if len(data) > MAX_COVER_BYTES:
         raise CoverDownloadError(COVER_TOO_LARGE)
     try:

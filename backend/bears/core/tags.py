@@ -109,7 +109,9 @@ def open_audio(path: Path, *, easy: bool = True) -> Any:
     try:
         audio = mutagen.File(path, easy=easy)
     except Exception as exc:
-        raise UnsupportedTagFormatError(f"cannot read audio file {path}: {exc}") from exc
+        # Technical on purpose: routers map this error to plain copy for the user.
+        reason = f"cannot read audio file {path}: {exc}"  # exc-text-ok: never shown as copy
+        raise UnsupportedTagFormatError(reason) from exc
     if audio is None:
         raise UnsupportedTagFormatError(f"unsupported or unreadable audio file: {path}")
     if isinstance(audio, (WAVE, AIFF)):

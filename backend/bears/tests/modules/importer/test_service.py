@@ -262,6 +262,8 @@ async def test_accepting_a_wave_file_fails_explicitly_and_leaves_it_in_the_impor
         response = await client.post("/api/importer/pending/w1/accept", json={"candidate_index": 0})
 
     assert response.status_code == 422
-    assert "WAVE" in response.json()["detail"]
+    detail = response.json()["detail"]
+    assert "can't write tags" in detail
+    assert str(source_path) not in detail  # the tag library's error text stays in the log
     assert source_path.exists()
     assert not (tmp_path / "library").exists()

@@ -1,4 +1,5 @@
 import json
+import logging
 import mimetypes
 from pathlib import Path
 
@@ -9,6 +10,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from bears.config import settings
 from bears.core.covers import MAX_COVER_BYTES, find_front_cover
 from bears.core.db import get_session
+from bears.core.library_layout import UnusableLayoutError
 from bears.core.tags import UnsupportedTagFormatError
 from bears.modules.importer import chosen_cover, cover_search, service
 from bears.modules.importer.models import PendingImport
@@ -31,7 +33,22 @@ from bears.modules.importer.service import (
     UnknownCandidateError,
 )
 
+logger = logging.getLogger(__name__)
+
 router = APIRouter(prefix="/api/importer", tags=["importer"])
+
+_UNTAGGABLE = "Bears can't write tags to this file, so it can't be accepted."
+
+
+def _unusable_layout(pending_id: str, exc: UnusableLayoutError) -> HTTPException:
+    """A 400 in plain words; the template error itself goes to the log."""
+    logger.warning("library target for %s refused: %s", pending_id, exc)
+    return HTTPException(
+        status_code=400,
+        detail="The library layout in Settings can't place this track. Check it for a typo, or "
+        "a folder that leads outside your music library.",
+    )
+
 
 # Explicit rather than `mimetypes`, whose answers vary with the host's /etc/mime.types.
 _AUDIO_CONTENT_TYPES = {
@@ -89,7 +106,9 @@ async def check_library_target(
     """Pre-Accept "already in library" check for the selected Candidate / manual-edit tags."""
     try:
         result = await service.check_library_target(session, pending_id, body)
-    except ValueError as exc:
+    except UnusableLayoutError as exc:
+        raise _unusable_layout(pending_id, exc) from exc
+    except UnknownCandidateError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
     if result is None:
         raise HTTPException(status_code=404, detail="Incoming track not found")
@@ -105,8 +124,11 @@ async def accept_pending(
     except PidCollisionError as exc:
         raise HTTPException(status_code=409, detail=exc.reason) from exc
     except UnsupportedTagFormatError as exc:
-        raise HTTPException(status_code=422, detail=str(exc)) from exc
-    except ValueError as exc:
+        logger.warning("accept of %s refused: %s", pending_id, exc)
+        raise HTTPException(status_code=422, detail=_UNTAGGABLE) from exc
+    except UnusableLayoutError as exc:
+        raise _unusable_layout(pending_id, exc) from exc
+    except UnknownCandidateError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
     if result is None:
         raise HTTPException(status_code=404, detail="Incoming track not found")

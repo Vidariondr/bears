@@ -27,7 +27,7 @@ from bears.core.covers import (
 )
 from bears.core.files import atomic_move
 from bears.core.jobs import JobQueue
-from bears.core.library_layout import render_library_path
+from bears.core.library_layout import UnusableLayoutError, render_library_path
 from bears.core.navidrome_client import NavidromeClient
 from bears.core.replaygain import LoudnessMeasurementError, measure_track_gain, write_track_gain
 from bears.core.settings_store import get_setting
@@ -55,11 +55,13 @@ MANUAL_SEARCH_LIMIT = 10  # per Candidate source
 
 
 class RetryNotAllowedError(Exception):
-    """Retry was asked for an Incoming track whose matching didn't error."""
+    """Retry was asked for an Incoming track whose matching didn't error. The message is for
+    the user."""
 
 
 class RejectNotAllowedError(Exception):
-    """Reject was asked for an Incoming track that isn't awaiting review or errored."""
+    """Reject was asked for an Incoming track that isn't awaiting review or errored. The message
+    is for the user."""
 
 
 class PidCollisionError(Exception):
@@ -135,9 +137,7 @@ async def folder_cover(
         raise LookupError("Incoming track not found")
     try:
         target = await _library_target(session, pending, body)
-    except UnknownCandidateError:
-        raise
-    except (KeyError, ValueError):
+    except UnusableLayoutError:
         # A layout template that can't render has no album folder; Accept reports it.
         return None
     return find_folder_cover(target.path.parent)
@@ -304,8 +304,9 @@ async def reject_pending(session: AsyncSession, pending_id: str) -> PendingImpor
     if pending is None:
         return None
     if pending.status not in REJECTABLE_STATUSES:
+        logger.info("reject refused for %s: status is %s", pending_id, pending.status)
         raise RejectNotAllowedError(
-            f"only Incoming tracks awaiting review or errored can be rejected (status is '{pending.status}')"
+            "Only tracks waiting for review or with an error can be rejected."
         )
     source = Path(pending.source_path)
     if source.is_file():
@@ -320,7 +321,7 @@ async def reject_pending(session: AsyncSession, pending_id: str) -> PendingImpor
 
 
 class UndoRejectError(Exception):
-    pass
+    """Undo reject can't put the file back. The message is for the user."""
 
 
 async def undo_reject(session: AsyncSession, pending_id: str) -> PendingImportOut | None:
@@ -330,13 +331,19 @@ async def undo_reject(session: AsyncSession, pending_id: str) -> PendingImportOu
     if pending is None:
         return None
     if pending.status != IncomingStatus.REJECTED:
-        raise UndoRejectError("only a rejected Incoming track can be restored")
+        logger.info("undo reject refused for %s: status is %s", pending_id, pending.status)
+        raise UndoRejectError("Only a rejected track can be restored.")
     if pending.rejected_path is None or not Path(pending.rejected_path).is_file():
-        raise UndoRejectError("the rejected file is gone (deleted or purged after 7 days)")
+        raise UndoRejectError(
+            "The rejected file is gone: it was deleted, or cleaned up after 7 days."
+        )
     rejected = Path(pending.rejected_path)
     destination = Path(pending.source_path)
     if destination.exists():
-        raise UndoRejectError(f"another file now sits at {destination}")
+        logger.info("undo reject of %s refused: %s is taken", pending_id, destination)
+        raise UndoRejectError(
+            f"Can't restore it: another file named {destination.name} is now in its place."
+        )
 
     atomic_move(rejected, destination)
     try:
@@ -359,9 +366,8 @@ async def retry_pending(
     if pending is None:
         return None
     if pending.status != IncomingStatus.ERROR:
-        raise RetryNotAllowedError(
-            f"only errored Incoming tracks can be retried (status is '{pending.status}')"
-        )
+        logger.info("retry refused for %s: status is %s", pending_id, pending.status)
+        raise RetryNotAllowedError("Only a track whose matching hit an error can be retried.")
     pending.status = IncomingStatus.SCANNING
     pending.error = None
     pending.matching_step = None
@@ -484,10 +490,11 @@ async def _resolve_library_target(
         impact = pid_impact(target_path, target.tags)
         collision = LibraryCollision(target_path, impact.changes, impact.reason)
     except UnsupportedTagFormatError as exc:
+        logger.warning("can't check the Navidrome PID of %s: %s", target_path, exc)
         collision = LibraryCollision(
             target_path,
             None,
-            f"unknown: can't read the existing library file's tags to check its Navidrome PID ({exc})",
+            "unknown: can't read the existing library file's tags to check its Navidrome PID",
         )
     return target, collision
 
@@ -619,7 +626,7 @@ async def _apply_embedded_cover(
         write_front_cover(path, await download_cover(candidate_cover_url))
     except CoverDownloadError as exc:
         logger.warning("cover for %s not embedded: %s", path, exc)
-        return f"Accepted without a cover: {exc}."
+        return f"Accepted without a cover: {exc}."  # exc-text-ok: CoverDownloadError is copy
     except Exception:
         logger.warning("cover for %s not embedded", path, exc_info=True)
         return "Accepted without a cover: couldn't embed it."

@@ -64,7 +64,9 @@ async def test_a_dead_cover_link_fails_when_picked(client, incoming, covers):
     response = await _choose(client, kind="url", url="https://covers.test/gone.jpg", source="url")
 
     assert response.status_code == 422
-    assert "couldn't download" in response.json()["detail"].lower()
+    detail = response.json()["detail"]
+    assert "couldn't download" in detail.lower()
+    assert "404" not in detail  # the HTTP library's error text stays in the log
 
 
 async def test_a_pasted_link_to_a_jpeg_or_png_becomes_the_chosen_cover(client, incoming, covers):

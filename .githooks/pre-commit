@@ -19,6 +19,9 @@ ruff format --check backend || { echo "run: ruff format backend"; exit 1; }
 echo "pre-commit: pytest"
 uv run pytest -q
 
+echo "pre-commit: no raw exception text in messages"
+scripts/check-exception-text
+
 echo "pre-commit: color tokens only"
 frontend/scripts/check-color-tokens.sh
 

@@ -11,6 +11,7 @@ from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 
 from bears.core.db import get_session
 from bears.core.models import Base
+from bears.core.settings_store import set_setting
 from bears.core.tags import TrackTags, read_tags, write_tags
 from bears.modules.importer import service
 from bears.modules.importer.models import PendingImport
@@ -242,6 +243,7 @@ async def test_unreadable_library_file_gives_an_unknown_pid_verdict(client, inco
     assert check["pid_changes"] is None
     assert "unknown" in check["pid_reason"]
     assert "would change" not in check["pid_reason"]
+    assert str(target) not in check["pid_reason"]  # the tag library's error text stays in the log
 
     conflict = await client.post("/api/importer/pending/p1/accept", json={"candidate_index": 1})
     assert conflict.status_code == 409
@@ -262,3 +264,34 @@ async def test_handled_tracks_are_served_without_existing_album_details(
     candidate = handled[0]["candidates"][1]
     assert candidate["fits_existing_album"] is False
     assert candidate["existing_album_tracks"] is None
+
+
+@pytest.mark.parametrize(
+    "template",
+    ["../outside/{title}.{ext}", "{albm}/{title}.{ext}", "{title.{ext}", "{0}/{title}.{ext}"],
+    ids=["leaves-the-library", "unknown-field", "unclosed-brace", "positional-field"],
+)
+async def test_an_unusable_layout_template_is_refused_in_plain_words(
+    client, maker, incoming, library_dir, template
+):
+    async with maker() as s:
+        await set_setting(s, "library.layout_template", template)
+
+    check = await _check(client, candidate_index=1)
+    accept = await client.post("/api/importer/pending/p1/accept", json={"candidate_index": 1})
+
+    for response in (check, accept):
+        assert response.status_code == 400
+        detail = response.json()["detail"]
+        assert "library layout in Settings" in detail
+        assert str(library_dir) not in detail  # the template error's text stays in the log
+    assert incoming.exists()
+
+
+async def test_a_stale_candidate_is_refused_in_plain_words(client, incoming, library_dir):
+    response = await _check(client, candidate_index=7)
+
+    assert response.status_code == 400
+    assert response.json()["detail"] == (
+        "That result is no longer in the list. Reload the page and pick again."
+    )

@@ -100,6 +100,9 @@ async def test_retry_is_refused_for_non_errored_incoming_track(
     response = await client.post("/api/importer/pending/p1/retry")
 
     assert response.status_code == 409
+    detail = response.json()["detail"]
+    assert "status" not in detail  # no status values or GLOSSARY terms in user-facing copy
+    assert "Incoming" not in detail
     assert (await client.get("/api/importer/pending/p1")).json()["status"] == status
     assert not await job_queue._run_once()
 

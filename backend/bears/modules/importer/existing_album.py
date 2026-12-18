@@ -12,7 +12,7 @@ from pathlib import Path
 from typing import Any
 
 from bears.core.covers import find_folder_cover
-from bears.core.library_layout import render_library_path
+from bears.core.library_layout import UnusableLayoutError, render_library_path
 from bears.core.tags import TrackTags, UnsupportedTagFormatError, read_tags
 from bears.modules.importer.matcher import AUDIO_EXTENSIONS
 from bears.modules.importer.schemas import ExistingAlbumTrack, TrackCandidate
@@ -47,7 +47,7 @@ def existing_album_dir(
         target = render_library_path(
             library_dir, template, layout_tags(candidate.model_dump(), source_path)
         )
-    except (KeyError, ValueError, IndexError):
+    except UnusableLayoutError:
         # A template referencing an unknown field, or rendering outside the library, has no
         # meaningful album folder; accept will surface the real error.
         return None

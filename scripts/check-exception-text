@@ -1,0 +1,92 @@
+#!/usr/bin/env python3
+"""Fail on a string built from a caught exception (`except ... as exc:` then `f"...{exc}"`,
+`"..." % exc`, `"...".format(exc)` or `"..." + str(exc)`) outside a `logger.`/`logging.` call,
+in non-test backend code. Raw exception text reaches the user that way (CODING_STANDARDS.md
+"User-facing copy"): put it in a log line instead and give the user a plain message.
+
+A site where the exception's message is already plain copy written for the user (or where the
+text never reaches the UI) is allowed by a `# exc-text-ok: <why>` comment on any of the
+expression's lines. Not caught: a bare `str(exc)`, or the exception copied to another name first."""
+
+import ast
+import subprocess
+import sys
+from pathlib import Path
+
+MARKER = "# exc-text-ok"
+LOGGERS = {"logger", "logging"}
+
+
+def _is_log_call(node: ast.AST) -> bool:
+    return (
+        isinstance(node, ast.Call)
+        and isinstance(node.func, ast.Attribute)
+        and isinstance(node.func.value, ast.Name)
+        and node.func.value.id in LOGGERS
+    )
+
+
+def _offences(path: Path) -> list[str]:
+    source = path.read_text()
+    lines = source.splitlines()
+    found = []
+
+    def uses(node: ast.AST, caught: frozenset[str]) -> bool:
+        return any(isinstance(n, ast.Name) and n.id in caught for n in ast.walk(node))
+
+    def is_text(node: ast.AST) -> bool:
+        return isinstance(node, ast.JoinedStr) or (
+            isinstance(node, ast.Constant) and isinstance(node.value, str)
+        )
+
+    def builds_text(node: ast.AST, caught: frozenset[str]) -> bool:
+        if isinstance(node, ast.JoinedStr):
+            return any(
+                isinstance(v, ast.FormattedValue) and uses(v.value, caught) for v in node.values
+            )
+        if isinstance(node, ast.BinOp) and isinstance(node.op, (ast.Mod, ast.Add)):
+            return (is_text(node.left) or is_text(node.right)) and uses(node, caught)
+        if (
+            isinstance(node, ast.Call)
+            and isinstance(node.func, ast.Attribute)
+            and node.func.attr == "format"
+            and is_text(node.func.value)
+        ):
+            return any(uses(a, caught) for a in [*node.args, *node.keywords])
+        return False
+
+    def visit(node: ast.AST, caught: frozenset[str], in_log: bool) -> None:
+        if isinstance(node, ast.ExceptHandler) and node.name:
+            caught = caught | {node.name}
+        in_log = in_log or _is_log_call(node)
+        if not in_log and builds_text(node, caught):
+            span = lines[node.lineno - 1 : node.end_lineno]
+            if not any(MARKER in line for line in span):
+                found.append(f"{path}:{node.lineno}: {lines[node.lineno - 1].strip()}")
+            return  # one report per expression
+        for child in ast.iter_child_nodes(node):
+            visit(child, caught, in_log)
+
+    visit(ast.parse(source, str(path)), frozenset(), False)
+    return found
+
+
+def main() -> int:
+    root = Path(subprocess.check_output(["git", "rev-parse", "--show-toplevel"], text=True).strip())
+    files = [
+        p for p in sorted((root / "backend" / "bears").rglob("*.py")) if "tests" not in p.parts
+    ]
+    offences = [o for p in files for o in _offences(p)]
+    if offences:
+        print("\n".join(offences))
+        print(
+            "Raw exception text in a message: log it and give the user plain words, or add "
+            f"`{MARKER}: <why>` to the line if the message is already plain copy "
+            "(CODING_STANDARDS.md, User-facing copy)."
+        )
+        return 1
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

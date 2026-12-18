@@ -209,6 +209,7 @@ async def test_file_mode_with_a_failed_download_and_no_embedded_cover_warns(
     assert response.json()["status"] == "accepted"
     assert album_files(library_dir) == {TARGET[-1]}
     assert "Accepted without a cover" in response.json()["warning"]
+    assert "404" not in response.json()["warning"]
 
 
 async def test_file_mode_never_clears_embedded_art_it_could_not_put_in_the_folder(
