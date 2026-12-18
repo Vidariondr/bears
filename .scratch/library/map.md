@@ -76,6 +76,11 @@ importer using the Library to show which album an Incoming track fits.
   mtime/size change; Bears' writes and Accept update the tables at once; outside changes drop
   Pending moves and refuse Undo; first scan blocks edits; tracklists fetched when an album opens.
 
+- [Link all albums in one job](issues/11-link-all-albums.md): a user-started job proposes
+  Releases for unlinked albums (files must fit at their positions, fewest tracks wins, identical
+  editions collapse; MusicBrainz then Deezer); the user confirms them in bulk from a "Release
+  proposed" table filter; no Undo, Unlink instead; stale proposals are dropped.
+
 ## Not yet specified
 
 ## Out of scope

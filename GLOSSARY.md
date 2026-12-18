@@ -24,6 +24,11 @@ Which Release a Library album is, as Bears knows it: read from the album's tags 
 one, otherwise picked by hand. Linking alone never changes the files.
 _Avoid_: match, release match, album id
 
+**Proposed Release**:
+A Release that Link all albums suggests for an album with no Release link. It becomes the
+album's Release link only when the user confirms it.
+_Avoid_: suggested match, auto-link
+
 **Library scan**:
 Bears reading the music folder to notice files added, removed, retagged or moved by something
 other than Bears. It runs on its own now and then, or when the user asks for a rescan.
