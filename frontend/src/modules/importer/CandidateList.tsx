@@ -45,6 +45,9 @@ function CandidateRow({
   ]
     .filter(Boolean)
     .join(' · ')
+  const title = candidate.title ?? '?'
+  const artist = candidate.artist ?? '?'
+  const detail = [candidate.album ?? 'no album', meta].filter(Boolean).join(' · ')
   return (
     <button
       type="button"
@@ -57,13 +60,13 @@ function CandidateRow({
       }`}
     >
       <CoverArt url={candidate.cover_url} />
+      {/* The row stays one line, so each line shows in full on hover. */}
       <span className="min-w-0 flex-1">
-        <span className="block truncate text-sm">
-          {candidate.title ?? '?'} <span className="text-muted">— {candidate.artist ?? '?'}</span>
+        <span className="block truncate text-sm" title={`${title} — ${artist}`}>
+          {title} <span className="text-muted">— {artist}</span>
         </span>
-        <span className="block truncate text-xs text-muted">
-          {candidate.album ?? 'no album'}
-          {meta && ` · ${meta}`}
+        <span className="block truncate text-xs text-muted" title={detail}>
+          {detail}
         </span>
         {candidate.fits_existing_album && <ExistingAlbumBadge candidate={candidate} />}
       </span>

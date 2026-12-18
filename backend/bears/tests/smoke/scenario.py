@@ -21,6 +21,8 @@ LONG_TITLE = (
     "An Exceptionally Long Title for a Sine Wave That Goes On and On Without Any Natural Place "
     "to Break the Line"
 )
+# 200 characters with nowhere to break: must break inside the word, not widen the page.
+LONG_UNBROKEN = "Sine" + "Wave" * 49
 
 
 @dataclass(frozen=True)
@@ -79,7 +81,7 @@ REJECT_THEN_EDIT = Track(
 LONG_NAMES = Track(
     "long names.mp3",
     659,
-    TrackTags(title=LONG_TITLE, artist=LONG_ARTIST, album=LONG_TITLE, track=1),
+    TrackTags(title=LONG_TITLE, artist=LONG_ARTIST, album=LONG_UNBROKEN, track=1),
 )
 # Untagged junk filename: only the weak match-search hit. Manual search runs here.
 JUNK_FILENAME = Track(

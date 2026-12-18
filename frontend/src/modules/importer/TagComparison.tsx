@@ -5,9 +5,18 @@ import { FIELD_MAP } from './tagFields'
 /** Which Separate artists go with each artist field. */
 const SEPARATE_ARTISTS = { artist: 'artists', album_artist: 'album_artists' } as const
 
+/** Below `sm`, a value cell is one line of its field's block: a "Current"/"Proposed" label, then
+ * the value. */
+const PHONE_LINE = 'max-sm:grid max-sm:grid-cols-[4.5rem_minmax(0,1fr)] max-sm:pl-2'
+const PHONE_LABEL = 'font-normal text-muted sm:hidden'
+
 /** Current tags in the file next to what accepting `candidate` will write, with the manual-edit
  * form's `override` while it's open. The Proposed artists show as one outlined pill per artist
- * Navidrome will create. */
+ * Navidrome will create.
+ *
+ * Every value wraps in full, breaking inside a word when it has to, so the user can judge a long
+ * Proposed value before accepting it. From the `sm` breakpoint up it's a three-column table;
+ * below it each field is a block, its Current and Proposed lines one under the other. */
 export function TagComparison({
   existingTags,
   candidate,
@@ -20,15 +29,15 @@ export function TagComparison({
   const rules = useArtistSplitRules()
   const proposedTags = override ? { ...candidate, ...override } : candidate
   return (
-    <table className="w-full table-fixed text-xs">
-      <thead>
+    <table aria-label="Tag changes" className="w-full table-fixed text-xs max-sm:block">
+      <thead className="max-sm:hidden">
         <tr className="text-muted">
           <th className="w-24 text-left font-normal">Field</th>
           <th className="text-left font-normal">Current (in file)</th>
           <th className="text-left font-normal">Proposed (on Accept)</th>
         </tr>
       </thead>
-      <tbody>
+      <tbody className="max-sm:block max-sm:divide-y max-sm:divide-line">
         {FIELD_MAP.map(({ label, candidateKey }) => {
           const currentRaw = existingTags[candidateKey]
           const current = currentRaw != null ? String(currentRaw) : '—'
@@ -43,22 +52,33 @@ export function TagComparison({
               ? splitArtists(proposed === '—' ? '' : proposed, separate, rules ?? [])
               : null
           return (
-            <tr key={label}>
-              <td className="pr-2 text-muted">{label}</td>
-              <td className="truncate pr-2">{current}</td>
-              <td className={`${split ? '' : 'truncate'} ${willChange ? 'font-semibold' : 'text-muted'}`}>
-                {split === null ? (
-                  proposed
-                ) : split.kind === 'inline' ? (
-                  <ArtistPills parts={split.parts} />
-                ) : (
-                  <>
-                    <span className="block break-words">{split.display}</span>
-                    <span className="mt-0.5 block">
-                      <ArtistPills parts={split.artists.map((artist) => ({ artist }))} />
-                    </span>
-                  </>
-                )}
+            <tr key={label} className="align-top max-sm:block max-sm:py-1.5">
+              <th scope="row" className="pr-2 text-left font-normal text-muted max-sm:block">
+                {label}
+              </th>
+              <td data-tag-current className={`pr-2 wrap-anywhere ${PHONE_LINE}`}>
+                <span className={PHONE_LABEL}>Current</span>
+                <span>{current}</span>
+              </td>
+              <td
+                data-tag-proposed
+                className={`wrap-anywhere ${PHONE_LINE} ${willChange ? 'font-semibold' : 'text-muted'}`}
+              >
+                <span className={PHONE_LABEL}>Proposed</span>
+                <span className="min-w-0">
+                  {split === null ? (
+                    proposed
+                  ) : split.kind === 'inline' ? (
+                    <ArtistPills parts={split.parts} />
+                  ) : (
+                    <>
+                      <span className="block">{split.display}</span>
+                      <span className="mt-0.5 block">
+                        <ArtistPills parts={split.artists.map((artist) => ({ artist }))} />
+                      </span>
+                    </>
+                  )}
+                </span>
               </td>
             </tr>
           )
@@ -78,7 +98,7 @@ function ArtistPills({ parts }: { parts: ArtistPart[] }) {
     >
       {parts.map((part, i) =>
         'artist' in part ? (
-          <span key={i} role="listitem" className="rounded-full border border-line px-1.5 break-all">
+          <span key={i} role="listitem" className="rounded-full border border-line px-1.5 wrap-anywhere">
             {part.artist}
           </span>
         ) : (

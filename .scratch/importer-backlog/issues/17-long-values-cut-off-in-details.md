@@ -8,7 +8,7 @@ Proposed value is right, so a user may accept the wrong Candidate.
 
 **Category:** bug
 
-**Status:** ready-for-agent
+**Status:** resolved (implemented 2026-12-18)
 
 Seen 2026-12-17, manual test environment, commit `dbdcad4`, track `long names.mp3` (title
 "An Exceptionally Long Title for a Sine Wave That Goes On and On Without Any Natural Place to
@@ -18,7 +18,7 @@ Somewhere Far Away").
 The user's ideas to weigh in triage: Proposed under Current instead of side by side (a vertical
 layout), or another way to show the whole value.
 
-- [ ] Every Current and Proposed value in Details can be read in full, at desktop and phone width
+- [x] Every Current and Proposed value in Details can be read in full, at desktop and phone width
 
 ## Comments
 
@@ -38,6 +38,17 @@ Proposed cells are `truncate`d, so long values end in "…" with no way to see t
 Decisions (with the maintainer): wrap side by side on desktop; stack per field at phone width
 (the user's vertical-layout idea); the Incoming list and Candidate list stay one line, with a
 tooltip.
+
+### Implemented (2026-12-18)
+
+The tag comparison wraps every value (`wrap-anywhere`, so an unbroken 200-character value breaks
+inside the word); below the `sm` breakpoint (640px) each field is a block with a Current and a
+Proposed line. `sm` rather than `md` (where the app swaps the side rail for the top bar): from 640
+to 767px the comparison spans the full width, so three columns still fit. The Incoming and
+Candidate list lines carry their full text as a `title` tooltip. The smoke check covers it at 390
+and 1440px (`_check_long_values` in `checks_app.py`; the long-names track now has a 200-character
+unbroken album); its new checks fail against the old truncating layout. Left for `/manual-test`:
+the "Long names" case.
 
 ## Agent Brief
 
@@ -68,14 +79,14 @@ right.
 - The Incoming list and Candidate list row components (tooltip only).
 
 **Acceptance criteria:**
-- [ ] With the manual-env track `long names.mp3` (title "An Exceptionally Long Title for a Sine
+- [x] With the manual-env track `long names.mp3` (title "An Exceptionally Long Title for a Sine
       Wave That Goes On and On Without Any Natural Place to Break the Line"), Details shows the
       whole title and artist in both columns at desktop width
-- [ ] At phone width (~375px) Details shows one block per field with Current and Proposed in
+- [x] At phone width (~375px) Details shows one block per field with Current and Proposed in
       full, and the page has no horizontal scroll
-- [ ] A 200-character value with no spaces doesn't overflow the panel
-- [ ] Hovering a truncated row in the Incoming list or Candidate list shows its full text
-- [ ] The smoke check still passes (no console errors), and the full pre-commit hook passes
+- [x] A 200-character value with no spaces doesn't overflow the panel
+- [x] Hovering a truncated row in the Incoming list or Candidate list shows its full text
+- [x] The smoke check still passes (no console errors), and the full pre-commit hook passes
 - [ ] Manual check via `/manual-test`, not by the agent: the "Long names" case reads in full
 
 **Out of scope:**

@@ -2,6 +2,7 @@
 smoke checks keep its selectors."""
 
 from pathlib import Path
+from typing import Literal
 
 from playwright.sync_api import Locator, Page, expect
 
@@ -19,6 +20,9 @@ class ImporterPage:
         # "Inside the file · 700×700 · kept": the cover Accept will produce.
         self.cover_caption = self.band.locator("[data-cover-caption]")
         self.detail = self.band.locator("xpath=..")
+        # Current next to Proposed per field; `tag_value` picks one value in it.
+        self.tag_changes = pg.get_by_role("table", name="Tag changes")
+        self.tag_panel = self.tag_changes.locator("xpath=..")
         # Cover tiles are toggle buttons too (the Chosen cover is pressed); not Candidates.
         self.candidates = pg.locator("section button[aria-pressed]:not([data-cover-tile])")
         # The Recently handled modal, and the Change cover modal with one button per cover tile.
@@ -34,6 +38,13 @@ class ImporterPage:
         """Open the Incoming track and wait until the band shows it."""
         self.row(track.title).click()
         expect(self.band.locator("h2")).to_have_text(Path(track.filename).name)
+
+    def tag_value(self, field: str, side: Literal["current", "proposed"]) -> Locator:
+        """The `side` ("current" or "proposed") value of `field` ("Title") in the tag comparison."""
+        row = self.tag_changes.locator("tr").filter(
+            has=self.pg.get_by_role("rowheader", name=field, exact=True)
+        )
+        return row.locator(f"[data-tag-{side}]")
 
     def action(self, name: str) -> Locator:
         """A button in the band (Accept, Reject, Edit manually, Retry...)."""

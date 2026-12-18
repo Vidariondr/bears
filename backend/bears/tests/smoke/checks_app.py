@@ -49,7 +49,9 @@ def check_pages(run: SmokeRun, browser: Browser) -> None:
                     expect(pg.locator("main h1").first).to_be_visible()
                     if page == "importer":
                         # The longest names in the scenario are the likeliest to push the page wide.
-                        ImporterPage(pg).select(scenario.LONG_NAMES)
+                        importer = ImporterPage(pg)
+                        importer.select(scenario.LONG_NAMES)
+                        _check_long_values(run, importer, phone=size == "phone")
                     scroll_width = pg.evaluate("document.documentElement.scrollWidth")
                     run.check(
                         scroll_width <= width,
@@ -57,6 +59,41 @@ def check_pages(run: SmokeRun, browser: Browser) -> None:
                         pg,
                     )
                 pg.context.close()
+
+
+def _check_long_values(run: SmokeRun, importer: ImporterPage, *, phone: bool) -> None:
+    """Long values show in full: the list row on hover, the tag comparison wrapped (stacked per
+    field on a phone), a value with no spaces broken inside the word."""
+    pg = importer.pg
+    row_title = importer.row(scenario.LONG_TITLE).get_by_text(scenario.LONG_TITLE, exact=True)
+    expect(row_title).to_have_attribute("title", scenario.LONG_TITLE)
+    candidate_line = importer.candidates.first.locator("span[title]").first
+    expect(candidate_line).to_have_attribute(
+        "title", f"{scenario.LONG_TITLE} — {scenario.LONG_ARTIST}"
+    )
+    for field, value in (
+        ("Title", scenario.LONG_TITLE),
+        ("Artist", scenario.LONG_ARTIST),
+        ("Album", scenario.LONG_UNBROKEN),
+    ):
+        current = importer.tag_value(field, "current")
+        proposed = importer.tag_value(field, "proposed")
+        for side, cell in (("Current", current), ("Proposed", proposed)):
+            expect(cell).to_contain_text(value)
+            clipped = cell.evaluate("el => el.scrollWidth > el.clientWidth")
+            run.check(not clipped, f"{field} {side} shows its whole value", pg)
+        c, p = current.bounding_box(), proposed.bounding_box()
+        if phone:
+            run.check(p["y"] >= c["y"] + c["height"] - 1, f"{field} Proposed is under Current", pg)
+        else:
+            run.check(abs(p["y"] - c["y"]) < 1, f"{field} Proposed is beside Current", pg)
+    table = importer.tag_changes.bounding_box()
+    panel = importer.tag_panel.bounding_box()
+    run.check(
+        table["x"] + table["width"] <= panel["x"] + panel["width"] + 1,
+        "the tag comparison stays inside its panel",
+        pg,
+    )
 
 
 def check_theme(run: SmokeRun, browser: Browser) -> None:

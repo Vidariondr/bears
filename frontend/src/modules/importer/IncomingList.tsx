@@ -43,8 +43,8 @@ export function IncomingList({ tracks, selectedId, selectedCandidate, onSelect }
         // never renames the row; the thumbnail is the Chosen cover when there is one, else the
         // selected Candidate's cover.
         const selectedMatch = track.candidates[selectedCandidate[track.id] ?? 0]
-        const title = track.existing_tags.title ?? filenameTitle(track)
-        const artist = track.existing_tags.artist
+        const title = String(track.existing_tags.title ?? filenameTitle(track))
+        const artist = track.existing_tags.artist != null ? String(track.existing_tags.artist) : null
         const cover = track.chosen_cover ? chosenCoverUrl(track.id, track.updated_at) : selectedMatch?.cover_url
         const status = rowStatus(track)
         const statusText = status === 'matching' ? matchingStepText(track) : STATUS_LABEL[status]
@@ -63,13 +63,13 @@ export function IncomingList({ tracks, selectedId, selectedCandidate, onSelect }
             >
               <CoverArt url={cover} size="sm" />
               <span className="min-w-0 flex-1">
-                <span className="block truncate text-sm">{title}</span>
+                <span className="block truncate text-sm" title={title}>{title}</span>
                 <span className="flex items-center gap-1.5 text-xs text-muted">
                   <span data-status={status} className="flex shrink-0">
                     <StatusGlyph status={status} />
                   </span>
                   {/* Only the artist truncates, so a long one can't push the status out of view. */}
-                  {artist && <span className="truncate">{artist}</span>}
+                  {artist && <span className="truncate" title={artist}>{artist}</span>}
                   {artist && <span aria-hidden="true">·</span>}
                   <span className={`shrink-0 ${STATUS_TEXT[status]}`}>{statusText}</span>
                 </span>
