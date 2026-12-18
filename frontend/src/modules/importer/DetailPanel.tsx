@@ -63,6 +63,7 @@ export function DetailPanel({
             onTrackUpdated={onTrackUpdated}
             onHandled={onHandled}
             target={libraryTarget.target}
+            tagsOverride={tagsOverride}
             onTagsOverride={setTagsOverride}
           />
         )}

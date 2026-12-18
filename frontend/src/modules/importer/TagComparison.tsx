@@ -1,20 +1,24 @@
-import type { TrackCandidate } from './api'
+import type { TagsOverride, TrackCandidate } from './api'
 import { splitArtists, useArtistSplitRules, type ArtistPart } from './artistSplit'
 import { FIELD_MAP } from './tagFields'
 
 /** Which Separate artists go with each artist field. */
 const SEPARATE_ARTISTS = { artist: 'artists', album_artist: 'album_artists' } as const
 
-/** Current tags in the file next to what accepting `candidate` will write. The Proposed artists
- * show as one outlined pill per artist Navidrome will create. */
+/** Current tags in the file next to what accepting `candidate` will write, with the manual-edit
+ * form's `override` while it's open. The Proposed artists show as one outlined pill per artist
+ * Navidrome will create. */
 export function TagComparison({
   existingTags,
   candidate,
+  override,
 }: {
   existingTags: Record<string, string | number | string[]>
   candidate: TrackCandidate | undefined
+  override?: TagsOverride | null
 }) {
   const rules = useArtistSplitRules()
+  const proposedTags = override ? { ...candidate, ...override } : candidate
   return (
     <table className="w-full table-fixed text-xs">
       <thead>
@@ -28,11 +32,11 @@ export function TagComparison({
         {FIELD_MAP.map(({ label, candidateKey }) => {
           const currentRaw = existingTags[candidateKey]
           const current = currentRaw != null ? String(currentRaw) : '—'
-          const proposedRaw = candidate?.[candidateKey]
+          const proposedRaw = proposedTags?.[candidateKey]
           const proposed = proposedRaw != null && proposedRaw !== '' ? String(proposedRaw) : '—'
           const willChange = proposed !== '—' && proposed !== current
           const listKey = candidateKey in SEPARATE_ARTISTS ? SEPARATE_ARTISTS[candidateKey as keyof typeof SEPARATE_ARTISTS] : null
-          const separate = listKey ? (candidate?.[listKey] ?? []) : []
+          const separate = listKey ? (proposedTags?.[listKey] ?? []) : []
           // A list needs no split rules, so its pills show even before they've loaded.
           const split =
             listKey && (rules || separate.length > 0)

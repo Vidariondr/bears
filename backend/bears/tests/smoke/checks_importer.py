@@ -289,6 +289,14 @@ def check_flows(run: SmokeRun, browser: Browser, library_dir: Path) -> None:
             "the manual edit form sits under the band, not in it",
             pg,
         )
+        # The tag comparison follows the form: names not in the artist show under it.
+        importer.detail.get_by_label("Artist", exact=True).fill("Daft Punk & Pharrell Williams")
+        separate = importer.detail.get_by_label("Separate artists", exact=True)
+        separate.fill("Daft Punk; Nile Rodgers")
+        expect(importer.detail.get_by_role("list", name="2 artists in Navidrome")).to_be_visible()
+        importer.detail.get_by_label("Separate artists", exact=True).fill("")
+        one_artist = importer.detail.get_by_role("list", name="One artist in Navidrome")
+        expect(one_artist.filter(has_text="Daft Punk & Pharrell Williams")).to_have_count(1)
         importer.detail.get_by_role("button", name="Cancel").click()
         expect(importer.action("Accept")).to_be_visible()
 

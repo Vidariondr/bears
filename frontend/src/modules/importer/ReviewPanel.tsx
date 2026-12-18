@@ -34,6 +34,8 @@ type Props = {
   /** The manual-edit form's live tags while it's open, null once closed: they change where the
    * track would land, so the "already in your library" warning and the band's cover follow them. */
   onTagsOverride: (override: TagsOverride | null) => void
+  /** The manual-edit form's live tags (null while it's closed): the tag comparison shows them. */
+  tagsOverride: TagsOverride | null
   /** The Incoming track was accepted or rejected; the page advances to the next one. `warning`
    * is something the user should still hear about (e.g. it went in without its cover). */
   onHandled: (warning?: string | null) => void
@@ -63,6 +65,7 @@ export function ReviewPanel({
   onHandled,
   target,
   onTagsOverride,
+  tagsOverride,
 }: Props) {
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -223,7 +226,11 @@ export function ReviewPanel({
           </div>
 
           <div className="min-w-0 space-y-3">
-            <TagComparison existingTags={track.existing_tags} candidate={candidate} />
+            <TagComparison
+              existingTags={track.existing_tags}
+              candidate={candidate}
+              override={editing ? tagsOverride : null}
+            />
             <ExistingAlbumDetails candidate={candidate} />
           </div>
         </div>
