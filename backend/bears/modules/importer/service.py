@@ -421,13 +421,13 @@ class LibraryCollision:
         """User-facing text for the 409; the technical `pid_reason` stays out of it."""
         verdict = {
             True: (
-                "Replacing it makes Navidrome treat it as a new track, so its favorites, ratings and "
-                "playlist entries will be lost."
+                "Replacing it makes Navidrome treat it as a new track, so its favorites, ratings "
+                "and playlist entries will be lost."
             ),
             False: "Replacing it is safe: favorites, ratings and playlists carry over.",
             None: (
-                "Bears couldn't read the existing file, so it can't tell whether favorites, ratings and "
-                "playlists will carry over."
+                "Bears couldn't read the existing file, so it can't tell whether favorites, "
+                "ratings and playlists will carry over."
             ),
         }[self.pid_changes]
         return f"This track is already in your library at {self.target_path}. {verdict}"

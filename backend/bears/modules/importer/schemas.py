@@ -14,7 +14,8 @@ class ExistingAlbumTrack(BaseModel):
 
 
 class TrackCandidate(BaseModel):
-    source: str  # "acoustid+musicbrainz" | "itunes" | "deezer" | "musicbrainz" | "tags-only" | "filename"
+    # "acoustid+musicbrainz" | "itunes" | "deezer" | "musicbrainz" | "tags-only" | "filename"
+    source: str
     confidence: float
 
     title: str | None = None
