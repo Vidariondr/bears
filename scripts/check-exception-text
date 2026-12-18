@@ -71,11 +71,17 @@ def _offences(path: Path) -> list[str]:
     return found
 
 
-def main() -> int:
-    root = Path(subprocess.check_output(["git", "rev-parse", "--show-toplevel"], text=True).strip())
-    files = [
-        p for p in sorted((root / "backend" / "bears").rglob("*.py")) if "tests" not in p.parts
-    ]
+def main(args: list[str]) -> int:
+    """Checks the files named in `args`, else all non-test backend code."""
+    if args:
+        files = [Path(a) for a in args]
+    else:
+        root = Path(
+            subprocess.check_output(["git", "rev-parse", "--show-toplevel"], text=True).strip()
+        )
+        files = [
+            p for p in sorted((root / "backend" / "bears").rglob("*.py")) if "tests" not in p.parts
+        ]
     offences = [o for p in files for o in _offences(p)]
     if offences:
         print("\n".join(offences))
@@ -89,4 +95,4 @@ def main() -> int:
 
 
 if __name__ == "__main__":
-    sys.exit(main())
+    sys.exit(main(sys.argv[1:]))

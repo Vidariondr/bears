@@ -2,17 +2,17 @@ import { BUTTON_SECONDARY } from './tagFields'
 
 /**
  * In-page confirmation shown when Accept was refused because a file already exists at the target
- * library path (HTTP 409), whatever the Navidrome PID verdict. `reason` is the API's detail: the
- * target path and the verdict (changes / doesn't change / unknown). "Replace anyway" retries
- * with `force`.
+ * library path (HTTP 409), whatever the Navidrome PID verdict. `message` is the API's detail, plain
+ * copy: the target path and what replacing does to favorites, ratings and playlists (the technical
+ * `pid_reason` is only LibraryTargetWarning's tooltip). "Replace anyway" retries with `force`.
  */
 export function ReplaceConfirmation({
-  reason,
+  message,
   busy,
   onReplace,
   onCancel,
 }: {
-  reason: string
+  message: string
   busy: boolean
   onReplace: () => void
   onCancel: () => void
@@ -20,7 +20,7 @@ export function ReplaceConfirmation({
   return (
     <div role="alert" className="space-y-2 rounded border border-danger/60 bg-danger/10 p-2 text-sm">
       <p className="break-words text-danger">
-        {reason || 'This track is already in your library. Replace it?'}
+        {message || 'This track is already in your library. Replace it?'}
       </p>
       <div className="flex gap-2">
         <button

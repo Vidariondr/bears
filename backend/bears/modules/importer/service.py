@@ -65,12 +65,14 @@ class RejectNotAllowedError(Exception):
 
 
 class PidCollisionError(Exception):
-    """Accept would replace a file already in the library and wasn't forced. `reason` names the
-    target path and the Navidrome PID verdict (changes / doesn't change / unknown)."""
+    """Accept would replace a file already in the library and wasn't forced. `message` is plain
+    copy for the user (`LibraryCollision.message()`): the target path and what replacing does to
+    favorites, ratings and playlists. The technical PID verdict is `LibraryCollision.pid_reason`,
+    shown only as a tooltip."""
 
-    def __init__(self, reason: str) -> None:
-        self.reason = reason
-        super().__init__(reason)
+    def __init__(self, message: str) -> None:
+        self.message = message
+        super().__init__(message)
 
 
 async def _layout_template(session: AsyncSession) -> str:

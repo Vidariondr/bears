@@ -67,7 +67,7 @@ export function ReviewPanel({
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [editing, setEditing] = useState(false)
-  const [conflict, setConflict] = useState<{ reason: string; opts: AcceptOpts } | null>(null)
+  const [conflict, setConflict] = useState<{ message: string; opts: AcceptOpts } | null>(null)
 
   // These open under the band in answer to a band action, which may have been clicked while
   // scrolled down: bring them into view. Not the "already in your library" warning, which follows
@@ -91,7 +91,7 @@ export function ReviewPanel({
       onHandled(accepted.warning)
     } catch (err) {
       if (err instanceof ApiError && err.status === 409 && !force) {
-        setConflict({ reason: errorDetail(err), opts })
+        setConflict({ message: errorDetail(err), opts })
       } else {
         setError(errorDetail(err))
       }
@@ -171,7 +171,7 @@ export function ReviewPanel({
 
         {conflict ? (
           <ReplaceConfirmation
-            reason={conflict.reason}
+            message={conflict.message}
             busy={busy}
             onReplace={() => accept(conflict.opts, true)}
             onCancel={() => setConflict(null)}

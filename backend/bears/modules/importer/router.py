@@ -122,7 +122,7 @@ async def accept_pending(
     try:
         result = await service.accept_pending(session, pending_id, body)
     except PidCollisionError as exc:
-        raise HTTPException(status_code=409, detail=exc.reason) from exc
+        raise HTTPException(status_code=409, detail=exc.message) from exc
     except UnsupportedTagFormatError as exc:
         logger.warning("accept of %s refused: %s", pending_id, exc)
         raise HTTPException(status_code=422, detail=_UNTAGGABLE) from exc
