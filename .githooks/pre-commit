@@ -28,8 +28,8 @@ frontend/scripts/check-color-tokens.sh
 echo "pre-commit: issue status labels"
 scripts/check-issue-status
 
-echo "pre-commit: oxlint + type-check"
-(cd frontend && pnpm --silent lint && pnpm --silent build >/dev/null)
+echo "pre-commit: oxlint + type-check + frontend unit tests"
+(cd frontend && pnpm --silent lint && pnpm --silent build >/dev/null && pnpm --silent test >/dev/null)
 
 # Tests the frontend/dist just built; only worth its ~20s when app code is part of the commit.
 if git diff --cached --name-only -- frontend backend | grep -q .; then

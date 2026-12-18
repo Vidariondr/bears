@@ -58,7 +58,8 @@ before `docker compose up`).
 uv run pytest
 uv run pytest -m live       # opt-in, never in the hook: real services vs tests/fixtures/http/
 ruff check backend && ruff format --check backend   # nixpkgs ruff; `uv run ruff` can't run on NixOS
-cd frontend && pnpm lint && pnpm build   # oxlint + TS type-check; no frontend unit tests
+cd frontend && pnpm lint && pnpm build && pnpm test   # oxlint, TS type-check, Vitest
+                            # (pure logic only, next to it as *.test.ts: no DOM, no components)
 scripts/smoke-check         # headless browser check of the built frontend/dist (build first)
 ```
 
