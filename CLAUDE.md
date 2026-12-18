@@ -86,15 +86,11 @@ issues. After changing `Dockerfile`, `docker-compose.yml` or `docker-entrypoint.
   including cover art (`.scratch/cover-art/issues/`). The frontend has its final look.
 - Tried by hand against real downloads/Navidrome: the importer, except cover art, which isn't yet.
 
-**Next step**: continue improving `importer` based on real-world testing, before moving on to
-`tag_editor`. The user exercises it by hand (`/manual-test`, or their own Navidrome) and reports back
-what breaks or feels wrong — treat that feedback as the actual backlog rather than guessing at
-polish up front. Known follow-ups live in `.scratch/importer-backlog/`.
-
-`tag_editor` is the module after that — it's the more central consumer of
-`core.pid.check_pid_impact`, since moving an existing library track is exactly the
-retag-or-move-not-both scenario `docs/navidrome-pid.md` warns about — but don't start it until
-the importer round of fixes is done.
+**Next step**: build the Library (`tag_editor`, renamed `library` by the first issue). Spec:
+`.scratch/library/spec.md`; build issues `.scratch/library/issues/12`–`33` in number order,
+honouring each issue's `Blocked by` (`01`–`11` there are the resolved planning tickets the spec
+cites). Importer feedback from real-world testing (`/manual-test`, or the user's own Navidrome)
+still lands in `.scratch/importer-backlog/` and takes priority when the user reports it.
 
 **Note for future sessions**: commit after each working increment. This file is the resume
 point after a break or a usage-limit cutoff — update the section above as modules get built,

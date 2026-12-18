@@ -4,6 +4,8 @@ Label: wayfinder:map
 
 ## Destination
 
+**Reached 2026-12-18**: spec `spec.md`, build issues `issues/12`–`33` (all `ready-for-agent`).
+
 A spec for the **Library** module, split into `ready-for-agent` issues. It covers browsing
 artists, albums and tracks; the album view with Missing tracks; editing (tags, Separate artists,
 cover art, moving to another album); the handoff contracts for trimming and redownload; and the
