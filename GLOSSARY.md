@@ -19,6 +19,11 @@ _Avoid_: tag editor, collection, catalogue
 A track on an album's Release that isn't in the Library.
 _Avoid_: gap, absent track, hole
 
+**Release link**:
+Which Release a Library album is, as Bears knows it: read from the album's tags when they name
+one, otherwise picked by hand. Linking alone never changes the files.
+_Avoid_: match, release match, album id
+
 **Pending move**:
 A Library track that has been retagged and is waiting for Navidrome to rescan before Bears moves
 its file to the path the new tags call for. Retagging and moving before a rescan would lose the

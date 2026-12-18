@@ -38,12 +38,18 @@ importer using the Library to show which album an Incoming track fits.
   Navidrome scan, then move; album-wide edits all-or-nothing with rollback; prompt only when the
   PID changes; every edit recorded with Undo.
 
+- [Where an album's Release link is stored](issues/02-release-link-storage.md): in Bears' DB,
+  taken from `musicbrainz_albumid` when the files have it (tags win); linked by hand on demand
+  (MusicBrainz/Deezer), never in the background; "Write Release to files" is a separate edit.
+
 ## Not yet specified
 
 - How rescans are triggered for outside changes (Navidrome watches its folder and also scans on
   a schedule; Bears needs its own: watcher, periodic, on-demand, mtime-based incremental).
 - How the importer's current folder-based Existing album badge gives way to Library-based fit
   (once "When an Incoming track fits an album" is resolved).
+- A user-started "Link all albums" job that links only unambiguous albums; depends on how often
+  an exact tracklist match still picks the wrong reissue.
 - Bulk editing beyond a single album (artist-wide renames), if wanted at all.
 
 ## Out of scope
