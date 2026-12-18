@@ -6,10 +6,10 @@ the real service shows up there."""
 from typing import Any
 
 # A recording lookup's Releases, each with the recording's medium and track (`inc=media`).
+# A Release's status is left out: MusicBrainz omits it on some, which ranks them as unofficial.
 _RECORDING_LOOKUP = (
     "releases.0.id",
     "releases.0.title",
-    "releases.0.status",
     "releases.0.date",
     "releases.0.release-group.primary-type",
     "releases.0.release-group.secondary-types",
@@ -27,7 +27,6 @@ _RECORDING_SEARCH = (
     "artist-credit.0.name",
     "releases.0.id",
     "releases.0.title",
-    "releases.0.status",
     "releases.0.date",
     "releases.0.release-group.primary-type",
     "releases.0.media.0.position",
