@@ -9,7 +9,7 @@ is wrong about this edit, or its wording promises more than Bears knows.
 
 **Category:** bug
 
-**Status:** resolved (implemented 2026-12-18; manual check pending)
+**Status:** resolved (implemented 2026-12-18, manual check passed)
 
 Found by hand at `fa8dc51` (issue 22's manual test, case 2), in the manual test environment.
 
