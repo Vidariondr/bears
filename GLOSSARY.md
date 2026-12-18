@@ -24,6 +24,11 @@ Which Release a Library album is, as Bears knows it: read from the album's tags 
 one, otherwise picked by hand. Linking alone never changes the files.
 _Avoid_: match, release match, album id
 
+**Library scan**:
+Bears reading the music folder to notice files added, removed, retagged or moved by something
+other than Bears. It runs on its own now and then, or when the user asks for a rescan.
+_Avoid_: sync, index, refresh
+
 **Pending move**:
 A Library track that has been retagged and is waiting for Navidrome to rescan before Bears moves
 its file to the path the new tags call for. Retagging and moving before a rescan would lose the

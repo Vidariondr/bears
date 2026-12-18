@@ -71,6 +71,11 @@ importer using the Library to show which album an Incoming track fits.
   existing name merges; all-or-nothing, one prompt (artist star always lost), one Undo, two-step
   moves; the artist filter also matches track artists.
 
+- [Notice changes made outside Bears to the music folder](issues/10-outside-changes-rescan.md):
+  hourly incremental scan + Rescan button, no watcher; stat every file, re-read tags on
+  mtime/size change; Bears' writes and Accept update the tables at once; outside changes drop
+  Pending moves and refuse Undo; first scan blocks edits; tracklists fetched when an album opens.
+
 ## Not yet specified
 
 ## Out of scope
