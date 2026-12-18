@@ -52,8 +52,11 @@ changing that string changes the album PID's fallback, which the check already t
 of `albumartist`/`albumartistid`; the lists never do (Navidrome source, `model/metadata/
 persistent_ids.go` and `map_participants.go`, read 2026-12-18).
 
-When a PID does change via a normal rescan, Navidrome generally carries over stars, ratings,
-playlists, and play counts to the new PID automatically.
+A PID change on its own loses nothing for a track: a file that changes at the same path keeps
+its id, and its favorites, ratings and playlist entries point at the id (next section). The track
+PID matters when the path changes, where it is how Navidrome matches the moved file to its old
+entry: the retag + move landmine below. An album PID change at the same path gives the album a
+new id; what that does to the album's star and rating is in the next section too.
 
 ## What Navidrome stores (observed in 0.65.0)
 
@@ -68,10 +71,32 @@ before/after values in importer backlog issue 27's Comments:
   and the playlist entry stayed.
 - A move with the PID unchanged (a rename in the same folder) kept the id and the PID and
   updated the path.
+- Albums have no PID column: `album.id` is what changes when the album PID does. Album stars and
+  ratings are `annotation` rows with `item_type` `album`, pointing at `album.id`.
+- An album PID change in place (a release id, `musicbrainz_albumid`, added or changed) gave the
+  album a new id, and its star and rating moved to the new id. Every track kept its id, star,
+  rating and playlist entry, though the track PID changed too (through `albumid`). When the
+  album had a second track that kept the old album PID, the album **split in two**: the
+  retagged track's new album took the star and rating, and the old album, still holding the
+  other track, was left without them. Before/after in importer backlog issue 25's Comments:
 
-That's one retag and one move, not the retag + move case below. Check a new claim before
-relying on it: `scripts/manual-env navidrome` prints each track's id and PID, the favorites and
-the playlist; make the change, then `scripts/manual-env navidrome --rescan` and compare. Check
+  ```
+  one-track album (Waveforms), release id added by a Bears Replace:
+    album id   3mGsDh6sMG88hd21qasIei -> 07B6ddFKJjPs6bLkvyaZT7   starred before and after
+    Pure Tone  id 1VygbVq3KpORgFAknrByfp, pid 5G88dWWtFD6jGAzex5q3fq -> 56upaB6AhUgGKvDwYcVll4,
+               still starred and in the playlist
+  two-track album (The Slip, starred, rated 5), release id added to 999,999 only:
+    02ITk4VSP2UwFcyUQqthb1  The Slip  (Lights in the Sky)  no star, no rating
+    0QUiJcA0MWHMdEyr3JiN6U  The Slip  (999,999)            starred, rated 5
+  ```
+
+So a Bears Replace, which writes to the library file's own path, keeps every track's favorites,
+ratings and playlist entries whatever the tags do; only an album PID change shows, as above
+(`LibraryCollision` in the importer turns that into the Replace warning).
+
+That's retags and one move, not the retag + move case below. Check a new claim before
+relying on it: `scripts/manual-env navidrome` prints each track's id and PID, each album's id,
+the starred albums, the favorites and the playlist; make the change, then `scripts/manual-env navidrome --rescan` and compare. Check
 both a retag and a move: a retag alone suggested "the id follows the path", which the move
 disproved.
 

@@ -6,36 +6,27 @@ type Props = {
 }
 
 /**
- * Inline "already in your library" warning shown before Accept, with the Navidrome PID verdict
- * for replacing the existing file in plain words (the technical reason is a tooltip). Accept itself
- * still asks for "Replace anyway"; this makes the collision visible while choosing.
+ * Inline "already in your library" warning shown before Accept, with what replacing the existing
+ * file does in Navidrome in plain words (the backend's `replace_verdict`; the technical PID reason
+ * is a tooltip).
+ * Accept itself still asks for "Replace anyway"; this makes the collision visible while choosing.
+ * Warning-styled, never danger: no verdict is a certain loss (a Replace keeps the track's
+ * favorites, ratings and playlist entries).
  */
 export function LibraryTargetWarning({ target }: Props) {
   if (!target?.exists) return null
 
-  // pid_changes is null when the existing file's tags can't be read: the verdict is unknown.
-  const pidSafe = target.pid_changes === false
-  const verdict =
-    target.pid_changes === true
-      ? 'Replacing it makes Navidrome treat it as a new track, so its favorites, ratings and playlist entries will be lost.'
-      : target.pid_changes === false
-        ? 'Replacing it is safe: favorites, ratings and playlists carry over.'
-        : "Bears couldn't read the existing file, so it can't tell whether favorites, ratings and playlists will carry over."
   return (
     <div
       role="status"
-      className={`space-y-1 rounded border p-2 text-sm ${
-        pidSafe
-          ? 'border-warning/60 bg-warning/10 text-fg'
-          : 'border-danger/60 bg-danger/10 text-danger'
-      }`}
+      className="space-y-1 rounded border border-warning/60 bg-warning/10 p-2 text-sm text-fg"
     >
       <p>
         This track is already in your library at{' '}
         <code className="break-all text-xs">{target.target_path}</code>
       </p>
       <p className="text-xs" title={target.pid_reason ?? undefined}>
-        {verdict}
+        {target.replace_verdict}
       </p>
     </div>
   )

@@ -5,6 +5,8 @@ import { BUTTON_SECONDARY } from './tagFields'
  * library path (HTTP 409), whatever the Navidrome PID verdict. `message` is the API's detail, plain
  * copy: the target path and what replacing does to favorites, ratings and playlists (the technical
  * `pid_reason` is only LibraryTargetWarning's tooltip). "Replace anyway" retries with `force`.
+ * Warning-styled like that warning: no verdict is a certain loss (issue 25); only the button that
+ * overwrites the library file is danger-styled.
  */
 export function ReplaceConfirmation({
   message,
@@ -18,8 +20,8 @@ export function ReplaceConfirmation({
   onCancel: () => void
 }) {
   return (
-    <div role="alert" className="space-y-2 rounded border border-danger/60 bg-danger/10 p-2 text-sm">
-      <p className="break-words text-danger">
+    <div role="alert" className="space-y-2 rounded border border-warning/60 bg-warning/10 p-2 text-sm">
+      <p className="break-words text-fg">
         {message || 'This track is already in your library. Replace it?'}
       </p>
       <div className="flex gap-2">

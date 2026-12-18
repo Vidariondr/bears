@@ -127,7 +127,9 @@ async def test_no_collision_reports_the_target_path_and_no_existing_file(
         "target_path": str(library_dir / "Pixies" / "Surfer Rosa" / "03 - Wave of Mutilation.mp3"),
         "exists": False,
         "pid_changes": None,
+        "album_pid_changes": None,
         "pid_reason": None,
+        "replace_verdict": None,
         "folder_cover": None,
     }
 
@@ -234,18 +236,72 @@ async def test_accept_on_a_pid_safe_collision_still_needs_confirmation(
     assert read_tags(library_track).year == 1989
 
 
-async def test_accept_conflict_detail_says_when_the_pid_changes(client, incoming, library_track):
+# The verdict for a Replace (issue 25). Accept writes to the library file's own path, so
+# Navidrome keeps the track's id, and with it its favorites, ratings and playlist entries, even
+# when the track PID changes. Only an album PID change shows: the album gets a new id, and its
+# star and rating go with the replaced track, so an album with other tracks splits in two.
+SAFE = "Replacing it is safe: favorites, ratings and playlists carry over."
+ALBUM_CHANGES = (
+    "Replacing it keeps the track's favorites, ratings and playlist entries, but changes its "
+    "album's identity in Navidrome: if the album has other tracks, it splits in two, and the "
+    "album's favorite and rating go with this track only."
+)
+UNKNOWN = (
+    "Bears couldn't read the existing file. Replacing it keeps the track's favorites, ratings "
+    "and playlist entries, but Bears can't tell whether its album's favorite and rating "
+    "carry over."
+)
+
+
+async def _verdict(client, library_track, body):
+    """The check's result and the verdict, which the inline warning (the check's
+    `replace_verdict`) and the 409 (after the path) must both say word for word."""
+    check = (await _check(client, **body)).json()
+    conflict = await client.post("/api/importer/pending/p1/accept", json=body)
+    assert conflict.status_code == 409
+    assert conflict.json()["detail"] == (
+        f"This track is already in your library at {library_track}. {check['replace_verdict']}"
+    )
+    return check, check["replace_verdict"]
+
+
+async def test_a_track_pid_change_alone_is_a_safe_replace(client, incoming, library_track):
     body = {
         "candidate_index": 1,
         "tags_override": {"musicbrainz_releasetrackid": OTHER_MB_RELEASE_TRACK_ID},
     }
 
-    conflict = await client.post("/api/importer/pending/p1/accept", json=body)
+    check, verdict = await _verdict(client, library_track, body)
 
-    detail = conflict.json()["detail"]
-    assert str(library_track) in detail
-    assert "will be lost" in detail
-    assert "is safe" not in detail
+    assert check["pid_changes"] is True
+    assert check["album_pid_changes"] is False
+    assert verdict == SAFE
+
+
+async def test_an_added_release_id_changes_the_album_but_keeps_the_track(
+    client, incoming, library_track
+):
+    # Issue 25's case: the library file has no release id, the Candidate brings one.
+    body = {
+        "candidate_index": 1,
+        "tags_override": {"musicbrainz_albumid": "4ec4805d-0000-4000-8000-000000000025"},
+    }
+
+    check, verdict = await _verdict(client, library_track, body)
+
+    assert check["album_pid_changes"] is True
+    assert "album PID" in check["pid_reason"]
+    assert verdict == ALBUM_CHANGES
+
+
+async def test_a_change_to_no_pid_field_is_a_safe_replace(client, incoming, library_track):
+    check, verdict = await _verdict(
+        client, library_track, {"candidate_index": 1, "tags_override": {"year": 1989}}
+    )
+
+    assert check["pid_changes"] is False
+    assert check["album_pid_changes"] is False
+    assert verdict == SAFE
 
 
 async def test_unreadable_library_file_gives_an_unknown_pid_verdict(client, incoming, library_dir):
@@ -256,13 +312,15 @@ async def test_unreadable_library_file_gives_an_unknown_pid_verdict(client, inco
     check = (await _check(client, candidate_index=1)).json()
     assert check["exists"] is True
     assert check["pid_changes"] is None
+    assert check["album_pid_changes"] is None
     assert "unknown" in check["pid_reason"]
     assert "would change" not in check["pid_reason"]
     assert str(target) not in check["pid_reason"]  # the tag library's error text stays in the log
 
     conflict = await client.post("/api/importer/pending/p1/accept", json={"candidate_index": 1})
     assert conflict.status_code == 409
-    assert "couldn't read" in conflict.json()["detail"]
+    assert check["replace_verdict"] == UNKNOWN
+    assert conflict.json()["detail"].endswith(UNKNOWN)
     assert incoming.exists()
 
 

@@ -34,7 +34,7 @@ see `docs/navidrome-pid.md` for why.
 
 ```sh
 uv run pytest
-cd frontend && pnpm build   # TS type-checking; no frontend unit tests
+cd frontend && pnpm lint && pnpm build && pnpm test   # oxlint, TS type-check, Vitest (pure logic)
 scripts/smoke-check         # headless browser check of the built frontend
 ```
 

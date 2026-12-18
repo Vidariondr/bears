@@ -143,10 +143,15 @@ class LibraryTargetOut(BaseModel):
 
     target_path: str
     exists: bool
-    # Navidrome PID verdict for replacing the existing file; None when nothing exists there, or
-    # when a file exists but its tags can't be read (verdict unknown; pid_reason says so).
+    # Navidrome PID verdicts for replacing the existing file, the track's and its album's; None
+    # when nothing exists there, or when a file exists but its tags can't be read (verdict
+    # unknown; pid_reason says so). Only the album's reaches the user (`LibraryCollision`).
     pid_changes: bool | None = None
+    album_pid_changes: bool | None = None
     pid_reason: str | None = None
+    # What replacing the existing file does, in plain words (the 409's text after the path);
+    # None when nothing exists there.
+    replace_verdict: str | None = None
     # The Folder cover file name in that album folder (GET .../folder-cover serves it); None when
     # the folder doesn't exist yet or has none.
     folder_cover: str | None = None

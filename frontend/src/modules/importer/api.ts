@@ -222,9 +222,15 @@ export async function getCoverArtMode(): Promise<CoverArtMode> {
 export type LibraryTarget = {
   target_path: string
   exists: boolean
-  /** Navidrome PID verdict for replacing the existing file; null when nothing exists there. */
+  /** Navidrome PID verdicts for replacing the existing file, the track's and its album's; null
+   * when nothing exists there or its tags can't be read. Only the album's reaches the user
+   * (`replace_verdict`); `pid_reason` has both. */
   pid_changes: boolean | null
+  album_pid_changes: boolean | null
   pid_reason: string | null
+  /** What replacing the existing file does, in plain words: the backend's text, word for word the
+   * 409's after the path. Null when nothing exists there. */
+  replace_verdict: string | null
   /** File name of the Folder cover in that album folder (served at `folderCoverUrl`); null when the
    * folder doesn't exist yet or has none. */
   folder_cover: string | null

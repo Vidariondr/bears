@@ -362,9 +362,17 @@ def _changed_pid_fields(current: TrackTags, result: TrackTags) -> set[str]:
     return {pid_name for pid_name, field in _PID_FIELDS.items() if field in changed}
 
 
+@dataclass(frozen=True)
+class ReplacementPidImpact:
+    """`replacement_pid_impact`'s verdicts: the track PID's, and the album PID's that feeds it."""
+
+    track: PidImpact
+    album: PidImpact
+
+
 def _pid_verdict(
     current: TrackTags, edited: set[str], track_expr: str | None, album_expr: str | None
-) -> PidImpact:
+) -> ReplacementPidImpact:
     current_view = _pid_view(current)
 
     album_impact = check_pid_impact(
@@ -375,9 +383,10 @@ def _pid_verdict(
     # Navidrome always has an album PID, so the "albumid" fallback field is never absent.
     current_view[_ALBUM_PID_FIELD] = "present"
 
-    return check_pid_impact(
+    track_impact = check_pid_impact(
         parse_pid_expression(track_expr or settings.pid_track_expr), current_view, edited
     )
+    return ReplacementPidImpact(track=track_impact, album=album_impact)
 
 
 def pid_impact(
@@ -393,7 +402,9 @@ def pid_impact(
     Raises UnsupportedTagFormatError if the file's current tags can't be read.
     """
     current = read_tags(path)
-    return _pid_verdict(current, _edited_pid_fields(current, proposed), track_expr, album_expr)
+    return _pid_verdict(
+        current, _edited_pid_fields(current, proposed), track_expr, album_expr
+    ).track
 
 
 def replacement_pid_impact(
@@ -402,9 +413,9 @@ def replacement_pid_impact(
     proposed: TrackTags,
     track_expr: str | None = None,
     album_expr: str | None = None,
-) -> PidImpact:
+) -> ReplacementPidImpact:
     """Would retagging `source` with `proposed` and moving it over the library file at `target`
-    change that track's Navidrome PID?
+    change that track's Navidrome PID, and its album's?
 
     Unlike `pid_impact`, a field `proposed` leaves as None isn't untouched: it ends up with
     whatever `source` holds, or absent, since `target`'s own tags don't survive the move.

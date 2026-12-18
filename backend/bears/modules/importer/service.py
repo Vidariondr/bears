@@ -410,28 +410,43 @@ async def search_candidates(
 
 @dataclass(frozen=True)
 class LibraryCollision:
-    """A library file already sits where Accept would put the Incoming track. `pid_changes` is
-    the Navidrome PID verdict for replacing it: True / False, or None when unknown (the existing
-    file's tags can't be read)."""
+    """A library file already sits where Accept would put the Incoming track: the Navidrome PID
+    verdicts for replacing it, each True / False, or None when unknown (the existing file's tags
+    can't be read).
+
+    The message depends on `album_pid_changes` only, not on the track PID, on purpose. Replace
+    writes to the library file's own path, and Navidrome 0.65 keeps a file's `media_file.id` at
+    the same path whatever its PID does; favorites, ratings and playlist entries point at that
+    id. An album PID change does show: the album gets a new id, its star and rating go with the
+    replaced track, and an album with other tracks splits in two. Measured: importer backlog
+    issue 25, `docs/navidrome-pid.md`. The track PID check still runs (CLAUDE.md's Navidrome PID
+    rule) and stays in `pid_reason`: it is what matters once a file moves."""
 
     target_path: Path
     pid_changes: bool | None
+    album_pid_changes: bool | None
     pid_reason: str
 
-    def message(self) -> str:
-        """User-facing text for the 409; the technical `pid_reason` stays out of it."""
-        verdict = {
-            True: (
-                "Replacing it makes Navidrome treat it as a new track, so its favorites, ratings "
-                "and playlist entries will be lost."
-            ),
+    def verdict(self) -> str:
+        """What replacing does, in plain words: the inline warning shows it (`replace_verdict`)
+        and the 409 ends with it, so the two never disagree. `pid_reason` stays out of it."""
+        return {
             False: "Replacing it is safe: favorites, ratings and playlists carry over.",
-            None: (
-                "Bears couldn't read the existing file, so it can't tell whether favorites, "
-                "ratings and playlists will carry over."
+            True: (
+                "Replacing it keeps the track's favorites, ratings and playlist entries, but "
+                "changes its album's identity in Navidrome: if the album has other tracks, it "
+                "splits in two, and the album's favorite and rating go with this track only."
             ),
-        }[self.pid_changes]
-        return f"This track is already in your library at {self.target_path}. {verdict}"
+            None: (
+                "Bears couldn't read the existing file. Replacing it keeps the track's "
+                "favorites, ratings and playlist entries, but Bears can't tell whether its "
+                "album's favorite and rating carry over."
+            ),
+        }[self.album_pid_changes]
+
+    def message(self) -> str:
+        """User-facing text for the 409."""
+        return f"This track is already in your library at {self.target_path}. {self.verdict()}"
 
 
 class UnknownCandidateError(ValueError):
@@ -500,11 +515,17 @@ async def _resolve_library_target(
     # and moves it over the library file, so compare against what that file will hold.
     try:
         impact = replacement_pid_impact(target_path, Path(pending.source_path), target.tags)
-        collision = LibraryCollision(target_path, impact.changes, impact.reason)
+        collision = LibraryCollision(
+            target_path,
+            impact.track.changes,
+            impact.album.changes,
+            f"track PID: {impact.track.reason}; album PID: {impact.album.reason}",
+        )
     except UnsupportedTagFormatError as exc:
         logger.warning("can't check the Navidrome PID of %s: %s", target_path, exc)
         collision = LibraryCollision(
             target_path,
+            None,
             None,
             "unknown: can't read the existing library file's tags to check its Navidrome PID",
         )
@@ -526,6 +547,8 @@ async def check_library_target(
         target_path=str(target.path),
         exists=collision is not None,
         pid_changes=collision.pid_changes if collision is not None else None,
+        album_pid_changes=collision.album_pid_changes if collision is not None else None,
+        replace_verdict=collision.verdict() if collision is not None else None,
         pid_reason=collision.pid_reason if collision is not None else None,
         folder_cover=folder.name if folder is not None else None,
     )
