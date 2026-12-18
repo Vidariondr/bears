@@ -44,6 +44,12 @@ comment or URL, an encoder name, another tagger's ids). Accept removes leftover 
 genre, lyrics, composer, ReplayGain and the Embedded cover.
 _Avoid_: junk tags, extra tags, stale tags
 
+**Release**:
+One published edition of an album: the original, a remaster, a regional edition, a single, a
+compilation. The same recording is usually on several. An identified track gets one Candidate
+per Release, and everything a Candidate proposes about the album comes from its Release.
+_Avoid_: edition, version, pressing
+
 **Existing album**:
 An album already in the library that a Candidate would add a track to.
 _Avoid_: album fit, matching album

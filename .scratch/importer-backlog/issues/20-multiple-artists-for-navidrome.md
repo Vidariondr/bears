@@ -7,7 +7,7 @@ multi-valued `ARTISTS`/`ALBUMARTISTS` tags as given when they are present, but B
 writes them. Any the download brought along stay in the file (issue 19), even when they
 disagree with the artist Bears wrote.
 
-**Blocked by:** 19 (same tag-writing code; 19 also removes a leftover `ARTISTS` from the download)
+**Blocked by:** 18 (album artist comes from the Release it picks), 19 (same tag-writing code; 19 also removes a leftover `ARTISTS` from the download)
 
 **Category:** bug
 
