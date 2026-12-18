@@ -57,6 +57,14 @@ source, so Bears can't get itself rate-limited or banned:
 > recording fixtures for 21: MusicBrainz answered 1 in 3 plain `curl` requests 1.2 s apart with
 > 503, so the busy answers aren't only from Bears' own bursts.
 
+> *From issue 22's manual test (2026-12-18, at `fa8dc51`):* the same 503s also silently drop
+> the release from an AcoustID Candidate. Accepting **E** right after `scripts/manual-env reset`
+> wrote no `musicbrainz_albumid`, because the follow-up lookup failed (container log:
+> `MusicBrainz lookup failed for 5b9b9d94-…: Server error '503 Service Temporarily Unavailable'`,
+> with two more for other recordings in the same minute). A later identical lookup returned
+> release `4ec4805d-…`. Re-importing that track then added the release id, which changes its
+> album PID (issue 25). A retry or limiter on the MusicBrainz follow-up would have avoided it.
+
 ## Agent Brief
 
 **Category:** bug
