@@ -1,4 +1,5 @@
 Type: research
+Status: claimed
 
 # Which Candidate sources return a Release's full tracklist
 

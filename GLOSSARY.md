@@ -19,6 +19,17 @@ _Avoid_: tag editor, collection, catalogue
 A track on an album's Release that isn't in the Library.
 _Avoid_: gap, absent track, hole
 
+**Pending move**:
+A Library track that has been retagged and is waiting for Navidrome to rescan before Bears moves
+its file to the path the new tags call for. Retagging and moving before a rescan would lose the
+track's favorites and playlist entries.
+_Avoid_: queued move, deferred move
+
+**Undo**:
+Putting back the tags and path a Library track had before an edit. An undo is itself an edit and
+gets the same warnings.
+_Avoid_: revert, rollback
+
 ### Importing
 
 **Incoming track**:

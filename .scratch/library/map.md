@@ -30,6 +30,10 @@ importer using the Library to show which album an Incoming track fits.
 
 ## Decisions so far
 
+- [Edit safety in the Library](issues/04-edit-safety.md): path-changing edits retag, wait for a
+  Navidrome scan, then move; album-wide edits all-or-nothing with rollback; prompt only when the
+  PID changes; every edit recorded with Undo.
+
 ## Not yet specified
 
 - How rescans are triggered for outside changes (Navidrome watches its folder and also scans on
