@@ -76,6 +76,17 @@ Decisions (grilled with the maintainer):
 > "it does have replaygain and cover, but the URL is still there, but I'm pretty sure issue 19
 > isn't done yet"
 
+> *From manual testing (issue 18, commit `52d727b`),
+> regression case "Download leftovers are cleared on Accept" (Accept D;
+> expected: no comment with the download URL). Still seen (this issue isn't fixed yet). User's
+> note (fail):*
+> "URL is still there"
+>
+> Evidence (2026-12-18), raw mutagen on the accepted file:
+> ```
+> 02 - Le Grand Village.mp3 ['COMM::eng'] ['URL: http://freemusicarchive.org/music/Komiku/Its_time_for_a']
+> ```
+
 ## Agent Brief
 
 **Category:** bug

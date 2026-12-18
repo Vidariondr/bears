@@ -39,3 +39,13 @@ Questions for triage:
 > User's notes:*
 > "can't set disc number by hand. There is an issue for that already"
 > "the issue isn't done, so there isn't a disc field"
+
+## Comments
+
+> *From manual testing (issue 18, commit `52d727b`),
+> regression cases "PID-impact warning protects the seeded favorite" and
+> "Disc number can be set by hand" (open The Oscillators – Pure Tone; expected: a Disc field next
+> to Track in the manual edit form). Still seen; `FORM_FIELDS` in
+> `frontend/src/modules/importer/tagFields.ts` has no disc. User's notes (fail):*
+> "no way to change disc in the edit manually"
+> "still no disc field"

@@ -32,3 +32,11 @@ this issue is the display: "—" doesn't distinguish "kept as it is" from "will 
 against issue 19, which changes what Accept clears.
 
 - [ ] A Proposed cell the Candidate leaves unset says the file's current value is kept
+
+## Comments
+
+> *From manual testing (issue 18, commit `52d727b`),
+> regression case "A blank Proposed value says the file's value is kept"
+> (open B, pick a Candidate with no year or track, look at the Details tab). Still seen (this
+> issue isn't fixed yet). User's note (fail):*
+> "issue probably still up. You need to check whether the issue is still up before giving me this test case"

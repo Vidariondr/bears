@@ -55,3 +55,11 @@ Questions for triage:
 - [ ] What Navidrome 0.65 does with stars and playlist entries when a file at the same path gets
       a new PID on rescan, with the evidence quoted
 - [ ] The Replace warning says what actually happens
+
+## Comments
+
+> *From manual testing (issue 18, commit `52d727b`),
+> regression case "Already in library → Replace" (open The Oscillators –
+> Pure Tone; expected: Bears says it's already in the library and offers Replace; Replace keeps
+> one file). Still seen. User's note (feels wrong):*
+> "True, it replaces it, and fav surivives, but the warning it gives is wrong. "Replacing it makes Navidrome treat it as a new track, so its favorites, ratings and playlist entries will be lost.""
