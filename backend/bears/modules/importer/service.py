@@ -31,7 +31,12 @@ from bears.core.library_layout import UnusableLayoutError, render_library_path
 from bears.core.navidrome_client import NavidromeClient
 from bears.core.replaygain import LoudnessMeasurementError, measure_track_gain, write_track_gain
 from bears.core.settings_store import get_setting
-from bears.core.tags import TrackTags, UnsupportedTagFormatError, pid_impact, write_tags
+from bears.core.tags import (
+    TrackTags,
+    UnsupportedTagFormatError,
+    replacement_pid_impact,
+    write_tags,
+)
 from bears.modules.importer import chosen_cover
 from bears.modules.importer.candidate_sources import get_candidate_sources
 from bears.modules.importer.existing_album import annotate_existing_album, layout_tags
@@ -487,9 +492,10 @@ async def _resolve_library_target(
         # A brand-new import has no Navidrome PID to protect.
         return target, None
     # A file already sits at the target, i.e. a re-import of a track Navidrome may already
-    # have a Persistent ID for (Navidrome PID rule, CLAUDE.md).
+    # have a Persistent ID for (Navidrome PID rule, CLAUDE.md). Accept retags the Incoming file
+    # and moves it over the library file, so compare against what that file will hold.
     try:
-        impact = pid_impact(target_path, target.tags)
+        impact = replacement_pid_impact(target_path, Path(pending.source_path), target.tags)
         collision = LibraryCollision(target_path, impact.changes, impact.reason)
     except UnsupportedTagFormatError as exc:
         logger.warning("can't check the Navidrome PID of %s: %s", target_path, exc)

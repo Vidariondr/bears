@@ -1,4 +1,7 @@
+import mutagen
 import pytest
+from mutagen.id3 import TXXX
+from mutagen.mp4 import MP4FreeForm
 
 from bears.core.tags import TrackTags, UnsupportedTagFormatError, pid_impact, read_tags, write_tags
 
@@ -22,6 +25,7 @@ def test_written_tags_read_back_including_musicbrainz_ids(audio_file, ext):
         disc=1,
         year=1989,
         musicbrainz_trackid="9a2a7e8c-0000-4000-8000-000000000001",
+        musicbrainz_releasetrackid="9a2a7e8c-0000-4000-8000-000000000003",
         musicbrainz_albumid="9a2a7e8c-0000-4000-8000-000000000002",
     )
 
@@ -55,7 +59,9 @@ def test_non_audio_file_is_an_unsupported_format(tmp_path):
         read_tags(path)
 
 
-LIBRARY_TRACK = TrackTags(
+# What Accept writes from a MusicBrainz/AcoustID Candidate: the recording id (Picard's
+# "MusicBrainz Track Id"), which Navidrome reads as musicbrainz_recordingid, in no PID expression.
+RECORDING_TAGGED = TrackTags(
     title="Wave of Mutilation",
     artist="Pixies",
     album="Doolittle",
@@ -67,30 +73,73 @@ LIBRARY_TRACK = TrackTags(
 
 
 @pytest.mark.parametrize("ext", SUPPORTED)
-def test_pid_flags_a_changed_musicbrainz_track_id(audio_file, ext):
+def test_pid_flags_a_title_change_on_a_file_with_only_a_recording_id(audio_file, ext):
     path = audio_file(ext)
-    write_tags(path, LIBRARY_TRACK)
+    write_tags(path, RECORDING_TAGGED)
 
     impact = pid_impact(
-        path,
-        LIBRARY_TRACK.merged_with(
-            TrackTags(musicbrainz_trackid="ffffffff-0000-4000-8000-00000000000f")
-        ),
+        path, RECORDING_TAGGED.merged_with(TrackTags(title="Wave of Mutilation (UK Surf)"))
     )
 
     assert impact.changes
 
 
 @pytest.mark.parametrize("ext", SUPPORTED)
-def test_pid_allows_a_title_only_change_on_a_musicbrainz_tagged_file(audio_file, ext):
+def test_pid_ignores_a_recording_id_change(audio_file, ext):
     path = audio_file(ext)
-    write_tags(path, LIBRARY_TRACK)
+    write_tags(path, RECORDING_TAGGED)
 
     impact = pid_impact(
-        path, LIBRARY_TRACK.merged_with(TrackTags(title="Wave of Mutilation (UK Surf)"))
+        path,
+        RECORDING_TAGGED.merged_with(
+            TrackTags(musicbrainz_trackid="ffffffff-0000-4000-8000-00000000000f")
+        ),
     )
 
     assert not impact.changes
+
+
+RELEASE_TRACK_ID = "9a2a7e8c-0000-4000-8000-000000000003"
+
+
+def _write_release_track_id_like_picard(path, value):
+    """The tag names Picard writes and Navidrome 0.65 maps to its musicbrainz_trackid, written
+    with raw mutagen so the test doesn't trust Bears' own key registration."""
+    audio = mutagen.File(path)
+    if path.suffix == ".mp3":
+        audio.tags.add(TXXX(encoding=3, desc="MusicBrainz Release Track Id", text=[value]))
+    elif path.suffix == ".m4a":
+        key = "----:com.apple.iTunes:MusicBrainz Release Track Id"
+        audio.tags[key] = [MP4FreeForm(value.encode())]
+    else:
+        audio.tags["musicbrainz_releasetrackid"] = [value]
+    audio.save()
+
+
+@pytest.mark.parametrize("ext", SUPPORTED)
+def test_pid_allows_a_title_only_change_on_a_file_with_a_release_track_id(audio_file, ext):
+    path = audio_file(ext)
+    write_tags(path, RECORDING_TAGGED)
+    _write_release_track_id_like_picard(path, RELEASE_TRACK_ID)
+
+    impact = pid_impact(
+        path, RECORDING_TAGGED.merged_with(TrackTags(title="Wave of Mutilation (UK Surf)"))
+    )
+
+    assert not impact.changes
+
+
+@pytest.mark.parametrize("ext", SUPPORTED)
+def test_pid_flags_a_changed_release_track_id(audio_file, ext):
+    path = audio_file(ext)
+    write_tags(path, RECORDING_TAGGED)
+    _write_release_track_id_like_picard(path, RELEASE_TRACK_ID)
+
+    impact = pid_impact(
+        path, TrackTags(musicbrainz_releasetrackid="ffffffff-0000-4000-8000-00000000000f")
+    )
+
+    assert impact.changes
 
 
 UNTAGGED_BY_MB = TrackTags(

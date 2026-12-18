@@ -14,8 +14,23 @@ different folder does **not** change its PID by default.
 - **Track PID** default: `musicbrainz_trackid|albumid,discnumber,tracknumber,title`
 - **Album PID** default: `musicbrainz_albumid|albumartistid,album,albumversion`
 
-Field names here are Navidrome's, not the file's tag names: which tags feed each one (e.g. its
-`musicbrainz_trackid` is the *release track* id) is in `navidrome-tags.md`.
+Field names here are Navidrome's, not the file's tag names. The PID check
+(`bears.core.tags.pid_impact`, and `replacement_pid_impact` for a re-import that replaces a
+library file) reads each field Bears models from these file tags (Picard's
+names; the evidence is Navidrome's own tag mappings in `navidrome-tags.md`):
+
+| Navidrome PID field | File tag (ID3 / Vorbis / MP4) | `TrackTags` field |
+|---|---|---|
+| `musicbrainz_trackid` | the MusicBrainz **release track** id: `TXXX:MusicBrainz Release Track Id` / `musicbrainz_releasetrackid` / `----:com.apple.iTunes:MusicBrainz Release Track Id` | `musicbrainz_releasetrackid` |
+| `musicbrainz_albumid` | the MusicBrainz release id: `TXXX:MusicBrainz Album Id` / `musicbrainz_albumid` / `----:com.apple.iTunes:MusicBrainz Album Id` | `musicbrainz_albumid` |
+| `title`, `tracknumber`, `discnumber` | the standard title, track and disc tags | `title`, `track`, `disc` |
+| `albumartistid`, `album` | the album artist and album tags (Bears stands in the album artist name for its id) | `album_artist`, `album` |
+
+The tag Picard calls "MusicBrainz Track Id" (`TXXX:MusicBrainz Track Id` / `musicbrainz_trackid`)
+is the **recording** id, Bears' `TrackTags.musicbrainz_trackid`. Navidrome reads it as
+`musicbrainz_recordingid`, which no default PID expression uses, so changing it changes no PID.
+Fields Bears doesn't model (`albumversion`, `musicbrainz_recordingid`) never count as present or
+edited.
 
 Expression syntax: `priority_field|fallback_field1,fallback_field2,...`. The priority field
 wins when present; otherwise the PID is derived from concatenating the fallback fields.

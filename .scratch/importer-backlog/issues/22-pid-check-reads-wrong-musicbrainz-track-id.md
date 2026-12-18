@@ -18,7 +18,7 @@ reverse holds too: Bears reports that changing the recording id changes the PID 
 
 **Category:** bug
 
-**Status:** ready-for-agent
+**Status:** resolved (implemented 2026-12-18)
 
 Evidence (2026-12-17): Navidrome 0.65.0's built-in tag mappings, read from the
 `deluan/navidrome:latest` binary (excerpt and extraction steps in `docs/navidrome-tags.md`):
@@ -42,10 +42,10 @@ Open questions for triage:
 - `docs/navidrome-pid.md` should say which tag feeds each PID field; it now points at
   `docs/navidrome-tags.md`.
 
-- [ ] `pid_impact` reads Navidrome's `musicbrainz_trackid` from the release track id tag, not the
+- [x] `pid_impact` reads Navidrome's `musicbrainz_trackid` from the release track id tag, not the
       recording id
-- [ ] A track with only a recording id: editing its title is reported as changing the PID
-- [ ] A test pins both cases
+- [x] A track with only a recording id: editing its title is reported as changing the PID
+- [x] A test pins both cases
 
 ## Comments
 
@@ -69,6 +69,23 @@ Both answers are the opposite of what Navidrome 0.65 does, per its tag mappings 
 the release track id on Accept moves to issue 18, which adds the MusicBrainz release lookup
 (`inc=media`) that supplies it. Writing it at Accept is safe because Navidrome hasn't seen an
 Incoming track yet, so there is no existing PID to change.
+
+### Implemented (2026-12-18)
+
+`TrackTags.musicbrainz_releasetrackid` (Picard's release track id tags, all four formats) now
+feeds Navidrome's `musicbrainz_trackid`; the recording id feeds no PID field.
+
+Code review found that the importer's re-import check compared the library file with the final
+tags alone, treating every field the Candidate leaves unset as kept. Accept actually retags the
+*Incoming* file and moves it over the library file, so the library file's release track id never
+survives unless the Incoming file has the same one. Since no Candidate sets it yet, the check
+would have approved every title change on a release-track-id-tagged library track. Fixed with
+`bears.core.tags.replacement_pid_impact` (library tags vs. Incoming tags + final tags), with
+service tests for an Incoming file with no and with a different release track id.
+
+Left for other issues: a stale release track id kept on Accept to a different release (issue 19,
+leftover tags); `TrackCandidate` and the review UI don't carry the release track id yet
+(issue 18).
 
 ## Agent Brief
 
@@ -117,16 +134,16 @@ alters the PID (wrong: it doesn't).
   the PID priority field. Rewrite them for the release track id, don't just delete them.
 
 **Acceptance criteria:**
-- [ ] For each supported format: a file with a recording id and no release track id, edited
+- [x] For each supported format: a file with a recording id and no release track id, edited
       title → `pid_impact(...).changes` is true
-- [ ] Same file, only the recording id edited → `changes` is false
-- [ ] For each supported format: a file with a release track id (written the way Picard writes
+- [x] Same file, only the recording id edited → `changes` is false
+- [x] For each supported format: a file with a release track id (written the way Picard writes
       it, e.g. raw mutagen frames/keys in the test), title-only edit → `changes` is false
-- [ ] Same file, release track id edited → `changes` is true
-- [ ] Existing album-PID behavior (`musicbrainz_albumid` / `albumartistid,album,albumversion`)
+- [x] Same file, release track id edited → `changes` is true
+- [x] Existing album-PID behavior (`musicbrainz_albumid` / `albumartistid,album,albumversion`)
       is unchanged; its tests still pass
-- [ ] `docs/navidrome-pid.md` names the tag behind each modelled PID field
-- [ ] The full pre-commit hook passes
+- [x] `docs/navidrome-pid.md` names the tag behind each modelled PID field
+- [x] The full pre-commit hook passes
 
 **Out of scope:**
 - Writing the release track id on Accept or fetching it from MusicBrainz (issue 18)

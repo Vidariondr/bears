@@ -17,8 +17,10 @@ from bears.modules.importer import service
 from bears.modules.importer.models import PendingImport
 from bears.modules.importer.router import router as importer_router
 
-MB_TRACK_ID = "9a2a7e8c-0000-4000-8000-000000000001"
-OTHER_MB_TRACK_ID = "ffffffff-0000-4000-8000-00000000000f"
+MB_TRACK_ID = "9a2a7e8c-0000-4000-8000-000000000001"  # the recording id, in no PID
+# The release track id: Navidrome's musicbrainz_trackid, the track PID's priority field.
+MB_RELEASE_TRACK_ID = "9a2a7e8c-0000-4000-8000-000000000003"
+OTHER_MB_RELEASE_TRACK_ID = "ffffffff-0000-4000-8000-00000000000f"
 
 LIBRARY_TAGS = TrackTags(
     title="Wave of Mutilation",
@@ -27,6 +29,7 @@ LIBRARY_TAGS = TrackTags(
     album_artist="Pixies",
     track=3,
     musicbrainz_trackid=MB_TRACK_ID,
+    musicbrainz_releasetrackid=MB_RELEASE_TRACK_ID,
 )
 
 CANDIDATE = {
@@ -86,7 +89,9 @@ async def client(maker, library_dir):
 @pytest.fixture
 async def incoming(maker, tmp_path, audio_file):
     source = audio_file("mp3", tmp_path / "import" / "track.mp3")
-    write_tags(source, TrackTags(title="Old Title"))
+    # Tagged against the same release as the library track (as Picard would), so replacing it
+    # keeps the PID's priority field unless a test changes it.
+    write_tags(source, TrackTags(title="Old Title", musicbrainz_releasetrackid=MB_RELEASE_TRACK_ID))
     async with maker() as s:
         s.add(
             PendingImport(
@@ -139,9 +144,11 @@ async def test_collision_with_a_pid_safe_change(client, incoming, library_track)
     assert body["pid_reason"]
 
 
-async def test_collision_with_a_changed_musicbrainz_track_id(client, incoming, library_track):
+async def test_collision_with_a_changed_release_track_id(client, incoming, library_track):
     response = await _check(
-        client, candidate_index=1, tags_override={"musicbrainz_trackid": OTHER_MB_TRACK_ID}
+        client,
+        candidate_index=1,
+        tags_override={"musicbrainz_releasetrackid": OTHER_MB_RELEASE_TRACK_ID},
     )
 
     body = response.json()
@@ -164,7 +171,9 @@ async def test_override_tags_move_the_target(client, incoming, library_track, li
 
 async def test_check_writes_and_moves_nothing(client, incoming, library_track):
     await _check(
-        client, candidate_index=1, tags_override={"musicbrainz_trackid": OTHER_MB_TRACK_ID}
+        client,
+        candidate_index=1,
+        tags_override={"musicbrainz_releasetrackid": OTHER_MB_RELEASE_TRACK_ID},
     )
 
     assert incoming.exists()
@@ -175,7 +184,10 @@ async def test_check_writes_and_moves_nothing(client, incoming, library_track):
 async def test_accept_without_force_still_conflicts_and_force_replaces(
     client, incoming, library_track
 ):
-    body = {"candidate_index": 1, "tags_override": {"musicbrainz_trackid": OTHER_MB_TRACK_ID}}
+    body = {
+        "candidate_index": 1,
+        "tags_override": {"musicbrainz_releasetrackid": OTHER_MB_RELEASE_TRACK_ID},
+    }
 
     conflict = await client.post("/api/importer/pending/p1/accept", json=body)
     assert conflict.status_code == 409
@@ -185,7 +197,7 @@ async def test_accept_without_force_still_conflicts_and_force_replaces(
     forced = await client.post("/api/importer/pending/p1/accept", json={**body, "force": True})
     assert forced.status_code == 200
     assert not incoming.exists()
-    assert read_tags(library_track).musicbrainz_trackid == OTHER_MB_TRACK_ID
+    assert read_tags(library_track).musicbrainz_releasetrackid == OTHER_MB_RELEASE_TRACK_ID
 
 
 async def test_out_of_range_candidate_is_a_bad_request(client, incoming):
@@ -223,7 +235,10 @@ async def test_accept_on_a_pid_safe_collision_still_needs_confirmation(
 
 
 async def test_accept_conflict_detail_says_when_the_pid_changes(client, incoming, library_track):
-    body = {"candidate_index": 1, "tags_override": {"musicbrainz_trackid": OTHER_MB_TRACK_ID}}
+    body = {
+        "candidate_index": 1,
+        "tags_override": {"musicbrainz_releasetrackid": OTHER_MB_RELEASE_TRACK_ID},
+    }
 
     conflict = await client.post("/api/importer/pending/p1/accept", json=body)
 

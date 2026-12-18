@@ -66,6 +66,12 @@ Decisions (grilled with the maintainer):
 
 Issue 20 takes album artist and Separate artists from the Release chosen here.
 
+> *From issue 22's implementation (2026-12-18):* the field already exists:
+> `TrackTags.musicbrainz_releasetrackid`, read and written under the Picard tag names above, and
+> it's what the PID check reads as Navidrome's `musicbrainz_trackid`. Add the same name to the
+> Candidate (`TrackCandidate`) and have the sources set it; Accept's `TrackTags.from_mapping`
+> then writes it with no further change.
+
 ## Agent Brief
 
 **Category:** bug

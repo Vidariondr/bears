@@ -15,7 +15,9 @@ from bears.modules.importer.schemas import AcceptRequest
 from bears.modules.importer.service import PidCollisionError
 from bears.tests.modules.importer.fake_candidate_source import FakeCandidateSource
 
-MB_TRACK_ID = "9a2a7e8c-0000-4000-8000-000000000001"
+MB_TRACK_ID = "9a2a7e8c-0000-4000-8000-000000000001"  # the recording id, in no PID
+# The release track id: Navidrome's musicbrainz_trackid, the track PID's priority field.
+MB_RELEASE_TRACK_ID = "9a2a7e8c-0000-4000-8000-000000000003"
 
 LIBRARY_TAGS = TrackTags(
     title="Wave of Mutilation",
@@ -24,6 +26,7 @@ LIBRARY_TAGS = TrackTags(
     album_artist="Pixies",
     track=3,
     musicbrainz_trackid=MB_TRACK_ID,
+    musicbrainz_releasetrackid=MB_RELEASE_TRACK_ID,
 )
 
 
@@ -47,14 +50,20 @@ def _no_navidrome(monkeypatch):
 
 
 async def _seed_pending(
-    session, tmp_path, monkeypatch, audio_file, candidate_overrides=None, library_tags=None
+    session,
+    tmp_path,
+    monkeypatch,
+    audio_file,
+    candidate_overrides=None,
+    library_tags=None,
+    source_tags=None,
 ):
     """An Incoming track whose candidate renders (default layout template) onto a file that
     already exists in the library."""
     monkeypatch.setattr(service.settings, "library_dir", tmp_path / "library")
 
     source_path = audio_file("mp3", tmp_path / "import" / "track.mp3")
-    write_tags(source_path, TrackTags(title="Old Title"))
+    write_tags(source_path, source_tags or TrackTags(title="Old Title"))
 
     target_path = tmp_path / "library" / "Pixies" / "Doolittle" / "03 - Wave of Mutilation.mp3"
     audio_file("mp3", target_path)
@@ -186,7 +195,7 @@ async def test_accept_writes_the_candidate_tags_and_moves_into_the_library(
     )
 
 
-async def test_reimport_with_a_changed_musicbrainz_track_id_is_a_pid_collision(
+async def test_reimport_with_a_changed_release_track_id_is_a_pid_collision(
     monkeypatch, tmp_path, session, audio_file
 ):
     source_path, target_path = await _seed_pending(
@@ -194,7 +203,7 @@ async def test_reimport_with_a_changed_musicbrainz_track_id_is_a_pid_collision(
         tmp_path,
         monkeypatch,
         audio_file,
-        candidate_overrides={"musicbrainz_trackid": "ffffffff-0000-4000-8000-00000000000f"},
+        candidate_overrides={"musicbrainz_releasetrackid": "ffffffff-0000-4000-8000-00000000000f"},
         library_tags=LIBRARY_TAGS,
     )
 
@@ -205,9 +214,21 @@ async def test_reimport_with_a_changed_musicbrainz_track_id_is_a_pid_collision(
     assert read_tags(target_path) == LIBRARY_TAGS
 
 
-async def test_reimport_changing_only_the_title_of_a_musicbrainz_tagged_track_is_allowed(
+async def _retitle_check(session, monkeypatch, target_path):
+    """The library-target check for a re-import that lands on `target_path` (pinned: the path
+    is rendered from the final tags) with only a corrected title."""
+    monkeypatch.setattr(
+        service, "render_library_path", lambda library_dir, template, tags: target_path
+    )
+    body = AcceptRequest(candidate_index=0, tags_override={"title": "Wave of Mutilation (UK Surf)"})
+    return body, await service.check_library_target(session, "p1", body)
+
+
+async def test_reimport_changing_only_the_title_of_a_release_track_id_tagged_track_is_allowed(
     monkeypatch, tmp_path, session, audio_file
 ):
+    # The Incoming file carries the same release track id as the library track it replaces
+    # (e.g. both tagged by Picard against the same release).
     source_path, target_path = await _seed_pending(
         session,
         tmp_path,
@@ -215,17 +236,10 @@ async def test_reimport_changing_only_the_title_of_a_musicbrainz_tagged_track_is
         audio_file,
         candidate_overrides={"musicbrainz_trackid": MB_TRACK_ID},
         library_tags=LIBRARY_TAGS,
+        source_tags=TrackTags(title="Old Title", musicbrainz_releasetrackid=MB_RELEASE_TRACK_ID),
     )
 
-    # The library path is rendered from the final tags, so pin it to the existing file to
-    # simulate a re-import that lands on it with a corrected title.
-    monkeypatch.setattr(
-        service, "render_library_path", lambda library_dir, template, tags: target_path
-    )
-
-    body = AcceptRequest(candidate_index=0, tags_override={"title": "Wave of Mutilation (UK Surf)"})
-
-    target = await service.check_library_target(session, "p1", body)
+    body, target = await _retitle_check(session, monkeypatch, target_path)
     assert target.exists is True
     assert target.pid_changes is False
 
@@ -238,6 +252,47 @@ async def test_reimport_changing_only_the_title_of_a_musicbrainz_tagged_track_is
     assert result.status == "accepted"
     assert not source_path.exists()
     assert read_tags(target_path).title == "Wave of Mutilation (UK Surf)"
+    assert read_tags(target_path).musicbrainz_releasetrackid == MB_RELEASE_TRACK_ID
+
+
+async def test_reimport_of_a_file_without_the_library_tracks_release_track_id_changes_the_pid(
+    monkeypatch, tmp_path, session, audio_file
+):
+    # Accept writes the final tags onto the Incoming file and moves it over the library file,
+    # so the library track's release track id doesn't survive: Navidrome falls back to
+    # albumid,discnumber,tracknumber,title, and the title changes.
+    _, target_path = await _seed_pending(
+        session,
+        tmp_path,
+        monkeypatch,
+        audio_file,
+        candidate_overrides={"musicbrainz_trackid": MB_TRACK_ID},
+        library_tags=LIBRARY_TAGS,
+    )
+
+    _, target = await _retitle_check(session, monkeypatch, target_path)
+
+    assert target.pid_changes is True
+
+
+async def test_reimport_of_a_file_with_a_different_release_track_id_changes_the_pid(
+    monkeypatch, tmp_path, session, audio_file
+):
+    _, target_path = await _seed_pending(
+        session,
+        tmp_path,
+        monkeypatch,
+        audio_file,
+        candidate_overrides={"musicbrainz_trackid": MB_TRACK_ID},
+        library_tags=LIBRARY_TAGS,
+        source_tags=TrackTags(
+            title="Old Title", musicbrainz_releasetrackid="ffffffff-0000-4000-8000-00000000000f"
+        ),
+    )
+
+    _, target = await _retitle_check(session, monkeypatch, target_path)
+
+    assert target.pid_changes is True
 
 
 async def test_accepting_a_wave_file_fails_explicitly_and_leaves_it_in_the_import_folder(

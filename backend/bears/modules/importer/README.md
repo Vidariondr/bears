@@ -35,8 +35,9 @@ loudness and writes its ReplayGain track gain/peak (`bears.core.replaygain`; ski
 `library.replaygain` setting is `off`, and a failure only adds a warning to the response), and
 moves the file.
 If a file already exists at that target path — a re-import colliding with a track Navidrome
-may already have a Persistent ID for — it calls `bears.core.tags.pid_impact` first (which reads
-the library file's real tags, MusicBrainz IDs included) and returns `409` with the reason instead
+may already have a Persistent ID for — it calls `bears.core.tags.replacement_pid_impact` first
+(which compares the library file's real tags, MusicBrainz IDs included, with what the retagged
+Incoming file will hold once it replaces it) and returns `409` with the reason instead
 of silently overwriting, unless `force: true` is passed. A brand-new import has no existing PID
 to protect, so this is a no-op in the common case.
 

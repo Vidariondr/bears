@@ -57,7 +57,9 @@ an `ARTISTS`/`ALBUMARTISTS` tag, when present, wins outright (issue 20).
 Navidrome's field `musicbrainz_trackid` (the one in its default track PID expression) is the
 **release track** id. The tag Bears writes as "MusicBrainz Track Id" (ID3
 `TXXX:MusicBrainz Track Id`, Vorbis `musicbrainz_trackid`) is the **recording** id, which
-Navidrome reads as `musicbrainz_recordingid` (issue 22).
+Navidrome reads as `musicbrainz_recordingid`. So the PID check reads Navidrome's
+`musicbrainz_trackid` from the release track id tag (`TrackTags.musicbrainz_releasetrackid`,
+issue 22), not from the recording id; `navidrome-pid.md` lists the tag behind each PID field.
 
 ## Other fields Bears writes or touches
 
