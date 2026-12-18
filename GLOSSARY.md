@@ -32,6 +32,12 @@ An outside service that proposes Candidates, either from a text search ("artist 
 identifying the audio of a file. iTunes, Deezer, MusicBrainz and AcoustID are Candidate sources.
 _Avoid_: provider, metadata API, matcher
 
+**Leftover tag**:
+A tag an Incoming track arrived with that Bears neither writes nor keeps (a download site's
+comment or URL, an encoder name, another tagger's ids). Accept removes leftover tags; it keeps
+genre, lyrics, composer, ReplayGain and the Embedded cover.
+_Avoid_: junk tags, extra tags, stale tags
+
 **Existing album**:
 An album already in the library that a Candidate would add a track to.
 _Avoid_: album fit, matching album
