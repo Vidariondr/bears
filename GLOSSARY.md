@@ -40,6 +40,11 @@ Asking for a new copy of a Library track's audio, to replace a bad rip. The new 
 like any Incoming track; the Library track keeps its tags and its place.
 _Avoid_: re-fetch, replace download, upgrade
 
+**Download request**:
+The Library asking for one track to be downloaded: a Redownload of a Library track, or a
+Missing track. What arrives is reviewed in the importer like any Incoming track.
+_Avoid_: download job, fetch request, wishlist
+
 ### Importing
 
 **Incoming track**:

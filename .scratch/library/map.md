@@ -56,6 +56,11 @@ importer using the Library to show which album an Incoming track fits.
   filter, album expands in place with Missing tracks as greyed rows); a track opens a modal with
   editable tags; the preview player is a small floating window with volume.
 
+- [Find download for a Missing track](issues/07-find-download-missing-track.md): the same
+  `download.request` job and core table (now Download requests: a track or a Missing track);
+  the file gets a pinned Library Candidate filling that track; "Find all missing" makes one
+  request per track.
+
 ## Not yet specified
 
 - How rescans are triggered for outside changes (Navidrome watches its folder and also scans on

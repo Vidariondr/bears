@@ -32,7 +32,8 @@ Resolved 2026-12-18 (grilling with the user).
 6. **The link lives in a core table of redownload requests** (request id, Library track id,
    status, arrived file path). The Library creates the row; the downloader records the finished
    file's import-folder path on it; the importer looks the row up by path when it notices the
-   file. No sidecar files.
+   file. No sidecar files. Generalized to Download requests, which also cover Missing
+   tracks, by **Find download for a Missing track** (`07-find-download-missing-track.md`).
 7. **Tags written on Accept**: the Library track's tags as they are *at Accept*, every field
    Bears writes plus what Accept normally keeps (Separate artists, genre, lyrics, composer,
    Embedded cover); the download's own tags are removed as Leftover tags. ReplayGain is
