@@ -43,9 +43,10 @@ uv run uvicorn bears.main:app --reload --app-dir backend --port 8000
 cd frontend && pnpm install && pnpm dev
 ```
 
-`python3` and `ruff` are only on PATH inside the dev shell, and agent shells start outside
-it: run them as `nix develop -c <cmd>` (to import `bears`:
-`nix develop -c env PYTHONPATH=backend uv run python`). `git commit`
+Everything `flake.nix` provides (`python3`, `uv`, `ruff`, `sqlite`, ...) is only on PATH inside
+the dev shell, and agent shells start outside it: run them as
+`nix develop --quiet --option warn-dirty false -c <cmd>` (to import `bears`: add
+`env PYTHONPATH=backend uv run python`). `git commit`
 needs no wrapper, because the pre-commit hook re-enters the dev shell itself.
 
 Full stack as it ships in production: README's production section (its folders must exist

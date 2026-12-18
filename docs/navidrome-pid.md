@@ -1,7 +1,9 @@
 # Navidrome Persistent IDs (PIDs) and Bears
 
-Navidrome assigns every track and album a Persistent ID (PID) that favorites, playlists,
-ratings, and play counts are linked to internally. Any Bears code that edits tags or moves
+Navidrome assigns every track and album a Persistent ID (PID), which it uses to recognise a
+track across rescans and moves, so its favorites, playlists, ratings and play counts stay with
+it. (They point at the track's id, which isn't the PID: see "What Navidrome stores".) Any Bears
+code that edits tags or moves
 library files must go through `bears.core.pid.check_pid_impact` first — this file is the
 research behind why, verified against Navidrome's own docs (not assumed from general
 Subsonic-server knowledge).
@@ -45,6 +47,26 @@ A PID changes only when a tag referenced in its expression changes:
 
 When a PID does change via a normal rescan, Navidrome generally carries over stars, ratings,
 playlists, and play counts to the new PID automatically.
+
+## What Navidrome stores (observed in 0.65.0)
+
+Observed in the manual test environment (Navidrome 0.65.0, `deluan/navidrome:latest`), with
+before/after values in importer backlog issue 27's Comments:
+
+- The track PID is its own column, `media_file.pid`, next to the track's id, `media_file.id`.
+  No API returns the PID: Subsonic songs and the native `/api/song` only have `id`.
+- Favorites (`annotation.item_id`) and playlist entries (`playlist_tracks.media_file_id`) point
+  at the id.
+- A retag in place that changed the PID (a release track id added) kept the id, so the favorite
+  and the playlist entry stayed.
+- A move with the PID unchanged (a rename in the same folder) kept the id and the PID and
+  updated the path.
+
+That's one retag and one move, not the retag + move case below. Check a new claim before
+relying on it: `scripts/manual-env navidrome` prints each track's id and PID, the favorites and
+the playlist; make the change, then `scripts/manual-env navidrome --rescan` and compare. Check
+both a retag and a move: a retag alone suggested "the id follows the path", which the move
+disproved.
 
 ## The actual landmine: retag + move in the same scan
 

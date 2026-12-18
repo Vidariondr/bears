@@ -16,8 +16,11 @@ Issues and specs for this repo live as markdown files in `.scratch/`.
   request) and quote the evidence in the issue. Issue 13 assumed Navidrome and slskd would run
   fine under `user:`; both run as root by default and crashed on first start
 - The same goes for the repo's own material an issue names (a test case, a command, a file, a
-  function): open it while writing the issue and quote what it says. Issue 28 said a regression
-  case used `ffprobe`; that was a different case, caught only at triage
+  function): open it while writing the issue and quote what it says; when the issue removes or
+  replaces it, also say what it is used for now. Issue 28 said a regression case used `ffprobe`;
+  that was a different case, caught only at triage. Issue 27 asked for a command to replace the
+  `/manual-test` skill's native-API steps, which were also used for years and dates the command
+  doesn't print
 - Before marking an issue `ready-for-agent`, read its acceptance criteria against each other
   and settle any conflict in the brief, especially among time limits, retries and fallbacks.
   Issue 16 asked for both "survives a timeout" (retry once) and "gives up after ~5 s", which a
