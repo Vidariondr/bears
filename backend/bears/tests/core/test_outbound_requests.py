@@ -2,8 +2,10 @@
 `http_wire` fixture, `bears.tests.http_wire`): method, URL, the raw query string where encoding
 matters, and required headers. What a service does with the reply is the callers' tests' job."""
 
+import asyncio
 import hashlib
 from pathlib import Path
+from typing import get_args
 from urllib.parse import parse_qs
 
 import httpx
@@ -37,6 +39,29 @@ def test_only_the_seam_makes_an_httpx_client():
         and "httpx.AsyncClient(" in path.read_text()
     ]
     assert makers == ["core/http.py"]
+
+
+@pytest.mark.parametrize("service", get_args(http.Service))
+async def test_every_client_goes_through_the_proxy_set_in_the_environment(service, monkeypatch):
+    # httpx reads HTTPS_PROXY only for a client made without its own transport (the pacing once
+    # broke this, issue 16). A stand-in proxy on localhost records what each client asks it.
+    asked: list[bytes] = []
+
+    async def proxy(reader: asyncio.StreamReader, writer: asyncio.StreamWriter) -> None:
+        asked.append(await reader.readline())
+        writer.close()
+
+    server = await asyncio.start_server(proxy, "127.0.0.1", 0)
+    port = server.sockets[0].getsockname()[1]
+    monkeypatch.setenv("HTTPS_PROXY", f"http://127.0.0.1:{port}")
+    monkeypatch.delenv("NO_PROXY", raising=False)
+    monkeypatch.delenv("no_proxy", raising=False)
+    http.set_transport(None)  # real HTTP, toward the stand-in proxy
+    async with server, http.client(service) as client:
+        with pytest.raises(httpx.HTTPError):
+            await client.get("https://service.example/ping")
+
+    assert asked == [b"CONNECT service.example:443 HTTP/1.1\r\n"]
 
 
 async def test_a_request_with_no_reply_set_never_reaches_the_network(http_wire):

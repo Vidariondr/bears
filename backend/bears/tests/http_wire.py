@@ -4,7 +4,10 @@ recorded real responses under `fixtures/http/`.
 Every test gets a `Wire` (the `http_wire` fixture, installed for every test but the live ones).
 It records each request a client sends; a test that expects requests gives it a reply with
 `respond`. A request with no reply set fails the test, even when the code under test swallowed
-the error (Candidate sources never raise), so the suite can't quietly go online."""
+the error (Candidate sources never raise), so the suite can't quietly go online.
+
+The fixture also turns `bears.core.http`'s pacing and retry off, so a 503 fails at once; a test
+of either sets them with `http.set_pacing` (see `tests/core/test_outbound_pacing.py`)."""
 
 import json
 from collections.abc import Callable
