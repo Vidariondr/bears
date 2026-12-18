@@ -4,6 +4,9 @@ from pathlib import Path
 
 import pytest
 
+from bears.core import http
+from bears.tests.http_wire import Wire
+
 AUDIO_FIXTURES = Path(__file__).parent / "fixtures" / "audio"
 
 
@@ -39,3 +42,23 @@ def tone_file(tmp_path):
         return dest
 
     return _make
+
+
+@pytest.fixture(autouse=True)
+def http_wire(request):
+    """Every outbound request goes to a `Wire` instead of the network (see tests/http_wire.py);
+    a request nobody set a reply for fails the test. Live tests (`-m live`) are left online."""
+    if request.node.get_closest_marker("live"):
+        yield None
+        return
+    wire = Wire()
+    http.set_transport(wire.transport)
+    try:
+        yield wire
+    finally:
+        http.set_transport(None)
+    if wire.unanswered:
+        pytest.fail(
+            "the test tried to go online: "
+            + ", ".join(f"{r.method} {r.url}" for r in wire.unanswered)
+        )

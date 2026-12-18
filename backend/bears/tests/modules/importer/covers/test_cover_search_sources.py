@@ -1,102 +1,112 @@
 """Each real cover search source, with only its HTTP reply faked: the JSON → cover mapping, with
-the largest image each service offers."""
+the largest image each service offers.
+
+The mapping tests answer through the real client functions with recorded real responses
+(`tests/fixtures/http/`, via `http_wire`); hand-built replies remain only for what the recordings
+don't show, and say so."""
 
 from bears.modules.importer.cover_search import (
     CoverArtArchiveCoverSearch,
     DeezerCoverSearch,
     ItunesCoverSearch,
 )
+from bears.tests.http_wire import recorded
 
 
-async def test_itunes_asks_for_albums_and_rewrites_artwork_to_1200px():
-    asked: list[tuple[str, str]] = []
+async def test_itunes_asks_for_albums_and_rewrites_artwork_to_1200px(http_wire):
+    http_wire.respond(recorded("itunes/search_album"))
 
+    results = await ItunesCoverSearch().search("Pixies Doolittle", 8)
+
+    assert http_wire.request.url.params["entity"] == "album"
+    assert [(r.source, r.artist, r.album) for r in results] == [
+        ("itunes", "Pixies", "Doolittle"),
+        ("itunes", "Pixies", "Doolittle 25: B-Sides, Peel Sessions and Demos"),
+        ("itunes", "Pixies", "Doolittle"),
+    ]
+    assert results[0].url == (
+        "https://is1-ssl.mzstatic.com/image/thumb/Music211/v4/34/07/72/"
+        "34077276-8f67-c638-8c4f-73dd89d2dfab/5014436905025.png/1200x1200bb.jpg"
+    )
+
+
+async def test_itunes_skips_an_album_without_artwork():
+    # Hand-built: every recorded album has artwork.
     async def _reply(term: str, entity: str) -> dict:
-        asked.append((term, entity))
-        return {
-            "results": [
-                {
-                    "collectionName": "Doolittle",
-                    "artistName": "Pixies",
-                    "artworkUrl100": "https://example/image/thumb/abc/100x100bb.jpg",
-                },
-                {"collectionName": "No Artwork", "artistName": "Pixies"},
-            ]
-        }
+        return {"results": [{"collectionName": "No Artwork", "artistName": "Pixies"}]}
 
-    results = await ItunesCoverSearch(fetch=_reply).search("Pixies Doolittle", 8)
+    assert await ItunesCoverSearch(fetch=_reply).search("Pixies", 8) == []
 
-    assert asked == [("Pixies Doolittle", "album")]
-    assert [(r.source, r.url, r.artist, r.album) for r in results] == [
-        ("itunes", "https://example/image/thumb/abc/1200x1200bb.jpg", "Pixies", "Doolittle")
+
+async def test_deezer_uses_the_xl_cover(http_wire):
+    http_wire.respond(recorded("deezer/search_album"))
+
+    results = await DeezerCoverSearch().search("Pixies Doolittle", 8)
+
+    assert [(r.source, r.artist, r.album) for r in results] == [
+        ("deezer", "Pixies", "Doolittle"),
+        ("deezer", "Pixies", "Doolittle 25: B-Sides, Peel Sessions And Demos"),
+        ("deezer", "Pixies", "Doolittle 25: B-Sides, Peel Sessions And Demos"),
     ]
+    assert results[0].url == (
+        "https://cdn-images.dzcdn.net/images/cover/4ca682e61a245cb93065a0e4ec61e404/"
+        "1000x1000-000000-80-0-0.jpg"
+    )
 
 
-async def test_deezer_uses_the_xl_cover():
+async def test_deezer_skips_an_album_without_a_cover():
+    # Hand-built: every recorded album has a cover.
     async def _reply(query: str) -> dict:
-        return {
-            "data": [
-                {
-                    "title": "Doolittle",
-                    "artist": {"name": "Pixies"},
-                    "cover_medium": "https://deezer.test/250.jpg",
-                    "cover_xl": "https://deezer.test/1000.jpg",
-                },
-                {"title": "Coverless", "artist": {"name": "Pixies"}},
-            ]
-        }
+        return {"data": [{"title": "Coverless", "artist": {"name": "Pixies"}}]}
 
-    results = await DeezerCoverSearch(fetch=_reply).search("Pixies Doolittle", 8)
-
-    assert [(r.source, r.url, r.artist, r.album) for r in results] == [
-        ("deezer", "https://deezer.test/1000.jpg", "Pixies", "Doolittle")
-    ]
+    assert await DeezerCoverSearch(fetch=_reply).search("Pixies", 8) == []
 
 
-async def test_cover_art_archive_gives_one_cover_per_release_group():
-    async def _reply(query: str, limit: int) -> dict:
-        return {
-            "releases": [
-                {
-                    "id": "rel-uk",
-                    "title": "Doolittle",
-                    "artist-credit": [{"name": "Pixies"}],
-                    "release-group": {"id": "rg-doolittle"},
-                },
-                {
-                    "id": "rel-us",
-                    "title": "Doolittle",
-                    "artist-credit": [{"name": "Pixies"}],
-                    "release-group": {"id": "rg-doolittle"},
-                },
-                {"id": "rel-surfer", "title": "Surfer Rosa", "artist-credit": []},
-            ]
-        }
+async def test_cover_art_archive_gives_one_cover_per_release_group(http_wire):
+    http_wire.respond(recorded("musicbrainz/search_releases"))
 
-    results = await CoverArtArchiveCoverSearch(fetch=_reply).search("Pixies Doolittle", 8)
+    results = await CoverArtArchiveCoverSearch().search("Pixies Doolittle", 8)
 
+    # Extra releases asked for: several editions collapse into one cover.
+    assert http_wire.request.url.params["limit"] == "24"
+    # The two Pixies releases are editions of one release group.
     assert [(r.source, r.url, r.artist, r.album) for r in results] == [
         (
             "coverartarchive",
-            "https://coverartarchive.org/release-group/rg-doolittle/front-1200",
+            "https://coverartarchive.org/release-group/2649726e-f617-4b50-a33d-fccb3cce17ab"
+            "/front-1200",
+            "Various Artists",
+            "UnderCover Presents: 100+ San Francisco Bay Area Musicians Play a Tribute to"
+            " Pixies' Doolittle",
+        ),
+        (
+            "coverartarchive",
+            "https://coverartarchive.org/release-group/1aa41b19-5a72-341b-bd91-4cf61d1dab6b"
+            "/front-1200",
             "Pixies",
             "Doolittle",
         ),
-        (
-            "coverartarchive",
-            "https://coverartarchive.org/release/rel-surfer/front-1200",
-            None,
-            "Surfer Rosa",
-        ),
     ]
 
 
-async def test_results_are_capped_at_the_limit():
-    async def _reply(query: str) -> dict:
-        return {
-            "data": [{"title": f"Album {i}", "cover_xl": f"https://d/{i}.jpg"} for i in range(5)]
-        }
+async def test_cover_art_archive_falls_back_to_the_release_cover_without_a_group():
+    # Hand-built: MusicBrainz always sends a release group; Bears copes if it doesn't.
+    async def _reply(query: str, limit: int) -> dict:
+        return {"releases": [{"id": "rel-surfer", "title": "Surfer Rosa", "artist-credit": []}]}
 
-    results = await DeezerCoverSearch(fetch=_reply).search("x", 2)
+    results = await CoverArtArchiveCoverSearch(fetch=_reply).search("Pixies", 8)
 
-    assert [r.album for r in results] == ["Album 0", "Album 1"]
+    assert [(r.url, r.artist, r.album) for r in results] == [
+        ("https://coverartarchive.org/release/rel-surfer/front-1200", None, "Surfer Rosa")
+    ]
+
+
+async def test_results_are_capped_at_the_limit(http_wire):
+    http_wire.respond(recorded("deezer/search_album"))
+
+    results = await DeezerCoverSearch().search("Pixies Doolittle", 2)
+
+    assert [r.album for r in results] == [
+        "Doolittle",
+        "Doolittle 25: B-Sides, Peel Sessions And Demos",
+    ]

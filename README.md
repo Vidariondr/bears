@@ -70,7 +70,8 @@ yourself on the host.
 ## Testing
 
 ```sh
-uv run pytest
+uv run pytest               # offline: every outbound request goes to a test double
+uv run pytest -m live       # opt-in: the real services still answer like the recordings
 cd frontend && pnpm build   # also catches TS errors; no test suite yet
 ```
 

@@ -1,13 +1,10 @@
-import httpx
-
 from bears.config import settings
+from bears.core import http
 
 ACOUSTID_LOOKUP_URL = "https://api.acoustid.org/v2/lookup"
 
 
-async def lookup_fingerprint(
-    fingerprint: str, duration: int, *, transport: httpx.AsyncBaseTransport | None = None
-) -> dict:
+async def lookup_fingerprint(fingerprint: str, duration: int) -> dict:
     params = {
         "client": settings.acoustid_api_key,
         "fingerprint": fingerprint,
@@ -16,7 +13,7 @@ async def lookup_fingerprint(
         "meta": "recordings releasegroups",
         "format": "json",
     }
-    async with httpx.AsyncClient(timeout=10, transport=transport) as client:
+    async with http.client("acoustid") as client:
         response = await client.get(ACOUSTID_LOOKUP_URL, params=params)
         response.raise_for_status()
         return response.json()

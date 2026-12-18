@@ -1,0 +1,303 @@
+{
+  "created": "2026-12-18T10:06:01.225Z",
+  "count": 5552975,
+  "offset": 0,
+  "recordings": [
+    {
+      "id": "c9645152-1452-4e33-a1ae-a90d76cdab98",
+      "score": 100,
+      "artist-credit-id": "e3c2980a-6328-3597-9aee-7793fca8ac00",
+      "title": "Wave of Mutilation (Pixies)",
+      "video": null,
+      "artist-credit": [
+        {
+          "name": "Arcade Fire",
+          "artist": {
+            "id": "52074ba6-e495-4ef3-9bb4-0703888a9f68",
+            "name": "Arcade Fire",
+            "sort-name": "Arcade Fire",
+            "aliases": [
+              {
+                "sort-name": "Arcade Fire, The",
+                "type-id": "894afba6-2816-3c24-8072-eadb66bd04bc",
+                "name": "The Arcade Fire",
+                "locale": "en",
+                "type": "Artist name",
+                "primary": null,
+                "begin-date": null,
+                "end-date": null
+              },
+              {
+                "sort-name": "Arcade Fire",
+                "type-id": "894afba6-2816-3c24-8072-eadb66bd04bc",
+                "name": "Arcade Fire",
+                "locale": null,
+                "type": "Artist name",
+                "primary": null,
+                "begin-date": null,
+                "end-date": null
+              }
+            ]
+          }
+        }
+      ],
+      "releases": [
+        {
+          "id": "6e561d34-c4e6-4cb0-a687-052a314aaaa2",
+          "status-id": "1156806e-d06a-38bd-83f0-cf2284a808b9",
+          "artist-credit-id": "e3c2980a-6328-3597-9aee-7793fca8ac00",
+          "count": 2,
+          "title": "2008-02-11: Shinkiba Studio Coast, Tokyo, Japan",
+          "status": "Bootleg",
+          "artist-credit": [
+            {
+              "name": "Arcade Fire",
+              "artist": {
+                "id": "52074ba6-e495-4ef3-9bb4-0703888a9f68",
+                "name": "Arcade Fire",
+                "sort-name": "Arcade Fire"
+              }
+            }
+          ],
+          "release-group": {
+            "id": "c930ac12-8c75-41ca-ae87-b7cfac480e41",
+            "type-id": "6fd474e2-6b58-3102-9d17-d6f7eb7da0a0",
+            "primary-type-id": "f529b476-6e62-324f-b0aa-1f3e33d313fc",
+            "title": "2008-02-11: Shinkiba Studio Coast, Tokyo, Japan",
+            "primary-type": "Album",
+            "secondary-types": [
+              "Live"
+            ],
+            "secondary-type-ids": [
+              "6fd474e2-6b58-3102-9d17-d6f7eb7da0a0"
+            ]
+          },
+          "date": "",
+          "country": "US",
+          "release-events": [
+            {
+              "date": "",
+              "area": {
+                "id": "489ce91b-6658-3307-9877-795b68554c98",
+                "name": "United States",
+                "sort-name": "United States",
+                "iso-3166-1-codes": [
+                  "US"
+                ]
+              }
+            }
+          ],
+          "track-count": 21,
+          "media": [
+            {
+              "id": "e0ef3bd9-da22-36dd-aa6a-c2f824952fb9",
+              "position": 1,
+              "track": [
+                {
+                  "id": "72534bcf-23fd-30e5-b7e4-aac8a76a9277",
+                  "number": "12",
+                  "title": "Wave of Mutilation (Pixies)"
+                }
+              ],
+              "track-count": 14,
+              "track-offset": 11
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "6fa122a3-fcdc-4847-99f6-5b5772cf3227",
+      "score": 100,
+      "artist-credit-id": "00dc9ff2-35e9-4d06-a001-06f88aaeca10",
+      "title": "Wave of Mutilation (Pixies)",
+      "length": 170160,
+      "video": null,
+      "artist-credit": [
+        {
+          "name": "Bad Cactus Brass Band",
+          "artist": {
+            "id": "8d258507-0ce3-4c3b-bc0d-7358fac43ead",
+            "name": "Bad Cactus Brass Band",
+            "sort-name": "Bad Cactus Brass Band"
+          }
+        }
+      ],
+      "releases": [
+        {
+          "id": "d8bd6903-d603-429f-8ece-5de43accbd44",
+          "status-id": "4e304316-386d-3409-af2e-78857eec5cfe",
+          "count": 1,
+          "title": "Back For Another Round",
+          "status": "Official",
+          "release-group": {
+            "id": "e7d231e4-ad53-40ed-9d0b-4651f262179e",
+            "type-id": "f529b476-6e62-324f-b0aa-1f3e33d313fc",
+            "primary-type-id": "f529b476-6e62-324f-b0aa-1f3e33d313fc",
+            "title": "Back For Another Round",
+            "primary-type": "Album"
+          },
+          "track-count": 12,
+          "media": [
+            {
+              "id": "70947a60-d0e3-35d7-b2d6-31ca1fabe617",
+              "position": 1,
+              "format": "CD",
+              "track": [
+                {
+                  "id": "fd2dc4aa-041c-4d05-ac7d-161a11a60b16",
+                  "number": "11",
+                  "title": "Wave of Mutilation (Pixies)",
+                  "length": 170160
+                }
+              ],
+              "track-count": 12,
+              "track-offset": 10
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "23696b55-9225-4c97-b717-4b1d81d378fa",
+      "score": 89,
+      "artist-credit-id": "3b5edb9e-0446-36d2-9da1-dd4615f08151",
+      "title": "Wave of Mutilation (Pixies Cover)",
+      "length": 136000,
+      "video": null,
+      "artist-credit": [
+        {
+          "name": "Vine",
+          "artist": {
+            "id": "9aa2b578-abce-4a54-9255-7ec802c1b666",
+            "name": "Vine",
+            "sort-name": "Vine",
+            "disambiguation": "Vinny Vinesauce",
+            "aliases": [
+              {
+                "sort-name": "Vin",
+                "type-id": "894afba6-2816-3c24-8072-eadb66bd04bc",
+                "name": "Vin",
+                "locale": null,
+                "type": "Artist name",
+                "primary": null,
+                "begin-date": null,
+                "end-date": null
+              },
+              {
+                "sort-name": "Vinesauce",
+                "name": "Vinesauce",
+                "locale": null,
+                "type": null,
+                "primary": null,
+                "begin-date": null,
+                "end-date": null
+              },
+              {
+                "sort-name": "Vinny",
+                "name": "Vinny",
+                "locale": null,
+                "type": null,
+                "primary": null,
+                "begin-date": null,
+                "end-date": null
+              },
+              {
+                "sort-name": "Vinny Vinesauce",
+                "name": "Vinny Vinesauce",
+                "locale": null,
+                "type": null,
+                "primary": null,
+                "begin-date": null,
+                "end-date": null
+              },
+              {
+                "sort-name": "Vine",
+                "name": "Vine",
+                "locale": null,
+                "type": null,
+                "primary": null,
+                "begin-date": null,
+                "end-date": null
+              }
+            ]
+          }
+        }
+      ],
+      "first-release-date": "2011-12-06",
+      "releases": [
+        {
+          "id": "cb874a61-0f64-4bda-b8d2-3422f38ab472",
+          "status-id": "4e304316-386d-3409-af2e-78857eec5cfe",
+          "artist-credit-id": "3b5edb9e-0446-36d2-9da1-dd4615f08151",
+          "count": 1,
+          "title": "Odds and Ends",
+          "status": "Official",
+          "artist-credit": [
+            {
+              "name": "Vine",
+              "artist": {
+                "id": "9aa2b578-abce-4a54-9255-7ec802c1b666",
+                "name": "Vine",
+                "sort-name": "Vine",
+                "disambiguation": "Vinny Vinesauce"
+              }
+            }
+          ],
+          "release-group": {
+            "id": "9a6709e1-de65-428c-a7ad-7c72c1d47c3c",
+            "type-id": "6d0c5bf6-7a33-3420-a519-44fc63eedebf",
+            "primary-type-id": "6d0c5bf6-7a33-3420-a519-44fc63eedebf",
+            "title": "Odds and Ends",
+            "primary-type": "EP",
+            "secondary-types": [
+              "Compilation"
+            ],
+            "secondary-type-ids": [
+              "dd2a21e1-0c00-3729-a7a0-de60b84eb5d1"
+            ]
+          },
+          "date": "2011-12-06",
+          "country": "XW",
+          "release-events": [
+            {
+              "date": "2011-12-06",
+              "area": {
+                "id": "525d4e18-3d00-31b9-a58b-a146a916de8f",
+                "name": "[Worldwide]",
+                "sort-name": "[Worldwide]",
+                "iso-3166-1-codes": [
+                  "XW"
+                ]
+              }
+            }
+          ],
+          "track-count": 7,
+          "media": [
+            {
+              "id": "cc890535-cf8b-3f23-af4f-a80b27739780",
+              "position": 1,
+              "format": "Digital Media",
+              "track": [
+                {
+                  "id": "65439b75-bd36-4b24-8ee4-8e2e91ff42c9",
+                  "number": "6",
+                  "title": "Wave of Mutilation (Pixies Cover)",
+                  "length": 136000
+                }
+              ],
+              "track-count": 7,
+              "track-offset": 5
+            }
+          ]
+        }
+      ],
+      "tags": [
+        {
+          "count": 1,
+          "name": "indie rock"
+        }
+      ]
+    }
+  ]
+}

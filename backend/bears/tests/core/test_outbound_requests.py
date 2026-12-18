@@ -1,0 +1,218 @@
+"""Every outbound client in core, as its request actually goes over the wire (through the
+`http_wire` fixture, `bears.tests.http_wire`): method, URL, the raw query string where encoding
+matters, and required headers. What a service does with the reply is the callers' tests' job."""
+
+import hashlib
+from pathlib import Path
+from urllib.parse import parse_qs
+
+import httpx
+import pytest
+
+from bears.core import http
+from bears.core.covers import CoverImage, download_cover
+from bears.core.metadata_apis import acoustid, deezer, itunes, musicbrainz
+from bears.core.navidrome_client import NavidromeClient
+
+JPEG = b"\xff\xd8\xff\xe0" + b"jpeg body" * 10
+
+
+def _query(request: httpx.Request) -> dict[str, list[str]]:
+    return parse_qs(request.url.query.decode())
+
+
+def _endpoint(request: httpx.Request) -> str:
+    return f"{request.method} {request.url.scheme}://{request.url.host}{request.url.path}"
+
+
+# --- The seam itself ------------------------------------------------------------------------
+
+
+def test_only_the_seam_makes_an_httpx_client():
+    backend = Path(http.__file__).parents[1]
+    makers = [
+        path.relative_to(backend).as_posix()
+        for path in backend.rglob("*.py")
+        if "tests" not in path.relative_to(backend).parts
+        and "httpx.AsyncClient(" in path.read_text()
+    ]
+    assert makers == ["core/http.py"]
+
+
+async def test_a_request_with_no_reply_set_never_reaches_the_network(http_wire):
+    with pytest.raises(httpx.ConnectError, match="offline"):
+        await itunes.search("anything")
+
+    # The fixture would fail this test for it; here it's the point, so forget it.
+    assert [r.url.host for r in http_wire.unanswered] == ["itunes.apple.com"]
+    http_wire.unanswered.clear()
+
+
+# --- AcoustID -------------------------------------------------------------------------------
+
+
+async def test_acoustid_lookup_asks_for_recordings_and_releasegroups(http_wire, monkeypatch):
+    monkeypatch.setattr(acoustid.settings, "acoustid_api_key", "testkey")
+    http_wire.respond({"status": "ok", "results": []})
+
+    reply = await acoustid.lookup_fingerprint("AQAAfingerprint", 181)
+
+    assert reply == {"status": "ok", "results": []}
+    request = http_wire.request
+    assert _endpoint(request) == "GET https://api.acoustid.org/v2/lookup"
+    # As AcoustID reads it: a "+" separates meta values; "%2B" would make one unknown value.
+    assert "meta=recordings+releasegroups" in request.url.query.decode()
+    assert _query(request) == {
+        "client": ["testkey"],
+        "fingerprint": ["AQAAfingerprint"],
+        "duration": ["181"],
+        "meta": ["recordings releasegroups"],
+        "format": ["json"],
+    }
+
+
+# --- MusicBrainz ----------------------------------------------------------------------------
+
+
+@pytest.fixture
+def contact(monkeypatch):
+    monkeypatch.setattr(http.settings, "app_contact", "bears@example.test")
+
+
+async def test_musicbrainz_recording_lookup(http_wire, contact):
+    http_wire.respond({"id": "mb-1"})
+
+    assert await musicbrainz.lookup_recording("mb-1") == {"id": "mb-1"}
+
+    request = http_wire.request
+    assert _endpoint(request) == "GET https://musicbrainz.org/ws/2/recording/mb-1"
+    # httpx sends the "+" as "%2B"; MusicBrainz accepts either (checked 2026-12-17, issue 18).
+    assert request.url.query.decode() == "fmt=json&inc=releases%2Bartist-credits"
+    assert request.headers["User-Agent"] == "Bears/0.1 (bears@example.test)"
+
+
+@pytest.mark.parametrize(
+    ("call", "path"),
+    [
+        (musicbrainz.search_releases, "/ws/2/release"),
+        (musicbrainz.search_recordings, "/ws/2/recording"),
+    ],
+)
+async def test_musicbrainz_searches(http_wire, contact, call, path):
+    http_wire.respond({"count": 0})
+
+    await call("Pixies Doolittle", 24)
+
+    request = http_wire.request
+    assert _endpoint(request) == f"GET https://musicbrainz.org{path}"
+    assert _query(request) == {"query": ["Pixies Doolittle"], "limit": ["24"], "fmt": ["json"]}
+    assert request.headers["User-Agent"] == "Bears/0.1 (bears@example.test)"
+
+
+async def test_musicbrainz_user_agent_without_a_contact_says_so(http_wire, monkeypatch):
+    monkeypatch.setattr(http.settings, "app_contact", "")
+    http_wire.respond({})
+
+    await musicbrainz.search_recordings("x")
+
+    assert http_wire.request.headers["User-Agent"] == "Bears/0.1 (no-contact-configured)"
+
+
+async def test_only_musicbrainz_gets_the_bears_user_agent(http_wire, contact):
+    http_wire.respond({})
+
+    await itunes.search("x")
+
+    assert "Bears" not in http_wire.request.headers["User-Agent"]
+
+
+# --- iTunes ---------------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize("entity", ["song", "album"])
+async def test_itunes_search(http_wire, entity):
+    http_wire.respond({"resultCount": 0, "results": []})
+
+    await itunes.search("Pixies Doolittle", entity)
+
+    request = http_wire.request
+    assert _endpoint(request) == "GET https://itunes.apple.com/search"
+    assert _query(request) == {"term": ["Pixies Doolittle"], "entity": [entity]}
+
+
+# --- Deezer ---------------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    ("call", "path"),
+    [(deezer.search_track, "/search/track"), (deezer.search_album, "/search/album")],
+)
+async def test_deezer_searches(http_wire, call, path):
+    http_wire.respond({"data": []})
+
+    await call("Pixies Doolittle")
+
+    request = http_wire.request
+    assert _endpoint(request) == f"GET https://api.deezer.com{path}"
+    assert _query(request) == {"q": ["Pixies Doolittle"]}
+
+
+async def test_deezer_playlist(http_wire):
+    http_wire.respond({"id": 908622995})
+
+    await deezer.get_playlist("908622995")
+
+    request = http_wire.request
+    assert _endpoint(request) == "GET https://api.deezer.com/playlist/908622995"
+    assert request.url.query == b""
+
+
+# --- Cover downloads ------------------------------------------------------------------------
+
+
+async def test_cover_download_follows_redirects_to_the_image(http_wire):
+    # The Cover Art Archive answers a front-cover URL with a redirect to archive.org.
+    def reply(request: httpx.Request) -> httpx.Response:
+        if request.url.host == "coverartarchive.org":
+            return httpx.Response(307, headers={"Location": "https://archive.org/front.jpg"})
+        return httpx.Response(200, content=JPEG)
+
+    http_wire.respond(reply)
+
+    image = await download_cover("https://coverartarchive.org/release/rel-1/front-1200")
+
+    assert image == CoverImage.from_bytes(JPEG)
+    assert [_endpoint(r) for r in http_wire.requests] == [
+        "GET https://coverartarchive.org/release/rel-1/front-1200",
+        "GET https://archive.org/front.jpg",
+    ]
+
+
+# --- Navidrome ------------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    ("call", "endpoint"),
+    [(NavidromeClient.ping, "ping"), (NavidromeClient.start_scan, "startScan")],
+)
+async def test_navidrome_calls_carry_subsonic_token_auth(http_wire, call, endpoint):
+    http_wire.respond({"subsonic-response": {"status": "ok"}})
+    client = NavidromeClient("http://navidrome.test:4533/", "admin", "secret")
+
+    await call(client)
+
+    request = http_wire.request
+    # The configured address, port kept and its trailing slash not doubled.
+    assert request.method == "GET"
+    assert str(request.url).startswith(f"http://navidrome.test:4533/rest/{endpoint}?")
+    query = _query(request)
+    salt = query.pop("s")[0]
+    # Subsonic token auth: md5(password + salt), never the password itself.
+    assert query == {
+        "u": ["admin"],
+        "t": [hashlib.md5(f"secret{salt}".encode()).hexdigest()],
+        "v": ["1.16.1"],
+        "c": ["bears"],
+        "f": ["json"],
+    }
+    assert "secret" not in str(request.url)

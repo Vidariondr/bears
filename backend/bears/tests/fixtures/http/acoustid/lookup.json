@@ -1,0 +1,65 @@
+{
+  "results": [
+    {
+      "id": "a9b004fe-e161-417c-9f9e-443e4525334d",
+      "recordings": [
+        {
+          "artists": [
+            {
+              "id": "b7ffd2af-418f-4be2-bdd1-22f8b48613da",
+              "name": "Nine Inch Nails"
+            }
+          ],
+          "duration": 85.586,
+          "id": "30f3f33e-8d0c-4e69-8539-cbd701d18f28",
+          "releasegroups": [
+            {
+              "artists": [
+                {
+                  "id": "b7ffd2af-418f-4be2-bdd1-22f8b48613da",
+                  "name": "Nine Inch Nails"
+                }
+              ],
+              "id": "5990b23f-6412-3eaf-989c-a4831f4f95f7",
+              "title": "The Slip",
+              "type": "Album"
+            }
+          ],
+          "title": "999,999"
+        }
+      ],
+      "score": 0.9980293
+    },
+    {
+      "id": "fe0a9bec-2633-4c37-89be-b5d295b68a00",
+      "recordings": [
+        {
+          "artists": [
+            {
+              "id": "b7ffd2af-418f-4be2-bdd1-22f8b48613da",
+              "name": "Nine Inch Nails"
+            }
+          ],
+          "duration": 85.586,
+          "id": "30f3f33e-8d0c-4e69-8539-cbd701d18f28",
+          "releasegroups": [
+            {
+              "artists": [
+                {
+                  "id": "b7ffd2af-418f-4be2-bdd1-22f8b48613da",
+                  "name": "Nine Inch Nails"
+                }
+              ],
+              "id": "5990b23f-6412-3eaf-989c-a4831f4f95f7",
+              "title": "The Slip",
+              "type": "Album"
+            }
+          ],
+          "title": "999,999"
+        }
+      ],
+      "score": 0.9482451
+    }
+  ],
+  "status": "ok"
+}

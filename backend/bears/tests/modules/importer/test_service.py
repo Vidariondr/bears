@@ -158,7 +158,8 @@ async def test_accept_writes_the_candidate_tags_and_moves_into_the_library(
         "track": 3,
         "year": 1989,
         "musicbrainz_trackid": MB_TRACK_ID,
-        "cover_url": "https://example/cover.jpg",
+        # No cover: covers on Accept have their own tests (covers/), and this one stays offline.
+        "cover_url": None,
         "fits_existing_album": False,
     }
     pending = PendingImport(

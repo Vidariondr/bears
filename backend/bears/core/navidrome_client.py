@@ -5,9 +5,8 @@ tag editor and playlist-sync features need them."""
 import hashlib
 import secrets
 
-import httpx
-
 from bears.config import settings
+from bears.core import http
 
 CLIENT_NAME = "bears"
 API_VERSION = "1.16.1"
@@ -37,7 +36,7 @@ class NavidromeClient:
         }
 
     async def _get(self, endpoint: str, params: dict[str, str] | None = None) -> dict:
-        async with httpx.AsyncClient(base_url=self.base_url, timeout=10) as client:
+        async with http.client("navidrome", base_url=self.base_url) as client:
             response = await client.get(
                 f"/rest/{endpoint}",
                 params={**self._auth_params(), **(params or {})},

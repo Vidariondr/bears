@@ -11,7 +11,7 @@ the code review noted the `transport` parameter is a one-off.
 
 **Category:** enhancement
 
-**Status:** ready-for-agent
+**Status:** resolved (implemented 2026-12-18)
 
 Clients with no wire test (2026-12-17, commit `cb44e42`):
 
@@ -27,9 +27,9 @@ Clients with no wire test (2026-12-17, commit `cb44e42`):
 Open question for triage: an optional `transport` on every function (as in `acoustid`), or one
 shared seam (a module-level client factory in `core`) the tests swap once?
 
-- [ ] Every outbound HTTP client in `bears.core` has a test asserting the request it sends
+- [x] Every outbound HTTP client in `bears.core` has a test asserting the request it sends
       (URL, raw query string, required headers) through an httpx `MockTransport`
-- [ ] The clients share one way of injecting the transport
+- [x] The clients share one way of injecting the transport
 
 ## Comments
 
@@ -112,19 +112,39 @@ section in one line.
 - `scripts/manual-env check`.
 
 **Acceptance criteria:**
-- [ ] Searching the backend for `httpx.AsyncClient(` finds it only in the seam module (and tests)
-- [ ] Each client function listed above has a wire test asserting its request through the hook
-- [ ] The MusicBrainz tests assert the User-Agent carries the configured contact
-- [ ] Candidate source parsing tests read recorded real responses; each fixture has its
+- [x] Searching the backend for `httpx.AsyncClient(` finds it only in the seam module (and tests)
+- [x] Each client function listed above has a wire test asserting its request through the hook
+- [x] The MusicBrainz tests assert the User-Agent carries the configured contact
+- [x] Candidate source parsing tests read recorded real responses; each fixture has its
       origin noted
-- [ ] `uv run pytest` makes no network requests (e.g. the hook's default transport raises if a
+- [x] `uv run pytest` makes no network requests (e.g. the hook's default transport raises if a
       test forgets to install one)
-- [ ] `uv run pytest -m live` runs only the live tests; without network they skip
-- [ ] `scripts/manual-env check` runs the live tests
-- [ ] The full pre-commit hook passes
+- [x] `uv run pytest -m live` runs only the live tests; without network they skip
+- [x] `scripts/manual-env check` runs the live tests
+- [x] The full pre-commit hook passes
 
 **Out of scope:**
 - Rate limiting and retry (issue 16, which builds on this seam)
 - Changing what any client sends or how responses are parsed (a wire test that exposes a wrong
   request gets its own issue unless the fix is a one-liner)
 - Frontend tests
+
+> *2026-12-18, implemented:* the seam is `bears.core.http` (`client(service)` applies each
+> service's timeout, redirects and the MusicBrainz User-Agent; `set_transport` is the one test
+> hook). `tests/conftest.py`'s autouse `http_wire` fixture installs a `Wire`
+> (`tests/http_wire.py`) for every non-live test; a request with no reply set fails the test even
+> when the code swallowed the error. It caught one test that had been quietly going online
+> (`test_service.py`'s accept test downloading `https://example/cover.jpg`). Wire tests:
+> `tests/core/test_outbound_requests.py`. Recordings (2026-12-18, lists trimmed to 3 entries):
+> `tests/fixtures/http/<service>/`, each folder's README naming the request; the fields Bears
+> reads are listed once in `tests/service_shapes.py`, checked against the recordings offline and
+> against the real services in `tests/live/`. The live run passed 10/10 on 2026-12-18; MusicBrainz
+> was answering intermittent 503s even to plain `curl` at 1.2 s spacing (issue 16), so the live
+> test retries once after 3 s on 429/503 and then skips rather than failing. No wire test showed
+> a wrong request.
+>
+> Left as is on purpose: `covers.set_cover_fetcher` stays. It fakes the downloaded *bytes* for
+> the smoke check and the importer's cover tests, one level above the transport, and the real
+> fetch under it now goes through the seam and has its wire test. `scripts/manual-env check` ran
+> end to end on 2026-12-18 (stack OK, live tests 10/10). It runs the live tests last, so a
+> failed stack check exits before them.

@@ -55,6 +55,7 @@ only applies to the 5 content modules themselves.
 | `library_layout.py` | Renders a library file path from a user-configurable template + tags, with path-escape sanitization |
 | `settings_store.py` / `settings_router.py` | Generic DB-backed settings get/set + `/api/settings` |
 | `metadata_apis/` | Thin clients for AcoustID, MusicBrainz, iTunes, Deezer |
+| `http.py` | The one place outbound httpx clients are made (per-service timeout, redirects, MusicBrainz User-Agent); tests swap its transport |
 
 ## Why no Redis/Celery
 

@@ -1,0 +1,92 @@
+{
+  "data": [
+    {
+      "id": 106387,
+      "title": "Doolittle",
+      "link": "https://www.deezer.com/album/106387",
+      "cover": "https://api.deezer.com/album/106387/image",
+      "cover_small": "https://cdn-images.dzcdn.net/images/cover/4ca682e61a245cb93065a0e4ec61e404/56x56-000000-80-0-0.jpg",
+      "cover_medium": "https://cdn-images.dzcdn.net/images/cover/4ca682e61a245cb93065a0e4ec61e404/250x250-000000-80-0-0.jpg",
+      "cover_big": "https://cdn-images.dzcdn.net/images/cover/4ca682e61a245cb93065a0e4ec61e404/500x500-000000-80-0-0.jpg",
+      "cover_xl": "https://cdn-images.dzcdn.net/images/cover/4ca682e61a245cb93065a0e4ec61e404/1000x1000-000000-80-0-0.jpg",
+      "md5_image": "4ca682e61a245cb93065a0e4ec61e404",
+      "genre_id": 85,
+      "nb_tracks": 15,
+      "record_type": "album",
+      "tracklist": "https://api.deezer.com/album/106387/tracks",
+      "explicit_lyrics": false,
+      "artist": {
+        "id": 652,
+        "name": "Pixies",
+        "link": "https://www.deezer.com/artist/652",
+        "picture": "https://api.deezer.com/artist/652/image",
+        "picture_small": "https://cdn-images.dzcdn.net/images/artist/521844a11b4e92f9ace7a6374c68ae7e/56x56-000000-80-0-0.jpg",
+        "picture_medium": "https://cdn-images.dzcdn.net/images/artist/521844a11b4e92f9ace7a6374c68ae7e/250x250-000000-80-0-0.jpg",
+        "picture_big": "https://cdn-images.dzcdn.net/images/artist/521844a11b4e92f9ace7a6374c68ae7e/500x500-000000-80-0-0.jpg",
+        "picture_xl": "https://cdn-images.dzcdn.net/images/artist/521844a11b4e92f9ace7a6374c68ae7e/1000x1000-000000-80-0-0.jpg",
+        "tracklist": "https://api.deezer.com/artist/652/top?limit=50",
+        "type": "artist"
+      },
+      "type": "album"
+    },
+    {
+      "id": 176616642,
+      "title": "Doolittle 25: B-Sides, Peel Sessions And Demos",
+      "link": "https://www.deezer.com/album/176616642",
+      "cover": "https://api.deezer.com/album/176616642/image",
+      "cover_small": "https://cdn-images.dzcdn.net/images/cover/ef09fe6f56ed0d925985c93e71262aef/56x56-000000-80-0-0.jpg",
+      "cover_medium": "https://cdn-images.dzcdn.net/images/cover/ef09fe6f56ed0d925985c93e71262aef/250x250-000000-80-0-0.jpg",
+      "cover_big": "https://cdn-images.dzcdn.net/images/cover/ef09fe6f56ed0d925985c93e71262aef/500x500-000000-80-0-0.jpg",
+      "cover_xl": "https://cdn-images.dzcdn.net/images/cover/ef09fe6f56ed0d925985c93e71262aef/1000x1000-000000-80-0-0.jpg",
+      "md5_image": "ef09fe6f56ed0d925985c93e71262aef",
+      "genre_id": 85,
+      "nb_tracks": 35,
+      "record_type": "album",
+      "tracklist": "https://api.deezer.com/album/176616642/tracks",
+      "explicit_lyrics": false,
+      "artist": {
+        "id": 652,
+        "name": "Pixies",
+        "link": "https://www.deezer.com/artist/652",
+        "picture": "https://api.deezer.com/artist/652/image",
+        "picture_small": "https://cdn-images.dzcdn.net/images/artist/521844a11b4e92f9ace7a6374c68ae7e/56x56-000000-80-0-0.jpg",
+        "picture_medium": "https://cdn-images.dzcdn.net/images/artist/521844a11b4e92f9ace7a6374c68ae7e/250x250-000000-80-0-0.jpg",
+        "picture_big": "https://cdn-images.dzcdn.net/images/artist/521844a11b4e92f9ace7a6374c68ae7e/500x500-000000-80-0-0.jpg",
+        "picture_xl": "https://cdn-images.dzcdn.net/images/artist/521844a11b4e92f9ace7a6374c68ae7e/1000x1000-000000-80-0-0.jpg",
+        "tracklist": "https://api.deezer.com/artist/652/top?limit=50",
+        "type": "artist"
+      },
+      "type": "album"
+    },
+    {
+      "id": 9199053,
+      "title": "Doolittle 25: B-Sides, Peel Sessions And Demos",
+      "link": "https://www.deezer.com/album/9199053",
+      "cover": "https://api.deezer.com/album/9199053/image",
+      "cover_small": "https://cdn-images.dzcdn.net/images/cover/848050e19e97e601f56d2f7e3504c6b2/56x56-000000-80-0-0.jpg",
+      "cover_medium": "https://cdn-images.dzcdn.net/images/cover/848050e19e97e601f56d2f7e3504c6b2/250x250-000000-80-0-0.jpg",
+      "cover_big": "https://cdn-images.dzcdn.net/images/cover/848050e19e97e601f56d2f7e3504c6b2/500x500-000000-80-0-0.jpg",
+      "cover_xl": "https://cdn-images.dzcdn.net/images/cover/848050e19e97e601f56d2f7e3504c6b2/1000x1000-000000-80-0-0.jpg",
+      "md5_image": "848050e19e97e601f56d2f7e3504c6b2",
+      "genre_id": 85,
+      "nb_tracks": 29,
+      "record_type": "album",
+      "tracklist": "https://api.deezer.com/album/9199053/tracks",
+      "explicit_lyrics": false,
+      "artist": {
+        "id": 652,
+        "name": "Pixies",
+        "link": "https://www.deezer.com/artist/652",
+        "picture": "https://api.deezer.com/artist/652/image",
+        "picture_small": "https://cdn-images.dzcdn.net/images/artist/521844a11b4e92f9ace7a6374c68ae7e/56x56-000000-80-0-0.jpg",
+        "picture_medium": "https://cdn-images.dzcdn.net/images/artist/521844a11b4e92f9ace7a6374c68ae7e/250x250-000000-80-0-0.jpg",
+        "picture_big": "https://cdn-images.dzcdn.net/images/artist/521844a11b4e92f9ace7a6374c68ae7e/500x500-000000-80-0-0.jpg",
+        "picture_xl": "https://cdn-images.dzcdn.net/images/artist/521844a11b4e92f9ace7a6374c68ae7e/1000x1000-000000-80-0-0.jpg",
+        "tracklist": "https://api.deezer.com/artist/652/top?limit=50",
+        "type": "artist"
+      },
+      "type": "album"
+    }
+  ],
+  "total": 3
+}

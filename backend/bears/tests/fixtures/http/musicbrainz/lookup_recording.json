@@ -1,0 +1,409 @@
+{
+  "artist-credit": [
+    {
+      "name": "Nine Inch Nails",
+      "joinphrase": "",
+      "artist": {
+        "type": "Group",
+        "name": "Nine Inch Nails",
+        "country": "US",
+        "disambiguation": "",
+        "sort-name": "Nine Inch Nails",
+        "id": "b7ffd2af-418f-4be2-bdd1-22f8b48613da",
+        "type-id": "e431f5f6-b5d2-343d-8b36-72607fffb74b"
+      }
+    }
+  ],
+  "id": "30f3f33e-8d0c-4e69-8539-cbd701d18f28",
+  "title": "999,999",
+  "disambiguation": "",
+  "first-release-date": "2008-05-05",
+  "length": 85586,
+  "releases": [
+    {
+      "barcode": "",
+      "status-id": "4e304316-386d-3409-af2e-78857eec5cfe",
+      "packaging": "None",
+      "status": "Official",
+      "id": "12b57d46-a192-499e-a91f-7da66790a1c1",
+      "country": "XW",
+      "date": "2008-05-05",
+      "quality": "high",
+      "disambiguation": "track specific artwork",
+      "packaging-id": "119eba76-b343-3e02-a292-f0f00644bb9b",
+      "title": "The Slip",
+      "artist-credit": [
+        {
+          "joinphrase": "",
+          "name": "Nine Inch Nails",
+          "artist": {
+            "type-id": "e431f5f6-b5d2-343d-8b36-72607fffb74b",
+            "id": "b7ffd2af-418f-4be2-bdd1-22f8b48613da",
+            "sort-name": "Nine Inch Nails",
+            "disambiguation": "",
+            "country": "US",
+            "name": "Nine Inch Nails",
+            "type": "Group"
+          }
+        }
+      ],
+      "release-events": [
+        {
+          "date": "2008-05-05",
+          "area": {
+            "iso-3166-1-codes": [
+              "XW"
+            ],
+            "id": "525d4e18-3d00-31b9-a58b-a146a916de8f",
+            "type-id": null,
+            "name": "[Worldwide]",
+            "type": null,
+            "sort-name": "[Worldwide]",
+            "disambiguation": ""
+          }
+        }
+      ],
+      "text-representation": {
+        "script": "Latn",
+        "language": "eng"
+      }
+    },
+    {
+      "text-representation": {
+        "script": "Latn",
+        "language": "eng"
+      },
+      "release-events": [
+        {
+          "area": {
+            "iso-3166-1-codes": [
+              "XW"
+            ],
+            "id": "525d4e18-3d00-31b9-a58b-a146a916de8f",
+            "type-id": null,
+            "name": "[Worldwide]",
+            "type": null,
+            "sort-name": "[Worldwide]",
+            "disambiguation": ""
+          },
+          "date": "2008-06-12"
+        }
+      ],
+      "artist-credit": [
+        {
+          "joinphrase": "",
+          "name": "Nine Inch Nails",
+          "artist": {
+            "id": "b7ffd2af-418f-4be2-bdd1-22f8b48613da",
+            "type-id": "e431f5f6-b5d2-343d-8b36-72607fffb74b",
+            "type": "Group",
+            "name": "Nine Inch Nails",
+            "disambiguation": "",
+            "country": "US",
+            "sort-name": "Nine Inch Nails"
+          }
+        }
+      ],
+      "disambiguation": "",
+      "packaging-id": "119eba76-b343-3e02-a292-f0f00644bb9b",
+      "title": "The Slip",
+      "quality": "normal",
+      "country": "XW",
+      "date": "2008-06-12",
+      "status": "Official",
+      "id": "34b48e96-b1fa-4f5f-a95b-95d668bd956c",
+      "barcode": "766929934627",
+      "status-id": "4e304316-386d-3409-af2e-78857eec5cfe",
+      "packaging": "None"
+    },
+    {
+      "quality": "normal",
+      "country": "US",
+      "date": "2008-07-22",
+      "status": "Pseudo-Release",
+      "id": "6e702b9a-74a0-4431-b7cc-bbd251ddab42",
+      "barcode": null,
+      "packaging": null,
+      "status-id": "41121bb9-3413-3818-8a9a-9742318349aa",
+      "text-representation": {
+        "language": "eng",
+        "script": "Latn"
+      },
+      "release-events": [
+        {
+          "area": {
+            "type": null,
+            "name": "United States",
+            "disambiguation": "",
+            "sort-name": "United States",
+            "id": "489ce91b-6658-3307-9877-795b68554c98",
+            "iso-3166-1-codes": [
+              "US"
+            ],
+            "type-id": null
+          },
+          "date": "2008-07-22"
+        }
+      ],
+      "artist-credit": [
+        {
+          "name": "Nine Inch Nails",
+          "joinphrase": "",
+          "artist": {
+            "type": "Group",
+            "name": "Nine Inch Nails",
+            "country": "US",
+            "disambiguation": "",
+            "sort-name": "Nine Inch Nails",
+            "id": "b7ffd2af-418f-4be2-bdd1-22f8b48613da",
+            "type-id": "e431f5f6-b5d2-343d-8b36-72607fffb74b"
+          }
+        }
+      ],
+      "disambiguation": "Limited edition audio only",
+      "title": "The Slip",
+      "packaging-id": null
+    },
+    {
+      "quality": "high",
+      "date": "2008-07-22",
+      "country": "US",
+      "id": "6842b8f3-b108-3c13-8998-6886e3b84300",
+      "status": "Official",
+      "status-id": "4e304316-386d-3409-af2e-78857eec5cfe",
+      "packaging": null,
+      "barcode": "766929934627",
+      "text-representation": {
+        "script": "Latn",
+        "language": "eng"
+      },
+      "release-events": [
+        {
+          "date": "2008-07-22",
+          "area": {
+            "id": "489ce91b-6658-3307-9877-795b68554c98",
+            "iso-3166-1-codes": [
+              "US"
+            ],
+            "type-id": null,
+            "type": null,
+            "name": "United States",
+            "disambiguation": "",
+            "sort-name": "United States"
+          }
+        }
+      ],
+      "artist-credit": [
+        {
+          "joinphrase": "",
+          "name": "Nine Inch Nails",
+          "artist": {
+            "type": "Group",
+            "name": "Nine Inch Nails",
+            "disambiguation": "",
+            "country": "US",
+            "sort-name": "Nine Inch Nails",
+            "id": "b7ffd2af-418f-4be2-bdd1-22f8b48613da",
+            "type-id": "e431f5f6-b5d2-343d-8b36-72607fffb74b"
+          }
+        }
+      ],
+      "title": "The Slip",
+      "packaging-id": null,
+      "disambiguation": "limited edition"
+    },
+    {
+      "release-events": [
+        {
+          "area": {
+            "disambiguation": "",
+            "sort-name": "United States",
+            "type": null,
+            "name": "United States",
+            "type-id": null,
+            "id": "489ce91b-6658-3307-9877-795b68554c98",
+            "iso-3166-1-codes": [
+              "US"
+            ]
+          },
+          "date": "2008-08-12"
+        }
+      ],
+      "text-representation": {
+        "script": "Latn",
+        "language": "eng"
+      },
+      "disambiguation": "",
+      "title": "The Slip",
+      "packaging-id": "e724a489-a7e8-30a1-a17c-30dfd6831202",
+      "artist-credit": [
+        {
+          "name": "Nine Inch Nails",
+          "joinphrase": "",
+          "artist": {
+            "type": "Group",
+            "name": "Nine Inch Nails",
+            "country": "US",
+            "disambiguation": "",
+            "sort-name": "Nine Inch Nails",
+            "id": "b7ffd2af-418f-4be2-bdd1-22f8b48613da",
+            "type-id": "e431f5f6-b5d2-343d-8b36-72607fffb74b"
+          }
+        }
+      ],
+      "country": "US",
+      "date": "2008-08-12",
+      "quality": "high",
+      "barcode": "766929934719",
+      "status-id": "4e304316-386d-3409-af2e-78857eec5cfe",
+      "packaging": "Gatefold Cover",
+      "status": "Official",
+      "id": "9244e17d-5559-3836-810b-3c12999b6cfa"
+    },
+    {
+      "country": "GB",
+      "date": "2008-08-18",
+      "quality": "high",
+      "barcode": "766929934719",
+      "packaging": null,
+      "status-id": "4e304316-386d-3409-af2e-78857eec5cfe",
+      "status": "Official",
+      "id": "e292c47a-49d6-3b11-88f9-9938e77fd15b",
+      "release-events": [
+        {
+          "area": {
+            "type-id": null,
+            "iso-3166-1-codes": [
+              "GB"
+            ],
+            "id": "8a754a16-0027-3a29-b6d7-2b40ea0481ed",
+            "sort-name": "United Kingdom",
+            "disambiguation": "",
+            "name": "United Kingdom",
+            "type": null
+          },
+          "date": "2008-08-18"
+        }
+      ],
+      "text-representation": {
+        "language": "eng",
+        "script": "Latn"
+      },
+      "disambiguation": "",
+      "packaging-id": null,
+      "title": "The Slip",
+      "artist-credit": [
+        {
+          "joinphrase": "",
+          "name": "Nine Inch Nails",
+          "artist": {
+            "name": "Nine Inch Nails",
+            "type": "Group",
+            "sort-name": "Nine Inch Nails",
+            "country": "US",
+            "disambiguation": "",
+            "id": "b7ffd2af-418f-4be2-bdd1-22f8b48613da",
+            "type-id": "e431f5f6-b5d2-343d-8b36-72607fffb74b"
+          }
+        }
+      ]
+    },
+    {
+      "text-representation": {
+        "language": "eng",
+        "script": "Latn"
+      },
+      "release-events": [
+        {
+          "area": {
+            "disambiguation": "",
+            "sort-name": "Japan",
+            "type": null,
+            "name": "Japan",
+            "type-id": null,
+            "id": "2db42837-c832-3c27-b4a3-08198f75693c",
+            "iso-3166-1-codes": [
+              "JP"
+            ]
+          },
+          "date": "2008-09-10"
+        }
+      ],
+      "artist-credit": [
+        {
+          "artist": {
+            "disambiguation": "",
+            "country": "US",
+            "sort-name": "Nine Inch Nails",
+            "type": "Group",
+            "name": "Nine Inch Nails",
+            "type-id": "e431f5f6-b5d2-343d-8b36-72607fffb74b",
+            "id": "b7ffd2af-418f-4be2-bdd1-22f8b48613da"
+          },
+          "name": "Nine Inch Nails",
+          "joinphrase": ""
+        }
+      ],
+      "disambiguation": "",
+      "title": "The Slip",
+      "packaging-id": null,
+      "quality": "normal",
+      "country": "JP",
+      "date": "2008-09-10",
+      "status": "Official",
+      "id": "bca982fd-ab73-3c9f-ad07-9104a4f53a32",
+      "barcode": "4582214503431",
+      "status-id": "4e304316-386d-3409-af2e-78857eec5cfe",
+      "packaging": null
+    },
+    {
+      "quality": "normal",
+      "date": "2025-12-17",
+      "country": "XW",
+      "id": "d3252f73-5a42-4ab7-b20a-4d65debd8b10",
+      "status": "Official",
+      "status-id": "4e304316-386d-3409-af2e-78857eec5cfe",
+      "packaging": "None",
+      "barcode": "602488389051",
+      "text-representation": {
+        "script": "Latn",
+        "language": "eng"
+      },
+      "release-events": [
+        {
+          "area": {
+            "sort-name": "[Worldwide]",
+            "disambiguation": "",
+            "name": "[Worldwide]",
+            "type": null,
+            "type-id": null,
+            "iso-3166-1-codes": [
+              "XW"
+            ],
+            "id": "525d4e18-3d00-31b9-a58b-a146a916de8f"
+          },
+          "date": "2025-12-17"
+        }
+      ],
+      "artist-credit": [
+        {
+          "joinphrase": "",
+          "name": "Nine Inch Nails",
+          "artist": {
+            "name": "Nine Inch Nails",
+            "type": "Group",
+            "sort-name": "Nine Inch Nails",
+            "disambiguation": "",
+            "country": "US",
+            "id": "b7ffd2af-418f-4be2-bdd1-22f8b48613da",
+            "type-id": "e431f5f6-b5d2-343d-8b36-72607fffb74b"
+          }
+        }
+      ],
+      "title": "The Slip",
+      "packaging-id": "119eba76-b343-3e02-a292-f0f00644bb9b",
+      "disambiguation": ""
+    }
+  ],
+  "video": false
+}

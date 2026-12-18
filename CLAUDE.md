@@ -53,6 +53,7 @@ before `docker compose up`).
 
 ```sh
 uv run pytest
+uv run pytest -m live       # opt-in, never in the hook: real services vs tests/fixtures/http/
 ruff check backend && ruff format --check backend   # nixpkgs ruff; `uv run ruff` can't run on NixOS
 cd frontend && pnpm lint && pnpm build   # oxlint + TS type-check; no frontend unit tests
 scripts/smoke-check         # headless browser check of the built frontend/dist (build first)
@@ -64,6 +65,11 @@ under `frontend/` or `backend/` is staged); enable it per clone with
 the suite first: the hook is the check, and a failing hook leaves nothing committed. The smoke check starts the real app offline with
 generated audio and fake Candidate sources, and fails on any console error or a second audio
 player. How it works: `backend/bears/tests/smoke/__main__.py`.
+
+**Outbound HTTP**: every client in core gets its httpx client from `bears.core.http`; tests are
+offline because the `http_wire` fixture (`tests/http_wire.py`) replaces its transport, and a
+request with no reply set fails the test. Parse tests answer with recorded real responses
+(`tests/fixtures/http/`, origin in each folder's README).
 
 **Manual testing**: once an issue is committed and the smoke check passed, suggest the user run
 `/manual-test`: it starts a throwaway Bears + real Navidrome with seeded music

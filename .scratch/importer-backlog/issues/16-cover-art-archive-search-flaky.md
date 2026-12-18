@@ -6,7 +6,7 @@ Cover Art Archive just now"). Its search goes through a MusicBrainz release sear
 retry or space its MusicBrainz calls. A timeout is logged with an empty message
 (`Cover Art Archive cover search failed: `), because `str()` of an httpx timeout is empty.
 
-**Blocked by:** 21 (its limiter and retry go into 21's shared HTTP seam)
+**Blocked by:** None (21 resolved; its seam is `bears.core.http`)
 
 **Category:** bug
 
@@ -49,6 +49,13 @@ source, so Bears can't get itself rate-limited or banned:
 - One retry on 429/503/timeout, honouring `Retry-After`, capped at a few seconds.
 - Searches the user triggers go ahead of background matching, and give up after ~5 s of waiting.
 - Failure logs name the exception type.
+
+> *2026-12-18, issue 21 landed:* the per-function `transport` parameter this brief mentions is
+> gone. Every outbound client now gets its httpx client from `bears.core.http.client(service)`,
+> which is where the limiter and retry go; tests drive it through the `http_wire` fixture
+> (`tests/http_wire.py`), e.g. `http_wire.respond(lambda r: httpx.Response(503))`. Seen while
+> recording fixtures for 21: MusicBrainz answered 1 in 3 plain `curl` requests 1.2 s apart with
+> 503, so the busy answers aren't only from Bears' own bursts.
 
 ## Agent Brief
 

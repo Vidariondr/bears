@@ -22,13 +22,13 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
-import httpx
 from mutagen.flac import FLAC, Picture
 from mutagen.id3 import APIC, ID3, PictureType
 from mutagen.mp3 import MP3
 from mutagen.mp4 import MP4, MP4Cover
 from mutagen.ogg import OggFileType
 
+from bears.core import http
 from bears.core.files import atomic_write_bytes
 from bears.core.tags import UnsupportedTagFormatError, open_audio
 
@@ -291,7 +291,7 @@ COVER_TOO_LARGE = f"the image is larger than {MAX_COVER_MB} MB"
 
 async def _http_fetch(url: str) -> bytes:
     async with (
-        httpx.AsyncClient(timeout=15, follow_redirects=True) as client,
+        http.client("covers") as client,
         client.stream("GET", url) as response,
     ):
         response.raise_for_status()

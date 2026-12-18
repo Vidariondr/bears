@@ -1,0 +1,241 @@
+{
+  "created": "2026-12-18T10:06:03.168Z",
+  "count": 630,
+  "offset": 0,
+  "releases": [
+    {
+      "id": "eceb896a-92b1-40d8-aac4-a9dc6e730d2e",
+      "score": 100,
+      "status-id": "4e304316-386d-3409-af2e-78857eec5cfe",
+      "artist-credit-id": "949a7fd5-fe73-3e8f-922e-01ff4ca958f7",
+      "count": 1,
+      "title": "UnderCover Presents: 100+ San Francisco Bay Area Musicians Play a Tribute to Pixies' Doolittle",
+      "status": "Official",
+      "text-representation": {
+        "language": "eng",
+        "script": "Latn"
+      },
+      "artist-credit": [
+        {
+          "name": "Various Artists",
+          "artist": {
+            "id": "89ad4ac3-39f7-470e-963a-56509c546377",
+            "name": "Various Artists",
+            "sort-name": "Various Artists",
+            "disambiguation": "add compilations to this artist"
+          }
+        }
+      ],
+      "release-group": {
+        "id": "2649726e-f617-4b50-a33d-fccb3cce17ab",
+        "type-id": "dd2a21e1-0c00-3729-a7a0-de60b84eb5d1",
+        "primary-type-id": "f529b476-6e62-324f-b0aa-1f3e33d313fc",
+        "title": "UnderCover Presents: 100+ San Francisco Bay Area Musicians Play a Tribute to Pixies' Doolittle",
+        "primary-type": "Album",
+        "secondary-types": [
+          "Compilation"
+        ],
+        "secondary-type-ids": [
+          "dd2a21e1-0c00-3729-a7a0-de60b84eb5d1"
+        ]
+      },
+      "date": "2011-02-22",
+      "country": "US",
+      "release-events": [
+        {
+          "date": "2011-02-22",
+          "area": {
+            "id": "489ce91b-6658-3307-9877-795b68554c98",
+            "name": "United States",
+            "sort-name": "United States",
+            "iso-3166-1-codes": [
+              "US"
+            ]
+          }
+        }
+      ],
+      "barcode": "852515002235",
+      "asin": "B004VWXURI",
+      "label-info": [
+        {
+          "catalog-number": "UCP02",
+          "label": {
+            "id": "0fc55f5e-d106-4941-acea-007698d02866",
+            "name": "Undercover Presents"
+          }
+        },
+        {
+          "catalog-number": "PFR035",
+          "label": {
+            "id": "8ff2b64e-8e19-491f-b42d-7127c91e3166",
+            "name": "Porto Franco Records"
+          }
+        }
+      ],
+      "track-count": 15,
+      "media": [
+        {
+          "id": "a4a5a69b-54d8-3fef-a52a-aa18e52b79c0",
+          "format": "CD",
+          "disc-count": 1,
+          "track-count": 15
+        }
+      ],
+      "tags": [
+        {
+          "count": 1,
+          "name": "rock"
+        },
+        {
+          "count": 1,
+          "name": "pop"
+        },
+        {
+          "count": 1,
+          "name": "indie rock"
+        },
+        {
+          "count": 1,
+          "name": "indie pop"
+        }
+      ]
+    },
+    {
+      "id": "5b446655-d10c-3639-ac3e-bc689efce811",
+      "score": 65,
+      "status-id": "4e304316-386d-3409-af2e-78857eec5cfe",
+      "artist-credit-id": "d8cfd3f7-61fc-3255-a854-01a04c238b72",
+      "count": 2,
+      "title": "Doolittle",
+      "status": "Official",
+      "text-representation": {
+        "language": "eng",
+        "script": "Latn"
+      },
+      "artist-credit": [
+        {
+          "name": "Pixies",
+          "artist": {
+            "id": "b6b2bb8d-54a9-491f-9607-7b546023b433",
+            "name": "Pixies",
+            "sort-name": "Pixies"
+          }
+        }
+      ],
+      "release-group": {
+        "id": "1aa41b19-5a72-341b-bd91-4cf61d1dab6b",
+        "type-id": "f529b476-6e62-324f-b0aa-1f3e33d313fc",
+        "primary-type-id": "f529b476-6e62-324f-b0aa-1f3e33d313fc",
+        "title": "Doolittle",
+        "primary-type": "Album"
+      },
+      "date": "2008",
+      "country": "US",
+      "release-events": [
+        {
+          "date": "2008",
+          "area": {
+            "id": "489ce91b-6658-3307-9877-795b68554c98",
+            "name": "United States",
+            "sort-name": "United States",
+            "iso-3166-1-codes": [
+              "US"
+            ]
+          }
+        }
+      ],
+      "barcode": "821797203364",
+      "asin": "B001641ZZS",
+      "label-info": [
+        {
+          "catalog-number": "UDSACD 2033",
+          "label": {
+            "id": "edd54e2f-2eef-46b1-a9b5-bedfe5ed33be",
+            "name": "Mobile Fidelity Sound Lab"
+          }
+        }
+      ],
+      "track-count": 30,
+      "media": [
+        {
+          "id": "ac5dd519-0fbd-3091-94c6-4fe2ca07f285",
+          "format": "Hybrid SACD (CD layer)",
+          "disc-count": 18,
+          "track-count": 15
+        },
+        {
+          "id": "1e5572a0-1bfe-3eea-a8e4-253f217b64b0",
+          "format": "Hybrid SACD (SACD layer, 2 channels)",
+          "disc-count": 0,
+          "track-count": 15
+        }
+      ]
+    },
+    {
+      "id": "703572b8-56af-4d48-b280-c7ada38a1198",
+      "score": 65,
+      "status-id": "4e304316-386d-3409-af2e-78857eec5cfe",
+      "packaging-id": "f7101ce3-0384-39ce-9fde-fbbd0044d35f",
+      "artist-credit-id": "d8cfd3f7-61fc-3255-a854-01a04c238b72",
+      "count": 1,
+      "title": "Doolittle",
+      "status": "Official",
+      "packaging": "Cardboard/Paper Sleeve",
+      "text-representation": {
+        "language": "eng",
+        "script": "Latn"
+      },
+      "artist-credit": [
+        {
+          "name": "Pixies",
+          "artist": {
+            "id": "b6b2bb8d-54a9-491f-9607-7b546023b433",
+            "name": "Pixies",
+            "sort-name": "Pixies"
+          }
+        }
+      ],
+      "release-group": {
+        "id": "1aa41b19-5a72-341b-bd91-4cf61d1dab6b",
+        "type-id": "f529b476-6e62-324f-b0aa-1f3e33d313fc",
+        "primary-type-id": "f529b476-6e62-324f-b0aa-1f3e33d313fc",
+        "title": "Doolittle",
+        "primary-type": "Album"
+      },
+      "date": "1989-04-17",
+      "country": "US",
+      "release-events": [
+        {
+          "date": "1989-04-17",
+          "area": {
+            "id": "489ce91b-6658-3307-9877-795b68554c98",
+            "name": "United States",
+            "sort-name": "United States",
+            "iso-3166-1-codes": [
+              "US"
+            ]
+          }
+        }
+      ],
+      "barcode": "075596085618",
+      "label-info": [
+        {
+          "catalog-number": "9 60856-1",
+          "label": {
+            "id": "873f9f75-af68-4872-98e2-431058e4c9a9",
+            "name": "Elektra"
+          }
+        }
+      ],
+      "track-count": 15,
+      "media": [
+        {
+          "id": "e8763578-1e0e-377b-9942-738308e7be01",
+          "format": "12\" Vinyl",
+          "disc-count": 0,
+          "track-count": 15
+        }
+      ]
+    }
+  ]
+}
