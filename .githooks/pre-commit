@@ -22,6 +22,9 @@ uv run pytest -q
 echo "pre-commit: color tokens only"
 frontend/scripts/check-color-tokens.sh
 
+echo "pre-commit: issue status labels"
+scripts/check-issue-status
+
 echo "pre-commit: oxlint + type-check"
 (cd frontend && pnpm --silent lint && pnpm --silent build >/dev/null)
 
