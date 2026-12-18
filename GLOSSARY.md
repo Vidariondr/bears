@@ -30,6 +30,17 @@ its file to the path the new tags call for. Retagging and moving before a rescan
 track's favorites and playlist entries.
 _Avoid_: queued move, deferred move
 
+**Scattered album**:
+A Library album whose tracks don't share one album folder. Disc subfolders under one parent,
+each holding a single disc, count as one album folder. Judged from the files, never from the
+layout template.
+_Avoid_: split album, spread album
+
+**Gather**:
+Moving every track of a Scattered album to the path the layout template gives it, so the album
+ends up in one album folder. A move only: no tags change.
+_Avoid_: consolidate, merge folders, tidy
+
 **Undo**:
 Putting back the tags, path and (after a trim or Redownload) audio a Library track had before an
 edit. An undo is itself an edit and gets the same warnings.

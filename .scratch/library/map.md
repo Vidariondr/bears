@@ -61,6 +61,11 @@ importer using the Library to show which album an Incoming track fits.
   the file gets a pinned Library Candidate filling that track; "Find all missing" makes one
   request per track.
 
+- [Gather a scattered album into one folder](issues/08-gather-scattered-album.md): Scattered
+  means not sharing one album folder (disc subfolders count as one), never judged by the
+  template; Gather moves every track to its full layout path, no retag, blocked on clashes,
+  all-or-nothing with one Undo, sidecars follow, only empty folders deleted.
+
 ## Not yet specified
 
 - How rescans are triggered for outside changes (Navidrome watches its folder and also scans on
@@ -74,5 +79,8 @@ importer using the Library to show which album an Incoming track fits.
 - Playback beyond previewing a track: listening is Navidrome's job.
 - Rethinking the module architecture.
 - Album gain.
+- Moving a whole-but-misplaced album to its layout path, or re-laying out the library after a
+  template change ([Gather a scattered album into one folder](issues/08-gather-scattered-album.md)):
+  same mechanism as Gather, a possible later effort.
 - Trimming Incoming tracks ([Handoff contracts for trimming and redownload](issues/05-handoff-contracts.md)):
   the Library only hands off its own tracks; an Incoming track can be Rejected and redownloaded.
