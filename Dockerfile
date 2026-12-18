@@ -38,7 +38,10 @@ RUN chmod +x docker-entrypoint.sh \
 
 USER 1000:1000
 
+# PYTHONUNBUFFERED: stdout isn't a terminal here, so Python would hold the log back in a buffer
+# and `docker logs` would show requests late, or only once the container stops.
 ENV PATH="/app/.venv/bin:$PATH" \
+    PYTHONUNBUFFERED=1 \
     BEARS_DB_PATH=/app/state/bears.db \
     BEARS_IMPORT_DIR=/data/import \
     BEARS_LIBRARY_DIR=/data/library
