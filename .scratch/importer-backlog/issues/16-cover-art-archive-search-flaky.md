@@ -6,7 +6,7 @@ Cover Art Archive just now"). Its search goes through a MusicBrainz release sear
 retry or space its MusicBrainz calls. A timeout is logged with an empty message
 (`Cover Art Archive cover search failed: `), because `str()` of an httpx timeout is empty.
 
-**Blocked by:** None
+**Blocked by:** 21 (its limiter and retry go into 21's shared HTTP seam)
 
 **Category:** bug
 
