@@ -9,29 +9,13 @@ correct after the template changes or other tracks are accepted into the album.
 
 import re
 from pathlib import Path
-from typing import Any
 
 from bears.core.covers import find_folder_cover
-from bears.core.library_layout import UnusableLayoutError, render_library_path
+from bears.core.library_layout import UnusableLayoutError, layout_tags, render_library_path
 from bears.core.tags import AUDIO_EXTENSIONS, TrackTags, UnsupportedTagFormatError, read_tags
 from bears.modules.importer.schemas import ExistingAlbumTrack, TrackCandidate
 
 _LEADING_NUMBER = re.compile(r"^\s*(\d+)")
-
-
-def layout_tags(tags: dict[str, Any], source_path: Path) -> dict[str, Any]:
-    """The tag dict handed to the layout template, shared by accept and Existing album detection
-    so both always agree on where a track goes."""
-    return {
-        "album_artist": tags.get("album_artist") or "Unknown Artist",
-        "artist": tags.get("artist") or tags.get("album_artist") or "Unknown Artist",
-        "album": tags.get("album") or "Unknown Album",
-        "track": tags.get("track") or 0,
-        "disc": tags.get("disc") or 1,
-        "year": tags.get("year") or 0,
-        "title": tags.get("title") or source_path.stem,
-        "ext": source_path.suffix.lstrip(".").lower(),
-    }
 
 
 def existing_album_dir(

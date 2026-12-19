@@ -27,7 +27,7 @@ from bears.core.covers import (
 )
 from bears.core.files import atomic_move
 from bears.core.jobs import JobQueue
-from bears.core.library_layout import UnusableLayoutError, render_library_path
+from bears.core.library_layout import UnusableLayoutError, layout_tags, render_library_path
 from bears.core.navidrome_client import NavidromeClient
 from bears.core.replaygain import LoudnessMeasurementError, measure_track_gain, write_track_gain
 from bears.core.settings_store import get_setting
@@ -40,7 +40,7 @@ from bears.core.tags import (
 )
 from bears.modules.importer import chosen_cover
 from bears.modules.importer.candidate_sources import get_candidate_sources
-from bears.modules.importer.existing_album import annotate_existing_album, layout_tags
+from bears.modules.importer.existing_album import annotate_existing_album
 from bears.modules.importer.matcher import dedupe_merge, read_existing_tags
 from bears.modules.importer.models import PendingImport
 from bears.modules.importer.rejected_area import RETENTION, mark_rejected_now, rejected_location

@@ -186,13 +186,20 @@ def tags_of(audio: Any) -> TrackTags:
     return TrackTags.from_mapping(raw)
 
 
-def write_tags(path: Path, tags: TrackTags) -> None:
-    """Write every field `tags` sets; fields it leaves as None are left untouched in the file. A
-    list is written as a multi-valued tag, and an empty one removes the file's."""
+def write_tags(path: Path, tags: TrackTags, *, exact: bool = False) -> None:
+    """Write every field `tags` sets; fields it leaves as None are left untouched in the file,
+    or with `exact`, removed from it, so the file ends up with exactly `tags` (how a Library edit
+    puts a file's "before" back). A list is written as a multi-valued tag, and an empty one
+    removes the file's."""
     audio = open_audio(path)
     if audio.tags is None:
         audio.add_tags()
-    for field, value in tags.as_dict().items():
+    values = tags.as_dict()
+    if exact:
+        for field, key in _EASY_KEYS.items():
+            if field not in values and key in audio:
+                del audio[key]
+    for field, value in values.items():
         if field in _READ_ONLY_EASY_KEYS:
             continue
         key = _EASY_KEYS[field]
@@ -404,6 +411,18 @@ def _pid_verdict(
         parse_pid_expression(track_expr or settings.pid_track_expr), current_view, edited
     )
     return ReplacementPidImpact(track=track_impact, album=album_impact)
+
+
+def retag_pid_impact(
+    current: TrackTags,
+    result: TrackTags,
+    track_expr: str | None = None,
+    album_expr: str | None = None,
+) -> ReplacementPidImpact:
+    """Would a file tagged `current` that ends up tagged exactly `result` (a field `result`
+    lacks counts as removed) get a new Navidrome track PID, and album PID? The Library edit
+    engine's check: unlike `pid_impact`, it sees a cleared field."""
+    return _pid_verdict(current, _changed_pid_fields(current, result), track_expr, album_expr)
 
 
 def pid_impact(
