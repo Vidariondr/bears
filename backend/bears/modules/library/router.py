@@ -14,7 +14,15 @@ from bears.core import cover_search, http, library_edits
 from bears.core.cover_search import CoverSearchOut
 from bears.core.covers import MAX_COVER_BYTES, CoverImage
 from bears.core.db import get_session
-from bears.core.library import TagsLinked, TracklistUnavailable, request_scan, scan_status
+from bears.core.library import (
+    LibraryAlbum,
+    TagsLinked,
+    TracklistUnavailable,
+    download_requests,
+    request_scan,
+    scan_status,
+)
+from bears.core.library.download_requests import RequestState
 from bears.core.library_edits import EditFailed, EditRefused
 from bears.core.tags import audio_media_type
 from bears.modules.library import (
@@ -137,6 +145,7 @@ class TrackOut(BaseModel):
     format: str
     folder: str
     pending_move: bool
+    download: RequestState | None  # its Redownload, while requested, waiting in import or failed
 
 
 class ReleaseLinkOut(BaseModel):
@@ -149,6 +158,9 @@ class AlbumDetailOut(AlbumOut):
     scattered_folders: list[str] | None
     has_folder_cover: bool  # Navidrome shows it before any Embedded cover
     release: ReleaseLinkOut | None
+    # What the album offers ("find_download": Find download, Find all missing and their Retry;
+    # "redownload": Retry of a track's failed Redownload); empty while nothing fulfils downloads.
+    actions: list[str]
     tracks: list[TrackOut]
 
 
@@ -159,6 +171,8 @@ class ReleaseTrackOut(BaseModel):
     artist: str | None
     length: float | None
     track_id: int | None  # the album's track that is this one; None: a Missing track
+    release_track_id: str | None
+    download: RequestState | None  # a Missing track's Download request, while requested etc.
 
 
 class ReleasePreviewOut(BaseModel):
@@ -211,7 +225,9 @@ async def list_albums(
 
 
 @router.get("/albums/{album_id}")
-async def get_album(album_id: int, session: AsyncSession = Depends(get_session)) -> AlbumDetailOut:
+async def get_album(
+    album_id: int, request: Request, session: AsyncSession = Depends(get_session)
+) -> AlbumDetailOut:
     """One album with its tracks in disc and track order."""
     album = await service.get_album(session, album_id)
     if album is None:
@@ -221,6 +237,7 @@ async def get_album(album_id: int, session: AsyncSession = Depends(get_session))
             **vars(album),
             "release": ReleaseLinkOut(**vars(album.release)) if album.release else None,
             "tracks": [TrackOut(**vars(t)) for t in album.tracks],
+            "actions": ["find_download", "redownload"] if _downloads(request) else [],
         }
     )
 
@@ -595,6 +612,7 @@ class TrackDetailOut(BaseModel):
     bitrate: int | None
     length: float | None
     pending_move: str | None  # where a Pending move takes the file, relative
+    actions: list[str]  # "redownload" when something fulfils downloads
 
 
 class TagChanges(BaseModel):
@@ -687,16 +705,18 @@ _TRACK_GONE = "This track is no longer in your library."
 
 
 @router.get("/tracks/{track_id}")
-async def get_track(track_id: int, session: AsyncSession = Depends(get_session)) -> TrackDetailOut:
+async def get_track(
+    track_id: int, request: Request, session: AsyncSession = Depends(get_session)
+) -> TrackDetailOut:
     track = await track_edits.get_track(session, track_id)
     if track is None:
         raise HTTPException(status_code=404, detail=_TRACK_GONE)
-    return TrackDetailOut(**vars(track))
+    return _track_out(request, track)
 
 
 @router.patch("/tracks/{track_id}", response_model=None)
 async def edit_track(
-    track_id: int, body: TrackPatch, session: AsyncSession = Depends(get_session)
+    track_id: int, body: TrackPatch, request: Request, session: AsyncSession = Depends(get_session)
 ) -> TrackDetailOut | EditPreviewOut | JSONResponse:
     """Change the track's tags: with `dry_run`, the preview (verdict, plain-words messages, where
     the file moves); otherwise save, which needs the preview's `confirm` back unless the verdict
@@ -717,7 +737,7 @@ async def edit_track(
     track = await track_edits.get_track(session, track_id)
     if track is None:
         raise HTTPException(status_code=404, detail=_TRACK_GONE)
-    return TrackDetailOut(**vars(track))
+    return _track_out(request, track)
 
 
 class MoveToAlbumRequest(BaseModel):
@@ -732,7 +752,10 @@ class MoveToAlbumPreviewOut(EditPreviewOut):
 
 @router.post("/tracks/{track_id}/move-to-album", response_model=None)
 async def move_track_to_album(
-    track_id: int, body: MoveToAlbumRequest, session: AsyncSession = Depends(get_session)
+    track_id: int,
+    body: MoveToAlbumRequest,
+    request: Request,
+    session: AsyncSession = Depends(get_session),
 ) -> TrackDetailOut | MoveToAlbumPreviewOut | JSONResponse:
     """Move the track to another Library album: it takes that album's album-level tags (and,
     when it is one of the album's Missing tracks, its number from the Release) and moves to its
@@ -753,7 +776,7 @@ async def move_track_to_album(
     track = await track_edits.get_track(session, track_id)
     if track is None:
         raise HTTPException(status_code=404, detail=_TRACK_GONE)
-    return TrackDetailOut(**vars(track))
+    return _track_out(request, track)
 
 
 @router.get("/edits")
@@ -797,6 +820,85 @@ async def undo_edit(
     except _EDIT_ERRORS as exc:
         return _refused(exc)
     return UndoneOut(entry_id=result.entry_id)
+
+
+# --- Download requests: Redownload, Find download, Find all missing ----------------------------
+
+_NO_DOWNLOADS = "Downloads aren't available: the downloader is off."
+
+
+def _downloads(request: Request) -> bool:
+    """Whether the Library offers Download requests: the downloader module is on and something
+    fulfils them (a `download.request` handler is registered)."""
+    return settings.module_downloader_enabled and download_requests.downloads_available(
+        request.app.state.job_queue
+    )
+
+
+def _track_out(request: Request, track: track_edits.TrackDetail) -> TrackDetailOut:
+    return TrackDetailOut(**vars(track), actions=["redownload"] if _downloads(request) else [])
+
+
+class DownloadRequestOut(BaseModel):
+    id: int
+    status: str
+
+
+class FindDownloadRequest(BaseModel):
+    # The Missing tracks to request; None: every Missing track of the album (Find all missing).
+    release_track_ids: list[str] | None = None
+
+
+def _request_out(row) -> DownloadRequestOut:
+    return DownloadRequestOut(id=row.id, status=row.status)
+
+
+@router.post("/tracks/{track_id}/redownload")
+async def redownload_track(
+    track_id: int, request: Request, session: AsyncSession = Depends(get_session)
+) -> DownloadRequestOut:
+    """Ask for a new copy of the track's audio (or return the request already on its way).
+    409 when nothing fulfils downloads."""
+    if not _downloads(request):
+        raise HTTPException(status_code=409, detail=_NO_DOWNLOADS)
+    try:
+        row = await download_requests.request_redownload(
+            session, request.app.state.job_queue, track_id
+        )
+    except download_requests.NotRequestable as exc:
+        raise HTTPException(status_code=404, detail=_TRACK_GONE) from exc
+    return _request_out(row)
+
+
+@router.post("/albums/{album_id}/missing/download")
+async def find_download(
+    album_id: int,
+    request: Request,
+    body: FindDownloadRequest | None = None,
+    session: AsyncSession = Depends(get_session),
+) -> list[DownloadRequestOut]:
+    """Find download for the album's Missing tracks named, or all of them: one Download request
+    per track (a request already on its way is returned as it is). 409 when nothing fulfils
+    downloads or one of them isn't missing (any more)."""
+    if not _downloads(request):
+        raise HTTPException(status_code=409, detail=_NO_DOWNLOADS)
+    album = await session.get(LibraryAlbum, album_id)
+    if album is None:
+        raise HTTPException(status_code=404, detail=ALBUM_GONE)
+    key = album.key
+    wanted = (body or FindDownloadRequest()).release_track_ids
+    if wanted is None:
+        missing = await download_requests.missing_tracks(session, key)
+        wanted = [t.release_track_id for t in missing if t.release_track_id]
+    try:
+        rows = await download_requests.request_missing(
+            session, request.app.state.job_queue, key, wanted
+        )
+    except download_requests.NotRequestable as exc:
+        raise HTTPException(
+            status_code=409, detail="This track isn't missing from the album any more."
+        ) from exc
+    return [_request_out(r) for r in rows]
 
 
 # --- Edit album: the album-level fields of every track ------------------------------------------
