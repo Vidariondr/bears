@@ -57,9 +57,10 @@ def render_library_path(library_dir: Path, template: str, tags: dict[str, Any]) 
 def layout_tags(tags: dict[str, Any], source_path: Path) -> dict[str, Any]:
     """The tag dict handed to the layout template for a track tagged `tags` whose audio is the
     file at `source_path` (its stem stands in for a missing title, its extension is `ext`), so
-    the importer's Accept and the Library's edits always agree on where a track goes."""
+    the importer's Accept and the Library's edits always agree on where a track goes. A track
+    without an album artist goes under its artist, the name its album is grouped by."""
     return {
-        "album_artist": tags.get("album_artist") or "Unknown Artist",
+        "album_artist": tags.get("album_artist") or tags.get("artist") or "Unknown Artist",
         "artist": tags.get("artist") or tags.get("album_artist") or "Unknown Artist",
         "album": tags.get("album") or "Unknown Album",
         "track": tags.get("track") or 0,

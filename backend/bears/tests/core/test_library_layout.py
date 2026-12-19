@@ -1,6 +1,6 @@
 from pathlib import Path
 
-from bears.core.library_layout import render_library_path
+from bears.core.library_layout import layout_tags, render_library_path
 
 TEMPLATE = "{album_artist}/{album}/{track:02d} - {title}.{ext}"
 
@@ -87,3 +87,13 @@ def test_keeps_internal_whitespace_in_tag_value(tmp_path: Path) -> None:
         },
     )
     assert "\t" in result.name
+
+
+def test_a_track_without_album_artist_is_placed_under_its_artist(tmp_path: Path) -> None:
+    # Like the Library's album grouping (and Navidrome), the track artist stands in.
+    tags = layout_tags({"artist": "Pixies", "album": "Doolittle", "title": "Tame"}, Path("x.mp3"))
+
+    assert (
+        render_library_path(tmp_path, TEMPLATE, tags)
+        == (tmp_path / "Pixies" / "Doolittle" / "00 - Tame.mp3").resolve()
+    )
