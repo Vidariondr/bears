@@ -21,6 +21,7 @@ from fastapi.routing import APIRoute
 
 from bears.core.cover_search import set_cover_search_sources
 from bears.core.covers import set_cover_fetcher
+from bears.core.library.download_requests import DOWNLOAD_JOB
 from bears.main import app
 from bears.modules.importer.candidate_sources import set_candidate_sources
 from bears.tests.smoke.fake_sources import (
@@ -30,6 +31,11 @@ from bears.tests.smoke.fake_sources import (
     smoke_candidate_sources,
     smoke_cover_search_sources,
 )
+
+
+async def _fake_download(payload: dict) -> None:
+    """The downloader isn't built: a stand-in `download.request` handler, so the Library offers
+    Redownload and Find download. Requests it takes stay "requested"."""
 
 
 async def _search_cover(name: str) -> Response:
@@ -49,6 +55,7 @@ def main() -> None:
         smoke_cover_search_sources(args.public_url or f"http://127.0.0.1:{args.port}")
     )
     set_cover_fetcher(fetch_cover)
+    app.state.job_queue.register(DOWNLOAD_JOB, _fake_download)
     # Ahead of the frontend's catch-all mount at "/", which would otherwise answer first.
     app.router.routes.insert(0, APIRoute(f"{SEARCH_COVERS_PATH}{{name}}", _search_cover))
     uvicorn.run(app, host=args.host, port=args.port, log_level="warning")

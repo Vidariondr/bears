@@ -49,6 +49,8 @@ export type LibraryTrack = {
   folder: string
   /** Waiting for Navidrome to rescan before it moves. */
   pending_move: boolean
+  /** Its Redownload, while requested, waiting in import or failed. */
+  download: DownloadState | null
 }
 
 /** What the floating preview player needs of a track. */
@@ -61,6 +63,19 @@ export type AlbumDetail = LibraryAlbum & {
   has_folder_cover: boolean
   release: ReleaseLink | null
   tracks: LibraryTrack[]
+  /** What the album offers; empty while nothing fulfils downloads (the downloader is off). */
+  actions: AlbumAction[]
+}
+
+/** 'find_download': Find download, Find all missing and their Retry; 'redownload': Retry of a
+ * track's failed Redownload. */
+export type AlbumAction = 'find_download' | 'redownload'
+
+/** A Download request's state on its row: requested, waiting in import, or failed (with Retry). */
+export type DownloadState = {
+  id: number
+  status: 'requested' | 'arrived' | 'failed'
+  error: string | null
 }
 
 export type ReleaseLink = {
@@ -78,6 +93,9 @@ export type ReleaseTrack = {
   length: number | null
   /** The album's track that is this one; null: a Missing track. */
   track_id: number | null
+  release_track_id: string | null
+  /** A Missing track's Download request, while requested, waiting in import or failed. */
+  download: DownloadState | null
 }
 
 export type AlbumRelease = ReleaseLink & {
@@ -242,6 +260,8 @@ export type TrackDetail = {
   length: number | null
   /** Where a Pending move takes the file (relative); null when none waits. */
   pending_move: string | null
+  /** 'redownload' while something fulfils downloads. */
+  actions: 'redownload'[]
 }
 
 export type EditPreview = {
@@ -302,4 +322,20 @@ export function previewUndo(id: number): Promise<EditPreview> {
 /** Undoes an edit; a 409 (code `confirmation_needed` or `edit_refused`) says why it didn't. */
 export function undoEdit(id: number, confirm: string | null = null): Promise<{ entry_id: number }> {
   return apiPost(`/library/edits/${id}/undo`, { confirm })
+}
+
+// --- Download requests --------------------------------------------------------------------------
+
+export type DownloadRequest = { id: number; status: DownloadState['status'] }
+
+/** Redownload the track (or get the request already on its way). */
+export function redownloadTrack(id: number): Promise<DownloadRequest> {
+  return apiPost<DownloadRequest>(`/library/tracks/${id}/redownload`)
+}
+
+/** Find download for these Missing tracks of the album; none named: every Missing track. */
+export function findDownload(albumId: number, releaseTrackIds?: string[]): Promise<DownloadRequest[]> {
+  return apiPost<DownloadRequest[]>(`/library/albums/${albumId}/missing/download`, {
+    release_track_ids: releaseTrackIds ?? null,
+  })
 }

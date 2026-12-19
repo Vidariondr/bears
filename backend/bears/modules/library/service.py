@@ -23,6 +23,11 @@ from bears.core.library import (
     release_link,
     release_links,
 )
+from bears.core.library.download_requests import (
+    RequestState,
+    missing_request_states,
+    track_request_states,
+)
 from bears.core.library.models import LibraryEditFile
 from bears.core.library_edits import moves
 
@@ -262,6 +267,7 @@ class TrackRow:
     format: str
     folder: str  # relative to the music folder
     pending_move: bool  # waiting for Navidrome to rescan before it moves
+    download: RequestState | None  # its Redownload, while requested, waiting in import or failed
 
 
 @dataclass(frozen=True)
@@ -293,6 +299,7 @@ async def get_album(session: AsyncSession, album_id: int) -> AlbumDetail | None:
         )
     )
     folders = json.loads(album.scattered_folders) if album.scattered_folders else None
+    downloads = await track_request_states(session, [t.id for t in tracks])
     tracks = list(tracks)
     pending = set(
         await session.scalars(
@@ -318,6 +325,7 @@ async def get_album(session: AsyncSession, album_id: int) -> AlbumDetail | None:
                 format=t.format,
                 folder=_relative(str(Path(t.path).parent)),
                 pending_move=t.id in pending,
+                download=downloads.get(t.id),
             )
             for t in tracks
         ],
@@ -340,6 +348,8 @@ class ReleaseTrackRow:
     artist: str | None
     length: float | None
     track_id: int | None  # the album's track that is this one; None: a Missing track
+    release_track_id: str | None
+    download: RequestState | None  # a Missing track's Download request, while shown
 
 
 @dataclass(frozen=True)
@@ -372,6 +382,7 @@ async def album_release(
     )
     result = match_tracks(tracks, tracklist.tracks)
     matched = {id(release): track.id for release, track in result.matches}
+    requests = await missing_request_states(session, album.key)
     return AlbumRelease(
         **vars(link),
         url=RELEASE_PAGES[link.source].format(link.release_id),
@@ -387,6 +398,8 @@ async def album_release(
                 artist=t.artist,
                 length=t.length,
                 track_id=matched.get(id(t)),
+                release_track_id=t.release_track_id,
+                download=None if id(t) in matched else requests.get(t.release_track_id),
             )
             for t in tracklist.tracks
         ],

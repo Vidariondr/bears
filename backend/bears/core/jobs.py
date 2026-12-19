@@ -27,6 +27,8 @@ from bears.core.models import Job
 logger = logging.getLogger(__name__)
 
 JobHandler = Callable[[dict], Awaitable[None]]
+# Told about a failed job of its type: its payload and the error.
+FailureListener = Callable[[dict, str], Awaitable[None]]
 
 DEFAULT_LANE = "default"
 
@@ -74,10 +76,18 @@ class JobQueue:
         self._lanes: dict[str, str] = {}
         self._running: dict[str, JobContext] = {}
         self._tasks: list[asyncio.Task] = []
+        self._failure_listeners: dict[str, list[FailureListener]] = {}
 
     def register(self, job_type: str, handler: JobHandler, lane: str = DEFAULT_LANE) -> None:
         self._handlers[job_type] = handler
         self._lanes[job_type] = lane
+
+    def has_handler(self, job_type: str) -> bool:
+        return job_type in self._handlers
+
+    def on_failure(self, job_type: str, listener: FailureListener) -> None:
+        """Call `listener` after a job of this type failed (not when it was cancelled)."""
+        self._failure_listeners.setdefault(job_type, []).append(listener)
 
     async def enqueue(self, job_type: str, payload: dict) -> str:
         job_id = str(uuid.uuid4())
@@ -136,10 +146,11 @@ class JobQueue:
         token = _current.set(context)
         status, error = "done", None
         handler = self._handlers.get(job.type)
+        payload = json.loads(job.payload)
         try:
             if handler is None:
                 raise ValueError(f"no handler registered for job type '{job.type}'")
-            await handler(json.loads(job.payload))
+            await handler(payload)
         except JobCancelled:
             status = "cancelled"
         except Exception as exc:
@@ -156,6 +167,12 @@ class JobQueue:
                 .values(status=status, error=error, updated_at=datetime.now(UTC))
             )
             await session.commit()
+        if status == "failed":
+            for listener in self._failure_listeners.get(job.type, []):
+                try:
+                    await listener(payload, error or "")
+                except Exception:
+                    logger.exception("failure listener of job %s (%s) failed", job.id, job.type)
         return True
 
     async def _requeue_interrupted(self) -> None:

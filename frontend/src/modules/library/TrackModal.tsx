@@ -6,6 +6,7 @@ import { errorDetail } from '../../shared/errorDetail'
 import {
   getTrack,
   previewTrackEdit,
+  redownloadTrack,
   saveTrackEdit,
   type EditPreview,
   type PlayableTrack,
@@ -40,6 +41,19 @@ export function TrackModal({ trackId, onClose, onSaved, playingId, onPlay }: Pro
   const [discarding, setDiscarding] = useState(false)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  const [redownload, setRedownload] = useState<'idle' | 'busy' | 'requested'>('idle')
+
+  async function requestRedownload() {
+    setRedownload('busy')
+    try {
+      await redownloadTrack(trackId)
+      setRedownload('requested')
+      onSaved() // the track's row shows "Redownload requested"
+    } catch (err) {
+      setRedownload('idle')
+      setError(errorDetail(err))
+    }
+  }
 
   useEffect(() => {
     dialogRef.current?.showModal()
@@ -263,6 +277,23 @@ export function TrackModal({ trackId, onClose, onSaved, playingId, onPlay }: Pro
               </div>
             ) : (
               <div className="flex flex-wrap justify-end gap-2">
+                {track.actions.includes('redownload') && (
+                  <span className="mr-auto flex items-center gap-2 text-sm text-muted">
+                    {redownload === 'requested' ? (
+                      <span role="status">Redownload requested</span>
+                    ) : (
+                      <button
+                        type="button"
+                        disabled={redownload === 'busy'}
+                        title="Download a new copy of this track's audio; you review it in the importer"
+                        onClick={requestRedownload}
+                        className={BUTTON_SECONDARY}
+                      >
+                        Redownload
+                      </button>
+                    )}
+                  </span>
+                )}
                 <button type="button" onClick={requestClose} className={BUTTON_SECONDARY}>
                   Cancel
                 </button>

@@ -31,6 +31,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from bears.config import settings
 from bears.core.db import async_session
 from bears.core.jobs import JobCancelled, JobProgress, JobQueue, current_job
+from bears.core.library.download_requests import cancel_for_track
 from bears.core.library.grouping import AlbumTrack, album_key, summarise_album
 from bears.core.library.models import (
     LibraryAlbum,
@@ -243,7 +244,9 @@ async def forget_file(path: Path) -> None:
 
 async def _delete_track(session: AsyncSession, row: LibraryTrack) -> None:
     """Drop a track that's gone, with its edit history: its rows of every edit, and an edit
-    left with no file at all. No tombstones (Library ticket 10, point 10)."""
+    left with no file at all, and its open Download request. No tombstones (Library ticket 10,
+    point 10)."""
+    await cancel_for_track(session, row.id)
     edit_ids = set(
         (
             await session.execute(

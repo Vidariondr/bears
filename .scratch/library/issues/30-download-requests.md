@@ -8,7 +8,7 @@ actions; the request states on rows.
 
 **Category:** enhancement
 
-**Status:** ready-for-agent
+**Status:** resolved (implemented 2026-12-19)
 
 See spec: stories 28–30. Decisions: ticket 05 points 5–6, 9; ticket 07 points 1, 3–7 (term
 **Download request**).
@@ -48,11 +48,11 @@ job type '…'"`.
   10).
 
 **Acceptance criteria:**
-- [ ] HTTP-seam tests with a fake `download.request` handler: Redownload and Find download create a
+- [x] HTTP-seam tests with a fake `download.request` handler: Redownload and Find download create a
       request and a job with the right search text; Find all missing makes N; a failed job shows
       "Download failed" and Retry makes a new request; filling the Missing track another way
       cancels the request
-- [ ] With no handler registered, the actions are absent from the API's album/track payload
-- [ ] The full pre-commit hook passes
+- [x] With no handler registered, the actions are absent from the API's album/track payload
+- [x] The full pre-commit hook passes
 
 **Out of scope:** the downloader itself; what the importer does with an arrived file (31).

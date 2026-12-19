@@ -250,14 +250,18 @@ async def _drop_link(session: AsyncSession, row: LibraryReleaseLink) -> None:
 
 async def recount(session: AsyncSession, keys: Iterable[str]) -> None:
     """Match each album's tracks against its cached tracklist and store the counts (NULL when
-    nothing is cached)."""
+    nothing is cached). A Download request for a track no longer missing is cancelled."""
+    from bears.core.library.download_requests import settle_missing  # it reads tracklists
+
     for key in set(keys):
         album = await session.scalar(select(LibraryAlbum).where(LibraryAlbum.key == key))
         if album is None:
+            await settle_missing(session, key, set())
             continue
         tracklist = await cached_tracklist(session, key)
         if tracklist is None:
             album.release_track_count = album.missing_count = None
+            await settle_missing(session, key, set())
             continue
         tracks = list(
             await session.scalars(select(LibraryTrack).where(LibraryTrack.album_key == key))
@@ -265,6 +269,9 @@ async def recount(session: AsyncSession, keys: Iterable[str]) -> None:
         result = match_tracks(tracks, tracklist.tracks)
         album.release_track_count = len(tracklist.tracks)
         album.missing_count = len(result.missing)
+        await settle_missing(
+            session, key, {t.release_track_id for t in result.missing if t.release_track_id}
+        )
 
 
 async def sync_links(session: AsyncSession, keys: Iterable[str]) -> None:
@@ -309,6 +316,8 @@ async def settle_links(session: AsyncSession, left: Mapping[str, set[int]]) -> N
             )
         )
     )
+    from bears.core.library.download_requests import move_album, settle_missing
+
     for link in orphans:
         target = await _renamed_to(session, left.get(link.album_key, set()))
         if (
@@ -316,10 +325,12 @@ async def settle_links(session: AsyncSession, left: Mapping[str, set[int]]) -> N
             and target is not None
             and await _link_row(session, target) is None
         ):
+            await move_album(session, link.album_key, target)
             link.album_key = target
             await session.flush()
             await recount(session, [target])
         else:
+            await settle_missing(session, link.album_key, set())
             await _drop_link(session, link)
     await session.flush()
 

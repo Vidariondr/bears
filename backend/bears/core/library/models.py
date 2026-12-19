@@ -162,3 +162,24 @@ class LibraryScanState(Base):
     unreadable: Mapped[int] = mapped_column(Integer, default=0)
     unreadable_paths: Mapped[str] = mapped_column(Text, default="[]")  # JSON array
     first_scan_done: Mapped[bool] = mapped_column(Boolean, default=False)
+
+
+class DownloadRequest(Base):
+    """A Download request (`bears.core.library.download_requests`): the Library asking for one
+    track to be downloaded, a Redownload of a Library track (`track_id`) or a Missing track of a
+    linked album (`album_key` + `release_track_id`). The downloader records the arrived file's
+    import-folder path; the importer finds the request by that path."""
+
+    __tablename__ = "download_requests"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    track_id: Mapped[int | None] = mapped_column(Integer, nullable=True, index=True)
+    album_key: Mapped[str | None] = mapped_column(String, nullable=True, index=True)
+    release_track_id: Mapped[str | None] = mapped_column(String, nullable=True)
+    # "requested", "arrived", "failed", "closed" (Accept or Reject) or "cancelled".
+    status: Mapped[str] = mapped_column(String)
+    job_id: Mapped[str | None] = mapped_column(String, nullable=True)
+    import_path: Mapped[str | None] = mapped_column(String, nullable=True, index=True)
+    error: Mapped[str | None] = mapped_column(Text, nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime)
+    updated_at: Mapped[datetime] = mapped_column(DateTime)
