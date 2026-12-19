@@ -16,6 +16,7 @@ from `bears.core.pid.check_pid_impact` (docs/navidrome-pid.md, "Cover art is exe
 """
 
 import base64
+import json
 import logging
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
@@ -199,6 +200,15 @@ def _flac_picture(image: CoverImage) -> Picture:
     return picture
 
 
+def holds_pictures(path: Path) -> bool:
+    """Whether the file's format can hold embedded pictures at all (WAV/AIFF can't, here)."""
+    try:
+        _picture_capable(open_audio(path, easy=False))
+    except UnsupportedTagFormatError:
+        return False
+    return True
+
+
 def has_pictures(path: Path) -> bool:
     """Whether the file holds any embedded picture at all (a back cover or booklet scan counts),
     i.e. whether `clear_pictures` would lose any art. A format that can't hold pictures (WAV/AIFF)
@@ -214,6 +224,79 @@ def has_pictures(path: Path) -> bool:
     if isinstance(audio, FLAC):
         return bool(audio.pictures)
     return any(key in audio.tags for key in (_VORBIS_PICTURE_KEY, *_LEGACY_VORBIS_KEYS))
+
+
+def pictures_snapshot(path: Path) -> bytes:
+    """Every embedded picture of the file (front, back, booklet, ...), as bytes that
+    `restore_pictures` puts back exactly. A format that can't hold pictures has none."""
+    try:
+        audio = _picture_capable(open_audio(path, easy=False))
+    except UnsupportedTagFormatError:
+        return json.dumps({"kind": "none"}).encode()
+    if isinstance(audio, MP4):
+        covers = [
+            {"data": _b64(bytes(c)), "format": int(c.imageformat)}
+            for c in audio.tags.get("covr") or []
+        ]
+        snapshot: dict[str, Any] = {"kind": "mp4", "covers": covers}
+    elif isinstance(audio, MP3):
+        frames = [
+            {
+                "encoding": int(f.encoding),
+                "mime": f.mime,
+                "type": int(f.type),
+                "desc": f.desc,
+                "data": _b64(f.data),
+            }  # fmt: skip
+            for f in audio.tags.getall("APIC")
+        ]
+        snapshot = {"kind": "mp3", "frames": frames}
+    elif isinstance(audio, FLAC):
+        snapshot = {"kind": "flac", "pictures": [_b64(p.write()) for p in audio.pictures]}
+    else:
+        keys = (_VORBIS_PICTURE_KEY, *_LEGACY_VORBIS_KEYS)
+        snapshot = {
+            "kind": "vorbis",
+            "tags": {k: list(audio.tags[k]) for k in keys if k in audio.tags},
+        }
+    return json.dumps(snapshot).encode()
+
+
+def restore_pictures(path: Path, snapshot: bytes) -> None:
+    """Make the file's embedded pictures exactly those of a `pictures_snapshot`."""
+    saved = json.loads(snapshot)
+    if saved["kind"] == "none":
+        return
+    clear_pictures(path)
+    audio = _picture_capable(open_audio(path, easy=False))
+    if saved["kind"] == "mp4":
+        if saved["covers"]:
+            audio.tags["covr"] = [
+                MP4Cover(base64.b64decode(c["data"]), imageformat=c["format"])
+                for c in saved["covers"]
+            ]
+    elif saved["kind"] == "mp3":
+        for f in saved["frames"]:
+            audio.tags.add(
+                APIC(
+                    encoding=f["encoding"],
+                    mime=f["mime"],
+                    type=f["type"],
+                    desc=f["desc"],
+                    data=base64.b64decode(f["data"]),
+                )  # fmt: skip
+            )
+    elif saved["kind"] == "flac":
+        for encoded in saved["pictures"]:
+            audio.add_picture(Picture(base64.b64decode(encoded)))
+    else:
+        for key, values in saved["tags"].items():
+            audio.tags[key] = values
+    audio.save()
+
+
+def _b64(data: bytes) -> str:
+    return base64.b64encode(data).decode("ascii")
 
 
 def clear_pictures(path: Path) -> None:
