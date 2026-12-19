@@ -253,6 +253,12 @@ def check_track_modal(run: SmokeRun, browser: Browser) -> None:
         expect(modal.get_by_role("button", name="Save 1 change")).to_be_enabled()
         expect(modal).to_contain_text("Will move to")
 
+        run.step("Send to audio editor asks before dropping the unsaved change")
+        send.click()
+        expect(modal).to_contain_text("Discard your changes to this track?")
+        modal.get_by_role("button", name="Keep editing").click()
+        expect(modal.get_by_role("button", name="Save 1 change")).to_be_enabled()
+
         run.step("Save asks first (the track's Navidrome id changes), then saves")
         modal.get_by_role("button", name="Save 1 change").click()
         modal.get_by_role("button", name="Save anyway").click()
@@ -355,6 +361,42 @@ def check_rename_artist(run: SmokeRun, browser: Browser) -> None:
         expect(prompt).to_contain_text("star and rating move")
         prompt.get_by_role("button", name="Undo anyway").click()
         expect(recent).to_contain_text("Undone")
+        pg.context.close()
+
+
+def check_move_to_album(run: SmokeRun, browser: Browser) -> None:
+    with run.group("library move to album"):
+        pg = run.new_page(browser, 1440, 900, "light")
+        tags = scenario.COVERLESS_LIBRARY_TRACK.tags
+        target = scenario.LIBRARY_TRACK.tags.album
+
+        run.step("Move to album finds the other album and asks before moving")
+        pg.goto(f"{run.base_url}/library")
+        pg.get_by_role("button", name=tags.album).click()
+        pg.get_by_role("table", name=f"Tracks of {tags.album}").get_by_role(
+            "button", name=tags.title, exact=True
+        ).click()
+        modal = pg.get_by_role("dialog", name=tags.title)
+        modal.get_by_role("button", name="Move to album…").click()
+        modal.get_by_placeholder("Album or artist").fill(target)
+        modal.get_by_role("button", name=re.compile(target)).click()
+        expect(modal).to_contain_text("Will move to")
+        modal.get_by_role("button", name="Move anyway").click()
+        expect(modal).to_be_hidden()
+
+        run.step("the track is in the other album now")
+        pg.get_by_role("button", name=target).click()
+        tracks = pg.get_by_role("table", name=f"Tracks of {target}")
+        expect(tracks.get_by_role("button", name=tags.title, exact=True)).to_be_visible()
+
+        run.step("Undo from Recent edits puts it back")
+        pg.get_by_text("Recent edits").click()
+        recent = pg.get_by_role("list", name="Recent edits")
+        expect(recent).to_contain_text(f"Move “{tags.title}” to “{target}”")
+        recent.get_by_role("button", name="Undo").first.click()
+        recent.get_by_role("button", name="Undo anyway").click()
+        expect(recent).to_contain_text("Undone")
+        expect(pg.get_by_role("button", name=tags.album, exact=True)).to_be_visible()
         pg.context.close()
 
 

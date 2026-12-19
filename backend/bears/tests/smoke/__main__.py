@@ -107,6 +107,7 @@ def _run_checks(run: SmokeRun, library_dir: Path) -> None:
         checks_library.check_link_all(run, browser)
         checks_library.check_edit_album(run, browser)
         checks_library.check_rename_artist(run, browser)
+        checks_library.check_move_to_album(run, browser)
         checks_importer.check_states(run, browser)
         checks_importer.check_flows(run, browser, library_dir)
         browser.close()

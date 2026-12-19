@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { Link } from 'react-router'
+import { Link, useNavigate } from 'react-router'
 import { ApiError } from '../../shared/api'
 import { BUTTON_PRIMARY, BUTTON_SECONDARY, INPUT } from '../../shared/controls'
 import { DIALOG_CLASS, useBackdropClose } from '../../shared/dialog'
@@ -42,6 +42,9 @@ export function TrackModal({ trackId, onClose, onSaved, playingId, onPlay }: Pro
   const [preview, setPreview] = useState<EditPreview | null>(null)
   const [confirming, setConfirming] = useState<EditPreview | null>(null)
   const [discarding, setDiscarding] = useState(false)
+  // Where Discard goes when leaving the modal for another page (Send to audio editor).
+  const [leavingTo, setLeavingTo] = useState<string | null>(null)
+  const navigate = useNavigate()
   const [moving, setMoving] = useState(false)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -281,10 +284,24 @@ export function TrackModal({ trackId, onClose, onSaved, playingId, onPlay }: Pro
               <div role="alert" className="space-y-2 rounded border border-warning/60 bg-warning/10 p-2 text-sm">
                 <p>Discard your changes to this track?</p>
                 <div className="flex gap-2">
-                  <button type="button" onClick={close} className={BUTTON_PRIMARY}>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      close()
+                      if (leavingTo) void navigate(leavingTo)
+                    }}
+                    className={BUTTON_PRIMARY}
+                  >
                     Discard
                   </button>
-                  <button type="button" onClick={() => setDiscarding(false)} className={BUTTON_SECONDARY}>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setDiscarding(false)
+                      setLeavingTo(null)
+                    }}
+                    className={BUTTON_SECONDARY}
+                  >
                     Keep editing
                   </button>
                 </div>
@@ -303,7 +320,16 @@ export function TrackModal({ trackId, onClose, onSaved, playingId, onPlay }: Pro
                   </button>
                   {editorLink && (
                     // The audio editor opens the track read-only while it has a Pending move.
-                    <Link to={editorLink} className={BUTTON_SECONDARY}>
+                    <Link
+                      to={editorLink}
+                      onClick={(e) => {
+                        if (!dirty) return
+                        e.preventDefault()
+                        setLeavingTo(editorLink)
+                        setDiscarding(true)
+                      }}
+                      className={BUTTON_SECONDARY}
+                    >
                       Send to audio editor
                     </Link>
                   )}

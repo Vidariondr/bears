@@ -55,6 +55,9 @@ type Props = {
   /** The Release's tracklist arrived, or the album was linked or unlinked: the table row can
    * show its source and `have/total`. */
   onRelease: (albumId: number, release: ReleaseCounts) => void
+  /** A link, an unlink or a Gather changed what the filter chips count (or the Scattered
+   * flag): the table refreshes them. */
+  onFlagsChanged: () => void
   /** Open "Choose…" at once when the album's Proposed Release is ambiguous. */
   chooseOnOpen?: boolean
 }
@@ -91,6 +94,7 @@ export function AlbumTracks({
   onAlbumEdited,
   reloadKey,
   onRelease,
+  onFlagsChanged,
   onCoverChanged,
   chooseOnOpen = false,
 }: Props) {
@@ -199,6 +203,7 @@ export function AlbumTracks({
       const loaded = await refreshAlbumRelease(albumId)
       setRelease({ state: 'loaded', release: loaded, refreshing: false })
       onRelease(albumId, countsOf(loaded))
+      onFlagsChanged()
     } catch {
       setRelease({ state: 'failed' })
     }
@@ -227,6 +232,7 @@ export function AlbumTracks({
       prev ? { ...prev, release: { source: loaded.source, release_id: loaded.release_id, origin: loaded.origin } } : prev,
     )
     onRelease(albumId, countsOf(loaded))
+    onFlagsChanged()
   }
 
   async function unlink() {
@@ -237,6 +243,7 @@ export function AlbumTracks({
       setRelease({ state: 'none' })
       setAlbum((prev) => (prev ? { ...prev, release: null } : prev))
       onRelease(albumId, { release_source: null, release_track_count: null, missing_count: null })
+      onFlagsChanged()
     } catch (err) {
       setUnlinkError(errorDetail(err))
     } finally {
@@ -381,7 +388,10 @@ export function AlbumTracks({
         </div>
       )}
       {gathering && (
-        <GatherPanel albumId={albumId} onMoved={() => setVersion((v) => v + 1)} onClose={() => setGathering(false)} />
+        <GatherPanel albumId={albumId} onMoved={() => {
+            setVersion((v) => v + 1)
+            onFlagsChanged()
+          }} onClose={() => setGathering(false)} />
       )}
       {release.state === 'loading' && (
         <p role="status" className="flex items-center gap-2 text-sm text-muted">

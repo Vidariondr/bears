@@ -82,6 +82,26 @@ export default function LibraryPage() {
 
   const reloadList = useCallback(() => setReload((n) => n + 1), [])
 
+  // A link, unlink or Gather changed what the filter chips count, or an album's Scattered flag:
+  // fetch the first page again for those alone, leaving the rows (and the open album) as they are.
+  const refreshFlags = useCallback(async () => {
+    try {
+      const fresh = await listAlbums(query)
+      const scattered = new Map(fresh.albums.map((a) => [a.id, a.scattered]))
+      setPage((prev) =>
+        prev
+          ? {
+              ...prev,
+              counts: fresh.counts,
+              albums: prev.albums.map((a) => (scattered.has(a.id) ? { ...a, scattered: scattered.get(a.id)! } : a)),
+            }
+          : prev,
+      )
+    } catch {
+      // The next full load brings them.
+    }
+  }, [query])
+
   const changed = useCallback(() => {
     setEdits((n) => n + 1)
     setReload((n) => n + 1)
@@ -203,6 +223,7 @@ export default function LibraryPage() {
       })
       setPage((prev) => (prev ? { ...prev, albums: prev.albums.map(update) } : prev))
       setEdits((n) => n + 1) // an open album shows its link
+      void refreshFlags()
       if (linked.length < ids.length) setLinkError('Some albums changed since they were proposed: they were left out.')
     } catch (err) {
       setLinkError(errorDetail(err))
@@ -224,6 +245,7 @@ export default function LibraryPage() {
         prev ? { ...prev, albums: prev.albums.map((a) => (a.id === albumId ? { ...a, ...unlinked } : a)) } : prev,
       )
       setEdits((n) => n + 1)
+      void refreshFlags()
     } catch (err) {
       setLinkError(errorDetail(err))
     }
@@ -488,6 +510,7 @@ export default function LibraryPage() {
                             }}
                             reloadKey={listLoads}
                             onRelease={showReleaseCounts}
+                            onFlagsChanged={refreshFlags}
                             chooseOnOpen={choosing === album.id}
                             onCoverChanged={() => {
                               setCoverVersions((v) => ({ ...v, [album.id]: (v[album.id] ?? 0) + 1 }))
