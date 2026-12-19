@@ -1,6 +1,8 @@
 import { useEffect, useState } from 'react'
 import { getAlbum, type AlbumDetail } from './api'
+import { BUTTON_SECONDARY } from '../../shared/controls'
 import { ArtistNames } from './ArtistNames'
+import { GatherPanel } from './GatherPanel'
 import { trackLength } from './scanText'
 
 type Props = {
@@ -8,10 +10,12 @@ type Props = {
   onArtist: (name: string) => void
 }
 
-/** An album row expanded in place: the Scattered note and the tracklist. */
+/** An album row expanded in place: the Scattered note (with Gather) and the tracklist. */
 export function AlbumTracks({ albumId, onArtist }: Props) {
   const [album, setAlbum] = useState<AlbumDetail | null>(null)
   const [error, setError] = useState<string | null>(null)
+  const [gathering, setGathering] = useState(false)
+  const [version, setVersion] = useState(0)
 
   useEffect(() => {
     let live = true
@@ -25,7 +29,7 @@ export function AlbumTracks({ albumId, onArtist }: Props) {
     return () => {
       live = false
     }
-  }, [albumId])
+  }, [albumId, version])
 
   if (error) return <p className="text-sm text-danger">{error}</p>
   if (!album) return <p className="text-sm text-muted">Loading tracks…</p>
@@ -42,7 +46,15 @@ export function AlbumTracks({ albumId, onArtist }: Props) {
               <li key={folder}>{folder}</li>
             ))}
           </ul>
+          {!gathering && (
+            <button type="button" className={`${BUTTON_SECONDARY} mt-1 text-fg`} onClick={() => setGathering(true)}>
+              Gather into one folder…
+            </button>
+          )}
         </div>
+      )}
+      {gathering && (
+        <GatherPanel albumId={albumId} onMoved={() => setVersion((v) => v + 1)} onClose={() => setGathering(false)} />
       )}
       <table aria-label={`Tracks of ${album.album ?? 'this album'}`} className="w-full text-sm">
         <thead className="sr-only">

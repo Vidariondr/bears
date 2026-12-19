@@ -85,3 +85,43 @@ export function getScan(): Promise<ScanState> {
 export function startScan(full: boolean): Promise<{ job_id: string; started: boolean }> {
   return apiPost('/library/scan', { full })
 }
+
+/** One file moving in a Gather; paths are relative to the music folder. */
+export type GatherMove = { from: string; to: string; clash: boolean }
+
+export type LeftBehind = {
+  folder: string
+  /** Names of what stays in the folder; a sub-folder ends in "/". */
+  files: string[]
+}
+
+export type GatherPreview = {
+  /** The folder the album ends up in (the parent of its disc folders); null when blocked early. */
+  into: string | null
+  folder_count: number
+  tracks: (GatherMove & { track_id: number; title: string | null })[]
+  /** Sidecars (`Title.lrc`) and a Folder cover moving along. */
+  files: GatherMove[]
+  left_behind: LeftBehind[]
+  /** Why Gather is disabled, in plain words; empty when it can run. */
+  blocked: string[]
+}
+
+export type GatherResult = {
+  entry_id: number
+  moved: number
+  removed_folders: string[]
+  left_behind: LeftBehind[]
+}
+
+export function previewGather(albumId: number): Promise<GatherPreview> {
+  return apiGet<GatherPreview>(`/library/albums/${albumId}/gather`)
+}
+
+export function runGather(albumId: number): Promise<GatherResult> {
+  return apiPost<GatherResult>(`/library/albums/${albumId}/gather`)
+}
+
+export function undoEdit(entryId: number): Promise<{ entry_id: number }> {
+  return apiPost(`/library/edits/${entryId}/undo`, {})
+}
