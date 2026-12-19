@@ -12,7 +12,7 @@ from bears.core import http
 from bears.core.covers import MAX_COVER_BYTES, find_front_cover
 from bears.core.db import get_session
 from bears.core.library_layout import UnusableLayoutError
-from bears.core.tags import UnsupportedTagFormatError
+from bears.core.tags import UnsupportedTagFormatError, audio_media_type
 from bears.modules.importer import chosen_cover, cover_search, service
 from bears.modules.importer.models import PendingImport
 from bears.modules.importer.schemas import (
@@ -57,23 +57,6 @@ def _candidate_gone(exc: UnknownCandidateError) -> HTTPException:
     return HTTPException(
         status_code=409, detail=str(exc), headers={"X-Error-Code": "candidate_gone"}
     )
-
-
-# Explicit rather than `mimetypes`, whose answers vary with the host's /etc/mime.types.
-_AUDIO_CONTENT_TYPES = {
-    ".mp3": "audio/mpeg",
-    ".flac": "audio/flac",
-    ".m4a": "audio/mp4",
-    ".mp4": "audio/mp4",
-    ".aac": "audio/aac",
-    ".ogg": "audio/ogg",
-    ".oga": "audio/ogg",
-    ".opus": "audio/ogg",
-    ".wav": "audio/wav",
-    ".aif": "audio/aiff",
-    ".aiff": "audio/aiff",
-    ".wma": "audio/x-ms-wma",
-}
 
 
 @router.get("/status")
@@ -223,8 +206,7 @@ async def stream_pending_audio(
     """Streams an Incoming track's file for in-browser preview. FileResponse handles Range
     requests (206) so the player can seek."""
     path = await _incoming_file(session, pending_id)
-    media_type = _AUDIO_CONTENT_TYPES.get(path.suffix.lower(), "application/octet-stream")
-    return FileResponse(path, media_type=media_type)
+    return FileResponse(path, media_type=audio_media_type(path))
 
 
 @router.get("/pending/{pending_id}/cover")

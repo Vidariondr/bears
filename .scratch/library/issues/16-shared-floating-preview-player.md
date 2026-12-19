@@ -8,7 +8,7 @@ and gains a floating-window form the Library uses: play buttons on track rows op
 
 **Category:** enhancement
 
-**Status:** ready-for-agent
+**Status:** resolved (implemented 2026-12-19)
 
 See spec: story 9. Decision: ticket 06 point 5; map Notes ("Preview playback only, sharing the one
 app audio player").
@@ -39,9 +39,9 @@ stream Library tracks for it.
   importer's playback endpoint does), only for files inside `library_dir`.
 
 **Acceptance criteria:**
-- [ ] Range request test for the Library audio endpoint; a track id whose file vanished is 404
-- [ ] Smoke check: play a Library track, open another, still one audio player; importer playback
+- [x] Range request test for the Library audio endpoint; a track id whose file vanished is 404
+- [x] Smoke check: play a Library track, open another, still one audio player; importer playback
       still works
-- [ ] The full pre-commit hook passes
+- [x] The full pre-commit hook passes
 
 **Out of scope:** playlists, queueing, anything beyond previewing one track.
