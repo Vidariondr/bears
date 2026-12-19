@@ -25,8 +25,9 @@ type Props = {
   /** The detail panel's header band (the actions) and the notices right under it (their warnings,
    * the Replace confirmation and the manual edit form). */
   slots: BandSlots
-  selectedIndex: number
-  onSelectCandidate: (index: number) => void
+  /** The selected Candidate's id; null without Candidates. */
+  selectedId: string | null
+  onSelectCandidate: (id: string) => void
   /** A search appended Candidates; the page swaps in the updated Incoming track. */
   onTrackUpdated: (track: PendingImport) => void
   /** Where Accept would put the track (DetailPanel fetches it for the band too). */
@@ -59,7 +60,7 @@ type AcceptOpts = { tagsOverride?: TagsOverride }
 export function ReviewPanel({
   track,
   slots,
-  selectedIndex,
+  selectedId,
   onSelectCandidate,
   onTrackUpdated,
   onHandled,
@@ -80,20 +81,20 @@ export function ReviewPanel({
     if (error || editing || conflict) revealNotices()
   }, [error, editing, conflict, revealNotices])
 
-  const candidate = track.candidates[selectedIndex]
+  const candidate = track.candidates.find((c) => c.id === selectedId)
   const noMatch = isNoMatchFound(track)
   const acceptable = isAcceptable(track.source_path)
 
   async function accept(opts: AcceptOpts, force = false) {
-    const candidateIndex = track.candidates.length > 0 ? selectedIndex : null
     setBusy(true)
     setError(null)
     try {
-      const accepted = await acceptPending(track.id, candidateIndex, { ...opts, force })
+      const accepted = await acceptPending(track.id, candidate?.id ?? null, { ...opts, force })
       setConflict(null)
       onHandled(accepted.warning)
     } catch (err) {
-      if (err instanceof ApiError && err.status === 409 && !force) {
+      // A 409 is the "already in your library" one, unless the Candidate is gone (stale page).
+      if (err instanceof ApiError && err.status === 409 && err.code !== 'candidate_gone' && !force) {
         setConflict({ message: errorDetail(err), opts })
       } else {
         setError(errorDetail(err))
@@ -117,14 +118,15 @@ export function ReviewPanel({
   }
 
   async function search(query: string) {
-    const previousCount = track.candidates.length
+    const previousIds = new Set(track.candidates.map((c) => c.id))
     setBusy(true)
     setError(null)
     try {
       const updated = await searchCandidates(track.id, query)
       onTrackUpdated(updated)
-      // Results are appended, so existing indexes stay valid; jump to the first new Candidate.
-      if (updated.candidates.length > previousCount) onSelectCandidate(previousCount)
+      // Jump to the first new Candidate.
+      const added = updated.candidates.find((c) => !previousIds.has(c.id))
+      if (added) onSelectCandidate(added.id)
     } catch (err) {
       setError(errorDetail(err))
     } finally {
@@ -215,9 +217,9 @@ export function ReviewPanel({
 
             <CandidateList
               candidates={track.candidates}
-              selectedIndex={selectedIndex}
-              onSelect={(i) => {
-                onSelectCandidate(i)
+              selectedId={selectedId}
+              onSelect={(id) => {
+                onSelectCandidate(id)
                 setConflict(null)
               }}
               onSearch={search}

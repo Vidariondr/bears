@@ -9,9 +9,10 @@ import { useLibraryTarget } from './useLibraryTarget'
 
 type Props = {
   track: PendingImport
-  selectedCandidate: number
+  /** The selected Candidate's id; null without Candidates. */
+  selectedCandidate: string | null
   coverArtMode: CoverArtMode
-  onSelectCandidate: (index: number) => void
+  onSelectCandidate: (id: string) => void
   onTrackUpdated: (track: PendingImport) => void
   /** Accepted or rejected; `warning` is something the user should still hear about. */
   onHandled: (warning?: string | null) => void
@@ -44,7 +45,7 @@ export function DetailPanel({
     <div className="min-w-0 rounded border border-line">
       <DetailBand
         track={track}
-        candidateIndex={selectedCandidate}
+        candidateId={selectedCandidate}
         coverArtMode={coverArtMode}
         libraryTarget={libraryTarget.current ? libraryTarget.target : null}
         tagsOverride={tagsOverride}
@@ -58,7 +59,7 @@ export function DetailPanel({
           <ReviewPanel
             track={track}
             slots={slots}
-            selectedIndex={selectedCandidate}
+            selectedId={selectedCandidate}
             onSelectCandidate={onSelectCandidate}
             onTrackUpdated={onTrackUpdated}
             onHandled={onHandled}

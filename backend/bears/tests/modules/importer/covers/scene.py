@@ -9,6 +9,7 @@ BACK = b"\x89PNG\r\n\x1a\n" + b"back cover" * 10
 
 CANDIDATES = [
     {
+        "id": "itunes",
         "source": "itunes",
         "confidence": 0.8,
         "title": "Wave of Mutilation",
@@ -19,6 +20,7 @@ CANDIDATES = [
         "cover_url": "https://covers.test/itunes.jpg",
     },
     {
+        "id": "deezer",
         "source": "deezer",
         "confidence": 0.7,
         "title": "Wave of Mutilation",
@@ -29,6 +31,7 @@ CANDIDATES = [
         "cover_url": "https://covers.test/deezer.jpg",
     },
     {
+        "id": "tags-only",
         "source": "tags-only",
         "confidence": 0.1,
         "title": "Wave of Mutilation",
@@ -42,10 +45,8 @@ TARGET = ("Pixies", "Doolittle", "03 - Wave of Mutilation.mp3")
 ALBUM = ("Pixies", "Doolittle")
 
 
-async def accept(client, candidate_index=0):
-    return await client.post(
-        "/api/importer/pending/p1/accept", json={"candidate_index": candidate_index}
-    )
+async def accept(client, candidate_id="itunes"):
+    return await client.post("/api/importer/pending/p1/accept", json={"candidate_id": candidate_id})
 
 
 def album_files(library_dir) -> set[str]:

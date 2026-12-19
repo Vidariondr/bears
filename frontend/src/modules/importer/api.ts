@@ -1,6 +1,8 @@
 import { apiDelete, apiGet, apiPost, apiPut, apiPutForm } from '../../shared/api'
 
 export type TrackCandidate = {
+  /** Opaque and stable for the Incoming track's life: requests name a Candidate by it. */
+  id: string
   source: string
   confidence: number
   title?: string | null
@@ -42,7 +44,7 @@ export type PendingImport = {
   source_path: string
   status: string
   candidates: TrackCandidate[]
-  chosen_index: number | null
+  chosen_candidate_id: string | null
   error: string | null
   matching_step: string | null
   existing_tags: Record<string, string | number | string[]>
@@ -103,11 +105,11 @@ export function getImporterStatus(): Promise<ImporterStatus> {
 
 export function acceptPending(
   id: string,
-  candidateIndex: number | null,
+  candidateId: string | null,
   opts: { force?: boolean; tagsOverride?: TagsOverride } = {},
 ): Promise<PendingImport> {
   return apiPost<PendingImport>(`/importer/pending/${id}/accept`, {
-    candidate_index: candidateIndex,
+    candidate_id: candidateId,
     force: opts.force ?? false,
     tags_override: opts.tagsOverride,
   })
@@ -150,10 +152,10 @@ export function pendingCoverUrl(id: string): string {
   return `/api/importer/pending/${encodeURIComponent(id)}/cover`
 }
 
-/** URL of the Folder cover in the album folder Accept would put the track in: the Candidate at
- * `candidateIndex` plus any manual-edit tags (only when the library target names a `folder_cover`). */
-export function folderCoverUrl(id: string, candidateIndex: number, tagsOverride?: TagsOverride | null): string {
-  const params = new URLSearchParams({ candidate_index: String(candidateIndex) })
+/** URL of the Folder cover in the album folder Accept would put the track in: the Candidate
+ * `candidateId` plus any manual-edit tags (only when the library target names a `folder_cover`). */
+export function folderCoverUrl(id: string, candidateId: string, tagsOverride?: TagsOverride | null): string {
+  const params = new URLSearchParams({ candidate_id: candidateId })
   if (tagsOverride) params.set('tags', JSON.stringify(tagsOverride))
   return `/api/importer/pending/${encodeURIComponent(id)}/folder-cover?${params}`
 }
@@ -168,8 +170,8 @@ export function chosenCoverUrl(id: string, version: string): string {
  * came from. */
 export type CoverPick =
   | { kind: 'embedded' }
-  | { kind: 'folder'; candidate_index: number; tags_override?: TagsOverride | null }
-  | { kind: 'candidate'; candidate_index: number }
+  | { kind: 'folder'; candidate_id: string; tags_override?: TagsOverride | null }
+  | { kind: 'candidate'; candidate_id: string }
   | { kind: 'url'; url: string; source: string }
 
 /** Pick the Chosen cover. The server downloads and checks it at once; a bad image is a 422 whose
@@ -239,11 +241,11 @@ export type LibraryTarget = {
 /** Pre-Accept "already in library" check for the selected Candidate / manual-edit tags. */
 export function checkLibraryTarget(
   id: string,
-  candidateIndex: number | null,
+  candidateId: string | null,
   tagsOverride?: TagsOverride,
 ): Promise<LibraryTarget> {
   return apiPost<LibraryTarget>(`/importer/pending/${id}/library-target`, {
-    candidate_index: candidateIndex,
+    candidate_id: candidateId,
     tags_override: tagsOverride,
   })
 }

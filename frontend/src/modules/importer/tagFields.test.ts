@@ -3,6 +3,7 @@ import type { TrackCandidate } from './api'
 import { buildOverride, formFromCandidate } from './tagFields'
 
 const FEATURED: TrackCandidate = {
+  id: 'c1',
   source: 'musicbrainz',
   confidence: 0.9,
   fits_existing_album: false,

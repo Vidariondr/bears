@@ -1,4 +1,5 @@
 import { chosenCoverUrl, type PendingImport } from './api'
+import { selectedCandidate } from './candidateSelection'
 import { CoverArt } from './CoverArt'
 import { filenameTitle, incomingState, isNoMatchFound } from './incomingOrder'
 import { matchingStepText } from './matchingStep'
@@ -26,13 +27,14 @@ const STATUS_TEXT: Record<RowStatus, string> = {
 type Props = {
   tracks: PendingImport[]
   selectedId: string | null
-  /** Selected Candidate index per Incoming track id (0 when absent); the row shows its cover. */
-  selectedCandidate: Record<string, number>
+  /** The picked Candidate's id per Incoming track id (the first when absent); the row shows its
+   * cover. */
+  pickedCandidate: Record<string, string>
   onSelect: (id: string) => void
 }
 
 /** Compact list of Incoming tracks, already ordered by `orderIncoming`. */
-export function IncomingList({ tracks, selectedId, selectedCandidate, onSelect }: Props) {
+export function IncomingList({ tracks, selectedId, pickedCandidate, onSelect }: Props) {
   if (tracks.length === 0) {
     return <p className="text-sm text-muted">No incoming tracks.</p>
   }
@@ -42,7 +44,7 @@ export function IncomingList({ tracks, selectedId, selectedCandidate, onSelect }
         // Title and artist are the file's own (its tags, else its cleaned filename), so picking a Candidate
         // never renames the row; the thumbnail is the Chosen cover when there is one, else the
         // selected Candidate's cover.
-        const selectedMatch = track.candidates[selectedCandidate[track.id] ?? 0]
+        const selectedMatch = selectedCandidate(track.candidates, pickedCandidate[track.id])
         const title = String(track.existing_tags.title ?? filenameTitle(track))
         const artist = track.existing_tags.artist != null ? String(track.existing_tags.artist) : null
         const cover = track.chosen_cover ? chosenCoverUrl(track.id, track.updated_at) : selectedMatch?.cover_url

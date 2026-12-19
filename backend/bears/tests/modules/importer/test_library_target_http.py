@@ -33,6 +33,7 @@ LIBRARY_TAGS = TrackTags(
 )
 
 CANDIDATE = {
+    "id": "pixies",
     "source": "itunes",
     "confidence": 0.6,
     "title": "Wave of Mutilation",
@@ -42,7 +43,7 @@ CANDIDATE = {
     "track": 3,
     "musicbrainz_trackid": MB_TRACK_ID,
 }
-OTHER_ALBUM = {**CANDIDATE, "source": "deezer", "album": "Surfer Rosa"}
+OTHER_ALBUM = {**CANDIDATE, "id": "surfer-rosa", "source": "deezer", "album": "Surfer Rosa"}
 
 
 @pytest.fixture
@@ -120,7 +121,7 @@ async def _check(client, **body):
 async def test_no_collision_reports_the_target_path_and_no_existing_file(
     client, incoming, library_track, library_dir
 ):
-    response = await _check(client, candidate_index=0)
+    response = await _check(client, candidate_id="surfer-rosa")
 
     assert response.status_code == 200
     assert response.json() == {
@@ -136,7 +137,7 @@ async def test_no_collision_reports_the_target_path_and_no_existing_file(
 
 async def test_collision_with_a_pid_safe_change(client, incoming, library_track):
     # Year isn't part of the default track PID expression.
-    response = await _check(client, candidate_index=1, tags_override={"year": 1989})
+    response = await _check(client, candidate_id="pixies", tags_override={"year": 1989})
 
     body = response.json()
     assert response.status_code == 200
@@ -149,7 +150,7 @@ async def test_collision_with_a_pid_safe_change(client, incoming, library_track)
 async def test_collision_with_a_changed_release_track_id(client, incoming, library_track):
     response = await _check(
         client,
-        candidate_index=1,
+        candidate_id="pixies",
         tags_override={"musicbrainz_releasetrackid": OTHER_MB_RELEASE_TRACK_ID},
     )
 
@@ -162,7 +163,7 @@ async def test_collision_with_a_changed_release_track_id(client, incoming, libra
 
 
 async def test_override_tags_move_the_target(client, incoming, library_track, library_dir):
-    response = await _check(client, candidate_index=1, tags_override={"album": "Bossanova"})
+    response = await _check(client, candidate_id="pixies", tags_override={"album": "Bossanova"})
 
     body = response.json()
     assert body["target_path"] == str(
@@ -174,7 +175,7 @@ async def test_override_tags_move_the_target(client, incoming, library_track, li
 async def test_check_writes_and_moves_nothing(client, incoming, library_track):
     await _check(
         client,
-        candidate_index=1,
+        candidate_id="pixies",
         tags_override={"musicbrainz_releasetrackid": OTHER_MB_RELEASE_TRACK_ID},
     )
 
@@ -187,7 +188,7 @@ async def test_accept_without_force_still_conflicts_and_force_replaces(
     client, incoming, library_track
 ):
     body = {
-        "candidate_index": 1,
+        "candidate_id": "pixies",
         "tags_override": {"musicbrainz_releasetrackid": OTHER_MB_RELEASE_TRACK_ID},
     }
 
@@ -202,14 +203,8 @@ async def test_accept_without_force_still_conflicts_and_force_replaces(
     assert read_tags(library_track).musicbrainz_releasetrackid == OTHER_MB_RELEASE_TRACK_ID
 
 
-async def test_out_of_range_candidate_is_a_bad_request(client, incoming):
-    response = await _check(client, candidate_index=5)
-
-    assert response.status_code == 400
-
-
 async def test_unknown_incoming_track_is_not_found(client):
-    response = await _check(client, candidate_index=0)
+    response = await _check(client, candidate_id="surfer-rosa")
 
     assert response.status_code == 404
     assert response.json()["detail"] == "Incoming track not found"
@@ -220,7 +215,7 @@ async def test_accept_on_a_pid_safe_collision_still_needs_confirmation(
 ):
     # Year isn't part of the default track PID expression, so the PID is safe, but a library
     # track is still being replaced: Accept must not do that without force.
-    body = {"candidate_index": 1, "tags_override": {"year": 1989}}
+    body = {"candidate_id": "pixies", "tags_override": {"year": 1989}}
 
     conflict = await client.post("/api/importer/pending/p1/accept", json=body)
     assert conflict.status_code == 409
@@ -267,7 +262,7 @@ async def _verdict(client, library_track, body):
 
 async def test_a_track_pid_change_alone_is_a_safe_replace(client, incoming, library_track):
     body = {
-        "candidate_index": 1,
+        "candidate_id": "pixies",
         "tags_override": {"musicbrainz_releasetrackid": OTHER_MB_RELEASE_TRACK_ID},
     }
 
@@ -283,7 +278,7 @@ async def test_an_added_release_id_changes_the_album_but_keeps_the_track(
 ):
     # Issue 25's case: the library file has no release id, the Candidate brings one.
     body = {
-        "candidate_index": 1,
+        "candidate_id": "pixies",
         "tags_override": {"musicbrainz_albumid": "4ec4805d-0000-4000-8000-000000000025"},
     }
 
@@ -296,7 +291,7 @@ async def test_an_added_release_id_changes_the_album_but_keeps_the_track(
 
 async def test_a_change_to_no_pid_field_is_a_safe_replace(client, incoming, library_track):
     check, verdict = await _verdict(
-        client, library_track, {"candidate_index": 1, "tags_override": {"year": 1989}}
+        client, library_track, {"candidate_id": "pixies", "tags_override": {"year": 1989}}
     )
 
     assert check["pid_changes"] is False
@@ -309,7 +304,7 @@ async def test_unreadable_library_file_gives_an_unknown_pid_verdict(client, inco
     target.parent.mkdir(parents=True)
     target.write_bytes(b"not really audio")
 
-    check = (await _check(client, candidate_index=1)).json()
+    check = (await _check(client, candidate_id="pixies")).json()
     assert check["exists"] is True
     assert check["pid_changes"] is None
     assert check["album_pid_changes"] is None
@@ -317,7 +312,7 @@ async def test_unreadable_library_file_gives_an_unknown_pid_verdict(client, inco
     assert "would change" not in check["pid_reason"]
     assert str(target) not in check["pid_reason"]  # the tag library's error text stays in the log
 
-    conflict = await client.post("/api/importer/pending/p1/accept", json={"candidate_index": 1})
+    conflict = await client.post("/api/importer/pending/p1/accept", json={"candidate_id": "pixies"})
     assert conflict.status_code == 409
     assert check["replace_verdict"] == UNKNOWN
     assert conflict.json()["detail"].endswith(UNKNOWN)
@@ -329,7 +324,9 @@ async def test_handled_tracks_are_served_without_existing_album_details(
 ):
     # After Accept the Candidate's album folder exists, but a handled row is no longer being
     # reviewed, so it isn't annotated with Existing album details (no library folder reads).
-    await client.post("/api/importer/pending/p1/accept", json={"candidate_index": 1, "force": True})
+    await client.post(
+        "/api/importer/pending/p1/accept", json={"candidate_id": "pixies", "force": True}
+    )
 
     handled = (await client.get("/api/importer/handled")).json()
 
@@ -350,8 +347,8 @@ async def test_an_unusable_layout_template_is_refused_in_plain_words(
     async with maker() as s:
         await set_setting(s, "library.layout_template", template)
 
-    check = await _check(client, candidate_index=1)
-    accept = await client.post("/api/importer/pending/p1/accept", json={"candidate_index": 1})
+    check = await _check(client, candidate_id="pixies")
+    accept = await client.post("/api/importer/pending/p1/accept", json={"candidate_id": "pixies"})
 
     for response in (check, accept):
         assert response.status_code == 400
@@ -362,9 +359,32 @@ async def test_an_unusable_layout_template_is_refused_in_plain_words(
 
 
 async def test_a_stale_candidate_is_refused_in_plain_words(client, incoming, library_dir):
-    response = await _check(client, candidate_index=7)
+    check = await _check(client, candidate_id="gone")
+    accept = await client.post("/api/importer/pending/p1/accept", json={"candidate_id": "gone"})
 
-    assert response.status_code == 400
-    assert response.json()["detail"] == (
-        "That result is no longer in the list. Reload the page and pick again."
+    for response in (check, accept):
+        assert response.status_code == 409
+        assert response.json()["detail"] == "This result is gone. Reload the track and pick again."
+        # Not the "already in your library" 409, which the page answers with a Replace prompt.
+        assert response.headers["X-Error-Code"] == "candidate_gone"
+    assert incoming.exists()
+
+
+async def test_a_candidate_added_at_the_top_does_not_change_which_one_accept_uses(
+    client, maker, incoming, library_dir
+):
+    # The page picked "pixies" (Doolittle); meanwhile a new Candidate lands first in the list.
+    async with maker() as s:
+        pending = await s.get(PendingImport, "p1")
+        stored = json.loads(pending.candidates_json)
+        newcomer = {**CANDIDATE, "id": "bossanova", "album": "Bossanova", "confidence": 0.9}
+        pending.candidates_json = json.dumps([newcomer, *stored])
+        await s.commit()
+
+    response = await client.post("/api/importer/pending/p1/accept", json={"candidate_id": "pixies"})
+
+    assert response.status_code == 200
+    assert response.json()["library_path"] == str(
+        library_dir / "Pixies" / "Doolittle" / "03 - Wave of Mutilation.mp3"
     )
+    assert response.json()["chosen_candidate_id"] == "pixies"

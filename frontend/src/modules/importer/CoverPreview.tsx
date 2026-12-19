@@ -107,11 +107,11 @@ function fileOutcome(track: PendingImport, candidate: TrackCandidate | undefined
  */
 export function useCoverPreview(
   track: PendingImport,
-  candidateIndex: number,
+  candidateId: string | null,
   mode: CoverArtMode,
   folderCover: string | null,
 ) {
-  const candidate = track.candidates[candidateIndex]
+  const candidate = track.candidates.find((c) => c.id === candidateId)
   const outcome =
     chosenOutcome(track, folderCover, mode) ??
     (mode === 'file' ? fileOutcome(track, candidate, folderCover) : embeddedOutcome(track, candidate, folderCover))

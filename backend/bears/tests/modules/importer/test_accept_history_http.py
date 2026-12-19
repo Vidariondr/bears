@@ -18,6 +18,7 @@ from bears.modules.importer.models import PendingImport
 from bears.modules.importer.router import router as importer_router
 
 CANDIDATE = {
+    "id": "c1",
     "source": "itunes",
     "confidence": 0.8,
     "title": "Wave of Mutilation",
@@ -90,7 +91,7 @@ async def incoming(maker, tmp_path, audio_file):
 async def _accept_with_edit(client):
     return await client.post(
         "/api/importer/pending/p1/accept",
-        json={"candidate_index": 0, "tags_override": {"title": "Wave of Mutilation (UK Surf)"}},
+        json={"candidate_id": "c1", "tags_override": {"title": "Wave of Mutilation (UK Surf)"}},
     )
 
 

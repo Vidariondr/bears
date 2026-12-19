@@ -39,9 +39,10 @@ steps, endpoints, the 409 / `force` collision rule, the Reject area and its 7-da
 - Two Candidates are duplicates (only the first is kept) when they'd write the same title,
   artist, album, album artist, year, disc and track number.
 - While a track is matching, the UI shows the current matching step (`matching_step`).
-- **The Candidate list is never re-sorted.** Manual search results are appended after
-  de-duplication, because Accept and the pre-Accept check pick a Candidate by its position in
-  the list.
+- Every Candidate has an `id`, assigned when it is created and stored with it. Accept, the
+  pre-Accept check, cover picks and the stored choice (`chosen_candidate_id`) name a Candidate by
+  it, so the list can grow without the selection shifting; an unknown id is a 409 ("reload").
+  Manual search results are appended after de-duplication, in order.
 
 ## Review UI (`/importer`)
 
@@ -111,14 +112,14 @@ steps, endpoints, the 409 / `force` collision rule, the Reject area and its 7-da
   browser loaded it. The page reads the mode from `/api/settings` once per visit.
 - The Embedded cover is served by `GET /pending/{id}/cover`. Each Candidate's `folder_cover`
   names its Existing album's Folder cover, served by
-  `GET /pending/{id}/folder-cover?candidate_index=N` (404 for a new album or none).
+  `GET /pending/{id}/folder-cover?candidate_id=ID` (404 for a new album or none).
 - **Change cover** (a button beside the band's cover, while awaiting review) opens a modal of
   tiles, each with its source and resolution: the file's Embedded cover, the selected
   Candidate's album Folder cover (empty tiles when there is none, or the album is new), every
   Candidate's cover (one tile per distinct image), "Use default", an upload drop zone (or
   "Choose file…"), an image link box, and cover search results (see below). Picking any of them
   makes it the **Chosen cover**: `PUT /pending/{id}/chosen-cover` with `kind` `embedded`, `folder` or
-  `candidate` (plus `candidate_index`), or `url` (plus `url` and a `source` label; for cover
+  `candidate` (plus `candidate_id`), or `url` (plus `url` and a `source` label; for cover
   search and the link box, which sends `source` `url`). An upload is
   `PUT /pending/{id}/chosen-cover/upload`, multipart field `file`, recorded as source `upload`;
   its file name and declared type are ignored. The server downloads it and checks it's a JPEG

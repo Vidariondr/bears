@@ -8,7 +8,7 @@ the stored choice refer to it instead of a list position, so Candidates can be a
 
 **Category:** enhancement
 
-**Status:** ready-for-agent
+**Status:** resolved (implemented 2026-12-19)
 
 See spec: Implementation Decisions (build order 4). Decision: ticket 03 point 7.
 

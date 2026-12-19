@@ -132,9 +132,9 @@ def _dedupe_key(candidate: TrackCandidate) -> tuple:
 
 
 def dedupe_merge(existing: list[TrackCandidate], new: list[TrackCandidate]) -> list[TrackCandidate]:
-    # Manual search results are appended, never used to re-sort `existing` — callers may already
-    # hold a candidate_index into that list (selected in the UI, or mid-flight in an accept
-    # request), and resorting here would silently repoint it at a different candidate.
+    # Manual search results are appended in order, after `existing`: the page names Candidates
+    # by id, so order doesn't affect the selection, but appending keeps the list the user was
+    # looking at where it was.
     seen = {_dedupe_key(c) for c in existing}
     merged = list(existing)
     for candidate in new:

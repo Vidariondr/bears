@@ -20,6 +20,7 @@ from bears.modules.importer.router import router as importer_router
 from bears.tests.core.replaygain_helpers import opus_head, plant, replaygain_tags
 
 CANDIDATE = {
+    "id": "c1",
     "source": "itunes",
     "confidence": 0.8,
     "title": "Wave of Mutilation",
@@ -105,7 +106,7 @@ def incoming(maker, import_dir, tone_file):
 
 
 async def accept(client):
-    return await client.post("/api/importer/pending/p1/accept", json={"candidate_index": 0})
+    return await client.post("/api/importer/pending/p1/accept", json={"candidate_id": "c1"})
 
 
 def accepted_file(library_dir, ext):

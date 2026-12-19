@@ -51,6 +51,14 @@ def _unusable_layout(pending_id: str, exc: UnusableLayoutError) -> HTTPException
     )
 
 
+def _candidate_gone(exc: UnknownCandidateError) -> HTTPException:
+    """A 409 for a request naming a Candidate the track no longer has (the page is out of date).
+    `X-Error-Code` tells it apart from Accept's "already in your library" 409."""
+    return HTTPException(
+        status_code=409, detail=str(exc), headers={"X-Error-Code": "candidate_gone"}
+    )
+
+
 # Explicit rather than `mimetypes`, whose answers vary with the host's /etc/mime.types.
 _AUDIO_CONTENT_TYPES = {
     ".mp3": "audio/mpeg",
@@ -112,7 +120,7 @@ async def check_library_target(
     except UnusableLayoutError as exc:
         raise _unusable_layout(pending_id, exc) from exc
     except UnknownCandidateError as exc:
-        raise HTTPException(status_code=400, detail=str(exc)) from exc
+        raise _candidate_gone(exc) from exc
     if result is None:
         raise HTTPException(status_code=404, detail="Incoming track not found")
     return result
@@ -132,7 +140,7 @@ async def accept_pending(
     except UnusableLayoutError as exc:
         raise _unusable_layout(pending_id, exc) from exc
     except UnknownCandidateError as exc:
-        raise HTTPException(status_code=400, detail=str(exc)) from exc
+        raise _candidate_gone(exc) from exc
     if result is None:
         raise HTTPException(status_code=404, detail="Incoming track not found")
     return result
@@ -234,7 +242,7 @@ async def get_embedded_cover(
 @router.get("/pending/{pending_id}/folder-cover")
 async def get_folder_cover(
     pending_id: str,
-    candidate_index: int | None = None,
+    candidate_id: str | None = None,
     tags: str | None = None,
     session: AsyncSession = Depends(get_session),
 ) -> FileResponse:
@@ -244,7 +252,7 @@ async def get_folder_cover(
     straight from the request."""
     try:
         tags_override = json.loads(tags) if tags else None
-        body = LibraryTargetRequest(candidate_index=candidate_index, tags_override=tags_override)
+        body = LibraryTargetRequest(candidate_id=candidate_id, tags_override=tags_override)
     except ValueError as exc:
         raise HTTPException(status_code=422, detail="tags must be a JSON object") from exc
     try:
@@ -252,7 +260,7 @@ async def get_folder_cover(
     except LookupError as exc:
         raise HTTPException(status_code=404, detail=str(exc)) from exc
     except UnknownCandidateError as exc:
-        raise HTTPException(status_code=404, detail=str(exc)) from exc
+        raise _candidate_gone(exc) from exc
     if path is None:
         raise HTTPException(status_code=404, detail="no folder cover")
     media_type = mimetypes.guess_type(path.name)[0] or "application/octet-stream"
@@ -275,10 +283,12 @@ async def choose_cover(
     user when it can't be used."""
     try:
         result = await service.choose_cover(session, pending_id, body)
-    except (ChooseCoverError, UnknownCandidateError) as exc:
+    except ChooseCoverError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
     except NotAwaitingReviewError as exc:
         raise HTTPException(status_code=409, detail=str(exc)) from exc
+    except UnknownCandidateError as exc:
+        raise _candidate_gone(exc) from exc
     if result is None:
         raise HTTPException(status_code=404, detail="Incoming track not found")
     return result

@@ -32,7 +32,7 @@ async def _choose(client, **body):
 async def test_picking_a_candidates_cover_makes_it_the_chosen_cover(client, incoming, covers):
     await incoming()
 
-    response = await _choose(client, kind="candidate", candidate_index=1)
+    response = await _choose(client, kind="candidate", candidate_id="deezer")
 
     assert response.status_code == 200
     assert response.json()["chosen_cover"] == DEEZER_PICK
@@ -49,7 +49,7 @@ async def test_a_cover_that_is_not_jpeg_or_png_fails_when_picked(client, incomin
     served["https://covers.test/itunes.jpg"] = b"GIF89a not welcome"
     await incoming()
 
-    response = await _choose(client, kind="candidate", candidate_index=0)
+    response = await _choose(client, kind="candidate", candidate_id="itunes")
 
     assert response.status_code == 422
     assert "JPEG or PNG" in response.json()["detail"]
@@ -117,7 +117,7 @@ async def test_an_uploaded_jpeg_or_png_becomes_the_chosen_cover(client, incoming
 
 async def test_an_upload_that_is_not_jpeg_or_png_is_turned_away(client, incoming, covers):
     await incoming()
-    await _choose(client, kind="candidate", candidate_index=1)
+    await _choose(client, kind="candidate", candidate_id="deezer")
 
     # The name claims JPEG; the bytes decide.
     response = await _upload(client, b"GIF89a not welcome", "cover.jpg")
@@ -160,7 +160,7 @@ async def test_the_current_embedded_and_folder_covers_can_be_picked(
     assert embedded.json()["chosen_cover"] == {"source": "embedded", "url": None}
     assert (await client.get(CHOSEN)).content == EXISTING
 
-    folder = await _choose(client, kind="folder", candidate_index=0)
+    folder = await _choose(client, kind="folder", candidate_id="itunes")
     assert folder.json()["chosen_cover"] == {"source": "folder", "url": None}
     assert (await client.get(CHOSEN)).content == FOLDER
 
@@ -169,12 +169,12 @@ async def test_missing_embedded_or_folder_covers_cannot_be_picked(client, incomi
     await incoming()
 
     assert (await _choose(client, kind="embedded")).status_code == 422
-    assert (await _choose(client, kind="folder", candidate_index=0)).status_code == 422
+    assert (await _choose(client, kind="folder", candidate_id="itunes")).status_code == 422
 
 
 async def test_a_failed_pick_keeps_the_earlier_chosen_cover(client, incoming, covers):
     await incoming()
-    await _choose(client, kind="candidate", candidate_index=1)
+    await _choose(client, kind="candidate", candidate_id="deezer")
 
     await _choose(client, kind="url", url="https://covers.test/gone.jpg")
 
@@ -184,7 +184,7 @@ async def test_a_failed_pick_keeps_the_earlier_chosen_cover(client, incoming, co
 
 async def test_use_default_clears_the_chosen_cover(client, incoming, state_dir, covers):
     await incoming()
-    await _choose(client, kind="candidate", candidate_index=1)
+    await _choose(client, kind="candidate", candidate_id="deezer")
 
     response = await client.delete(CHOSEN)
 
@@ -202,9 +202,9 @@ async def test_embedded_mode_replaces_only_the_front_cover_with_the_chosen_one(
 ):
     source = await incoming(embedded=EXISTING)
     add_back_cover(source, BACK)
-    await _choose(client, kind="candidate", candidate_index=1)
+    await _choose(client, kind="candidate", candidate_id="deezer")
 
-    response = await accept(client, candidate_index=0)
+    response = await accept(client, candidate_id="itunes")
 
     assert response.status_code == 200
     assert response.json()["warning"] is None
@@ -223,9 +223,9 @@ async def test_file_mode_replaces_the_album_cover_with_the_chosen_one(
     (album / "01 - Debaser.mp3").write_bytes(b"audio")
     source = await incoming(embedded=EXISTING)
     add_back_cover(source, BACK)
-    await _choose(client, kind="candidate", candidate_index=1)
+    await _choose(client, kind="candidate", candidate_id="deezer")
 
-    response = await accept(client, candidate_index=0)
+    response = await accept(client, candidate_id="itunes")
 
     assert response.status_code == 200
     assert response.json()["warning"] is None
@@ -241,11 +241,11 @@ async def test_a_chosen_cover_that_went_missing_is_reported_on_accept(
     client, incoming, library_dir, state_dir, covers
 ):
     await incoming()
-    await _choose(client, kind="candidate", candidate_index=1)
+    await _choose(client, kind="candidate", candidate_id="deezer")
     for stored in state_dir.joinpath("chosen-covers").iterdir():
         stored.unlink()
 
-    response = await accept(client, candidate_index=0)
+    response = await accept(client, candidate_id="itunes")
 
     assert response.status_code == 200
     assert "cover you chose" in response.json()["warning"]
@@ -257,7 +257,7 @@ async def test_a_chosen_cover_that_cannot_be_embedded_says_the_old_one_was_kept(
     client, incoming, library_dir, covers, monkeypatch
 ):
     await incoming(embedded=EXISTING)
-    await _choose(client, kind="candidate", candidate_index=1)
+    await _choose(client, kind="candidate", candidate_id="deezer")
 
     def _fail(path, image):
         raise OSError("disk full")
@@ -287,17 +287,19 @@ async def test_a_cover_search_pick_must_name_a_known_source(client, incoming, co
 async def test_pick_errors_speak_plainly(client, incoming, maker, covers):
     await incoming()
 
-    out_of_range = await _choose(client, kind="candidate", candidate_index=7)
-    no_cover = await _choose(client, kind="candidate", candidate_index=2)
+    stale = await _choose(client, kind="candidate", candidate_id="gone")
+    no_cover = await _choose(client, kind="candidate", candidate_id="tags-only")
     async with maker() as s:
         pending = await s.get(PendingImport, "p1")
         pending.status = "rejected"
         await s.commit()
-    not_reviewable = await _choose(client, kind="candidate", candidate_index=0)
+    not_reviewable = await _choose(client, kind="candidate", candidate_id="itunes")
 
-    for response in (out_of_range, no_cover, not_reviewable):
+    assert stale.status_code == 409
+    assert stale.json()["detail"] == "This result is gone. Reload the track and pick again."
+    for response in (stale, no_cover, not_reviewable):
         detail = response.json()["detail"]
-        assert "candidate_index" not in detail
+        assert "candidate_id" not in detail
         assert "status" not in detail
         assert "rejected" not in detail
         assert "match" not in detail.lower()

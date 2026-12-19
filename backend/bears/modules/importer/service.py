@@ -104,7 +104,7 @@ def _to_out(pending: PendingImport, layout_template: str) -> PendingImportOut:
         source_path=pending.source_path,
         status=pending.status,
         candidates=candidates,
-        chosen_index=pending.chosen_index,
+        chosen_candidate_id=pending.chosen_candidate_id,
         error=pending.error,
         matching_step=pending.matching_step,
         existing_tags=existing_tags,
@@ -243,9 +243,9 @@ async def _picked_cover(
             raise ChooseCoverError("Couldn't read the album's cover file.") from exc
         return _checked(data), "folder", None
 
-    if body.candidate_index is None:
+    if body.candidate_id is None:
         raise UnknownCandidateError(_UNKNOWN_CANDIDATE)
-    candidate = TrackCandidate.model_validate(_candidate_at(pending, body.candidate_index))
+    candidate = TrackCandidate.model_validate(_candidate_by_id(pending, body.candidate_id))
     if not candidate.cover_url:
         raise ChooseCoverError("This result has no cover.")
     return await _downloaded(candidate.cover_url), candidate.source, candidate.cover_url
@@ -454,16 +454,17 @@ class UnknownCandidateError(ValueError):
     The message is for the user."""
 
 
-_UNKNOWN_CANDIDATE = "That result is no longer in the list. Reload the page and pick again."
+_UNKNOWN_CANDIDATE = "This result is gone. Reload the track and pick again."
 
 
-def _candidate_at(pending: PendingImport, index: int) -> dict[str, Any]:
-    """The Incoming track's Candidate at `index`; UnknownCandidateError when there's none."""
+def _candidate_by_id(pending: PendingImport, candidate_id: str) -> dict[str, Any]:
+    """The Incoming track's Candidate with this `id`; UnknownCandidateError when there's none."""
     candidates = json.loads(pending.candidates_json)
-    if not (0 <= index < len(candidates)):
-        logger.info("no Candidate %s for %s (it has %d)", index, pending.id, len(candidates))
-        raise UnknownCandidateError(_UNKNOWN_CANDIDATE)
-    return candidates[index]
+    for candidate in candidates:
+        if candidate.get("id") == candidate_id:
+            return candidate
+    logger.info("no Candidate %r for %s (it has %d)", candidate_id, pending.id, len(candidates))
+    raise UnknownCandidateError(_UNKNOWN_CANDIDATE)
 
 
 @dataclass(frozen=True)
@@ -481,8 +482,8 @@ async def _library_target(
 ) -> _LibraryTarget:
     """Where Accept would put the Incoming track: the selected Candidate (else the first, else
     none) plus any manual-edit overrides, rendered through the layout template."""
-    if body.candidate_index is not None:
-        candidate = _candidate_at(pending, body.candidate_index)
+    if body.candidate_id is not None:
+        candidate = _candidate_by_id(pending, body.candidate_id)
     else:
         candidates = json.loads(pending.candidates_json)
         candidate = candidates[0] if candidates else {}
@@ -578,7 +579,7 @@ async def accept_pending(
     cover_warning = await _apply_cover(session, pending, target.path, target.candidate)
 
     pending.status = IncomingStatus.ACCEPTED
-    pending.chosen_index = body.candidate_index
+    pending.chosen_candidate_id = target.candidate.get("id")
     pending.final_tags_json = json.dumps(target.tags.as_dict())
     pending.library_path = str(target.path)
     pending.handled_at = datetime.now(UTC)

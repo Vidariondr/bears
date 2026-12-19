@@ -25,8 +25,8 @@ export type BandSlots = {
 
 type Props = {
   track: PendingImport
-  /** The selected Candidate, whose cover (and album) Accept uses. */
-  candidateIndex: number
+  /** The selected Candidate's id, whose cover (and album) Accept uses; null without Candidates. */
+  candidateId: string | null
   coverArtMode: CoverArtMode
   /** Where Accept would put the track (null while it loads): its album folder's Folder cover is the
    * one the preview and Change cover show, manual-edit tags included. */
@@ -70,7 +70,7 @@ function useStuck(sentinel: RefObject<HTMLElement | null>) {
  */
 export function DetailBand({
   track,
-  candidateIndex,
+  candidateId,
   coverArtMode,
   libraryTarget,
   tagsOverride,
@@ -84,9 +84,10 @@ export function DetailBand({
   // Candidate's own Existing album.
   const folderCoverName = libraryTarget
     ? libraryTarget.folder_cover
-    : track.candidates[candidateIndex]?.folder_cover
-  const folderCover = folderCoverName ? folderCoverUrl(track.id, candidateIndex, tagsOverride) : null
-  const cover = useCoverPreview(track, candidateIndex, coverArtMode, folderCover)
+    : track.candidates.find((c) => c.id === candidateId)?.folder_cover
+  const folderCover =
+    folderCoverName && candidateId !== null ? folderCoverUrl(track.id, candidateId, tagsOverride) : null
+  const cover = useCoverPreview(track, candidateId, coverArtMode, folderCover)
   return (
     <>
       <div ref={sentinel} aria-hidden="true" />
@@ -112,7 +113,7 @@ export function DetailBand({
             <div className="ml-auto shrink-0">
               <ChangeCover
                 track={track}
-                candidateIndex={candidateIndex}
+                candidateId={candidateId}
                 folderCover={folderCover}
                 tagsOverride={tagsOverride}
                 onTrackUpdated={onTrackUpdated}

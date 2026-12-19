@@ -74,6 +74,7 @@ async def _seed_pending(
     )
 
     candidate = {
+        "id": "c1",
         "source": "tags-only",
         "confidence": 0.1,
         "title": "Wave of Mutilation",
@@ -111,7 +112,7 @@ async def test_accept_pending_blocks_on_pid_collision_without_force(
     source_path, target_path = await _seed_pending(session, tmp_path, monkeypatch, audio_file)
 
     with pytest.raises(PidCollisionError):
-        await service.accept_pending(session, "p1", AcceptRequest(candidate_index=0))
+        await service.accept_pending(session, "p1", AcceptRequest(candidate_id="c1"))
 
     # Nothing should have moved: the file write happens after the PID check, not before.
     assert source_path.exists()
@@ -123,7 +124,7 @@ async def test_accept_pending_proceeds_with_force(monkeypatch, tmp_path, session
     source_path, target_path = await _seed_pending(session, tmp_path, monkeypatch, audio_file)
 
     result = await service.accept_pending(
-        session, "p1", AcceptRequest(candidate_index=0, force=True)
+        session, "p1", AcceptRequest(candidate_id="c1", force=True)
     )
 
     assert result.status == "accepted"
@@ -131,7 +132,7 @@ async def test_accept_pending_proceeds_with_force(monkeypatch, tmp_path, session
     assert read_tags(target_path).title == "Wave of Mutilation"
 
 
-async def test_search_candidates_appends_without_disturbing_existing_index(
+async def test_search_candidates_appends_and_keeps_every_id(
     monkeypatch, tmp_path, session, audio_file, candidate_sources
 ):
     await _seed_pending(session, tmp_path, monkeypatch, audio_file)
@@ -145,11 +146,14 @@ async def test_search_candidates_appends_without_disturbing_existing_index(
 
     assert itunes.queries == ["new match"]
 
-    assert len(result.candidates) == 2
-    assert (
-        result.candidates[0].title == "Wave of Mutilation"
-    )  # original candidate_index=0 still valid
-    assert result.candidates[1].title == "New Match"
+    assert [c.title for c in result.candidates] == ["Wave of Mutilation", "New Match"]
+    assert result.candidates[0].id == "c1"
+    assert result.candidates[1].id == new_match.id
+
+    # Stored with its id: a later request naming it finds it.
+    body = AcceptRequest(candidate_id=new_match.id)
+    check = await service.check_library_target(session, "p1", body)
+    assert check.target_path.endswith("New Match.mp3")
 
 
 async def test_accept_writes_the_candidate_tags_and_moves_into_the_library(
@@ -160,6 +164,7 @@ async def test_accept_writes_the_candidate_tags_and_moves_into_the_library(
     target_path = tmp_path / "library" / "Pixies" / "Doolittle" / "03 - Wave of Mutilation.flac"
 
     candidate = {
+        "id": "c1",
         "source": "itunes",
         "confidence": 0.8,
         "title": "Wave of Mutilation",
@@ -182,7 +187,7 @@ async def test_accept_writes_the_candidate_tags_and_moves_into_the_library(
     session.add(pending)
     await session.commit()
 
-    result = await service.accept_pending(session, "p2", AcceptRequest(candidate_index=0))
+    result = await service.accept_pending(session, "p2", AcceptRequest(candidate_id="c1"))
 
     assert result.status == "accepted"
     assert not source_path.exists()
@@ -206,6 +211,7 @@ async def test_accept_removes_leftover_tags_and_keeps_genre_lyrics_composer_and_
     write_tags(source_path, TrackTags(title="02 Le Grand Village", year=2017))
     plant_download_tags(source_path)
     candidate = {  # no year: the file's stays
+        "id": "c1",
         "source": "itunes",
         "confidence": 0.8,
         "title": "Le Grand Village",
@@ -224,7 +230,7 @@ async def test_accept_removes_leftover_tags_and_keeps_genre_lyrics_composer_and_
     )
     await session.commit()
 
-    result = await service.accept_pending(session, "p4", AcceptRequest(candidate_index=0))
+    result = await service.accept_pending(session, "p4", AcceptRequest(candidate_id="c1"))
 
     target = tmp_path / "library" / result.library_path
     assert leftovers(target) == []
@@ -234,6 +240,7 @@ async def test_accept_removes_leftover_tags_and_keeps_genre_lyrics_composer_and_
 
 
 _FEATURED = {
+    "id": "c1",
     "source": "acoustid+musicbrainz",
     "confidence": 0.9,
     "title": "We Found Love",
@@ -276,7 +283,7 @@ async def test_accept_writes_the_separate_artists_and_never_keeps_the_downloads(
     )
     await session.commit()
 
-    body = AcceptRequest(candidate_index=0, tags_override=override)
+    body = AcceptRequest(candidate_id="c1", tags_override=override)
     result = await service.accept_pending(session, "p5", body)
 
     tags = read_tags(tmp_path / "library" / result.library_path)
@@ -305,6 +312,7 @@ async def test_accept_writes_the_release_track_id_and_disc_of_the_candidates_rel
     monkeypatch.setattr(service.settings, "library_dir", tmp_path / "library")
     source_path = audio_file(ext, tmp_path / "import" / f"track.{ext}")
     candidate = {
+        "id": "c1",
         "source": "acoustid+musicbrainz",
         "confidence": 0.9,
         "title": "Wave of Mutilation",
@@ -329,7 +337,7 @@ async def test_accept_writes_the_release_track_id_and_disc_of_the_candidates_rel
     )
     await session.commit()
 
-    result = await service.accept_pending(session, "p3", AcceptRequest(candidate_index=0))
+    result = await service.accept_pending(session, "p3", AcceptRequest(candidate_id="c1"))
 
     target = tmp_path / "library" / result.library_path
     assert _release_track_id_as_picard_reads_it(target) == MB_RELEASE_TRACK_ID
@@ -349,7 +357,7 @@ async def test_reimport_with_a_changed_release_track_id_is_a_pid_collision(
     )
 
     with pytest.raises(PidCollisionError):
-        await service.accept_pending(session, "p1", AcceptRequest(candidate_index=0))
+        await service.accept_pending(session, "p1", AcceptRequest(candidate_id="c1"))
 
     assert source_path.exists()
     assert read_tags(target_path) == LIBRARY_TAGS
@@ -361,7 +369,7 @@ async def _retitle_check(session, monkeypatch, target_path):
     monkeypatch.setattr(
         service, "render_library_path", lambda library_dir, template, tags: target_path
     )
-    body = AcceptRequest(candidate_index=0, tags_override={"title": "Wave of Mutilation (UK Surf)"})
+    body = AcceptRequest(candidate_id="c1", tags_override={"title": "Wave of Mutilation (UK Surf)"})
     return body, await service.check_library_target(session, "p1", body)
 
 
@@ -446,7 +454,9 @@ async def test_accepting_a_wave_file_fails_explicitly_and_leaves_it_in_the_impor
             id="w1",
             source_path=str(source_path),
             status="needs_review",
-            candidates_json=json.dumps([{"source": "itunes", "confidence": 0.8, "title": "Wave"}]),
+            candidates_json=json.dumps(
+                [{"id": "c1", "source": "itunes", "confidence": 0.8, "title": "Wave"}]
+            ),
         )
     )
     await session.commit()
@@ -456,7 +466,7 @@ async def test_accepting_a_wave_file_fails_explicitly_and_leaves_it_in_the_impor
     app.dependency_overrides[get_session] = lambda: session
     transport = httpx.ASGITransport(app=app)
     async with httpx.AsyncClient(transport=transport, base_url="http://test") as client:
-        response = await client.post("/api/importer/pending/w1/accept", json={"candidate_index": 0})
+        response = await client.post("/api/importer/pending/w1/accept", json={"candidate_id": "c1"})
 
     assert response.status_code == 422
     detail = response.json()["detail"]

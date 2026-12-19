@@ -7,10 +7,13 @@ export type ModuleStatus = {
 
 export class ApiError extends Error {
   status: number
+  /** The `X-Error-Code` header, naming one kind of error among several with the same status. */
+  code: string | null
 
-  constructor(status: number, message: string) {
+  constructor(status: number, message: string, code: string | null = null) {
     super(message)
     this.status = status
+    this.code = code
   }
 }
 
@@ -25,7 +28,7 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
   const response = await fetch(`${BASE_URL}${path}`, { ...init, headers })
   if (!response.ok) {
     const detail = await response.text()
-    throw new ApiError(response.status, detail || `request failed: ${response.status}`)
+    throw new ApiError(response.status, detail || `request failed: ${response.status}`, response.headers.get('X-Error-Code'))
   }
   if (response.status === 204) {
     return undefined as T

@@ -8,6 +8,7 @@ import {
   type CoverArtMode,
   type PendingImport,
 } from './api'
+import { selectedCandidate } from './candidateSelection'
 import { DetailPanel } from './DetailPanel'
 import { EmptyState } from './EmptyState'
 import { IncomingList } from './IncomingList'
@@ -21,9 +22,9 @@ export default function ImporterPage() {
   const [pending, setPending] = useState<PendingImport[] | null>(null)
   const [handled, setHandled] = useState<PendingImport[]>([])
   const [selectedId, setSelectedId] = useState<string | null>(null)
-  // Selected Candidate index per Incoming track; safe to keep across refreshes because the
-  // Candidate list is append-only.
-  const [selectedCandidate, setSelectedCandidate] = useState<Record<string, number>>({})
+  // The picked Candidate's id per Incoming track; ids are stable, so it survives refreshes and
+  // the list growing or re-sorting.
+  const [pickedCandidate, setPickedCandidate] = useState<Record<string, string>>({})
   const [rescanning, setRescanning] = useState(false)
   const [error, setError] = useState<string | null>(null)
   // From the last Accept, e.g. the track went in without its cover; shown until dismissed.
@@ -139,16 +140,16 @@ export default function ImporterPage() {
           <IncomingList
             tracks={incoming}
             selectedId={selected?.id ?? null}
-            selectedCandidate={selectedCandidate}
+            pickedCandidate={pickedCandidate}
             onSelect={setSelectedId}
           />
           {selected ? (
             <DetailPanel
               key={selected.id}
               track={selected}
-              selectedCandidate={selectedCandidate[selected.id] ?? 0}
+              selectedCandidate={selectedCandidate(selected.candidates, pickedCandidate[selected.id])?.id ?? null}
               coverArtMode={coverArtMode}
-              onSelectCandidate={(i) => setSelectedCandidate((prev) => ({ ...prev, [selected.id]: i }))}
+              onSelectCandidate={(id) => setPickedCandidate((prev) => ({ ...prev, [selected.id]: id }))}
               onTrackUpdated={handleTrackUpdated}
               onHandled={(warning) => handleHandled(selected.id, warning)}
             />

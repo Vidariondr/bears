@@ -1,5 +1,6 @@
 from datetime import datetime
 from typing import Any, Literal
+from uuid import uuid4
 
 from pydantic import BaseModel, Field
 
@@ -14,6 +15,9 @@ class ExistingAlbumTrack(BaseModel):
 
 
 class TrackCandidate(BaseModel):
+    # Opaque and stable for the Incoming track's life: assigned when the Candidate is created and
+    # stored with it. Requests name a Candidate by it, so the list can grow and re-sort.
+    id: str = Field(default_factory=lambda: uuid4().hex)
     # "acoustid+musicbrainz" | "itunes" | "deezer" | "musicbrainz" | "tags-only" | "filename"
     source: str
     confidence: float
@@ -79,7 +83,7 @@ class PendingImportOut(BaseModel):
     source_path: str
     status: str
     candidates: list[TrackCandidate]
-    chosen_index: int | None
+    chosen_candidate_id: str | None
     error: str | None
     # "fingerprinting" | "acoustid_lookup" | "musicbrainz_lookup" | "itunes_search" |
     # "deezer_search" while matching runs; None otherwise.
@@ -113,9 +117,9 @@ class PendingImportOut(BaseModel):
 
 
 class LibraryTargetRequest(BaseModel):
-    """The selected Candidate (None = the first) plus any manual-edit overrides."""
+    """The selected Candidate, by `id` (None = the first), plus any manual-edit overrides."""
 
-    candidate_index: int | None = None
+    candidate_id: str | None = None
     tags_override: dict[str, Any] | None = None
 
 
@@ -129,7 +133,7 @@ UrlCoverSource = Literal["url", "itunes", "deezer", "coverartarchive"]
 
 class ChooseCoverRequest(LibraryTargetRequest):
     """Which cover to make the Chosen cover: the file's Embedded cover, the Folder cover of the
-    album folder Accept would use (the Candidate at `candidate_index` plus any `tags_override`),
+    album folder Accept would use (the Candidate named by `candidate_id` plus any `tags_override`),
     the Candidate's cover, or any image `url` (e.g. a cover search result), with `source` naming
     where it came from."""
 

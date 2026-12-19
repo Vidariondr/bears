@@ -1,6 +1,6 @@
 from datetime import UTC, datetime
 
-from sqlalchemy import DateTime, Integer, String, Text
+from sqlalchemy import DateTime, String, Text
 from sqlalchemy.orm import Mapped, mapped_column
 
 from bears.core.models import Base
@@ -18,7 +18,8 @@ class PendingImport(Base):
     source_path: Mapped[str] = mapped_column(String, index=True)
     status: Mapped[str] = mapped_column(String, default=IncomingStatus.SCANNING)
     candidates_json: Mapped[str] = mapped_column(Text, default="[]")
-    chosen_index: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    # The `id` of the Candidate Accept used (None without one).
+    chosen_candidate_id: Mapped[str | None] = mapped_column(String, nullable=True)
     error: Mapped[str | None] = mapped_column(Text, nullable=True)
     # The matching step running right now ("fingerprinting", "acoustid_lookup", ...), so the
     # review page can show progress as text. None once matching finishes or errors.

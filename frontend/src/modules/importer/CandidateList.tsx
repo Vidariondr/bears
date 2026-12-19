@@ -5,8 +5,9 @@ import { BUTTON_PRIMARY, INPUT } from './tagFields'
 
 type Props = {
   candidates: TrackCandidate[]
-  selectedIndex: number
-  onSelect: (index: number) => void
+  /** The selected Candidate's id. */
+  selectedId: string | null
+  onSelect: (id: string) => void
   onSearch: (query: string) => Promise<void>
   busy: boolean
 }
@@ -79,10 +80,10 @@ function CandidateRow({
 }
 
 /**
- * Scrollable list of Candidates with a manual search box at the bottom. The list is
- * append-only (Accept indexes into it by position), so it is rendered in server order.
+ * Scrollable list of Candidates with a manual search box at the bottom, in server order; a
+ * Candidate is selected (and accepted) by its id, never its position.
  */
-export function CandidateList({ candidates, selectedIndex, onSelect, onSearch, busy }: Props) {
+export function CandidateList({ candidates, selectedId, onSelect, onSearch, busy }: Props) {
   const [query, setQuery] = useState('')
 
   async function submit() {
@@ -94,9 +95,13 @@ export function CandidateList({ candidates, selectedIndex, onSelect, onSearch, b
   return (
     <div className="rounded border border-line">
       <ul className="max-h-80 divide-y divide-line overflow-y-auto ">
-        {candidates.map((candidate, i) => (
-          <li key={i}>
-            <CandidateRow candidate={candidate} selected={i === selectedIndex} onClick={() => onSelect(i)} />
+        {candidates.map((candidate) => (
+          <li key={candidate.id}>
+            <CandidateRow
+              candidate={candidate}
+              selected={candidate.id === selectedId}
+              onClick={() => onSelect(candidate.id)}
+            />
           </li>
         ))}
         {candidates.length === 0 && <li className="px-2 py-1.5 text-sm text-muted">No Candidates.</li>}

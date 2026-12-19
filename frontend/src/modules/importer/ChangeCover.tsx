@@ -17,8 +17,8 @@ import { BUTTON_SECONDARY } from './tagFields'
 
 type Props = {
   track: PendingImport
-  /** The selected Candidate, whose album's Folder cover gets a tile. */
-  candidateIndex: number
+  /** The selected Candidate's id, whose album's Folder cover gets a tile. */
+  candidateId: string | null
   /** URL of the Folder cover in the album folder Accept will use, or null when it has none. */
   folderCover: string | null
   /** The manual-edit form's live tags (they can change that album folder), null when closed. */
@@ -29,11 +29,11 @@ type Props = {
 
 function tilesFor(
   track: PendingImport,
-  candidateIndex: number,
+  candidateId: string | null,
   folderCover: string | null,
   tagsOverride: TagsOverride | null,
 ): Tile[] {
-  const selected = track.candidates[candidateIndex]
+  const selected = track.candidates.find((c) => c.id === candidateId)
   const chosen = track.chosen_cover
   const tiles: Tile[] = [
     {
@@ -48,22 +48,25 @@ function tilesFor(
       key: 'folder',
       label: IN_THE_ALBUM_FOLDER,
       url: folderCover,
-      pick: folderCover ? { kind: 'folder', candidate_index: candidateIndex, tags_override: tagsOverride } : null,
+      pick:
+        folderCover && candidateId !== null
+          ? { kind: 'folder', candidate_id: candidateId, tags_override: tagsOverride }
+          : null,
       emptyText: selected?.fits_existing_album ? 'None in this album' : 'New album',
       chosen: chosen?.source === 'folder',
     },
   ]
   // A search can bring back the same cover more than once; one tile each.
   const seen = new Set<string>()
-  track.candidates.forEach((candidate, i) => {
+  track.candidates.forEach((candidate) => {
     if (!candidate.cover_url || seen.has(candidate.cover_url)) return
     seen.add(candidate.cover_url)
     tiles.push({
-      key: `candidate-${i}`,
+      key: `candidate-${candidate.id}`,
       label: coverSourceLabel(candidate.source),
       detail: candidate.album,
       url: candidate.cover_url,
-      pick: { kind: 'candidate', candidate_index: i },
+      pick: { kind: 'candidate', candidate_id: candidate.id },
       chosen: !!chosen?.url && chosen.url === candidate.cover_url,
     })
   })
@@ -71,8 +74,8 @@ function tilesFor(
 }
 
 /** The cover search's starting query: the selected Candidate's album artist and album. */
-function coverSearchQuery(track: PendingImport, candidateIndex: number): string {
-  const selected = track.candidates[candidateIndex]
+function coverSearchQuery(track: PendingImport, candidateId: string | null): string {
+  const selected = track.candidates.find((c) => c.id === candidateId)
   return [selected?.album_artist ?? selected?.artist, selected?.album].filter(Boolean).join(' ')
 }
 
@@ -83,7 +86,7 @@ function coverSearchQuery(track: PendingImport, candidateIndex: number): string 
  * it the Chosen cover; the server downloads and checks it there and then, so a bad image fails
  * here rather than at Accept.
  */
-export function ChangeCover({ track, candidateIndex, folderCover, tagsOverride, onTrackUpdated }: Props) {
+export function ChangeCover({ track, candidateId, folderCover, tagsOverride, onTrackUpdated }: Props) {
   const dialogRef = useRef<HTMLDialogElement>(null)
   const backdropClose = useBackdropClose()
   const [busyKey, setBusyKey] = useState<string | null>(null)
@@ -107,7 +110,7 @@ export function ChangeCover({ track, candidateIndex, folderCover, tagsOverride, 
     dialogRef.current?.showModal()
   }
 
-  const tiles = tilesFor(track, candidateIndex, folderCover, tagsOverride)
+  const tiles = tilesFor(track, candidateId, folderCover, tagsOverride)
   const busy = busyKey !== null
   return (
     <>
@@ -156,8 +159,8 @@ export function ChangeCover({ track, candidateIndex, folderCover, tagsOverride, 
             </ul>
             <CoverUploadOrLink trackId={track.id} busyKey={busyKey} disabled={busy} run={run} />
             <CoverSearch
-              key={`${track.id}:${coverSearchQuery(track, candidateIndex)}`}
-              initialQuery={coverSearchQuery(track, candidateIndex)}
+              key={`${track.id}:${coverSearchQuery(track, candidateId)}`}
+              initialQuery={coverSearchQuery(track, candidateId)}
               chosenUrl={track.chosen_cover?.url ?? null}
               busyKey={busyKey}
               onPick={(key, pick) => run(key, () => chooseCover(track.id, pick))}

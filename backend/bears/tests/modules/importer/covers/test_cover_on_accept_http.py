@@ -42,7 +42,7 @@ async def test_accept_embeds_the_selected_candidates_cover_when_there_is_none(
 ):
     await incoming()
 
-    response = await accept(client, candidate_index=1)
+    response = await accept(client, candidate_id="deezer")
 
     assert response.status_code == 200
     assert read_front_cover(library_dir.joinpath(*TARGET)) == CoverImage.from_bytes(FROM_DEEZER)
@@ -54,7 +54,7 @@ async def test_accept_without_any_cover_to_use_leaves_the_file_without_one(
 ):
     await incoming()
 
-    response = await accept(client, candidate_index=2)
+    response = await accept(client, candidate_id="tags-only")
 
     assert response.status_code == 200
     assert read_front_cover(library_dir.joinpath(*TARGET)) is None
@@ -144,7 +144,7 @@ async def test_file_mode_writes_the_candidates_cover_as_the_folder_cover(
     source = await incoming(embedded=EXISTING)
     add_back_cover(source, BACK)
 
-    response = await accept(client, candidate_index=1)
+    response = await accept(client, candidate_id="deezer")
 
     assert response.status_code == 200
     assert response.json()["warning"] is None
@@ -160,7 +160,7 @@ async def test_file_mode_without_a_candidate_cover_moves_the_embedded_cover_to_t
 ):
     await incoming(embedded=EXISTING)
 
-    response = await accept(client, candidate_index=2)
+    response = await accept(client, candidate_id="tags-only")
 
     assert response.status_code == 200
     assert response.json()["warning"] is None
@@ -189,7 +189,7 @@ async def test_file_mode_with_no_art_anywhere_accepts_without_a_cover(
 ):
     await incoming()
 
-    response = await accept(client, candidate_index=2)
+    response = await accept(client, candidate_id="tags-only")
 
     assert response.status_code == 200
     assert response.json()["warning"] is None
@@ -220,7 +220,7 @@ async def test_file_mode_never_clears_embedded_art_it_could_not_put_in_the_folde
     source = await incoming(embedded=EXISTING)
     add_back_cover(source, BACK)
 
-    response = await accept(client, candidate_index=2)
+    response = await accept(client, candidate_id="tags-only")
 
     assert response.status_code == 200
     assert response.json()["status"] == "accepted"
@@ -259,7 +259,7 @@ async def test_a_candidates_album_folder_cover_is_listed_and_served(
     await incoming()
 
     listed = (await client.get("/api/importer/pending")).json()
-    response = await client.get("/api/importer/pending/p1/folder-cover?candidate_index=1")
+    response = await client.get("/api/importer/pending/p1/folder-cover?candidate_id=deezer")
 
     assert listed[0]["candidates"][1]["folder_cover"] == "Front.jpg"
     assert response.status_code == 200
@@ -273,7 +273,7 @@ async def test_a_new_album_or_one_without_a_cover_file_has_no_folder_cover(
     await incoming()
 
     listed = (await client.get("/api/importer/pending")).json()
-    response = await client.get("/api/importer/pending/p1/folder-cover?candidate_index=0")
+    response = await client.get("/api/importer/pending/p1/folder-cover?candidate_id=itunes")
 
     assert listed[0]["candidates"][0]["folder_cover"] is None
     assert response.status_code == 404
@@ -290,7 +290,7 @@ async def test_file_mode_keeps_a_back_cover_when_there_is_no_cover_to_put_in_the
     source = await incoming()
     add_back_cover(source, BACK)
 
-    response = await accept(client, candidate_index=2)
+    response = await accept(client, candidate_id="tags-only")
 
     assert response.status_code == 200
     assert album_files(library_dir) == {TARGET[-1]}
@@ -320,7 +320,7 @@ async def test_a_failed_move_leaves_no_folder_cover_behind(
 
     with pytest.raises(OSError):
         await client.post(
-            "/api/importer/pending/p1/accept", json={"candidate_index": 0, "force": True}
+            "/api/importer/pending/p1/accept", json={"candidate_id": "itunes", "force": True}
         )
 
     assert album_files(library_dir) == {TARGET[-1]}
@@ -349,11 +349,11 @@ async def test_the_folder_cover_follows_manual_edit_tags_to_the_real_album_folde
 
     target = await client.post(
         "/api/importer/pending/p1/library-target",
-        json={"candidate_index": 0, "tags_override": override},
+        json={"candidate_id": "itunes", "tags_override": override},
     )
     served = await client.get(
         "/api/importer/pending/p1/folder-cover",
-        params={"candidate_index": 0, "tags": json.dumps(override)},
+        params={"candidate_id": "itunes", "tags": json.dumps(override)},
     )
 
     assert target.json()["folder_cover"] == "cover.jpg"
