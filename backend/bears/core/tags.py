@@ -422,13 +422,11 @@ def _remove_apev2_leftovers(path: Path) -> None:
 # TrackTags.musicbrainz_trackid (docs/navidrome-tags.md). Names Bears doesn't model (e.g.
 # "albumversion", "musicbrainz_recordingid") are simply never seen as present or edited.
 # "albumid" is special: it is the album's own PID, so it counts as edited exactly when the album
-# PID expression says so.
+# PID expression says so. The album artist fields are `_album_artist_view`'s.
 _PID_FIELDS = {
     "title": "title",
     "artist": "artist",
     "album": "album",
-    "albumartist": "album_artist",
-    "albumartistid": "album_artist",
     "tracknumber": "track",
     "discnumber": "disc",
     "date": "year",
@@ -438,31 +436,44 @@ _PID_FIELDS = {
     "musicbrainz_trackid": "musicbrainz_releasetrackid",
     "musicbrainz_albumid": "musicbrainz_albumid",
 }
+_ALBUM_ARTIST_PID_FIELDS = ("albumartist", "albumartistid")
 _ALBUM_PID_FIELD = "albumid"
+
+
+def _album_artist_view(tags: TrackTags) -> str | None:
+    """What Navidrome makes a file's album artist of: its Separate album artists, else its album
+    artist, else (no album artist tag at all) its track artist(s). So on a file without an album
+    artist, an artist edit re-keys the album. Every tag that can feed it is in the value, so a
+    change to any of them counts (a needless prompt beats a lost star)."""
+    if tags.album_artists or tags.album_artist:
+        sources: tuple = (tags.album_artists or None, tags.album_artist)
+    elif tags.artists or tags.artist:
+        sources = (tags.artists or None, tags.artist)
+    else:
+        return None
+    return repr(sources)
 
 
 def _pid_view(tags: TrackTags) -> dict[str, str | None]:
     values = asdict(tags)
-    return {
+    view = {
         pid_name: (str(values[field]) if values[field] is not None else None)
         for pid_name, field in _PID_FIELDS.items()
     }
-
-
-def _edited_pid_fields(current: TrackTags, proposed: TrackTags) -> set[str]:
-    current_values = asdict(current)
-    edited = {
-        field for field, value in proposed.as_dict().items() if current_values[field] != value
-    }
-    return {pid_name for pid_name, field in _PID_FIELDS.items() if field in edited}
+    view.update(dict.fromkeys(_ALBUM_ARTIST_PID_FIELDS, _album_artist_view(tags)))
+    return view
 
 
 def _changed_pid_fields(current: TrackTags, result: TrackTags) -> set[str]:
-    """Like `_edited_pid_fields`, but `result` is the whole tag set the file will end up with,
-    so a field it lacks counts as removed rather than untouched."""
-    current_values, result_values = asdict(current), asdict(result)
-    changed = {field for field in current_values if current_values[field] != result_values[field]}
-    return {pid_name for pid_name, field in _PID_FIELDS.items() if field in changed}
+    """The PID fields whose value differs between a file tagged `current` and the same file
+    tagged exactly `result` (a field `result` lacks counts as removed)."""
+    before, after = _pid_view(current), _pid_view(result)
+    return {name for name in before if before[name] != after[name]}
+
+
+def _edited_pid_fields(current: TrackTags, proposed: TrackTags) -> set[str]:
+    """Like `_changed_pid_fields`, but the fields `proposed` leaves as None stay untouched."""
+    return _changed_pid_fields(current, current.merged_with(proposed))
 
 
 @dataclass(frozen=True)

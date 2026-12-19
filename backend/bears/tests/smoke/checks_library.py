@@ -349,7 +349,11 @@ def check_rename_artist(run: SmokeRun, browser: Browser) -> None:
         recent = pg.get_by_role("list", name="Recent edits")
         expect(recent).to_contain_text(f"Rename artist “{artist}” to “{renamed}”")
         recent.get_by_role("button", name="Undo").first.click()
-        # The track artist names this album: no Navidrome id changes, so no prompt.
+        # The album has no album artist, so Navidrome names it after its track artist: the
+        # album's id changes back, and Undo asks first.
+        prompt = recent.get_by_role("alert")
+        expect(prompt).to_contain_text("star and rating move")
+        prompt.get_by_role("button", name="Undo anyway").click()
         expect(recent).to_contain_text("Undone")
         pg.context.close()
 

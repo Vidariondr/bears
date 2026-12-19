@@ -176,6 +176,32 @@ async def test_renaming_a_whole_album_says_its_star_moves_to_the_new_album(album
     ]
 
 
+async def test_renaming_the_artist_of_an_album_without_album_artist_moves_its_star(album):
+    # Navidrome names such an album after its track artist, so the album gets a new id.
+    paths = await album(2, album_artist=None)
+    edit = Edit(
+        "Rename artist",
+        tuple(FileChange(i, TrackTags(artist="The Pixies")) for i in await _ids(paths.values())),
+    )
+
+    shown = await preview(edit)
+
+    assert shown.verdict == "changes"
+    assert shown.messages == [
+        "The album's star and rating move with it to its new identity in Navidrome."
+    ]
+
+
+async def test_an_artist_change_leaves_the_album_alone_when_it_has_an_album_artist(album):
+    paths = await album(2, musicbrainz_releasetrackid="rt-1")
+    edit = Edit(
+        "Edit track",
+        (FileChange(await _track_id(paths["Tame"]), TrackTags(artist="Black Francis")),),
+    )
+
+    assert (await preview(edit)).verdict == "unchanged"
+
+
 # --- All or nothing ---------------------------------------------------------------------------
 
 
