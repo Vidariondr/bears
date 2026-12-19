@@ -4,7 +4,7 @@ What "Link all albums" found for each unlinked album, until the user confirms it
 changes.
 
 Revision ID: d1f3b7a9c2e5
-Revises: c4e8a2f6d1b9
+Revises: d2a6f4c8e1b7
 Create Date: 2026-12-19 20:00:00.000000
 
 """
@@ -15,7 +15,7 @@ import sqlalchemy as sa
 from alembic import op
 
 revision: str = "d1f3b7a9c2e5"
-down_revision: str | None = "c4e8a2f6d1b9"
+down_revision: str | None = "d2a6f4c8e1b7"
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
 

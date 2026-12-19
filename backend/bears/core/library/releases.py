@@ -5,8 +5,9 @@ Each album (by album key) has at most one Release link. An album whose files car
 since the Release id is part of the album key, a Release id changed outside Bears makes a new
 album with a fresh link and nothing cached. A link picked by hand lives only in Bears' database
 and follows an album renamed outside Bears when every track of the old album now forms exactly
-one new album; a split or merge drops it. An album that disappears takes its link and tracklist
-with it.
+one new album; a split or merge drops it. Write Release to files turns a hand link into a tags
+link (keeping its cached tracklist), and its Undo turns it back. An album that disappears
+takes its link and tracklist with it.
 
 The tracklist is fetched from MusicBrainz or Deezer the first time a linked album is opened, then
 served from the cache until refreshed. Each album keeps its Release track count and Missing
@@ -290,14 +291,18 @@ async def _drop_link(session: AsyncSession, row: LibraryReleaseLink) -> None:
 
 async def recount(session: AsyncSession, keys: Iterable[str]) -> None:
     """Match each album's tracks against its cached tracklist and store the counts (NULL when
-    nothing is cached)."""
+    nothing is cached). A Download request for a track no longer missing is cancelled."""
+    from bears.core.library.download_requests import settle_missing  # it reads tracklists
+
     for key in set(keys):
         album = await session.scalar(select(LibraryAlbum).where(LibraryAlbum.key == key))
         if album is None:
+            await settle_missing(session, key, set())
             continue
         tracklist = await cached_tracklist(session, key)
         if tracklist is None:
             album.release_track_count = album.missing_count = None
+            await settle_missing(session, key, set())
             continue
         tracks = list(
             await session.scalars(select(LibraryTrack).where(LibraryTrack.album_key == key))
@@ -305,6 +310,9 @@ async def recount(session: AsyncSession, keys: Iterable[str]) -> None:
         result = match_tracks(tracks, tracklist.tracks)
         album.release_track_count = len(tracklist.tracks)
         album.missing_count = len(result.missing)
+        await settle_missing(
+            session, key, {t.release_track_id for t in result.missing if t.release_track_id}
+        )
 
 
 async def sync_links(session: AsyncSession, keys: Iterable[str]) -> None:
@@ -338,8 +346,10 @@ async def sync_links(session: AsyncSession, keys: Iterable[str]) -> None:
 async def settle_links(session: AsyncSession, left: Mapping[str, set[int]]) -> None:
     """Deal with the links of albums that no longer exist, given which tracks (by id) left each
     album key in the changes just made. A hand link moves to the one album its old tracks now
-    form, when that album is exactly those tracks and has no link of its own; every other link
-    of a vanished album is deleted with its tracklist."""
+    form, when that album is exactly those tracks and has no link of its own; so does a tags
+    link, as a hand link, when that album's files name no Release. Every other link of a
+    vanished album is deleted with its tracklist, which first goes to the new album's link when
+    that links the same Release and has none cached."""
     orphans = list(
         await session.scalars(
             select(LibraryReleaseLink).where(
@@ -349,19 +359,46 @@ async def settle_links(session: AsyncSession, left: Mapping[str, set[int]]) -> N
             )
         )
     )
+    from bears.core.library.download_requests import move_album, settle_missing
+
     for link in orphans:
         target = await _renamed_to(session, left.get(link.album_key, set()))
+        there = await _link_row(session, target) if target is not None else None
         if (
-            link.origin == "hand"
-            and target is not None
-            and await _link_row(session, target) is None
+            target is not None
+            and there is None
+            and (link.origin == "hand" or not target.startswith(_MBID_PREFIX))
         ):
-            link.album_key = target
+            # A tags link whose files no longer name the Release (Undo of Write Release to
+            # files) stays as a hand link.
+            await move_album(session, link.album_key, target)
+            link.album_key, link.origin = target, "hand"
             await session.flush()
             await recount(session, [target])
+            continue
+        if there is not None and (there.source, there.release_id) == (
+            link.source,
+            link.release_id,
+        ):
+            # The same Release, now from the files' tags (Write Release to files).
+            await move_album(session, link.album_key, there.album_key)
+            await _keep_tracklist(session, link, there)
         else:
-            await _drop_link(session, link)
+            await settle_missing(session, link.album_key, set())
+        await _drop_link(session, link)
     await session.flush()
+
+
+async def _keep_tracklist(
+    session: AsyncSession, old: LibraryReleaseLink, new: LibraryReleaseLink
+) -> None:
+    """Hand the old link's cached tracklist to the new link of the same Release (a hand link
+    written to the files) when the new one has none."""
+    cached = await session.get(LibraryReleaseTracklist, old.id)
+    if cached is None or await session.get(LibraryReleaseTracklist, new.id) is not None:
+        return
+    await _store_tracklist(session, new.id, _as_tracklist(cached))
+    await recount(session, [new.album_key])
 
 
 async def _renamed_to(session: AsyncSession, track_ids: set[int]) -> str | None:

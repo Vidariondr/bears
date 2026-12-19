@@ -14,10 +14,27 @@ from bears.core import cover_search, http, library_edits
 from bears.core.cover_search import CoverSearchOut
 from bears.core.covers import MAX_COVER_BYTES, CoverImage
 from bears.core.db import get_session
-from bears.core.library import TagsLinked, TracklistUnavailable, request_scan, scan_status
+from bears.core.library import (
+    LibraryAlbum,
+    TagsLinked,
+    TracklistUnavailable,
+    download_requests,
+    request_scan,
+    scan_status,
+)
+from bears.core.library.download_requests import RequestState
 from bears.core.library_edits import EditFailed, EditRefused
 from bears.core.tags import audio_media_type
-from bears.modules.library import covers, gather, link_all, release_search, service, track_edits
+from bears.modules.library import (
+    album_edits,
+    covers,
+    gather,
+    link_all,
+    release_search,
+    service,
+    track_edits,
+)
+from bears.modules.library import rename_artist as renaming
 
 ALBUM_GONE = "This album is no longer in your library."
 
@@ -146,6 +163,7 @@ class TrackOut(BaseModel):
     format: str
     folder: str
     pending_move: bool
+    download: RequestState | None  # its Redownload, while requested, waiting in import or failed
 
 
 class ReleaseLinkOut(BaseModel):
@@ -158,6 +176,9 @@ class AlbumDetailOut(AlbumOut):
     scattered_folders: list[str] | None
     has_folder_cover: bool  # Navidrome shows it before any Embedded cover
     release: ReleaseLinkOut | None
+    # What the album offers ("find_download": Find download, Find all missing and their Retry;
+    # "redownload": Retry of a track's failed Redownload); empty while nothing fulfils downloads.
+    actions: list[str]
     tracks: list[TrackOut]
 
 
@@ -168,6 +189,8 @@ class ReleaseTrackOut(BaseModel):
     artist: str | None
     length: float | None
     track_id: int | None  # the album's track that is this one; None: a Missing track
+    release_track_id: str | None
+    download: RequestState | None  # a Missing track's Download request, while requested etc.
 
 
 class ReleasePreviewOut(BaseModel):
@@ -220,7 +243,9 @@ async def list_albums(
 
 
 @router.get("/albums/{album_id}")
-async def get_album(album_id: int, session: AsyncSession = Depends(get_session)) -> AlbumDetailOut:
+async def get_album(
+    album_id: int, request: Request, session: AsyncSession = Depends(get_session)
+) -> AlbumDetailOut:
     """One album with its tracks in disc and track order."""
     album = await service.get_album(session, album_id)
     if album is None:
@@ -230,6 +255,7 @@ async def get_album(album_id: int, session: AsyncSession = Depends(get_session))
             **vars(album),
             "release": ReleaseLinkOut(**vars(album.release)) if album.release else None,
             "tracks": [TrackOut(**vars(t)) for t in album.tracks],
+            "actions": ["find_download", "redownload"] if _downloads(request) else [],
         }
     )
 
@@ -705,6 +731,7 @@ class TrackDetailOut(BaseModel):
     bitrate: int | None
     length: float | None
     pending_move: str | None  # where a Pending move takes the file, relative
+    actions: list[str]  # "redownload" when something fulfils downloads
 
 
 class TagChanges(BaseModel):
@@ -797,16 +824,18 @@ _TRACK_GONE = "This track is no longer in your library."
 
 
 @router.get("/tracks/{track_id}")
-async def get_track(track_id: int, session: AsyncSession = Depends(get_session)) -> TrackDetailOut:
+async def get_track(
+    track_id: int, request: Request, session: AsyncSession = Depends(get_session)
+) -> TrackDetailOut:
     track = await track_edits.get_track(session, track_id)
     if track is None:
         raise HTTPException(status_code=404, detail=_TRACK_GONE)
-    return TrackDetailOut(**vars(track))
+    return _track_out(request, track)
 
 
 @router.patch("/tracks/{track_id}", response_model=None)
 async def edit_track(
-    track_id: int, body: TrackPatch, session: AsyncSession = Depends(get_session)
+    track_id: int, body: TrackPatch, request: Request, session: AsyncSession = Depends(get_session)
 ) -> TrackDetailOut | EditPreviewOut | JSONResponse:
     """Change the track's tags: with `dry_run`, the preview (verdict, plain-words messages, where
     the file moves); otherwise save, which needs the preview's `confirm` back unless the verdict
@@ -827,7 +856,7 @@ async def edit_track(
     track = await track_edits.get_track(session, track_id)
     if track is None:
         raise HTTPException(status_code=404, detail=_TRACK_GONE)
-    return TrackDetailOut(**vars(track))
+    return _track_out(request, track)
 
 
 class MoveToAlbumRequest(BaseModel):
@@ -842,7 +871,10 @@ class MoveToAlbumPreviewOut(EditPreviewOut):
 
 @router.post("/tracks/{track_id}/move-to-album", response_model=None)
 async def move_track_to_album(
-    track_id: int, body: MoveToAlbumRequest, session: AsyncSession = Depends(get_session)
+    track_id: int,
+    body: MoveToAlbumRequest,
+    request: Request,
+    session: AsyncSession = Depends(get_session),
 ) -> TrackDetailOut | MoveToAlbumPreviewOut | JSONResponse:
     """Move the track to another Library album: it takes that album's album-level tags (and,
     when it is one of the album's Missing tracks, its number from the Release) and moves to its
@@ -863,7 +895,7 @@ async def move_track_to_album(
     track = await track_edits.get_track(session, track_id)
     if track is None:
         raise HTTPException(status_code=404, detail=_TRACK_GONE)
-    return TrackDetailOut(**vars(track))
+    return _track_out(request, track)
 
 
 @router.get("/edits")
@@ -907,3 +939,305 @@ async def undo_edit(
     except _EDIT_ERRORS as exc:
         return _refused(exc)
     return UndoneOut(entry_id=result.entry_id)
+
+
+# --- Download requests: Redownload, Find download, Find all missing ----------------------------
+
+_NO_DOWNLOADS = "Downloads aren't available: the downloader is off."
+
+
+def _downloads(request: Request) -> bool:
+    """Whether the Library offers Download requests: the downloader module is on and something
+    fulfils them (a `download.request` handler is registered)."""
+    return settings.module_downloader_enabled and download_requests.downloads_available(
+        request.app.state.job_queue
+    )
+
+
+def _track_out(request: Request, track: track_edits.TrackDetail) -> TrackDetailOut:
+    return TrackDetailOut(**vars(track), actions=["redownload"] if _downloads(request) else [])
+
+
+class DownloadRequestOut(BaseModel):
+    id: int
+    status: str
+
+
+class FindDownloadRequest(BaseModel):
+    # The Missing tracks to request; None: every Missing track of the album (Find all missing).
+    release_track_ids: list[str] | None = None
+
+
+def _request_out(row) -> DownloadRequestOut:
+    return DownloadRequestOut(id=row.id, status=row.status)
+
+
+@router.post("/tracks/{track_id}/redownload")
+async def redownload_track(
+    track_id: int, request: Request, session: AsyncSession = Depends(get_session)
+) -> DownloadRequestOut:
+    """Ask for a new copy of the track's audio (or return the request already on its way).
+    409 when nothing fulfils downloads."""
+    if not _downloads(request):
+        raise HTTPException(status_code=409, detail=_NO_DOWNLOADS)
+    try:
+        row = await download_requests.request_redownload(
+            session, request.app.state.job_queue, track_id
+        )
+    except download_requests.NotRequestable as exc:
+        raise HTTPException(status_code=404, detail=_TRACK_GONE) from exc
+    return _request_out(row)
+
+
+@router.post("/albums/{album_id}/missing/download")
+async def find_download(
+    album_id: int,
+    request: Request,
+    body: FindDownloadRequest | None = None,
+    session: AsyncSession = Depends(get_session),
+) -> list[DownloadRequestOut]:
+    """Find download for the album's Missing tracks named, or all of them: one Download request
+    per track (a request already on its way is returned as it is). 409 when nothing fulfils
+    downloads or one of them isn't missing (any more)."""
+    if not _downloads(request):
+        raise HTTPException(status_code=409, detail=_NO_DOWNLOADS)
+    album = await session.get(LibraryAlbum, album_id)
+    if album is None:
+        raise HTTPException(status_code=404, detail=ALBUM_GONE)
+    key = album.key
+    wanted = (body or FindDownloadRequest()).release_track_ids
+    if wanted is None:
+        missing = await download_requests.missing_tracks(session, key)
+        wanted = [t.release_track_id for t in missing if t.release_track_id]
+    try:
+        rows = await download_requests.request_missing(
+            session, request.app.state.job_queue, key, wanted
+        )
+    except download_requests.NotRequestable as exc:
+        raise HTTPException(
+            status_code=409, detail="This track isn't missing from the album any more."
+        ) from exc
+    return [_request_out(r) for r in rows]
+
+
+# --- Edit album: the album-level fields of every track ------------------------------------------
+
+
+class AlbumFieldOut(BaseModel):
+    value: str | int | list[str] | None  # the tracks' common value; None when unset or mixed
+    mixed: bool  # the tracks differ: the form shows "(mixed)" and leaves it alone
+
+
+class AlbumTagsOut(BaseModel):
+    fields: dict[str, AlbumFieldOut]  # album, album_artist, album_artists, year
+
+
+class AlbumTagChanges(BaseModel):
+    """The album fields to change on every track; one sent blank (null, "", []) is removed."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    album: str | None = None
+    album_artist: str | None = None
+    album_artists: list[str] | None = None
+    year: int | None = None
+
+
+class AlbumPatch(BaseModel):
+    tags: AlbumTagChanges
+    dry_run: bool = False
+    confirm: str | None = None
+
+
+class AlbumEditPreviewOut(EditPreviewOut):
+    moving: int  # how many of the album's files move
+
+
+class AlbumEditedOut(BaseModel):
+    entry_id: int  # the edit history entry, for Undo
+    album_id: int | None  # the album's id now (a renamed album gets a new one)
+
+
+@router.get("/albums/{album_id}/tags")
+async def get_album_tags(
+    album_id: int, session: AsyncSession = Depends(get_session)
+) -> AlbumTagsOut:
+    """The Edit album form: each album-level field, or "mixed" when the tracks differ."""
+    try:
+        fields = await album_edits.album_fields(session, album_id)
+    except album_edits.AlbumGoneError as exc:
+        raise HTTPException(status_code=404, detail=ALBUM_GONE) from exc
+    return AlbumTagsOut(fields={k: AlbumFieldOut(**vars(f)) for k, f in fields.items()})
+
+
+@router.patch("/albums/{album_id}", response_model=None)
+async def edit_album(
+    album_id: int, body: AlbumPatch, session: AsyncSession = Depends(get_session)
+) -> AlbumEditedOut | AlbumEditPreviewOut | JSONResponse:
+    """Change album fields on every track of the album, all or none: with `dry_run`, the
+    preview; otherwise save, which needs the preview's `confirm` back unless its verdict is
+    "unchanged" (409 `confirmation_needed`). Errors as for PATCH /tracks/{id}."""
+    try:
+        edit = await album_edits.album_edit(
+            session, album_id, body.tags.model_dump(exclude_unset=True)
+        )
+    except album_edits.AlbumGoneError as exc:
+        raise HTTPException(status_code=404, detail=ALBUM_GONE) from exc
+    try:
+        if body.dry_run:
+            preview = await library_edits.preview(edit)
+            return AlbumEditPreviewOut(
+                **_preview_out(preview).model_dump(),
+                moving=sum(f.new_path != f.path for f in preview.files),
+            )
+        result = await library_edits.apply(edit, confirm=body.confirm)
+    except _EDIT_ERRORS as exc:
+        return _refused(exc)
+    return AlbumEditedOut(
+        entry_id=result.entry_id,
+        album_id=await album_edits.album_of(session, edit.files[0].track_id),
+    )
+
+
+# --- Rename artist: every whole-name credit of an artist, Library-wide ---------------------------
+
+
+class RenameArtistRequest(BaseModel):
+    name: str  # the artist as the Library credits it now
+    new_name: str
+    dry_run: bool = False  # only preview: nothing is written
+    confirm: str | None = None  # the preview's `confirm`, when there is one
+
+
+class CreditChangeOut(BaseModel):
+    old: str
+    new: str
+
+
+class AlbumCreditsOut(BaseModel):
+    album_id: int | None
+    album: str | None
+    album_artist: str | None
+    changes: list[CreditChangeOut]  # every distinct string changed on the album, old → new
+
+
+class MergeOut(BaseModel):
+    name: str
+    albums: int  # albums already crediting the new name
+
+
+class ClashOut(BaseModel):
+    from_: str = Field(serialization_alias="from")
+    to: str
+
+
+class RenameArtistPreviewOut(BaseModel):
+    albums: list[AlbumCreditsOut]
+    merges_with: MergeOut | None
+    new_album_ids: int  # albums whose Navidrome id changes; their star moves to it
+    moving: int  # tracks that move to another folder
+    move_waits: bool  # the moves wait for Navidrome to rescan (Pending moves)
+    messages: list[str]  # the prompt: the artist's star is lost, albums re-keyed, tracks moving
+    blocked: list[str]  # why Rename is disabled, in plain words
+    clashes: list[ClashOut]  # files already where tracks would go (never overwritten)
+    confirm: str | None
+
+
+class ArtistRenamedOut(BaseModel):
+    entry_id: int  # the edit history entry, for Undo
+
+
+@router.post("/artists/rename", response_model=None)
+async def rename_artist(
+    body: RenameArtistRequest, session: AsyncSession = Depends(get_session)
+) -> ArtistRenamedOut | RenameArtistPreviewOut | JSONResponse:
+    """Rename an artist across the Library, all or none: with `dry_run`, the preview (every
+    changed string by album, a merge onto an existing name, the prompt); otherwise rename,
+    which needs the preview's `confirm` back when it has one. 404 when no track credits the
+    name, 400 for no new name; other errors as for PATCH /tracks/{id}."""
+    try:
+        plan = await renaming.plan_rename(session, body.name, body.new_name)
+    except renaming.RenameRefused as exc:
+        status = 404 if str(exc) == renaming.NOTHING_CREDITED else 400
+        raise HTTPException(status_code=status, detail=str(exc)) from exc
+    except _EDIT_ERRORS as exc:
+        return _refused(exc)
+    if body.dry_run:
+        moving = [f for f in plan.preview.files if f.new_path != f.path]
+        return RenameArtistPreviewOut(
+            albums=[
+                AlbumCreditsOut(
+                    album_id=a.album_id,
+                    album=a.album,
+                    album_artist=a.album_artist,
+                    changes=[CreditChangeOut(old=c.old, new=c.new) for c in a.changes],
+                )
+                for a in plan.albums
+            ],
+            merges_with=MergeOut(**vars(plan.merges_with)) if plan.merges_with else None,
+            new_album_ids=plan.new_album_ids,
+            moving=plan.moving,
+            move_waits=any(f.move_waits for f in moving),
+            messages=plan.messages,
+            blocked=plan.preview.blocked,
+            clashes=[
+                ClashOut(from_=track_edits.relative(f.path), to=track_edits.relative(f.new_path))
+                for f in plan.preview.files
+                if f.clash
+            ],
+            confirm=plan.preview.confirm,
+        )
+    try:
+        result = await library_edits.apply(plan.edit, confirm=body.confirm)
+    except _EDIT_ERRORS as exc:
+        return _refused(exc)
+    return ArtistRenamedOut(entry_id=result.entry_id)
+
+
+# --- Write Release to files -------------------------------------------------------------------
+
+
+class WriteReleaseRequest(BaseModel):
+    dry_run: bool = False
+    confirm: str | None = None
+
+
+class WriteReleasePreviewOut(AlbumEditPreviewOut):
+    matched: int  # tracks that get their release track id too
+    unmatched: int  # tracks not on the Release: only the album id
+    notes: list[str]  # plain words: which tracks get which id
+
+
+@router.post("/albums/{album_id}/write-release", response_model=None)
+async def write_album_release(
+    album_id: int, body: WriteReleaseRequest, session: AsyncSession = Depends(get_session)
+) -> AlbumEditedOut | WriteReleasePreviewOut | JSONResponse:
+    """Write a hand-linked MusicBrainz Release's ids into the album's files: its Release id on
+    every track, each matched track's release track id. One album-wide edit (PID prompt, one
+    Undo entry); the link then comes from the tags. `dry_run` and `confirm` as in PATCH
+    /albums/{id}. 409 when the album has no hand link to a MusicBrainz Release."""
+    try:
+        write = await album_edits.write_release(session, album_id)
+    except album_edits.AlbumGoneError as exc:
+        raise HTTPException(status_code=404, detail=ALBUM_GONE) from exc
+    except album_edits.ReleaseNotWritable as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
+    except TracklistUnavailable as exc:
+        raise _unavailable(album_id, "musicbrainz", exc) from exc
+    try:
+        if body.dry_run:
+            preview = await library_edits.preview(write.edit)
+            return WriteReleasePreviewOut(
+                **_preview_out(preview).model_dump(),
+                moving=sum(f.new_path != f.path for f in preview.files),
+                matched=write.matched,
+                unmatched=write.unmatched,
+                notes=write.notes,
+            )
+        result = await library_edits.apply(write.edit, confirm=body.confirm)
+    except _EDIT_ERRORS as exc:
+        return _refused(exc)
+    return AlbumEditedOut(
+        entry_id=result.entry_id,
+        album_id=await album_edits.album_of(session, write.edit.files[0].track_id),
+    )

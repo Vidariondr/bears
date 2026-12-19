@@ -33,6 +33,11 @@ from bears.core.library import (
     set_hand_link,
     unlink,
 )
+from bears.core.library.download_requests import (
+    RequestState,
+    missing_request_states,
+    track_request_states,
+)
 from bears.core.library.models import LibraryEditFile
 from bears.core.library_edits import moves
 from bears.modules.library import release_search
@@ -220,10 +225,17 @@ def _search(q: str) -> ColumnElement:
     )
 
 
-async def _artist_albums(session: AsyncSession, name: str) -> tuple[set[str], int]:
-    """The album keys where `name` is the album artist or a track artist (a whole name, as
-    Navidrome splits it), and how many tracks credit it either way. SQL narrows to rows that
-    contain the name somewhere; the split rules decide."""
+def credits(track: LibraryTrack, name: str) -> bool:
+    """Whether the track credits `name` as its artist or album artist: a whole name, as
+    Navidrome splits it."""
+    return name in _names(track.artist, track.artists) or name in _names(
+        track.album_artist, track.album_artists
+    )
+
+
+async def credited_tracks(session: AsyncSession, name: str) -> list[LibraryTrack]:
+    """Every track crediting `name` as artist or album artist, by album. SQL narrows to rows
+    that contain the name somewhere; the split rules decide."""
     patterns = {_like(name), _like(json.dumps(name)[1:-1])}  # JSON lists escape non-ASCII
     columns = (
         LibraryTrack.artist,
@@ -231,18 +243,20 @@ async def _artist_albums(session: AsyncSession, name: str) -> tuple[set[str], in
         LibraryTrack.album_artist,
         LibraryTrack.album_artists,
     )
-    rows = await session.execute(
-        select(LibraryTrack.album_key, *columns).where(
-            or_(*(c.like(p, escape="\\") for c in columns for p in patterns))
-        )
+    rows = await session.scalars(
+        select(LibraryTrack)
+        .where(or_(*(c.like(p, escape="\\") for c in columns for p in patterns)))
+        .order_by(LibraryTrack.album_key, LibraryTrack.disc, LibraryTrack.track, LibraryTrack.path)
+        .execution_options(populate_existing=True)
     )
-    keys: set[str] = set()
-    tracks = 0
-    for key, artist, artists, album_artist, album_artists in rows:
-        if name in _names(artist, artists) or name in _names(album_artist, album_artists):
-            keys.add(key)
-            tracks += 1
-    return keys, tracks
+    return [track for track in rows if credits(track, name)]
+
+
+async def _artist_albums(session: AsyncSession, name: str) -> tuple[set[str], int]:
+    """The album keys where `name` is the album artist or a track artist, and how many tracks
+    credit it either way."""
+    tracks = await credited_tracks(session, name)
+    return {t.album_key for t in tracks}, len(tracks)
 
 
 async def list_albums(
@@ -315,6 +329,7 @@ class TrackRow:
     format: str
     folder: str  # relative to the music folder
     pending_move: bool  # waiting for Navidrome to rescan before it moves
+    download: RequestState | None  # its Redownload, while requested, waiting in import or failed
 
 
 @dataclass(frozen=True)
@@ -346,6 +361,7 @@ async def get_album(session: AsyncSession, album_id: int) -> AlbumDetail | None:
         )
     )
     folders = json.loads(album.scattered_folders) if album.scattered_folders else None
+    downloads = await track_request_states(session, [t.id for t in tracks])
     tracks = list(tracks)
     pending = set(
         await session.scalars(
@@ -375,6 +391,7 @@ async def get_album(session: AsyncSession, album_id: int) -> AlbumDetail | None:
                 format=t.format,
                 folder=_relative(str(Path(t.path).parent)),
                 pending_move=t.id in pending,
+                download=downloads.get(t.id),
             )
             for t in tracks
         ],
@@ -392,6 +409,8 @@ class ReleaseTrackRow:
     artist: str | None
     length: float | None
     track_id: int | None  # the album's track that is this one; None: a Missing track
+    release_track_id: str | None
+    download: RequestState | None  # a Missing track's Download request, while shown
 
 
 @dataclass(frozen=True)
@@ -425,10 +444,15 @@ async def _album_tracks(session: AsyncSession, key: str) -> list[LibraryTrack]:
 
 
 def _paired(
-    source: str, release_id: str, tracklist: Tracklist, tracks: list[LibraryTrack]
+    source: str,
+    release_id: str,
+    tracklist: Tracklist,
+    tracks: list[LibraryTrack],
+    requests: dict[str, RequestState] | None = None,  # Missing tracks' Download requests
 ) -> PairedRelease:
     result = match_tracks(tracks, tracklist.tracks)
     matched = {id(release): track.id for release, track in result.matches}
+    requests = requests or {}
     return PairedRelease(
         source=source,
         release_id=release_id,
@@ -445,6 +469,8 @@ def _paired(
                 artist=t.artist,
                 length=t.length,
                 track_id=matched.get(id(t)),
+                release_track_id=t.release_track_id,
+                download=None if id(t) in matched else requests.get(t.release_track_id),
             )
             for t in tracklist.tracks
         ],
@@ -468,7 +494,8 @@ async def album_release(
         return None
     tracklist = await load_tracklist(session, album.key, refresh=refresh)
     tracks = await _album_tracks(session, album.key)
-    paired = _paired(link.source, link.release_id, tracklist, tracks)
+    requests = await missing_request_states(session, album.key)
+    paired = _paired(link.source, link.release_id, tracklist, tracks, requests)
     return AlbumRelease(**vars(paired), origin=link.origin)
 
 

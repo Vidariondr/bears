@@ -3,11 +3,11 @@ import type { LibraryTrack, ReleaseTrack } from './api'
 import { trackCount, withMissingTracks } from './releaseRows'
 
 function track(id: number, disc: number | null, number: number | null): LibraryTrack {
-  return { id, disc, track: number, title: `T${id}`, artist: null, artist_names: [], length: 1, format: 'mp3', folder: '', pending_move: false }
+  return { id, disc, track: number, title: `T${id}`, artist: null, artist_names: [], length: 1, format: 'mp3', folder: '', pending_move: false, download: null }
 }
 
 function releaseTrack(disc: number, position: number, trackId: number | null): ReleaseTrack {
-  return { disc, position, title: `R${disc}-${position}`, artist: null, length: 1, track_id: trackId }
+  return { disc, position, title: `R${disc}-${position}`, artist: null, length: 1, track_id: trackId, release_track_id: null, download: null }
 }
 
 function shape(rows: ReturnType<typeof withMissingTracks>): string[] {

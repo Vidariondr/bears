@@ -36,7 +36,7 @@ from bears.core.covers import (
 )
 from bears.core.db import async_session
 from bears.core.files import atomic_move
-from bears.core.library import album_key, files_in_use, mark_in_use, register_file
+from bears.core.library import album_key, files_in_use, mark_in_use, register_files
 from bears.core.library.models import (
     LibraryEdit,
     LibraryEditFile,
@@ -638,13 +638,13 @@ async def _apply(plan: _Plan) -> EditResult:
             if edit.prune_folders:  # the folders the moves had made
                 made = {w.plan.new_path.parent for w in moved} | {m.dst.parent for m in edit.moves}
                 await asyncio.to_thread(_prune, made)
-            for w in written:
-                await register_file(w.plan.path, moved_from=w.plan.here)
+            await register_files([(w.plan.path, w.plan.here) for w in written])
             raise EditFailed(f"Couldn't change {failing}, so no file was changed.") from exc
 
-        for w in written:
-            now = w.plan.new_path if w in moved else w.plan.here
-            await register_file(now, moved_from=w.plan.path)
+        # Together, so a hand Release link follows an album renamed as a whole.
+        await register_files(
+            [(w.plan.new_path if w in moved else w.plan.here, w.plan.path) for w in written]
+        )
         removed: list[Path] = []
         if edit.prune_folders:
             left = {w.plan.path.parent for w in moved} | {m.src.parent for m in edit.moves}

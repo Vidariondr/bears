@@ -8,7 +8,7 @@ moves.
 
 **Category:** enhancement
 
-**Status:** ready-for-agent
+**Status:** resolved (implemented 2026-12-19)
 
 See spec: story 22. Decisions: ticket 04 points 3–4.
 

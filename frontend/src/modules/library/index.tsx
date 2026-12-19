@@ -3,6 +3,7 @@ import { BUTTON_PRIMARY, BUTTON_SECONDARY, INPUT } from '../../shared/controls'
 import { errorDetail } from '../../shared/errorDetail'
 import { CoverArt } from '../../shared/CoverArt'
 import { FloatingPlayer, type PreviewTrack } from '../../shared/FloatingPlayer'
+import { AlbumModal } from './AlbumModal'
 import { AlbumTracks, type ReleaseCounts } from './AlbumTracks'
 import {
   albumCoverUrl,
@@ -24,6 +25,7 @@ import { ArtistNames } from './ArtistNames'
 import { checkedForLink, proposalDetails } from './linkAll'
 import { LinkAllControl } from './LinkAllControl'
 import { RecentEdits } from './RecentEdits'
+import { RenameArtistModal } from './RenameArtistModal'
 import { RELEASE_SOURCE_NAMES, trackCount } from './releaseRows'
 import { ScanControl } from './ScanControl'
 import { readingProgress } from './scanText'
@@ -58,9 +60,16 @@ export default function LibraryPage() {
   const [reload, setReload] = useState(0)
   // The track open in the track modal.
   const [editing, setEditing] = useState<number | null>(null)
+  // The album open in Edit album.
+  const [editingAlbum, setEditingAlbum] = useState<{ id: number; name: string | null } | null>(null)
+  // The artist open in Rename artist.
+  const [renaming, setRenaming] = useState<string | null>(null)
   // Bumped when an edit, an Undo or a Pending move changed the library: the open album and
   // Recent edits load again.
   const [edits, setEdits] = useState(0)
+  // Bumped each time the first page has loaded again: the open album reloads only then, so an
+  // album an edit (or its Undo) gave a new id is closed rather than fetched under its old id.
+  const [listLoads, setListLoads] = useState(0)
   const request = useRef(0)
   // Reviewing Link all's proposals: the confident ones the user unchecked, the albums linked
   // here (they stay as "Linked · Unlink" until the page is left), and "Link checked" itself.
@@ -90,6 +99,7 @@ export default function LibraryPage() {
       .then((loaded) => {
         if (mine !== request.current) return
         setPage(loaded)
+        setListLoads((n) => n + 1)
         setError(null)
       })
       .catch((err) => {
@@ -311,10 +321,13 @@ export default function LibraryPage() {
               {plural(page.artist.albums, 'album')} · {plural(page.artist.tracks, 'track')}
             </span>
           )}
+          <button type="button" onClick={() => setRenaming(query.artist)} className={`${BUTTON_SECONDARY} ml-auto`}>
+            Rename artist…
+          </button>
           <button
             type="button"
             aria-label="Show every artist"
-            className="ml-auto text-muted hover:text-fg"
+            className="text-muted hover:text-fg"
             onClick={() => setQuery((prev) => ({ ...prev, artist: null }))}
           >
             ✕
@@ -467,12 +480,18 @@ export default function LibraryPage() {
                             playingId={preview?.id ?? null}
                             onPlay={setPreview}
                             onOpen={setEditing}
-                            reloadKey={edits}
+                            onEditAlbum={(id, name) => setEditingAlbum({ id, name })}
+                            onAlbumEdited={(done) => {
+                              // Written ids give the album a new id: keep it open under that one.
+                              if (done.album_id !== null) setExpanded(done.album_id)
+                              changed()
+                            }}
+                            reloadKey={listLoads}
                             onRelease={showReleaseCounts}
                             chooseOnOpen={choosing === album.id}
                             onCoverChanged={() => {
                               setCoverVersions((v) => ({ ...v, [album.id]: (v[album.id] ?? 0) + 1 }))
-                              setEdits((n) => n + 1)
+                              changed()
                             }}
                           />
                         </td>
@@ -504,6 +523,32 @@ export default function LibraryPage() {
           onSaved={changed}
           playingId={preview?.id ?? null}
           onPlay={setPreview}
+        />
+      )}
+      {editingAlbum !== null && (
+        <AlbumModal
+          key={editingAlbum.id}
+          albumId={editingAlbum.id}
+          name={editingAlbum.name}
+          onClose={() => setEditingAlbum(null)}
+          onSaved={(done) => {
+            // A renamed album has a new id: keep it open under that one.
+            if (done.album_id !== null && expanded === editingAlbum.id) setExpanded(done.album_id)
+            changed()
+          }}
+        />
+      )}
+      {renaming !== null && (
+        <RenameArtistModal
+          key={renaming}
+          name={renaming}
+          onClose={() => setRenaming(null)}
+          onRenamed={(newName) => {
+            // The strip follows the artist to its new name; albums that got a new id close.
+            setExpanded(null)
+            setQuery((prev) => (prev.artist === renaming ? { ...prev, artist: newName } : prev))
+            changed()
+          }}
         />
       )}
       {preview && <FloatingPlayer track={previewTrack(preview)} onClose={() => setPreview(null)} />}

@@ -65,6 +65,8 @@ export type LibraryTrack = {
   folder: string
   /** Waiting for Navidrome to rescan before it moves. */
   pending_move: boolean
+  /** Its Redownload, while requested, waiting in import or failed. */
+  download: DownloadState | null
 }
 
 /** What the floating preview player needs of a track. */
@@ -77,6 +79,19 @@ export type AlbumDetail = LibraryAlbum & {
   has_folder_cover: boolean
   release: ReleaseLink | null
   tracks: LibraryTrack[]
+  /** What the album offers; empty while nothing fulfils downloads (the downloader is off). */
+  actions: AlbumAction[]
+}
+
+/** 'find_download': Find download, Find all missing and their Retry; 'redownload': Retry of a
+ * track's failed Redownload. */
+export type AlbumAction = 'find_download' | 'redownload'
+
+/** A Download request's state on its row: requested, waiting in import, or failed (with Retry). */
+export type DownloadState = {
+  id: number
+  status: 'requested' | 'arrived' | 'failed'
+  error: string | null
 }
 
 export type ReleaseLink = {
@@ -94,6 +109,9 @@ export type ReleaseTrack = {
   length: number | null
   /** The album's track that is this one; null: a Missing track. */
   track_id: number | null
+  release_track_id: string | null
+  /** A Missing track's Download request, while requested, waiting in import or failed. */
+  download: DownloadState | null
 }
 
 /** A Release's tracklist paired with the album's tracks. */
@@ -315,6 +333,8 @@ export type TrackDetail = {
   length: number | null
   /** Where a Pending move takes the file (relative); null when none waits. */
   pending_move: string | null
+  /** 'redownload' while something fulfils downloads. */
+  actions: 'redownload'[]
 }
 
 export type EditPreview = {
@@ -431,4 +451,109 @@ export type ProposalLinked = Pick<LibraryAlbum, 'release_track_count' | 'missing
 /** "Link checked": each album linked to its confident Proposed Release. */
 export function linkProposals(albumIds: number[]): Promise<{ linked: ProposalLinked[] }> {
   return apiPost('/library/proposals/link', { album_ids: albumIds })
+}
+
+// --- Download requests --------------------------------------------------------------------------
+
+export type DownloadRequest = { id: number; status: DownloadState['status'] }
+
+/** Redownload the track (or get the request already on its way). */
+export function redownloadTrack(id: number): Promise<DownloadRequest> {
+  return apiPost<DownloadRequest>(`/library/tracks/${id}/redownload`)
+}
+
+/** Find download for these Missing tracks of the album; none named: every Missing track. */
+export function findDownload(albumId: number, releaseTrackIds?: string[]): Promise<DownloadRequest[]> {
+  return apiPost<DownloadRequest[]>(`/library/albums/${albumId}/missing/download`, {
+    release_track_ids: releaseTrackIds ?? null,
+  })
+}
+
+// --- Edit album -------------------------------------------------------------------------------
+
+export type AlbumTag = 'album' | 'album_artist' | 'album_artists' | 'year'
+
+/** One album-level field as the album's tracks have it; `mixed`: they differ. */
+export type AlbumField = { value: string | number | string[] | null; mixed: boolean }
+
+export type AlbumFields = Record<AlbumTag, AlbumField>
+
+export type AlbumTagChanges = Partial<Pick<TrackTags, AlbumTag>>
+
+export type AlbumEditPreview = EditPreview & {
+  /** How many of the album's files move. */
+  moving: number
+}
+
+export type AlbumEdited = {
+  entry_id: number
+  /** The album's id now: renaming an album gives it a new one. */
+  album_id: number | null
+}
+
+export async function getAlbumFields(albumId: number): Promise<AlbumFields> {
+  return (await apiGet<{ fields: AlbumFields }>(`/library/albums/${albumId}/tags`)).fields
+}
+
+export function previewAlbumEdit(albumId: number, tags: AlbumTagChanges): Promise<AlbumEditPreview> {
+  return apiPatch<AlbumEditPreview>(`/library/albums/${albumId}`, { tags, dry_run: true })
+}
+
+/** Saves on every track or none; a 409 (code `confirmation_needed` or `edit_refused`) says why
+ * it didn't. */
+export function saveAlbumEdit(albumId: number, tags: AlbumTagChanges, confirm: string | null): Promise<AlbumEdited> {
+  return apiPatch<AlbumEdited>(`/library/albums/${albumId}`, { tags, confirm })
+}
+
+// --- Rename artist ---------------------------------------------------------------------------
+
+export type RenameArtistPreview = {
+  /** Every changed string, old → new, by album. */
+  albums: {
+    album_id: number | null
+    album: string | null
+    album_artist: string | null
+    changes: { old: string; new: string }[]
+  }[]
+  /** The new name is already in the library: the two merge. */
+  merges_with: { name: string; albums: number } | null
+  new_album_ids: number
+  moving: number
+  move_waits: boolean
+  /** The prompt: the artist's star is lost, albums get new ids, tracks move. */
+  messages: string[]
+  /** Why Rename is disabled (a Pending move, clashes). */
+  blocked: string[]
+  clashes: { from: string; to: string }[]
+  confirm: string | null
+}
+
+export function previewRenameArtist(name: string, newName: string): Promise<RenameArtistPreview> {
+  return apiPost<RenameArtistPreview>('/library/artists/rename', { name, new_name: newName, dry_run: true })
+}
+
+/** Renames on every track or none: one Undo entry. */
+export function renameArtist(name: string, newName: string, confirm: string | null): Promise<{ entry_id: number }> {
+  return apiPost<{ entry_id: number }>('/library/artists/rename', { name, new_name: newName, confirm })
+}
+
+// --- Write Release to files -------------------------------------------------------------------
+
+export type WriteReleasePreview = AlbumEditPreview & {
+  /** Tracks that get their release track id too. */
+  matched: number
+  /** Tracks not on the Release: they get only the album id. */
+  unmatched: number
+  /** Plain words: which tracks get which id. */
+  notes: string[]
+}
+
+export function previewWriteRelease(albumId: number): Promise<WriteReleasePreview> {
+  return apiPost<WriteReleasePreview>(`/library/albums/${albumId}/write-release`, { dry_run: true })
+}
+
+/** Writes on every track or none; a 409 (code `confirmation_needed` or `edit_refused`) says why
+ * it didn't. */
+export function writeRelease(albumId: number, confirm: string | null): Promise<AlbumEdited> {
+  return apiPost<AlbumEdited>(`/library/albums/${albumId}/write-release`, { confirm })
 }
