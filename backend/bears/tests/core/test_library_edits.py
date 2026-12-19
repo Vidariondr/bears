@@ -23,9 +23,12 @@ from bears.core.library_edits import (
     list_history,
     moves,
     preview,
+    replace_track_audio,
     set_aside,
+    track_for_editing,
     undo,
 )
+from bears.core.library_edits import audio as audio_module
 from bears.core.library_edits import engine as engine_module
 from bears.core.models import Base
 from bears.core.tags import TrackTags, read_tags, write_tags
@@ -42,7 +45,7 @@ async def session_maker(monkeypatch, tmp_path):
     async with engine.begin() as conn:
         await conn.run_sync(Base.metadata.create_all)
     maker = async_sessionmaker(engine, expire_on_commit=False)
-    for module in (scan_module, engine_module, moves):
+    for module in (scan_module, engine_module, moves, audio_module):
         monkeypatch.setattr(module, "async_session", maker)
     yield maker
     await moves.stop()
@@ -426,6 +429,58 @@ async def test_undo_of_swapped_audio_is_refused_once_the_old_audio_was_purged(
 
     with pytest.raises(EditRefused, match="cleared out"):
         await undo(result.entry_id)
+
+
+# --- Audio replaced in place (the audio editor's contract) -----------------------------------
+
+
+async def test_replacing_a_tracks_audio_keeps_its_path_and_tags_and_undo_restores_it(
+    album, tone_file, tmp_path
+):
+    paths = await album(1, musicbrainz_releasetrackid="rt-1")
+    path = paths["Debaser"]
+    old_bytes, old_tags = path.read_bytes(), read_tags(path)
+    trimmed = tone_file("mp3", dest=tmp_path / "trimmer" / "trimmed.mp3")
+    track_id = await _track_id(path)
+
+    editing = await track_for_editing(track_id)
+    assert (editing.path, editing.editable, editing.reason) == (path, True, None)
+
+    result = await replace_track_audio(track_id, trimmed)
+
+    assert result.files[0].path == path
+    assert not trimmed.exists()
+    assert read_tags(path) == old_tags
+    assert path.read_bytes() != old_bytes
+    entry = (await list_history())[0]
+    assert (entry.label, entry.files[0].after_path) == ("Trim", path)
+
+    await undo(result.entry_id)
+
+    assert path.read_bytes() == old_bytes
+    assert await _track_id(path) == track_id
+
+
+async def test_a_track_with_a_pending_move_opens_read_only_and_cant_be_replaced(
+    album, navidrome, tone_file, tmp_path
+):
+    paths = await album(1, musicbrainz_releasetrackid="rt-1")
+    track_id = await _track_id(paths["Debaser"])
+    navidrome.scanning = True
+    await apply(Edit("Edit track", (_retitle(track_id, "Debaser (Live)"),)))
+
+    editing = await track_for_editing(track_id)
+    assert (editing.path, editing.editable) == (paths["Debaser"], False)
+    assert editing.reason == "Waiting for Navidrome to rescan"
+
+    trimmed = tone_file("mp3", dest=tmp_path / "trimmer" / "trimmed.mp3")
+    with pytest.raises(EditRefused, match="Waiting for Navidrome"):
+        await replace_track_audio(track_id, trimmed)
+    assert trimmed.exists()
+
+
+async def test_an_unknown_track_has_nothing_to_edit(music):
+    assert await track_for_editing(999) is None
 
 
 # --- History ----------------------------------------------------------------------------------

@@ -8,6 +8,21 @@ with any tag change (e.g. re-deriving duration-dependent tags).
 
 Router prefix: `/api/audio-editor`.
 
+## Editing a Library track
+
+The Library's track modal links to `/audio-editor?track=<library track id>` (only while this
+module is enabled; `GET /api/modules` says so). The editor asks
+`bears.core.library_edits.track_for_editing(track_id)` for the file: its path, and `editable`
+false with a `reason` ("Waiting for Navidrome to rescan") while the track has a Pending move, so
+the editor opens it read-only; None for an unknown id. To save, it writes the trimmed audio to a
+file of its own (same format, outside the music folder) and calls
+`replace_track_audio(track_id, new_file, label="Trim")`: a Library edit through the edit
+engine's audio replacement. The file takes the track's path, the track's tags are written onto
+it unchanged (so no PID check is needed), `new_file` is moved in, the old audio is set aside for
+7 days, the edit shows in Recent edits with Undo, and the track is re-registered afterwards. It
+raises `EditRefused` (e.g. during a Pending move) or `EditFailed` (nothing changed) like any
+edit.
+
 ## Running standalone
 
 ```

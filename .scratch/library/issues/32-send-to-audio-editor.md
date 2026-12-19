@@ -8,7 +8,7 @@ edit.
 
 **Category:** enhancement
 
-**Status:** ready-for-agent
+**Status:** resolved (implemented 2026-12-19)
 
 See spec: story 31. Decision: ticket 05 points 1–3, 10.
 

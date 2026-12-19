@@ -1,8 +1,10 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
+import { Link } from 'react-router'
 import { ApiError } from '../../shared/api'
 import { BUTTON_PRIMARY, BUTTON_SECONDARY, INPUT } from '../../shared/controls'
 import { DIALOG_CLASS, useBackdropClose } from '../../shared/dialog'
 import { errorDetail } from '../../shared/errorDetail'
+import { audioEditorLink, useEnabledModules } from '../../shared/modules'
 import {
   getTrack,
   previewTrackEdit,
@@ -66,6 +68,7 @@ export function TrackModal({ trackId, onClose, onSaved, playingId, onPlay }: Pro
   const invalid = form ? invalidFields(form) : []
   const readOnly = track?.pending_move != null
   const dirty = changedKeys.length > 0
+  const editorLink = audioEditorLink(trackId, useEnabledModules())
 
   // Live preview: where the file would move and what Navidrome makes of it, once typing pauses.
   const changesKey = JSON.stringify(changes)
@@ -263,6 +266,12 @@ export function TrackModal({ trackId, onClose, onSaved, playingId, onPlay }: Pro
               </div>
             ) : (
               <div className="flex flex-wrap justify-end gap-2">
+                {editorLink && (
+                  // The audio editor opens the track read-only while it has a Pending move.
+                  <Link to={editorLink} className={`${BUTTON_SECONDARY} mr-auto`}>
+                    Send to audio editor
+                  </Link>
+                )}
                 <button type="button" onClick={requestClose} className={BUTTON_SECONDARY}>
                   Cancel
                 </button>
