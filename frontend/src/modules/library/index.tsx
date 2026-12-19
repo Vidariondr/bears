@@ -36,6 +36,8 @@ export default function LibraryPage() {
   const [page, setPage] = useState<AlbumPage | null>(null)
   const [loadingMore, setLoadingMore] = useState(false)
   const [expanded, setExpanded] = useState<number | null>(null)
+  // Per album, bumped by Change cover so its image is fetched again.
+  const [coverVersions, setCoverVersions] = useState<Record<number, number>>({})
   const [error, setError] = useState<string | null>(null)
   const [scan, setScan] = useState<ScanState | null>(null)
   const [starting, setStarting] = useState(false)
@@ -251,7 +253,7 @@ export default function LibraryPage() {
                       className={`cursor-pointer border-b border-line align-top ${open ? 'bg-fg/5' : 'hover:bg-fg/5'}`}
                     >
                       <td className="p-2">
-                        <CoverArt url={albumCoverUrl(album.id)} size="sm" />
+                        <CoverArt url={albumCoverUrl(album.id, coverVersions[album.id])} size="sm" />
                       </td>
                       <td className="p-2">
                         <button
@@ -296,6 +298,9 @@ export default function LibraryPage() {
                             playingId={preview?.id ?? null}
                             onPlay={setPreview}
                             onRelease={showReleaseCounts}
+                            onCoverChanged={() =>
+                              setCoverVersions((v) => ({ ...v, [album.id]: (v[album.id] ?? 0) + 1 }))
+                            }
                           />
                         </td>
                       </tr>

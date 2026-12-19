@@ -1,6 +1,6 @@
 """Library smoke checks: the album table shows the seeded library, an album expands to its
-tracks, and search and the artist filter narrow the table. Read-only: nothing in the library
-changes.
+tracks, and search and the artist filter narrow the table; then Change cover on the coverless
+album, undone again, so the library ends as seeded.
 """
 
 from playwright.sync_api import Browser, expect
@@ -107,3 +107,34 @@ def check_preview_player(run: SmokeRun, browser: Browser) -> None:
                 pg,
             )
             pg.context.close()
+
+
+def check_change_cover(run: SmokeRun, browser: Browser) -> None:
+    with run.group("library change cover"):
+        pg = run.new_page(browser, 1440, 900, "light")
+        tags = scenario.COVERLESS_LIBRARY_TRACK.tags
+        pg.goto(f"{run.base_url}/library")
+        album = pg.get_by_role("button", name=tags.album)
+        row = pg.locator("tr").filter(has=album)
+        expect(row.get_by_role("img", name="No cover art")).to_be_visible()
+
+        run.step("pick a cover search result for the coverless album")
+        album.click()
+        pg.get_by_role("button", name="Change cover").click()
+        modal = pg.locator("dialog[aria-labelledby=change-cover-title]")
+        note = pg.get_by_role("status").filter(has_text="Cover change")
+        expect(modal).to_contain_text("embedded in every track")
+        expect(modal.get_by_role("searchbox", name="Cover search")).to_have_value(
+            f"{tags.artist} {tags.album}"
+        )
+        modal.get_by_role("button", name="Search covers").click()
+        modal.locator("button[data-cover-tile]").filter(has_text="From iTunes").click()
+        expect(modal).to_be_hidden()
+        expect(note).to_contain_text("Cover changed.")
+        expect(row.get_by_role("img", name="cover art")).to_be_visible()
+
+        run.step("Undo puts the album back to no cover")
+        note.get_by_role("button", name="Undo").click()
+        expect(note).to_contain_text("Cover change undone.")
+        expect(row.get_by_role("img", name="No cover art")).to_be_visible()
+        pg.context.close()

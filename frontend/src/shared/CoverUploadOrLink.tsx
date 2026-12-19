@@ -1,29 +1,28 @@
 import { useRef, useState, type DragEvent, type FormEvent } from 'react'
-import { chooseCover, MAX_COVER_MB, uploadChosenCover, type PendingImport } from './api'
-import { BUTTON_SECONDARY, INPUT } from './tagFields'
+import { BUTTON_SECONDARY, INPUT } from './controls'
+import { MAX_COVER_MB, type LinkPick } from './covers'
 
 type Props = {
-  trackId: string
   /** Which of this component's actions is running ('upload' | 'link'), if any. */
   busyKey: string | null
   disabled: boolean
-  /** Runs a pick through the modal: busy state, the error line, closing on success. */
-  run: (key: 'upload' | 'link', action: () => Promise<PendingImport>) => void
+  onUpload: (file: File) => void
+  onLink: (pick: LinkPick) => void
 }
 
 /**
- * The Change cover modal's own-image picks: an upload drop zone (or click to browse) and a box for
- * an image link. Either becomes the Chosen cover through the server's JPEG/PNG check and size
- * cap; a refusal shows in the modal's error line.
+ * A Change cover modal's own-image picks: an upload drop zone (or click to browse) and a box for
+ * an image link. The server checks either is a JPEG or PNG within the size cap; a refusal shows
+ * in the modal's error line.
  */
-export function CoverUploadOrLink({ trackId, busyKey, disabled, run }: Props) {
+export function CoverUploadOrLink({ busyKey, disabled, onUpload, onLink }: Props) {
   const inputRef = useRef<HTMLInputElement>(null)
   const [dragging, setDragging] = useState(false)
   const [link, setLink] = useState('')
 
   function upload(file: File | undefined) {
     if (!file || disabled) return
-    run('upload', () => uploadChosenCover(trackId, file))
+    onUpload(file)
   }
 
   function onDrop(event: DragEvent) {
@@ -36,7 +35,7 @@ export function CoverUploadOrLink({ trackId, busyKey, disabled, run }: Props) {
     event.preventDefault()
     const url = link.trim()
     if (!url || disabled) return
-    run('link', () => chooseCover(trackId, { kind: 'url', url, source: 'url' }))
+    onLink({ kind: 'url', url, source: 'url' })
   }
 
   return (

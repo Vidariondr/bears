@@ -1,14 +1,23 @@
 import { useEffect, useState } from 'react'
+import { ChangeCover } from '../../shared/ChangeCover'
+import { getCoverArtMode, type CoverArtMode, type LinkPick } from '../../shared/covers'
+import { errorDetail } from '../../shared/errorDetail'
 import { BUTTON_SECONDARY } from '../../shared/controls'
 import {
+  changeAlbumCover,
   getAlbum,
   getAlbumRelease,
   refreshAlbumRelease,
+  searchCovers,
+  undoEdit,
+  uploadAlbumCover,
   type AlbumDetail,
   type AlbumRelease,
+  type EditDone,
   type LibraryTrack,
 } from './api'
 import { ArtistNames } from './ArtistNames'
+import { coverChangeNote } from './coverNote'
 import { GatherPanel } from './GatherPanel'
 import { RELEASE_SOURCE_NAMES, withMissingTracks } from './releaseRows'
 import { trackLength } from './scanText'
@@ -19,9 +28,14 @@ type Props = {
   /** The track in the preview player, if any. */
   playingId: number | null
   onPlay: (track: LibraryTrack) => void
+  /** The album's cover changed (or a change was undone): the table reloads its image. */
+  onCoverChanged: () => void
   /** The Release's tracklist arrived: the table row can show `have/total`. */
   onRelease: (albumId: number, counts: { release_track_count: number; missing_count: number }) => void
 }
+
+/** The last Change cover on this album, offering its Undo until that's done. */
+type CoverEdit = { entryId: number; undone: boolean; error: string | null }
 
 type ReleaseState =
   | { state: 'none' }
@@ -31,11 +45,42 @@ type ReleaseState =
 
 /** An album row expanded in place: the Release line, the Scattered note (with Gather) and the
  * tracklist, with the Release's Missing tracks greyed in their place. */
-export function AlbumTracks({ albumId, onArtist, playingId, onPlay, onRelease }: Props) {
+export function AlbumTracks({ albumId, onArtist, playingId, onPlay, onRelease, onCoverChanged }: Props) {
   const [album, setAlbum] = useState<AlbumDetail | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [gathering, setGathering] = useState(false)
   const [version, setVersion] = useState(0)
+  const [mode, setMode] = useState<CoverArtMode>('embedded')
+  const [coverEdit, setCoverEdit] = useState<CoverEdit | null>(null)
+
+  useEffect(() => {
+    let live = true
+    getCoverArtMode()
+      .then((loaded) => {
+        if (live) setMode(loaded)
+      })
+      .catch(() => {}) // the note then describes the default mode
+    return () => {
+      live = false
+    }
+  }, [])
+
+  function coverChanged(done: EditDone) {
+    setCoverEdit({ entryId: done.entry_id, undone: false, error: null })
+    onCoverChanged()
+    setVersion((v) => v + 1)
+  }
+
+  async function undoCover(entryId: number) {
+    try {
+      await undoEdit(entryId)
+      setCoverEdit({ entryId, undone: true, error: null })
+      onCoverChanged()
+      setVersion((v) => v + 1)
+    } catch (err) {
+      setCoverEdit({ entryId, undone: false, error: errorDetail(err) })
+    }
+  }
   const [release, setRelease] = useState<ReleaseState>({ state: 'none' })
   const [attempt, setAttempt] = useState(0)
 
@@ -129,6 +174,27 @@ export function AlbumTracks({ albumId, onArtist, playingId, onPlay, onRelease }:
               Find Release
             </button>
           </>
+        )}
+      </div>
+      <div className="flex flex-wrap items-center gap-2 text-sm">
+        <ChangeCover<LinkPick>
+          note={coverChangeNote(mode, album.has_folder_cover, folders !== null)}
+          searchQuery={[album.album_artist, album.album].filter(Boolean).join(' ')}
+          search={searchCovers}
+          chosenUrl={null}
+          apply={async (pick) => coverChanged(await changeAlbumCover(album.id, pick))}
+          upload={async (file) => coverChanged(await uploadAlbumCover(album.id, file))}
+        />
+        {coverEdit && (
+          <span role="status" className="flex flex-wrap items-center gap-2 text-muted">
+            {coverEdit.undone ? 'Cover change undone.' : 'Cover changed.'}
+            {!coverEdit.undone && (
+              <button type="button" onClick={() => undoCover(coverEdit.entryId)} className={BUTTON_SECONDARY}>
+                Undo
+              </button>
+            )}
+            {coverEdit.error && <span className="text-danger">{coverEdit.error}</span>}
+          </span>
         )}
       </div>
       {folders && (
