@@ -13,15 +13,16 @@ export const TRACK_FIELDS: { key: EditableTag; label: string; wide?: boolean }[]
   { key: 'track', label: 'Track' },
   { key: 'disc', label: 'Disc' },
   { key: 'year', label: 'Year' },
+  { key: 'genre', label: 'Genre' },
   { key: 'musicbrainz_trackid', label: 'MusicBrainz Recording Id' },
   { key: 'musicbrainz_releasetrackid', label: 'MusicBrainz Release Track Id' },
   { key: 'musicbrainz_albumid', label: 'MusicBrainz Album Id' },
 ]
 
 const NUMBER_FIELDS: EditableTag[] = ['track', 'disc', 'year']
-const LIST_FIELDS: EditableTag[] = ['artists', 'album_artists']
+const LIST_FIELDS: EditableTag[] = ['artists', 'album_artists', 'genre']
 
-/** How Separate artists are typed in one input. */
+/** How Separate artists (and genres) are typed in one input. */
 export const NAME_SEPARATOR = '; '
 
 export function formFromTags(tags: TrackTags): TrackForm {

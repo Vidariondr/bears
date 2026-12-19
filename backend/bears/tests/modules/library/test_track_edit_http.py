@@ -229,3 +229,30 @@ async def test_editing_an_unknown_track_is_404(client, music):
     response = await client.patch("/api/library/tracks/999", json={"tags": {"title": "x"}})
 
     assert response.status_code == 404
+
+
+async def test_the_track_s_genres_show_and_can_be_edited(client, album):
+    ((track_id, path),) = (
+        await album("Debaser", musicbrainz_releasetrackid="rt-1", genre=("Rock", "Indie"))
+    ).values()
+
+    shown = (await client.get(f"/api/library/tracks/{track_id}")).json()
+    saved = await client.patch(
+        f"/api/library/tracks/{track_id}", json={"tags": {"genre": ["Alternative"]}}
+    )
+
+    assert shown["tags"]["genre"] == ["Rock", "Indie"]
+    assert saved.status_code == 200
+    assert read_tags(path).genre == ("Alternative",)
+
+
+async def test_another_edit_keeps_every_genre_of_the_file(client, album):
+    ((track_id, _),) = (
+        await album("Debaser", musicbrainz_releasetrackid="rt-1", genre=("Rock", "Indie"))
+    ).values()
+
+    saved = await client.patch(
+        f"/api/library/tracks/{track_id}", json={"tags": {"title": "Debaser (Live)"}}
+    )
+
+    assert saved.json()["tags"]["genre"] == ["Rock", "Indie"]

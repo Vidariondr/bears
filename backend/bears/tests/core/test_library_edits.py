@@ -2,16 +2,19 @@
 PID verdicts and their messages, all-or-nothing writes, Pending moves, Undo and the history."""
 
 import asyncio
+import json
 import os
 from pathlib import Path
 
 import httpx
 import pytest
+from sqlalchemy import select
 from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 
 from bears.core import library_edits
 from bears.core.library import register_file, scan_library
 from bears.core.library import scan as scan_module
+from bears.core.library.models import LibraryEditFile
 from bears.core.library_edits import (
     ConfirmationNeeded,
     Edit,
@@ -663,3 +666,23 @@ async def test_an_earlier_edit_can_still_be_undone_after_bears_own_later_edits(a
     await undo(first)
 
     assert (read_tags(path).title, read_tags(path).year) == ("Debaser", 1989)
+
+
+async def test_undo_of_an_edit_recorded_before_genres_were_kept_leaves_the_genre_alone(
+    album, session_maker
+):
+    paths = await album(1, musicbrainz_releasetrackid="rt-1", genre=("Rock",))
+    path = paths["Debaser"]
+    change = FileChange(await _track_id(path), TrackTags(title="Debaser (Live)"))
+    entry_id = (await apply(Edit("Edit track", (change,)))).entry_id
+    async with session_maker() as s:  # as an older Bears recorded it: no genre at all
+        (row,) = (await s.execute(select(LibraryEditFile))).scalars()
+        for name in ("before_tags", "after_tags"):
+            values = json.loads(getattr(row, name))
+            del values["genre"]
+            setattr(row, name, json.dumps(values))
+        await s.commit()
+
+    await undo(entry_id)
+
+    assert (read_tags(path).title, read_tags(path).genre) == ("Debaser", ("Rock",))

@@ -13,6 +13,7 @@ import asyncio
 import json
 import logging
 from contextlib import suppress
+from dataclasses import fields, replace
 from pathlib import Path
 
 import httpx
@@ -44,6 +45,18 @@ _waiting = False
 def tags_from_json(text: str) -> TrackTags:
     values = json.loads(text)
     return TrackTags(**{k: tuple(v) if isinstance(v, list) else v for k, v in values.items()})
+
+
+def unrecorded(text: str) -> set[str]:
+    """The TrackTags fields an edit-history record lacks: added to Bears after it was made."""
+    return {f.name for f in fields(TrackTags)} - set(json.loads(text))
+
+
+def matches_record(tags: TrackTags | None, text: str) -> bool:
+    """Whether a file's tags are the recorded ones, in the fields the record has."""
+    if tags is None:
+        return False
+    return replace(tags, **dict.fromkeys(unrecorded(text))) == tags_from_json(text)
 
 
 # --- Companions: the files that go where a track goes -------------------------------------------
@@ -189,9 +202,9 @@ async def _until_idle(client: NavidromeClient) -> None:
         await asyncio.sleep(POLL_SECONDS)
 
 
-def _still_as_written(path: Path, expected: TrackTags) -> bool:
+def _still_as_written(path: Path, recorded: str) -> bool:
     try:
-        return path.is_file() and read_tags(path) == expected
+        return path.is_file() and matches_record(read_tags(path), recorded)
     except (UnsupportedTagFormatError, OSError):
         return False
 
@@ -204,7 +217,7 @@ async def _move(ids: list[int]) -> None:
             if row is None or row.outcome != PENDING or row.move_to is None:
                 continue
             src, dst = Path(row.after_path), Path(row.move_to)
-            if not await asyncio.to_thread(_still_as_written, src, tags_from_json(row.after_tags)):
+            if not await asyncio.to_thread(_still_as_written, src, row.after_tags):
                 row.outcome, row.note = NOT_MOVED, CHANGED_OUTSIDE
             elif dst.exists():
                 row.outcome, row.note = NOT_MOVED, TARGET_TAKEN

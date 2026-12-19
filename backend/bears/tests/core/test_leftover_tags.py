@@ -4,6 +4,7 @@ ReplayGain and its pictures; every other tag it arrived with is a Leftover tag (
 Tags are planted and checked with raw mutagen, under the names other taggers and download sites
 use, so the tests don't trust Bears' own key mappings."""
 
+from dataclasses import replace
 from pathlib import Path
 
 import mutagen
@@ -39,6 +40,8 @@ BEARS_TAGS = TrackTags(
     artists=("Komiku",),
     album_artists=("Komiku",),
 )
+# What reads back once the Leftover tags are gone: Bears' own tags and the kept genre.
+AFTER_REMOVAL = replace(BEARS_TAGS, genre=(KEPT["genre"],))
 
 
 @pytest.fixture
@@ -59,7 +62,7 @@ def test_comments_urls_encoder_bpm_and_stray_artists_are_removed(download, ext):
     remove_leftover_tags(path)
 
     assert leftovers(path) == []
-    assert read_tags(path) == BEARS_TAGS  # something is still there to compare against
+    assert read_tags(path) == AFTER_REMOVAL  # something is still there to compare against
 
 
 @pytest.mark.parametrize("ext", FORMATS)
@@ -85,7 +88,7 @@ def test_bears_tags_genre_lyrics_and_composer_survive(download, ext):
 
     remove_leftover_tags(path)
 
-    assert read_tags(path) == BEARS_TAGS
+    assert read_tags(path) == AFTER_REMOVAL
     assert kept_extras(path) == KEPT
 
 
@@ -165,7 +168,7 @@ def test_an_mp3s_id3v1_tag_is_removed(download):
     remove_leftover_tags(path)
 
     assert not path.read_bytes()[-128:].startswith(b"TAG")
-    assert read_tags(path) == BEARS_TAGS
+    assert read_tags(path) == AFTER_REMOVAL
 
 
 def test_a_flacs_id3_tag_is_removed(download):
@@ -176,7 +179,7 @@ def test_a_flacs_id3_tag_is_removed(download):
     remove_leftover_tags(path)
 
     assert path.read_bytes().startswith(b"fLaC")
-    assert read_tags(path) == BEARS_TAGS
+    assert read_tags(path) == AFTER_REMOVAL
 
 
 def test_an_untagged_file_is_left_untagged(audio_file):

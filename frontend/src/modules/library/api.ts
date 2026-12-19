@@ -310,6 +310,7 @@ export type TrackTags = {
   track: number | null
   disc: number | null
   year: number | null
+  genre: string[] | null
   musicbrainz_trackid: string | null
   musicbrainz_releasetrackid: string | null
   musicbrainz_albumid: string | null

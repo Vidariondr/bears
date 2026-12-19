@@ -748,6 +748,7 @@ class TagChanges(BaseModel):
     track: int | None = None
     disc: int | None = None
     year: int | None = None
+    genre: list[str] | None = None
     musicbrainz_trackid: str | None = None
     musicbrainz_releasetrackid: str | None = None
     musicbrainz_albumid: str | None = None

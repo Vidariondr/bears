@@ -31,7 +31,8 @@ from bears.core.library.releases import Tracklist
 from bears.core.tags import TrackTags
 
 KINDS = ("confident", "ambiguous", "none")
-_TAG_FIELDS = [f.name for f in fields(TrackTags)]
+# Genre plays no part in matching a Release.
+_TAG_FIELDS = [f.name for f in fields(TrackTags) if f.name != "genre"]
 
 
 @dataclass(frozen=True)

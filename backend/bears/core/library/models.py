@@ -20,7 +20,7 @@ class LibraryTrack(Base):
     size: Mapped[int] = mapped_column(Integer)
     mtime_ns: Mapped[int] = mapped_column(Integer)
 
-    # Every TrackTags field; the two artist lists as JSON arrays (NULL: the file has none).
+    # Every TrackTags field; the artist lists and genres as JSON arrays (NULL: the file has none).
     title: Mapped[str | None] = mapped_column(String, nullable=True)
     artist: Mapped[str | None] = mapped_column(String, nullable=True)
     album: Mapped[str | None] = mapped_column(String, nullable=True)
@@ -33,6 +33,7 @@ class LibraryTrack(Base):
     musicbrainz_albumid: Mapped[str | None] = mapped_column(String, nullable=True)
     artists: Mapped[str | None] = mapped_column(Text, nullable=True)
     album_artists: Mapped[str | None] = mapped_column(Text, nullable=True)
+    genre: Mapped[str | None] = mapped_column(Text, nullable=True)  # JSON array, like the lists
     isrc: Mapped[str | None] = mapped_column(String, nullable=True)
 
     format: Mapped[str] = mapped_column(String)  # the extension, e.g. "flac"

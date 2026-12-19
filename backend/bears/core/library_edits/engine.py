@@ -821,7 +821,8 @@ async def _undo_edit(entry_id: int) -> Edit:
         if row.outcome == moves.PENDING:
             raise EditRefused(PENDING_MOVE)
         where = Path(row.after_path)
-        if await asyncio.to_thread(_read, where) != moves.tags_from_json(row.after_tags):
+        now = await asyncio.to_thread(_read, where)
+        if not moves.matches_record(now, row.after_tags):
             raise EditRefused(CHANGED_OUTSIDE.format(name=where.name))
         if not _as_bears_left_it(where, latest[row.track_id]):
             raise EditRefused(CHANGED_OUTSIDE.format(name=where.name))
@@ -831,6 +832,8 @@ async def _undo_edit(entry_id: int) -> Edit:
             if not audio.is_file():
                 raise EditRefused(AUDIO_PURGED)
         before = moves.tags_from_json(row.before_tags)
+        # A field the record predates stays as the file has it now.
+        before = replace(before, **{n: getattr(now, n) for n in moves.unrecorded(row.before_tags)})
         changes.append(
             FileChange(
                 track_id=row.track_id,

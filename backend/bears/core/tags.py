@@ -98,6 +98,8 @@ class TrackTags:
     # file's list alone; an empty tuple means no list, so writing it removes the file's.
     artists: tuple[str, ...] | None = None
     album_artists: tuple[str, ...] | None = None
+    # Every genre the file names (a multi-valued tag), like the lists above. In no PID.
+    genre: tuple[str, ...] | None = None
     # Read-only: read and stored (the Library matches Releases on it), never written by
     # `write_tags`, since no Candidate carries one.
     isrc: str | None = None
@@ -138,7 +140,7 @@ class TrackTags:
 
 
 _INT_FIELDS = {"track", "disc", "year"}
-_LIST_FIELDS = {"artists", "album_artists"}
+_LIST_FIELDS = {"artists", "album_artists", "genre"}
 
 # TrackTags field -> mutagen easy key.
 _EASY_KEYS = {
@@ -154,6 +156,7 @@ _EASY_KEYS = {
     "musicbrainz_albumid": "musicbrainz_albumid",
     "artists": "artists",
     "album_artists": "albumartists",
+    "genre": "genre",
 }
 # Read like _EASY_KEYS, never written.
 _READ_ONLY_EASY_KEYS = {"isrc": "isrc"}

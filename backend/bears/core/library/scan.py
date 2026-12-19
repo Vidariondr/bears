@@ -79,7 +79,7 @@ def files_in_use(paths: Iterable[Path]) -> Iterator[None]:
 # --- Reading one file -------------------------------------------------------------------------
 
 _TAG_FIELDS = [f.name for f in fields(TrackTags)]
-_LIST_FIELDS = {"artists", "album_artists"}
+_LIST_FIELDS = {"artists", "album_artists", "genre"}
 
 
 @dataclass(frozen=True)

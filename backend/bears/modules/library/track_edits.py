@@ -37,6 +37,7 @@ EDITABLE = (
     "track",
     "disc",
     "year",
+    "genre",
     "musicbrainz_trackid",
     "musicbrainz_releasetrackid",
     "musicbrainz_albumid",
@@ -85,7 +86,7 @@ async def get_track(session: AsyncSession, track_id: int) -> TrackDetail | None:
     tags: dict[str, Any] = {}
     for name in (*EDITABLE, "isrc"):
         value = getattr(row, name)
-        if name in ("artists", "album_artists") and value is not None:
+        if name in ("artists", "album_artists", "genre") and value is not None:
             value = json.loads(value)
         tags[name] = value
     move_to = (await pending_moves(session, [track_id])).get(track_id)

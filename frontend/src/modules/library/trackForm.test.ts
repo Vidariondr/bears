@@ -12,6 +12,7 @@ const TAGS: TrackTags = {
   track: 1,
   disc: null,
   year: 1989,
+  genre: ['Rock', 'Indie'],
   musicbrainz_trackid: null,
   musicbrainz_releasetrackid: 'rt-1',
   musicbrainz_albumid: null,
@@ -25,6 +26,11 @@ describe('formFromTags', () => {
     expect(form.album_artists).toBe('')
     expect(form.track).toBe('1')
     expect(form.disc).toBe('')
+  })
+
+  it('types the genres like Separate artists', () => {
+    expect(formFromTags(TAGS).genre).toBe('Rock; Indie')
+    expect(formChanges(TAGS, { ...formFromTags(TAGS), genre: 'Rock' })).toEqual({ genre: ['Rock'] })
   })
 })
 

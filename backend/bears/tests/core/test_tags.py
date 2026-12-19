@@ -305,3 +305,12 @@ def test_copied_kept_tags_carry_synced_lyrics_between_mp3s(audio_file, tmp_path)
 
     (synced,) = mutagen.File(dst).tags.getall("SYLT")
     assert synced.text == [("la", 0)]
+
+
+@pytest.mark.parametrize("ext", SUPPORTED)
+def test_genres_are_written_and_read_back_as_a_list(audio_file, ext):
+    path = audio_file(ext)
+
+    write_tags(path, TrackTags(genre=("Rock", "Indie")))
+
+    assert read_tags(path).genre == ("Rock", "Indie")
