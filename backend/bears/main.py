@@ -21,11 +21,13 @@ from bears.modules.downloader.router import router as downloader_router
 from bears.modules.importer.matcher import run_match_job
 from bears.modules.importer.router import router as importer_router
 from bears.modules.importer.watcher import ImportWatcher
+from bears.modules.library.link_all import register_link_all_job
 from bears.modules.library.router import router as library_router
 
 job_queue = JobQueue()
 job_queue.register("importer.match", run_match_job)
 register_scan_job(job_queue)
+register_link_all_job(job_queue)
 # The downloader (once built) registers the `download.request` handler; failures mark requests.
 register_download_requests(job_queue)
 import_watcher = ImportWatcher(job_queue)

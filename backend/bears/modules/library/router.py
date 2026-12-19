@@ -29,10 +29,12 @@ from bears.modules.library import (
     album_edits,
     covers,
     gather,
+    link_all,
     release_search,
     service,
     track_edits,
 )
+from bears.modules.library import rename_artist as renaming
 
 ALBUM_GONE = "This album is no longer in your library."
 
@@ -104,6 +106,21 @@ def _utc(moment: datetime | None) -> datetime | None:
 # --- The album table --------------------------------------------------------------------------
 
 
+class ProposalOut(BaseModel):
+    """What Link all proposes for an unlinked album."""
+
+    model_config = ConfigDict(from_attributes=True)
+
+    kind: str  # "confident": one Release; "ambiguous": choose by hand from its search results
+    source: str | None
+    release_id: str | None
+    url: str | None
+    title: str | None
+    date: str | None
+    editions: int | None  # the Release stands for this many identical editions
+    missing_count: int | None  # the Missing tracks linking it would add
+
+
 class AlbumOut(BaseModel):
     id: int
     album: str | None
@@ -117,6 +134,7 @@ class AlbumOut(BaseModel):
     # Against the cached tracklist; None while none is cached (show a plain count then).
     release_track_count: int | None
     missing_count: int | None
+    proposal: ProposalOut | None  # Link all's Proposed Release; None when linked or none
 
 
 class ArtistStripOut(BaseModel):
@@ -193,7 +211,7 @@ class AlbumReleaseOut(ReleasePreviewOut):
     origin: str  # "tags": named by the files' tags; "hand": picked in Bears
 
 
-Filter = Literal["missing", "scattered", "unlinked", "pending_move"]
+Filter = Literal["missing", "scattered", "unlinked", "pending_move", "proposed"]
 
 
 @router.get("/albums")
@@ -415,6 +433,107 @@ async def unlink_album_release(
     if not removed:
         raise HTTPException(status_code=404, detail="This album has no Release linked.")
     return Response(status_code=204)
+
+
+# --- Link all albums --------------------------------------------------------------------------
+
+
+class LinkAllRequest(BaseModel):
+    retry_skipped: bool = False  # also try albums an earlier run found nothing confident for
+
+
+class LinkAllStarted(BaseModel):
+    job_id: str
+    started: bool  # False: a run was already queued or running, and this is that one
+
+
+class LinkAllState(BaseModel):
+    running: bool
+    progress: ScanProgress | None  # albums done / total
+    proposed: int  # albums with a Proposed Release waiting for review
+    skipped: int  # albums tried without a confident result ("Retry skipped" tries them)
+
+
+@router.post("/link-all")
+async def start_link_all(body: LinkAllRequest, request: Request) -> LinkAllStarted:
+    """Start "Link all albums": propose a Release for every unlinked album it is confident
+    about. Nothing is linked until the user confirms (POST /proposals/link)."""
+    job_id, started = await link_all.start(
+        request.app.state.job_queue, retry_skipped=body.retry_skipped
+    )
+    return LinkAllStarted(job_id=job_id, started=started)
+
+
+@router.get("/link-all")
+async def get_link_all(
+    request: Request, session: AsyncSession = Depends(get_session)
+) -> LinkAllState:
+    state = await link_all.status(session, request.app.state.job_queue)
+    progress = state.progress
+    return LinkAllState(
+        **{**vars(state), "progress": ScanProgress(**vars(progress)) if progress else None}
+    )
+
+
+@router.post("/link-all/cancel", status_code=204)
+async def cancel_link_all(request: Request) -> Response:
+    """Stop Link all after the album it is on; what it proposed so far stays. 404: not
+    running."""
+    if not await link_all.cancel(request.app.state.job_queue):
+        raise HTTPException(status_code=404, detail="Link all albums isn't running.")
+    return Response(status_code=204)
+
+
+class AlbumProposalOut(BaseModel):
+    proposal: ProposalOut
+    preview: ReleasePreviewOut | None  # a confident one's Release next to the album's tracks
+    results: list[ReleaseResultOut]  # an ambiguous one's search results, best fit first
+
+
+@router.get("/albums/{album_id}/proposal")
+async def get_album_proposal(
+    album_id: int, session: AsyncSession = Depends(get_session)
+) -> AlbumProposalOut:
+    """What Link all proposes for the album, with the Release's tracklist next to its files
+    (stored with the proposal: no network). 404 when there is no proposal."""
+    found = await service.album_proposal(session, album_id)
+    if found is None:
+        raise HTTPException(status_code=404, detail="Nothing is proposed for this album.")
+    preview = found.preview
+    return AlbumProposalOut(
+        proposal=ProposalOut.model_validate(found.summary),
+        preview=ReleasePreviewOut(
+            **{**vars(preview), "tracks": [ReleaseTrackOut(**vars(t)) for t in preview.tracks]}
+        )
+        if preview
+        else None,
+        results=[ReleaseResultOut(**vars(r)) for r in found.results],
+    )
+
+
+class LinkProposalsRequest(BaseModel):
+    album_ids: list[int]
+
+
+class ProposalLinkedOut(BaseModel):
+    album_id: int
+    release_source: str
+    release_track_count: int | None
+    missing_count: int | None
+
+
+class LinkProposalsOut(BaseModel):
+    linked: list[ProposalLinkedOut]  # the albums now linked (others were gone or changed)
+
+
+@router.post("/proposals/link")
+async def link_proposals(
+    body: LinkProposalsRequest, session: AsyncSession = Depends(get_session)
+) -> LinkProposalsOut:
+    """ "Link checked": link each album to its confident Proposed Release (by hand, its
+    tracklist cached). Not an edit: no Undo, Unlink per album."""
+    linked = await service.link_proposals(session, body.album_ids)
+    return LinkProposalsOut(linked=[ProposalLinkedOut(**vars(x)) for x in linked])
 
 
 @router.get("/albums/{album_id}/cover")
@@ -977,4 +1096,148 @@ async def edit_album(
     return AlbumEditedOut(
         entry_id=result.entry_id,
         album_id=await album_edits.album_of(session, edit.files[0].track_id),
+    )
+
+
+# --- Rename artist: every whole-name credit of an artist, Library-wide ---------------------------
+
+
+class RenameArtistRequest(BaseModel):
+    name: str  # the artist as the Library credits it now
+    new_name: str
+    dry_run: bool = False  # only preview: nothing is written
+    confirm: str | None = None  # the preview's `confirm`, when there is one
+
+
+class CreditChangeOut(BaseModel):
+    old: str
+    new: str
+
+
+class AlbumCreditsOut(BaseModel):
+    album_id: int | None
+    album: str | None
+    album_artist: str | None
+    changes: list[CreditChangeOut]  # every distinct string changed on the album, old → new
+
+
+class MergeOut(BaseModel):
+    name: str
+    albums: int  # albums already crediting the new name
+
+
+class ClashOut(BaseModel):
+    from_: str = Field(serialization_alias="from")
+    to: str
+
+
+class RenameArtistPreviewOut(BaseModel):
+    albums: list[AlbumCreditsOut]
+    merges_with: MergeOut | None
+    new_album_ids: int  # albums whose Navidrome id changes; their star moves to it
+    moving: int  # tracks that move to another folder
+    move_waits: bool  # the moves wait for Navidrome to rescan (Pending moves)
+    messages: list[str]  # the prompt: the artist's star is lost, albums re-keyed, tracks moving
+    blocked: list[str]  # why Rename is disabled, in plain words
+    clashes: list[ClashOut]  # files already where tracks would go (never overwritten)
+    confirm: str | None
+
+
+class ArtistRenamedOut(BaseModel):
+    entry_id: int  # the edit history entry, for Undo
+
+
+@router.post("/artists/rename", response_model=None)
+async def rename_artist(
+    body: RenameArtistRequest, session: AsyncSession = Depends(get_session)
+) -> ArtistRenamedOut | RenameArtistPreviewOut | JSONResponse:
+    """Rename an artist across the Library, all or none: with `dry_run`, the preview (every
+    changed string by album, a merge onto an existing name, the prompt); otherwise rename,
+    which needs the preview's `confirm` back when it has one. 404 when no track credits the
+    name, 400 for no new name; other errors as for PATCH /tracks/{id}."""
+    try:
+        plan = await renaming.plan_rename(session, body.name, body.new_name)
+    except renaming.RenameRefused as exc:
+        status = 404 if str(exc) == renaming.NOTHING_CREDITED else 400
+        raise HTTPException(status_code=status, detail=str(exc)) from exc
+    except _EDIT_ERRORS as exc:
+        return _refused(exc)
+    if body.dry_run:
+        moving = [f for f in plan.preview.files if f.new_path != f.path]
+        return RenameArtistPreviewOut(
+            albums=[
+                AlbumCreditsOut(
+                    album_id=a.album_id,
+                    album=a.album,
+                    album_artist=a.album_artist,
+                    changes=[CreditChangeOut(old=c.old, new=c.new) for c in a.changes],
+                )
+                for a in plan.albums
+            ],
+            merges_with=MergeOut(**vars(plan.merges_with)) if plan.merges_with else None,
+            new_album_ids=plan.new_album_ids,
+            moving=plan.moving,
+            move_waits=any(f.move_waits for f in moving),
+            messages=plan.messages,
+            blocked=plan.preview.blocked,
+            clashes=[
+                ClashOut(from_=track_edits.relative(f.path), to=track_edits.relative(f.new_path))
+                for f in plan.preview.files
+                if f.clash
+            ],
+            confirm=plan.preview.confirm,
+        )
+    try:
+        result = await library_edits.apply(plan.edit, confirm=body.confirm)
+    except _EDIT_ERRORS as exc:
+        return _refused(exc)
+    return ArtistRenamedOut(entry_id=result.entry_id)
+
+
+# --- Write Release to files -------------------------------------------------------------------
+
+
+class WriteReleaseRequest(BaseModel):
+    dry_run: bool = False
+    confirm: str | None = None
+
+
+class WriteReleasePreviewOut(AlbumEditPreviewOut):
+    matched: int  # tracks that get their release track id too
+    unmatched: int  # tracks not on the Release: only the album id
+    notes: list[str]  # plain words: which tracks get which id
+
+
+@router.post("/albums/{album_id}/write-release", response_model=None)
+async def write_album_release(
+    album_id: int, body: WriteReleaseRequest, session: AsyncSession = Depends(get_session)
+) -> AlbumEditedOut | WriteReleasePreviewOut | JSONResponse:
+    """Write a hand-linked MusicBrainz Release's ids into the album's files: its Release id on
+    every track, each matched track's release track id. One album-wide edit (PID prompt, one
+    Undo entry); the link then comes from the tags. `dry_run` and `confirm` as in PATCH
+    /albums/{id}. 409 when the album has no hand link to a MusicBrainz Release."""
+    try:
+        write = await album_edits.write_release(session, album_id)
+    except album_edits.AlbumGoneError as exc:
+        raise HTTPException(status_code=404, detail=ALBUM_GONE) from exc
+    except album_edits.ReleaseNotWritable as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
+    except TracklistUnavailable as exc:
+        raise _unavailable(album_id, "musicbrainz", exc) from exc
+    try:
+        if body.dry_run:
+            preview = await library_edits.preview(write.edit)
+            return WriteReleasePreviewOut(
+                **_preview_out(preview).model_dump(),
+                moving=sum(f.new_path != f.path for f in preview.files),
+                matched=write.matched,
+                unmatched=write.unmatched,
+                notes=write.notes,
+            )
+        result = await library_edits.apply(write.edit, confirm=body.confirm)
+    except _EDIT_ERRORS as exc:
+        return _refused(exc)
+    return AlbumEditedOut(
+        entry_id=result.entry_id,
+        album_id=await album_edits.album_of(session, write.edit.files[0].track_id),
     )

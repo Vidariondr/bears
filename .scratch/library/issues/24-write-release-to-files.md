@@ -8,7 +8,7 @@ edit with the PID warning.
 
 **Category:** enhancement
 
-**Status:** ready-for-agent
+**Status:** resolved (implemented 2026-12-19)
 
 See spec: story 18. Decisions: ticket 02 point 2, ticket 03 point 5 ("writes ids only, never album
 name or year").

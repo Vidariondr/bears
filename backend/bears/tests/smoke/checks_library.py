@@ -1,7 +1,8 @@
 """Library smoke checks: the album table shows the seeded library, an album expands to its
 tracks, and search and the artist filter narrow the table; then a track edit in the track modal
-and Change cover on the coverless album, each undone again, and Find Release links an album and
-Unlink takes it back, so the library ends as seeded.
+and Change cover on the coverless album, each undone again, Find Release links an album and
+Unlink takes it back, and Link all albums proposes a Release that Link checked links and Unlink
+takes back, so the library ends as seeded.
 """
 
 import re
@@ -160,11 +161,71 @@ def check_find_release(run: SmokeRun, browser: Browser) -> None:
             expect(missing_row).to_be_visible()
             expect(release_line.get_by_role("button", name="Unlink")).to_be_visible()
 
+            if size == "desktop":
+                run.step(f"{size}: Write Release to files asks, then the tags carry the link")
+                release_line.get_by_role("button", name="Write Release to files").click()
+                write = pg.get_by_role("dialog", name="Write Release to files")
+                expect(write).to_contain_text("The album's star and rating move")
+                write.get_by_role("button", name="Write", exact=True).click()
+                expect(write).to_be_hidden()
+                expect(release_line).to_contain_text("from the files' tags")
+
+                run.step(f"{size}: its Undo makes the link a hand link again")
+                pg.get_by_text("Recent edits").click()
+                recent = pg.get_by_role("list", name="Recent edits")
+                expect(recent).to_contain_text(f"Write Release to “{album}”")
+                recent.get_by_role("button", name="Undo").first.click()
+                recent.get_by_role("button", name="Undo anyway").click()
+                expect(recent).to_contain_text("Undone")
+                expect(release_line).to_be_hidden()  # the album has a new id: it closed
+                pg.get_by_role("button", name=album, exact=True).click()
+                expect(release_line.get_by_role("button", name="Unlink")).to_be_visible()
+
             run.step(f"{size}: Unlink takes the link and its Missing track away")
             release_line.get_by_role("button", name="Unlink").click()
             expect(release_line).to_contain_text("No Release linked")
             expect(missing_row).to_be_hidden()
             pg.context.close()
+
+
+def check_link_all(run: SmokeRun, browser: Browser) -> None:
+    """Link all albums proposes the fake sources' Release for the coverless album (the others
+    don't fit it); the review shows it pre-checked with its tracklist, Link checked links it,
+    and the row's Unlink takes it back."""
+    with run.group("library link all"):
+        pg = run.new_page(browser, 1440, 900, "light")
+        album = scenario.COVERLESS_LIBRARY_TRACK.tags.album
+        title = pg.get_by_role("button", name=album, exact=True)
+        row = pg.locator("tr").filter(has=title)
+
+        run.step("Link all albums proposes a Release")
+        pg.goto(f"{run.base_url}/library")
+        pg.get_by_role("button", name="Link all albums").click()
+        chip = pg.get_by_role("button", name="Release proposed · 1")
+        expect(chip).to_be_visible(timeout=30_000)
+
+        run.step("the review lists it pre-checked, with the Missing track it adds")
+        chip.click()
+        checkbox = row.get_by_role("checkbox")
+        expect(checkbox).to_be_checked()
+        expect(row).to_contain_text("+1 Missing track")
+
+        run.step("expanding shows the Release next to the files")
+        title.click()
+        expect(
+            pg.get_by_role("region", name="Proposed Release next to your files")
+        ).to_contain_text(RELEASE_MISSING)
+        title.click()
+
+        run.step("Link checked links it; the row stays as Linked")
+        pg.get_by_role("button", name="Link checked · 1").click()
+        expect(row).to_contain_text("Linked")
+
+        run.step("Unlink takes it back")
+        row.get_by_role("button", name="Unlink").click()
+        expect(row.get_by_role("button", name="Unlink")).to_be_hidden()
+        expect(row).not_to_contain_text("Linked")
+        pg.context.close()
 
 
 def check_track_modal(run: SmokeRun, browser: Browser) -> None:
@@ -258,6 +319,38 @@ def check_edit_album(run: SmokeRun, browser: Browser) -> None:
         recent.get_by_role("button", name="Undo anyway").click()
         expect(recent).to_contain_text("Undone")
         expect(pg.get_by_role("button", name=tags.album, exact=True)).to_be_visible()
+        pg.context.close()
+
+
+def check_rename_artist(run: SmokeRun, browser: Browser) -> None:
+    with run.group("library rename artist"):
+        pg = run.new_page(browser, 1440, 900, "light")
+        artist = scenario.COVERLESS_LIBRARY_TRACK.tags.artist
+        renamed = f"{artist} Band"
+
+        run.step("Rename artist on the artist strip previews every changed credit")
+        pg.goto(f"{run.base_url}/library")
+        pg.get_by_role("button", name=artist, exact=True).first.click()
+        strip = pg.get_by_label("Artist", exact=True)
+        strip.get_by_role("button", name="Rename artist…").click()
+        modal = pg.get_by_role("dialog", name=f"Rename artist “{artist}”")
+        modal.get_by_label("New name").fill(renamed)
+        expect(modal).to_contain_text(f"{artist} → {renamed}")
+
+        run.step("Rename asks once, then the strip shows the new name")
+        modal.get_by_role("button", name="Rename", exact=True).click()
+        expect(modal).to_contain_text("its star there is lost")
+        modal.get_by_role("button", name="Rename anyway").click()
+        expect(modal).to_be_hidden()
+        expect(strip).to_contain_text(renamed)
+
+        run.step("Undo from Recent edits puts the name back")
+        pg.get_by_text("Recent edits").click()
+        recent = pg.get_by_role("list", name="Recent edits")
+        expect(recent).to_contain_text(f"Rename artist “{artist}” to “{renamed}”")
+        recent.get_by_role("button", name="Undo").first.click()
+        # The track artist names this album: no Navidrome id changes, so no prompt.
+        expect(recent).to_contain_text("Undone")
         pg.context.close()
 
 

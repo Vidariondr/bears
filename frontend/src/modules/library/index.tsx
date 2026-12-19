@@ -1,5 +1,6 @@
 import { Fragment, useCallback, useEffect, useRef, useState } from 'react'
-import { BUTTON_SECONDARY, INPUT } from '../../shared/controls'
+import { BUTTON_PRIMARY, BUTTON_SECONDARY, INPUT } from '../../shared/controls'
+import { errorDetail } from '../../shared/errorDetail'
 import { CoverArt } from '../../shared/CoverArt'
 import { FloatingPlayer, type PreviewTrack } from '../../shared/FloatingPlayer'
 import { AlbumModal } from './AlbumModal'
@@ -8,16 +9,23 @@ import {
   albumCoverUrl,
   trackAudioUrl,
   getScan,
+  linkProposals,
   listAlbums,
   startScan,
+  unlinkRelease,
   type AlbumFilter,
   type AlbumPage,
   type AlbumQuery,
+  type LibraryAlbum,
   type PlayableTrack,
+  type Proposal,
   type ScanState,
 } from './api'
 import { ArtistNames } from './ArtistNames'
+import { checkedForLink, proposalDetails } from './linkAll'
+import { LinkAllControl } from './LinkAllControl'
 import { RecentEdits } from './RecentEdits'
+import { RenameArtistModal } from './RenameArtistModal'
 import { RELEASE_SOURCE_NAMES, trackCount } from './releaseRows'
 import { ScanControl } from './ScanControl'
 import { readingProgress } from './scanText'
@@ -32,6 +40,7 @@ const FILTERS: { key: AlbumFilter; label: string }[] = [
   { key: 'scattered', label: 'Scattered' },
   { key: 'unlinked', label: 'No Release linked' },
   { key: 'pending_move', label: 'Pending moves' },
+  { key: 'proposed', label: 'Release proposed' },
 ]
 
 export default function LibraryPage() {
@@ -53,6 +62,8 @@ export default function LibraryPage() {
   const [editing, setEditing] = useState<number | null>(null)
   // The album open in Edit album.
   const [editingAlbum, setEditingAlbum] = useState<{ id: number; name: string | null } | null>(null)
+  // The artist open in Rename artist.
+  const [renaming, setRenaming] = useState<string | null>(null)
   // Bumped when an edit, an Undo or a Pending move changed the library: the open album and
   // Recent edits load again.
   const [edits, setEdits] = useState(0)
@@ -60,6 +71,16 @@ export default function LibraryPage() {
   // album an edit (or its Undo) gave a new id is closed rather than fetched under its old id.
   const [listLoads, setListLoads] = useState(0)
   const request = useRef(0)
+  // Reviewing Link all's proposals: the confident ones the user unchecked, the albums linked
+  // here (they stay as "Linked · Unlink" until the page is left), and "Link checked" itself.
+  const [unchecked, setUnchecked] = useState<Set<number>>(new Set())
+  const [confirmed, setConfirmed] = useState<Map<number, LibraryAlbum>>(new Map())
+  const [linkingChecked, setLinkingChecked] = useState(false)
+  const [linkError, setLinkError] = useState<string | null>(null)
+  // The ambiguous album whose "Choose…" opens Link Release as its row expands.
+  const [choosing, setChoosing] = useState<number | null>(null)
+
+  const reloadList = useCallback(() => setReload((n) => n + 1), [])
 
   const changed = useCallback(() => {
     setEdits((n) => n + 1)
@@ -142,12 +163,71 @@ export default function LibraryPage() {
   // source and `have/total` at once.
   const showReleaseCounts = useCallback(
     (albumId: number, counts: ReleaseCounts) => {
-      setPage((prev) =>
-        prev ? { ...prev, albums: prev.albums.map((a) => (a.id === albumId ? { ...a, ...counts } : a)) } : prev,
-      )
+      const update = (a: LibraryAlbum): LibraryAlbum => ({ ...a, ...counts, proposal: counts.release_source ? null : a.proposal })
+      setPage((prev) => {
+        if (!prev) return prev
+        const row = prev.albums.find((a) => a.id === albumId)
+        // Linked from its proposal (Choose…): it stays in the review as "Linked".
+        if (row?.proposal && counts.release_source) {
+          setConfirmed((c) => new Map(c).set(albumId, update(row)))
+        }
+        return { ...prev, albums: prev.albums.map((a) => (a.id === albumId ? update(a) : a)) }
+      })
+      setConfirmed((c) => (c.has(albumId) ? new Map(c).set(albumId, update(c.get(albumId)!)) : c))
     },
     [],
   )
+
+  async function linkChecked(ids: number[]) {
+    setLinkingChecked(true)
+    setLinkError(null)
+    try {
+      const { linked } = await linkProposals(ids)
+      const byId = new Map(linked.map((l) => [l.album_id, l]))
+      const update = (a: LibraryAlbum): LibraryAlbum => {
+        const l = byId.get(a.id)
+        return l
+          ? {
+              ...a,
+              release_source: l.release_source,
+              release_track_count: l.release_track_count,
+              missing_count: l.missing_count,
+              proposal: null,
+            }
+          : a
+      }
+      setConfirmed((c) => {
+        const next = new Map(c)
+        for (const a of page?.albums ?? []) if (byId.has(a.id)) next.set(a.id, update(a))
+        return next
+      })
+      setPage((prev) => (prev ? { ...prev, albums: prev.albums.map(update) } : prev))
+      setEdits((n) => n + 1) // an open album shows its link
+      if (linked.length < ids.length) setLinkError('Some albums changed since they were proposed: they were left out.')
+    } catch (err) {
+      setLinkError(errorDetail(err))
+    } finally {
+      setLinkingChecked(false)
+    }
+  }
+
+  async function unlinkConfirmed(albumId: number) {
+    try {
+      await unlinkRelease(albumId)
+      const unlinked = { release_source: null, release_track_count: null, missing_count: null }
+      setConfirmed((c) => {
+        const next = new Map(c)
+        next.delete(albumId)
+        return next
+      })
+      setPage((prev) =>
+        prev ? { ...prev, albums: prev.albums.map((a) => (a.id === albumId ? { ...a, ...unlinked } : a)) } : prev,
+      )
+      setEdits((n) => n + 1)
+    } catch (err) {
+      setLinkError(errorDetail(err))
+    }
+  }
 
   function filterByArtist(name: string) {
     setExpanded(null)
@@ -163,12 +243,37 @@ export default function LibraryPage() {
 
   const firstScanRunning = scan != null && !scan.first_scan_done && scan.running
   const narrowed = query.q !== '' || query.artist !== null || query.filters.length > 0
+  const reviewing = query.filters.includes('proposed')
+  // In the review, albums linked here stay listed (first) even once the list no longer has them.
+  const shown = page
+    ? reviewing
+      ? [...[...confirmed.values()].filter((c) => !page.albums.some((a) => a.id === c.id)), ...page.albums]
+      : page.albums
+    : []
+  const checked = checkedForLink(shown, unchecked)
+
+  function toggleAlbum(albumId: number, open: boolean) {
+    setChoosing(null)
+    setExpanded(open ? null : albumId)
+  }
+
+  function toggleChecked(albumId: number) {
+    setUnchecked((prev) => {
+      const next = new Set(prev)
+      if (next.has(albumId)) next.delete(albumId)
+      else next.add(albumId)
+      return next
+    })
+  }
 
   return (
     <section className={`space-y-4 ${preview ? 'pb-36 md:pb-28' : ''}`}>
       <div className="flex flex-wrap items-start justify-between gap-2">
         <h1 className="text-2xl font-bold text-fg">Library</h1>
-        <ScanControl scan={scan} starting={starting} onRescan={rescan} />
+        <div className="flex flex-wrap items-start justify-end gap-x-4 gap-y-2">
+          <LinkAllControl onProposed={reloadList} />
+          <ScanControl scan={scan} starting={starting} onRescan={rescan} />
+        </div>
       </div>
 
       {firstScanRunning && scan.progress && (
@@ -216,10 +321,13 @@ export default function LibraryPage() {
               {plural(page.artist.albums, 'album')} · {plural(page.artist.tracks, 'track')}
             </span>
           )}
+          <button type="button" onClick={() => setRenaming(query.artist)} className={`${BUTTON_SECONDARY} ml-auto`}>
+            Rename artist…
+          </button>
           <button
             type="button"
             aria-label="Show every artist"
-            className="ml-auto text-muted hover:text-fg"
+            className="text-muted hover:text-fg"
             onClick={() => setQuery((prev) => ({ ...prev, artist: null }))}
           >
             ✕
@@ -229,9 +337,27 @@ export default function LibraryPage() {
 
       {error && <p className="text-sm text-danger">{error}</p>}
 
+      {reviewing && page && (
+        <div
+          aria-label="Review proposed Releases"
+          className="flex flex-wrap items-center gap-x-3 gap-y-1 rounded border border-line bg-raised px-3 py-2 text-sm"
+        >
+          <button
+            type="button"
+            disabled={linkingChecked || checked.length === 0}
+            onClick={() => linkChecked(checked)}
+            className={BUTTON_PRIMARY}
+          >
+            {linkingChecked ? 'Linking…' : `Link checked · ${checked.length.toLocaleString('en-US')}`}
+          </button>
+          <span className="text-xs text-muted">Only Bears keeps these links: no file changes. Unlink any time.</span>
+          {linkError && <span className="text-xs text-danger">{linkError}</span>}
+        </div>
+      )}
+
       {page === null ? (
         !error && <p className="text-muted">Loading…</p>
-      ) : page.albums.length === 0 ? (
+      ) : shown.length === 0 ? (
         narrowed ? (
           <p className="text-muted">No albums match.</p>
         ) : (
@@ -261,7 +387,7 @@ export default function LibraryPage() {
               </tr>
             </thead>
             <tbody>
-              {page.albums.map((album) => {
+              {shown.map((album) => {
                 const open = expanded === album.id
                 const count = trackCount(album)
                 const artist = (
@@ -270,7 +396,7 @@ export default function LibraryPage() {
                 return (
                   <Fragment key={album.id}>
                     <tr
-                      onClick={() => setExpanded(open ? null : album.id)}
+                      onClick={() => toggleAlbum(album.id, open)}
                       className={`cursor-pointer border-b border-line align-top ${open ? 'bg-fg/5' : 'hover:bg-fg/5'}`}
                     >
                       <td className="p-2">
@@ -282,7 +408,7 @@ export default function LibraryPage() {
                           aria-expanded={open}
                           onClick={(e) => {
                             e.stopPropagation()
-                            setExpanded(open ? null : album.id)
+                            toggleAlbum(album.id, open)
                           }}
                           className="text-left font-semibold break-words"
                         >
@@ -301,6 +427,32 @@ export default function LibraryPage() {
                           <span className="mt-1 inline-block md:hidden">
                             <PendingMoveBadge />
                           </span>
+                        )}
+                        {confirmed.has(album.id) ? (
+                          <span className="mt-1 block text-xs" onClick={(e) => e.stopPropagation()}>
+                            <span className="text-success">Linked</span>
+                            {' · '}
+                            <button
+                              type="button"
+                              onClick={() => unlinkConfirmed(album.id)}
+                              className="text-muted underline-offset-2 hover:text-fg hover:underline"
+                            >
+                              Unlink
+                            </button>
+                          </span>
+                        ) : (
+                          album.proposal && (
+                            <ProposalLine
+                              proposal={album.proposal}
+                              checkable={reviewing}
+                              checked={!unchecked.has(album.id)}
+                              onToggle={() => toggleChecked(album.id)}
+                              onChoose={() => {
+                                setChoosing(album.id)
+                                setExpanded(album.id)
+                              }}
+                            />
+                          )
                         )}
                       </td>
                       <td className="hidden p-2 break-words md:table-cell">{artist}</td>
@@ -322,14 +474,21 @@ export default function LibraryPage() {
                       <tr className="border-b border-line">
                         <td colSpan={7} className="bg-surface p-3 md:pl-16">
                           <AlbumTracks
+                            key={choosing === album.id ? 'choosing' : 'open'}
                             albumId={album.id}
                             onArtist={filterByArtist}
                             playingId={preview?.id ?? null}
                             onPlay={setPreview}
                             onOpen={setEditing}
                             onEditAlbum={(id, name) => setEditingAlbum({ id, name })}
+                            onAlbumEdited={(done) => {
+                              // Written ids give the album a new id: keep it open under that one.
+                              if (done.album_id !== null) setExpanded(done.album_id)
+                              changed()
+                            }}
                             reloadKey={listLoads}
                             onRelease={showReleaseCounts}
+                            chooseOnOpen={choosing === album.id}
                             onCoverChanged={() => {
                               setCoverVersions((v) => ({ ...v, [album.id]: (v[album.id] ?? 0) + 1 }))
                               changed()
@@ -379,6 +538,19 @@ export default function LibraryPage() {
           }}
         />
       )}
+      {renaming !== null && (
+        <RenameArtistModal
+          key={renaming}
+          name={renaming}
+          onClose={() => setRenaming(null)}
+          onRenamed={(newName) => {
+            // The strip follows the artist to its new name; albums that got a new id close.
+            setExpanded(null)
+            setQuery((prev) => (prev.artist === renaming ? { ...prev, artist: newName } : prev))
+            changed()
+          }}
+        />
+      )}
       {preview && <FloatingPlayer track={previewTrack(preview)} onClose={() => setPreview(null)} />}
     </section>
   )
@@ -392,6 +564,47 @@ function previewTrack(track: PlayableTrack): PreviewTrack {
     title: track.title,
     artist: track.artist,
   }
+}
+
+/** Under an album's title: what Link all proposes for it. In the review, a confident one has its
+ * checkbox (checked unless the user unchecked it) and an ambiguous one "Choose…". */
+function ProposalLine({
+  proposal,
+  checkable,
+  checked,
+  onToggle,
+  onChoose,
+}: {
+  proposal: Proposal
+  checkable: boolean
+  checked: boolean
+  onToggle: () => void
+  onChoose: () => void
+}) {
+  if (proposal.kind === 'ambiguous') {
+    return (
+      <span className="mt-1 flex flex-wrap items-center gap-2 text-xs text-muted" onClick={(e) => e.stopPropagation()}>
+        Several Releases fit
+        <button type="button" onClick={onChoose} className={BUTTON_SECONDARY}>
+          Choose…
+        </button>
+      </span>
+    )
+  }
+  const text = (
+    <>
+      <span className="text-muted">Proposed: </span>
+      <span className="break-words">{proposal.title ?? 'Untitled Release'}</span>
+      <span className="block text-muted">{proposalDetails(proposal).join(' · ')}</span>
+    </>
+  )
+  if (!checkable) return <span className="mt-1 block text-xs">{text}</span>
+  return (
+    <label className="mt-1 flex cursor-pointer items-start gap-2 text-xs" onClick={(e) => e.stopPropagation()}>
+      <input type="checkbox" checked={checked} onChange={onToggle} className="mt-0.5 accent-accent" />
+      <span className="min-w-0">{text}</span>
+    </label>
+  )
 }
 
 function ScatteredBadge() {

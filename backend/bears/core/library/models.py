@@ -164,6 +164,32 @@ class LibraryScanState(Base):
     first_scan_done: Mapped[bool] = mapped_column(Boolean, default=False)
 
 
+class LibraryProposedRelease(Base):
+    """What "Link all albums" found for an unlinked album (Proposed Release): a confident
+    Release for the user to confirm, an ambiguous choice (with the search results, for hand
+    linking), or nothing ("none": tried, skipped by the next run unless retried). Dropped when
+    the album's tracks change (`fingerprint`), when the album goes, or when it is linked."""
+
+    __tablename__ = "library_proposed_releases"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    album_key: Mapped[str] = mapped_column(String, unique=True)
+    kind: Mapped[str] = mapped_column(String)  # "confident" | "ambiguous" | "none"
+    # The album's tracks when proposed (`proposals.fingerprint`): it is stale once they differ.
+    fingerprint: Mapped[str] = mapped_column(String)
+    tried_at: Mapped[datetime] = mapped_column(DateTime)
+    # A confident proposal's Release, its tracklist (JSON, as `LibraryReleaseTracklist`) and
+    # how many identical editions it stands for; NULL otherwise.
+    source: Mapped[str | None] = mapped_column(String, nullable=True)
+    release_id: Mapped[str | None] = mapped_column(String, nullable=True)
+    tracklist: Mapped[str | None] = mapped_column(Text, nullable=True)
+    editions: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    # The Missing tracks linking it would add.
+    missing_count: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    # JSON array of the search results an ambiguous album is chosen from; NULL otherwise.
+    results: Mapped[str | None] = mapped_column(Text, nullable=True)
+
+
 class DownloadRequest(Base):
     """A Download request (`bears.core.library.download_requests`): the Library asking for one
     track to be downloaded, a Redownload of a Library track (`track_id`) or a Missing track of a

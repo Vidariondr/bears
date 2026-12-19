@@ -17,11 +17,27 @@ export type LibraryAlbum = {
   /** Against the cached tracklist; both null while none is cached (show the plain count). */
   release_track_count: number | null
   missing_count: number | null
+  /** What Link all albums proposes for it; null when linked or nothing is proposed. */
+  proposal: Proposal | null
+}
+
+/** A Proposed Release: "confident" (one Release to confirm) or "ambiguous" (choose by hand). */
+export type Proposal = {
+  kind: 'confident' | 'ambiguous'
+  source: ReleaseSource | null
+  release_id: string | null
+  url: string | null
+  title: string | null
+  date: string | null
+  /** The Release stands for this many identical editions. */
+  editions: number | null
+  /** The Missing tracks linking it would add. */
+  missing_count: number | null
 }
 
 export type ReleaseSource = 'musicbrainz' | 'deezer'
 
-export type AlbumFilter = 'missing' | 'scattered' | 'unlinked' | 'pending_move'
+export type AlbumFilter = 'missing' | 'scattered' | 'unlinked' | 'pending_move' | 'proposed'
 
 export type ArtistStrip = { name: string; albums: number; tracks: number }
 
@@ -393,6 +409,50 @@ export function undoEdit(id: number, confirm: string | null = null): Promise<{ e
   return apiPost(`/library/edits/${id}/undo`, { confirm })
 }
 
+export type LinkAllState = {
+  running: boolean
+  /** Albums done / total. */
+  progress: { done: number; total: number | null; text: string } | null
+  /** Albums with a Proposed Release waiting for review. */
+  proposed: number
+  /** Albums tried without a confident result: "Retry skipped" tries them again. */
+  skipped: number
+}
+
+export function getLinkAll(): Promise<LinkAllState> {
+  return apiGet<LinkAllState>('/library/link-all')
+}
+
+export function startLinkAll(retrySkipped: boolean): Promise<{ job_id: string; started: boolean }> {
+  return apiPost('/library/link-all', { retry_skipped: retrySkipped })
+}
+
+export function cancelLinkAll(): Promise<void> {
+  return apiPost('/library/link-all/cancel')
+}
+
+export type AlbumProposal = {
+  proposal: Proposal
+  /** A confident one's Release next to the album's tracks. */
+  preview: ReleasePreview | null
+  /** An ambiguous one's search results, best fit first. */
+  results: ReleaseResult[]
+}
+
+export function getAlbumProposal(id: number): Promise<AlbumProposal> {
+  return apiGet<AlbumProposal>(`/library/albums/${id}/proposal`)
+}
+
+export type ProposalLinked = Pick<LibraryAlbum, 'release_track_count' | 'missing_count'> & {
+  album_id: number
+  release_source: ReleaseSource
+}
+
+/** "Link checked": each album linked to its confident Proposed Release. */
+export function linkProposals(albumIds: number[]): Promise<{ linked: ProposalLinked[] }> {
+  return apiPost('/library/proposals/link', { album_ids: albumIds })
+}
+
 // --- Download requests --------------------------------------------------------------------------
 
 export type DownloadRequest = { id: number; status: DownloadState['status'] }
@@ -443,4 +503,57 @@ export function previewAlbumEdit(albumId: number, tags: AlbumTagChanges): Promis
  * it didn't. */
 export function saveAlbumEdit(albumId: number, tags: AlbumTagChanges, confirm: string | null): Promise<AlbumEdited> {
   return apiPatch<AlbumEdited>(`/library/albums/${albumId}`, { tags, confirm })
+}
+
+// --- Rename artist ---------------------------------------------------------------------------
+
+export type RenameArtistPreview = {
+  /** Every changed string, old → new, by album. */
+  albums: {
+    album_id: number | null
+    album: string | null
+    album_artist: string | null
+    changes: { old: string; new: string }[]
+  }[]
+  /** The new name is already in the library: the two merge. */
+  merges_with: { name: string; albums: number } | null
+  new_album_ids: number
+  moving: number
+  move_waits: boolean
+  /** The prompt: the artist's star is lost, albums get new ids, tracks move. */
+  messages: string[]
+  /** Why Rename is disabled (a Pending move, clashes). */
+  blocked: string[]
+  clashes: { from: string; to: string }[]
+  confirm: string | null
+}
+
+export function previewRenameArtist(name: string, newName: string): Promise<RenameArtistPreview> {
+  return apiPost<RenameArtistPreview>('/library/artists/rename', { name, new_name: newName, dry_run: true })
+}
+
+/** Renames on every track or none: one Undo entry. */
+export function renameArtist(name: string, newName: string, confirm: string | null): Promise<{ entry_id: number }> {
+  return apiPost<{ entry_id: number }>('/library/artists/rename', { name, new_name: newName, confirm })
+}
+
+// --- Write Release to files -------------------------------------------------------------------
+
+export type WriteReleasePreview = AlbumEditPreview & {
+  /** Tracks that get their release track id too. */
+  matched: number
+  /** Tracks not on the Release: they get only the album id. */
+  unmatched: number
+  /** Plain words: which tracks get which id. */
+  notes: string[]
+}
+
+export function previewWriteRelease(albumId: number): Promise<WriteReleasePreview> {
+  return apiPost<WriteReleasePreview>(`/library/albums/${albumId}/write-release`, { dry_run: true })
+}
+
+/** Writes on every track or none; a 409 (code `confirmation_needed` or `edit_refused`) says why
+ * it didn't. */
+export function writeRelease(albumId: number, confirm: string | null): Promise<AlbumEdited> {
+  return apiPost<AlbumEdited>(`/library/albums/${albumId}/write-release`, { confirm })
 }

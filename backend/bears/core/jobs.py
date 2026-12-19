@@ -120,6 +120,17 @@ class JobQueue:
         context._cancel = True
         return True
 
+    async def cancel_queued(self, job_id: str) -> bool:
+        """Drop a job that hasn't started (it ends as `cancelled`); False if it isn't queued."""
+        async with async_session() as session:
+            result = await session.execute(
+                update(Job)
+                .where(Job.id == job_id, Job.status == "queued")
+                .values(status="cancelled", updated_at=datetime.now(UTC))
+            )
+            await session.commit()
+        return bool(result.rowcount)
+
     def _lane_filter(self, lane: str):
         other_lanes = {t for t, job_lane in self._lanes.items() if job_lane != lane}
         if lane == DEFAULT_LANE:

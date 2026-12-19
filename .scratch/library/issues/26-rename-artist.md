@@ -8,7 +8,7 @@ existing name, with one preview, one prompt and one Undo.
 
 **Category:** enhancement
 
-**Status:** ready-for-agent
+**Status:** resolved (implemented 2026-12-19)
 
 See spec: story 26. Decision: ticket 09 (every point; term **Rename artist**).
 

@@ -5,7 +5,7 @@ when it notices the file, so the importer can offer a Replacement Candidate or a
 Candidate and close the request on Accept or Reject. NULL for an ordinary Incoming track.
 
 Revision ID: a9e3c5d7f1b2
-Revises: d2a6f4c8e1b7
+Revises: d1f3b7a9c2e5
 Create Date: 2026-12-19 22:00:00.000000
 
 """
@@ -16,7 +16,7 @@ import sqlalchemy as sa
 from alembic import op
 
 revision: str = "a9e3c5d7f1b2"
-down_revision: str | None = "d2a6f4c8e1b7"
+down_revision: str | None = "d1f3b7a9c2e5"
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
 

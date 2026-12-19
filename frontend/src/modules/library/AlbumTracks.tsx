@@ -8,6 +8,7 @@ import {
   changeAlbumCover,
   findDownload,
   getAlbum,
+  getAlbumProposal,
   getAlbumRelease,
   redownloadTrack,
   refreshAlbumRelease,
@@ -16,6 +17,8 @@ import {
   unlinkRelease,
   uploadAlbumCover,
   type AlbumDetail,
+  type AlbumEdited,
+  type AlbumProposal,
   type AlbumRelease,
   type DownloadState,
   type EditDone,
@@ -25,10 +28,12 @@ import {
 import { ArtistNames } from './ArtistNames'
 import { coverChangeNote } from './coverNote'
 import { downloadLabel, findAllMissing } from './downloadText'
-import { FindRelease } from './FindRelease'
+import { FindRelease, ReleasePairs } from './FindRelease'
 import { GatherPanel } from './GatherPanel'
+import { proposalDetails } from './linkAll'
 import { RELEASE_SOURCE_NAMES, withMissingTracks } from './releaseRows'
 import { trackLength } from './scanText'
+import { WriteRelease } from './WriteRelease'
 
 type Props = {
   albumId: number
@@ -40,6 +45,9 @@ type Props = {
   onOpen: (trackId: number) => void
   /** Open Edit album. */
   onEditAlbum: (albumId: number, name: string | null) => void
+  /** An album-wide edit made here went through (Write Release to files): the album may have a
+   * new id. */
+  onAlbumEdited: (done: AlbumEdited) => void
   /** Bumped when an edit elsewhere on the page may have changed this album. */
   reloadKey: number
   /** The album's cover changed (or a change was undone): the table reloads its image. */
@@ -47,6 +55,8 @@ type Props = {
   /** The Release's tracklist arrived, or the album was linked or unlinked: the table row can
    * show its source and `have/total`. */
   onRelease: (albumId: number, release: ReleaseCounts) => void
+  /** Open "Choose…" at once when the album's Proposed Release is ambiguous. */
+  chooseOnOpen?: boolean
 }
 
 export type ReleaseCounts = Pick<LibraryAlbum, 'release_source' | 'release_track_count' | 'missing_count'>
@@ -78,9 +88,11 @@ export function AlbumTracks({
   onPlay,
   onOpen,
   onEditAlbum,
+  onAlbumEdited,
   reloadKey,
   onRelease,
   onCoverChanged,
+  chooseOnOpen = false,
 }: Props) {
   const [album, setAlbum] = useState<AlbumDetail | null>(null)
   const [error, setError] = useState<string | null>(null)
@@ -122,6 +134,9 @@ export function AlbumTracks({
   const [attempt, setAttempt] = useState(0)
   const [unlinking, setUnlinking] = useState(false)
   const [unlinkError, setUnlinkError] = useState<string | null>(null)
+  const [proposed, setProposed] = useState<{ state: 'none' } | { state: 'loaded'; proposal: AlbumProposal }>({
+    state: 'none',
+  })
 
   useEffect(() => {
     let live = true
@@ -155,6 +170,27 @@ export function AlbumTracks({
       live = false
     }
   }, [albumId, linked, attempt, onRelease])
+
+  // Link all's Proposed Release for an unlinked album: its tracklist next to the files, or (when
+  // ambiguous) the search results to choose from.
+  const hasProposal = album != null && album.release == null && album.proposal != null
+  useEffect(() => {
+    if (!hasProposal) {
+      setProposed({ state: 'none' })
+      return
+    }
+    let live = true
+    getAlbumProposal(albumId)
+      .then((loaded) => {
+        if (live) setProposed({ state: 'loaded', proposal: loaded })
+      })
+      .catch(() => {
+        if (live) setProposed({ state: 'none' }) // dropped meanwhile: shown as unlinked
+      })
+    return () => {
+      live = false
+    }
+  }, [albumId, hasProposal])
 
   async function refresh() {
     if (release.state !== 'loaded') return
@@ -257,11 +293,39 @@ export function AlbumTracks({
                 Find all missing ({toFind})
               </button>
             )}
+            {album.release.origin === 'hand' && album.release.source === 'musicbrainz' && (
+              <WriteRelease albumId={album.id} onWritten={onAlbumEdited} />
+            )}
             {album.release.origin === 'hand' && (
               <button type="button" disabled={unlinking} onClick={unlink} className={BUTTON_SECONDARY}>
                 Unlink
               </button>
             )}
+          </>
+        ) : proposed.state === 'loaded' && proposed.proposal.proposal.kind === 'ambiguous' ? (
+          <>
+            <span className="text-muted">Several Releases fit: choose one</span>
+            <FindRelease
+              album={album}
+              onLinked={showLinked}
+              label="Choose…"
+              startOpen={chooseOnOpen}
+              initialResults={proposed.proposal.results}
+            />
+          </>
+        ) : proposed.state === 'loaded' && proposed.proposal.preview ? (
+          <>
+            <span className="text-muted">Proposed</span>
+            <a
+              href={proposed.proposal.preview.url}
+              target="_blank"
+              rel="noreferrer"
+              className="font-semibold break-words hover:underline"
+            >
+              {proposed.proposal.preview.title ?? 'Untitled Release'}
+            </a>
+            <span className="text-xs text-muted">{proposalDetails(proposed.proposal.proposal).join(' · ')}</span>
+            <FindRelease album={album} onLinked={showLinked} label="Find another Release" />
           </>
         ) : (
           <>
@@ -270,6 +334,11 @@ export function AlbumTracks({
           </>
         )}
       </div>
+      {!album.release && proposed.state === 'loaded' && proposed.proposal.preview && (
+        <section aria-label="Proposed Release next to your files" className="max-w-2xl space-y-1 text-sm">
+          <ReleasePairs preview={proposed.proposal.preview} tracks={album.tracks} />
+        </section>
+      )}
       {unlinkError && <p className="text-sm text-danger">{unlinkError}</p>}
       <div className="flex flex-wrap items-center gap-2 text-sm">
         <button type="button" onClick={() => onEditAlbum(album.id, album.album)} className={BUTTON_SECONDARY}>
