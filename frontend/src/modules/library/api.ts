@@ -476,3 +476,24 @@ export function previewRenameArtist(name: string, newName: string): Promise<Rena
 export function renameArtist(name: string, newName: string, confirm: string | null): Promise<{ entry_id: number }> {
   return apiPost<{ entry_id: number }>('/library/artists/rename', { name, new_name: newName, confirm })
 }
+
+// --- Write Release to files -------------------------------------------------------------------
+
+export type WriteReleasePreview = AlbumEditPreview & {
+  /** Tracks that get their release track id too. */
+  matched: number
+  /** Tracks not on the Release: they get only the album id. */
+  unmatched: number
+  /** Plain words: which tracks get which id. */
+  notes: string[]
+}
+
+export function previewWriteRelease(albumId: number): Promise<WriteReleasePreview> {
+  return apiPost<WriteReleasePreview>(`/library/albums/${albumId}/write-release`, { dry_run: true })
+}
+
+/** Writes on every track or none; a 409 (code `confirmation_needed` or `edit_refused`) says why
+ * it didn't. */
+export function writeRelease(albumId: number, confirm: string | null): Promise<AlbumEdited> {
+  return apiPost<AlbumEdited>(`/library/albums/${albumId}/write-release`, { confirm })
+}

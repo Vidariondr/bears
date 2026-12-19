@@ -1074,3 +1074,52 @@ async def rename_artist(
     except _EDIT_ERRORS as exc:
         return _refused(exc)
     return ArtistRenamedOut(entry_id=result.entry_id)
+
+
+# --- Write Release to files -------------------------------------------------------------------
+
+
+class WriteReleaseRequest(BaseModel):
+    dry_run: bool = False
+    confirm: str | None = None
+
+
+class WriteReleasePreviewOut(AlbumEditPreviewOut):
+    matched: int  # tracks that get their release track id too
+    unmatched: int  # tracks not on the Release: only the album id
+    notes: list[str]  # plain words: which tracks get which id
+
+
+@router.post("/albums/{album_id}/write-release", response_model=None)
+async def write_album_release(
+    album_id: int, body: WriteReleaseRequest, session: AsyncSession = Depends(get_session)
+) -> AlbumEditedOut | WriteReleasePreviewOut | JSONResponse:
+    """Write a hand-linked MusicBrainz Release's ids into the album's files: its Release id on
+    every track, each matched track's release track id. One album-wide edit (PID prompt, one
+    Undo entry); the link then comes from the tags. `dry_run` and `confirm` as in PATCH
+    /albums/{id}. 409 when the album has no hand link to a MusicBrainz Release."""
+    try:
+        write = await album_edits.write_release(session, album_id)
+    except album_edits.AlbumGoneError as exc:
+        raise HTTPException(status_code=404, detail=ALBUM_GONE) from exc
+    except album_edits.ReleaseNotWritable as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
+    except TracklistUnavailable as exc:
+        raise _unavailable(album_id, "musicbrainz", exc) from exc
+    try:
+        if body.dry_run:
+            preview = await library_edits.preview(write.edit)
+            return WriteReleasePreviewOut(
+                **_preview_out(preview).model_dump(),
+                moving=sum(f.new_path != f.path for f in preview.files),
+                matched=write.matched,
+                unmatched=write.unmatched,
+                notes=write.notes,
+            )
+        result = await library_edits.apply(write.edit, confirm=body.confirm)
+    except _EDIT_ERRORS as exc:
+        return _refused(exc)
+    return AlbumEditedOut(
+        entry_id=result.entry_id,
+        album_id=await album_edits.album_of(session, write.edit.files[0].track_id),
+    )

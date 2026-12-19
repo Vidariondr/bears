@@ -160,6 +160,26 @@ def check_find_release(run: SmokeRun, browser: Browser) -> None:
             expect(missing_row).to_be_visible()
             expect(release_line.get_by_role("button", name="Unlink")).to_be_visible()
 
+            if size == "desktop":
+                run.step(f"{size}: Write Release to files asks, then the tags carry the link")
+                release_line.get_by_role("button", name="Write Release to files").click()
+                write = pg.get_by_role("dialog", name="Write Release to files")
+                expect(write).to_contain_text("The album's star and rating move")
+                write.get_by_role("button", name="Write", exact=True).click()
+                expect(write).to_be_hidden()
+                expect(release_line).to_contain_text("from the files' tags")
+
+                run.step(f"{size}: its Undo makes the link a hand link again")
+                pg.get_by_text("Recent edits").click()
+                recent = pg.get_by_role("list", name="Recent edits")
+                expect(recent).to_contain_text(f"Write Release to “{album}”")
+                recent.get_by_role("button", name="Undo").first.click()
+                recent.get_by_role("button", name="Undo anyway").click()
+                expect(recent).to_contain_text("Undone")
+                expect(release_line).to_be_hidden()  # the album has a new id: it closed
+                pg.get_by_role("button", name=album, exact=True).click()
+                expect(release_line.get_by_role("button", name="Unlink")).to_be_visible()
+
             run.step(f"{size}: Unlink takes the link and its Missing track away")
             release_line.get_by_role("button", name="Unlink").click()
             expect(release_line).to_contain_text("No Release linked")
