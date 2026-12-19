@@ -114,7 +114,7 @@ export function RecentlyHandled({ tracks, onRestored }: Props) {
 }
 
 /** The final tags Accept wrote and the library path it moved the file to. No Undo: changes to
- * library files belong to the tag editor. */
+ * library files belong to the Library. */
 function AcceptedDetails({ track }: { track: PendingImport }) {
   if (!track.final_tags || !track.library_path) {
     return <p className="text-xs italic text-muted">Details not recorded</p>

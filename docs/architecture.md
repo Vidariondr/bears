@@ -4,7 +4,7 @@
 
 `backend/bears/modules/*` may only import from `bears.core` and from their own package —
 never from another `modules/*` package. This is what lets discovery, downloader, importer,
-tag_editor, and audio_editor be built, tested, and (via config) disabled independently.
+library, and audio_editor be built, tested, and (via config) disabled independently.
 
 Handoffs between modules happen through shared state, not direct calls:
 
@@ -26,7 +26,7 @@ config flag, so any module can be fully turned off.
 
 Not everything that needs an HTTP endpoint is a content module. Settings (`core/settings_router.py`)
 is infrastructure shared by multiple modules — e.g. `importer`'s library file-layout template
-is something `tag_editor` will also need to read later — so it lives directly under
+is something `library` will also need to read later — so it lives directly under
 `bears/core`, not under `modules/`, and is mounted **unconditionally** in `main.py` (no
 `BEARS_MODULE_*_ENABLED` flag), the same way `/healthz` is. The enable-flag + boundary rule
 only applies to the 5 content modules themselves.

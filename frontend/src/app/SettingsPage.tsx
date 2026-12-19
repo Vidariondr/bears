@@ -106,7 +106,7 @@ export default function SettingsPage() {
                 File layout
               </label>
               <p className="text-xs text-muted">
-                Where the importer, and later the tag editor, place accepted tracks in the library.
+                Where the importer, and later the Library, place accepted tracks in the library.
               </p>
             </div>
             <div className="min-w-0 space-y-2">

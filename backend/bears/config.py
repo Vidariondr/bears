@@ -43,7 +43,7 @@ class Settings(BaseSettings):
     module_discovery_enabled: bool = True
     module_downloader_enabled: bool = True
     module_importer_enabled: bool = True
-    module_tag_editor_enabled: bool = True
+    module_library_enabled: bool = True
     module_audio_editor_enabled: bool = True
 
 

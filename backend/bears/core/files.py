@@ -1,4 +1,4 @@
-"""Atomic filesystem helpers. Used by the importer, tag editor, and audio editor so a crash
+"""Atomic filesystem helpers. Used by the importer, Library, and audio editor so a crash
 or concurrent Navidrome scan never observes a half-written file."""
 
 import errno

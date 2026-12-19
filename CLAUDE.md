@@ -2,7 +2,7 @@
 
 Self-hosted music discovery, download, and library management tool that sits alongside an
 existing Navidrome server: ListenBrainz/Deezer discovery, slskd/yt-dlp downloading, import with
-metadata matching, a manual tag editor, and an audio trimmer. Look: warm greys with a yellow
+metadata matching, a Library for hand-editing tags, and an audio trimmer. Look: warm greys with a yellow
 accent and a bear-mark logo; colors are named tokens in `frontend/src/index.css` (enforced by
 the pre-commit hook). No login currently (may add later).
 
@@ -20,7 +20,7 @@ the pre-commit hook). No login currently (may add later).
 
 ## Module boundary rule
 
-`backend/bears/modules/{discovery,downloader,importer,tag_editor,audio_editor}/` each only
+`backend/bears/modules/{discovery,downloader,importer,library,audio_editor}/` each only
 import from `bears.core` and themselves — never from each other. Handoffs happen via the
 filesystem (import folder) or the shared jobs table, not direct calls. Each module's router is
 mounted behind a `BEARS_MODULE_<NAME>_ENABLED` flag so any one can be disabled. Full rule and
@@ -86,7 +86,7 @@ issues. After changing `Dockerfile`, `docker-compose.yml` or `docker-entrypoint.
   including cover art (`.scratch/cover-art/issues/`). The frontend has its final look.
 - Tried by hand against real downloads/Navidrome: the importer, except cover art, which isn't yet.
 
-**Next step**: build the Library (`tag_editor`, renamed `library` by the first issue). Spec:
+**Next step**: build the Library. Spec:
 `.scratch/library/spec.md`; build issues `.scratch/library/issues/12`–`33` in number order,
 honouring each issue's `Blocked by` (`01`–`11` there are the resolved planning tickets the spec
 cites). Importer feedback from real-world testing (`/manual-test`, or the user's own Navidrome)

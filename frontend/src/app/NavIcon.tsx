@@ -12,7 +12,7 @@ const PATHS: Record<ModuleKey | 'settings', ReactNode> = {
   ),
   downloader: <path d="M12 4v11m-5-5 5 5 5-5M5 20h14" />,
   importer: <path d="M4 13h4l1.5 2.5h5L16 13h4M4 13l2.5-7h11L20 13v6H4Z" />,
-  'tag-editor': (
+  'library': (
     <>
       <path d="M3.5 12V3.5H12l8.5 8.5-8.5 8.5Z" />
       <circle cx="8" cy="8" r="1.3" />

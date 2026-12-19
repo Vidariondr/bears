@@ -154,7 +154,7 @@ steps, endpoints, the 409 / `force` collision rule, the Reject area and its 7-da
 - Candidate covers are high-res: iTunes artwork URLs are rewritten to `1200x1200bb`, Deezer uses
   `cover_xl`.
 - Picture read/write/clear and Folder cover detection/writing (`find_folder_cover`,
-  `write_folder_cover`) live in `bears.core.covers`, so the tag editor can reuse them.
+  `write_folder_cover`) live in `bears.core.covers`, so the Library can reuse them.
   Pictures aren't part of any Navidrome PID expression, so writing them can't change a PID.
 
 Known follow-ups: `.scratch/importer-backlog/`.

@@ -11,7 +11,7 @@ from bears.tests.smoke import scenario
 from bears.tests.smoke.harness import SmokeRun
 from bears.tests.smoke.importer_page import ImporterPage
 
-PAGES = ("importer", "settings", "discovery", "downloader", "tag-editor", "audio-editor")
+PAGES = ("importer", "settings", "discovery", "downloader", "library", "audio-editor")
 SIZES = (("desktop", 1440, 900), ("phone", 390, 844))
 SAVE_FAILURE = "Unknown field {albm} in the layout template"
 

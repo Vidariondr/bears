@@ -3,7 +3,7 @@ import AudioEditorPage from '../modules/audio-editor'
 import DiscoveryPage from '../modules/discovery'
 import DownloaderPage from '../modules/downloader'
 import ImporterPage from '../modules/importer'
-import TagEditorPage from '../modules/tag-editor'
+import LibraryPage from '../modules/library'
 import SettingsPage from './SettingsPage'
 import { Shell } from './Shell'
 
@@ -15,7 +15,7 @@ export default function App() {
         <Route path="/discovery" element={<DiscoveryPage />} />
         <Route path="/downloader" element={<DownloaderPage />} />
         <Route path="/importer" element={<ImporterPage />} />
-        <Route path="/tag-editor" element={<TagEditorPage />} />
+        <Route path="/library" element={<LibraryPage />} />
         <Route path="/audio-editor" element={<AudioEditorPage />} />
         <Route path="/settings" element={<SettingsPage />} />
       </Routes>

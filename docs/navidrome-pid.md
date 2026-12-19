@@ -112,7 +112,7 @@ break this reconciliation — it can't distinguish "same track, moved and retagg
 track deleted, new track added," and treats it as delete+create, orphaning that track's
 favorite/playlist link.
 
-**Rule for `importer` and `tag_editor`**: when an operation needs both a tag edit and a file
+**Rule for `importer` and `library`**: when an operation needs both a tag edit and a file
 move/album change, sequence them — apply the tag edit, let a Navidrome scan settle, then do
 the move (or the reverse) — rather than doing both before Navidrome ever rescans.
 

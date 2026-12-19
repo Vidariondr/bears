@@ -1,7 +1,7 @@
 # audio_editor
 
 Lets the user trim excess (dead air, false starts, bad splices) from a track with ffmpeg, then
-writes the result back via `bears.core.files`. Shares the PID-safety rule with `tag_editor`:
+writes the result back via `bears.core.files`. Shares the PID-safety rule with `library`:
 trimming rewrites the audio stream but shouldn't need to touch any PID-contributing tag, so it's
 normally safe — but it must still run through `bears.core.pid.check_pid_impact` if it's bundled
 with any tag change (e.g. re-deriving duration-dependent tags).
