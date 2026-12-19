@@ -9,7 +9,7 @@ from the Library)
 
 **Category:** enhancement
 
-**Status:** ready-for-agent
+**Status:** resolved (implemented 2026-12-19)
 
 See spec: stories 32–33. Decision: ticket 03 points 2–6, 8 (term **Library Candidate**). Scenario:
 "One More Time" arrives as the 2000 single; *Discovery* is in the Library and linked.
@@ -43,14 +43,14 @@ See spec: stories 32–33. Decision: ticket 03 points 2–6, 8 (term **Library C
 - Works with the library module disabled, for albums linked from tags (ticket 03 point 8).
 
 **Acceptance criteria:**
-- [ ] HTTP-seam test of the scenario: a linked *Discovery* (fixture tracklist, track 1 missing), an
+- [x] HTTP-seam test of the scenario: a linked *Discovery* (fixture tracklist, track 1 missing), an
       Incoming single Candidate with the same recording id → a Library Candidate on top that fills
       track 1; accepting it writes *Discovery*'s album fields and track 1, and the album then shows
       no Missing track
-- [ ] Duplicate case labelled and Accept still allowed; ISRC-only and title-only fits; the ±3 s
+- [x] Duplicate case labelled and Accept still allowed; ISRC-only and title-only fits; the ±3 s
       boundary; an unlinked album never fits
-- [ ] A no-match row gets a Library Candidate from its own tags
-- [ ] Ordering: fills before duplicates, Album before compilation
-- [ ] The full pre-commit hook passes
+- [x] A no-match row gets a Library Candidate from its own tags
+- [x] Ordering: fills before duplicates, Album before compilation
+- [x] The full pre-commit hook passes
 
 **Out of scope:** requested files' pinned Candidates (31).
