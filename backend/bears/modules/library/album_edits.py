@@ -20,14 +20,10 @@ from bears.core.library import (
 from bears.core.library_edits import Edit, FileChange
 from bears.core.settings_store import get_setting
 from bears.core.tags import TrackTags
-from bears.modules.library.track_edits import _layout_path, _read
+from bears.modules.library.track_edits import AlbumGoneError, _layout_path, _read
 
 # musicbrainz_albumid is written by Write Release to files (below).
 ALBUM_FIELDS = ("album", "album_artist", "album_artists", "year")
-
-
-class AlbumGoneError(LookupError):
-    pass
 
 
 @dataclass(frozen=True)

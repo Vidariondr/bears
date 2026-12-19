@@ -80,17 +80,22 @@ issues. After changing `Dockerfile`, `docker-compose.yml` or `docker-entrypoint.
 
 ## Current state / next steps
 
-**`importer` is implemented for real; the other 4 modules are still stubs.**
+**`importer` and `library` are implemented for real; discovery, downloader and audio_editor are
+still stubs.**
 
-- Built: the `core` kernel (`docs/architecture.md`) and the `importer` (`docs/importer.md`),
-  including cover art (`.scratch/cover-art/issues/`). The frontend has its final look.
-- Tried by hand against real downloads/Navidrome: the importer, except cover art, which isn't yet.
+- Built: the `core` kernel (`docs/architecture.md`), the `importer` (`docs/importer.md`) with
+  cover art, and the Library (spec `.scratch/library/spec.md`, build issues `12`–`33`, plus the
+  code review's fixes): album table, track and album edits through the edit engine
+  (`core/library_edits/`), Release links and Link all, Gather, Rename artist, Change cover,
+  Library Candidates and Download requests (nothing fulfils those yet: no downloader). The
+  frontend has its final look.
+- Tried by hand against real downloads/Navidrome: the importer, except cover art. The Library
+  only through the test suite and the smoke check, never against a real Navidrome.
 
-**Next step**: build the Library. Spec:
-`.scratch/library/spec.md`; build issues `.scratch/library/issues/12`–`33` in number order,
-honouring each issue's `Blocked by` (`01`–`11` there are the resolved planning tickets the spec
-cites). Importer feedback from real-world testing (`/manual-test`, or the user's own Navidrome)
-still lands in `.scratch/importer-backlog/` and takes priority when the user reports it.
+**Next step**: `/manual-test` the Library against a real Navidrome, first the star-landing checks
+(Edit album, Write Release to files, Rename artist: does the album's star land on its new id?).
+Importer feedback from real-world testing (`/manual-test`, or the user's own Navidrome) still
+lands in `.scratch/importer-backlog/` and takes priority when the user reports it.
 
 **Note for future sessions**: commit after each working increment. This file is the resume
 point after a break or a usage-limit cutoff — update the section above as modules get built,

@@ -36,7 +36,7 @@ from bears.modules.library import (
 )
 from bears.modules.library import rename_artist as renaming
 
-ALBUM_GONE = "This album is no longer in your library."
+ALBUM_GONE = track_edits.ALBUM_GONE
 
 logger = logging.getLogger(__name__)
 router = APIRouter(prefix="/api/library", tags=["library"])
@@ -665,7 +665,7 @@ async def preview_gather(
     except EditRefused as exc:
         raise HTTPException(status_code=409, detail=str(exc)) from exc
     if plan is None:
-        raise HTTPException(status_code=404, detail="This album is no longer in your library.")
+        raise HTTPException(status_code=404, detail=ALBUM_GONE)
     return GatherPreviewOut(
         into=gather.relative(plan.into) if plan.into else None,
         folder_count=plan.folder_count,
@@ -1066,7 +1066,7 @@ async def get_album_tags(
     """The Edit album form: each album-level field, or "mixed" when the tracks differ."""
     try:
         fields = await album_edits.album_fields(session, album_id)
-    except album_edits.AlbumGoneError as exc:
+    except track_edits.AlbumGoneError as exc:
         raise HTTPException(status_code=404, detail=ALBUM_GONE) from exc
     return AlbumTagsOut(fields={k: AlbumFieldOut(**vars(f)) for k, f in fields.items()})
 
@@ -1082,7 +1082,7 @@ async def edit_album(
         edit = await album_edits.album_edit(
             session, album_id, body.tags.model_dump(exclude_unset=True)
         )
-    except album_edits.AlbumGoneError as exc:
+    except track_edits.AlbumGoneError as exc:
         raise HTTPException(status_code=404, detail=ALBUM_GONE) from exc
     try:
         if body.dry_run:
@@ -1219,7 +1219,7 @@ async def write_album_release(
     /albums/{id}. 409 when the album has no hand link to a MusicBrainz Release."""
     try:
         write = await album_edits.write_release(session, album_id)
-    except album_edits.AlbumGoneError as exc:
+    except track_edits.AlbumGoneError as exc:
         raise HTTPException(status_code=404, detail=ALBUM_GONE) from exc
     except album_edits.ReleaseNotWritable as exc:
         raise HTTPException(status_code=409, detail=str(exc)) from exc

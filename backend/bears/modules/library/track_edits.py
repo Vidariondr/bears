@@ -148,7 +148,10 @@ ALBUM_LEVEL = ("album", "album_artist", "album_artists", "year", "musicbrainz_al
 
 
 class AlbumGoneError(LookupError):
-    pass
+    """The album is no longer in the Library (`ALBUM_GONE` says so to the user)."""
+
+
+ALBUM_GONE = "This album is no longer in your library."
 
 
 @dataclass(frozen=True)

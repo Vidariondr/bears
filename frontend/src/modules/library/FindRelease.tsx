@@ -190,7 +190,7 @@ function FindReleaseDialog({ album, onLinked, initialResults, onClose }: Props &
         </form>
         <div className="grid gap-3 md:grid-cols-2">
           <section aria-label="Search results" className="min-w-0 space-y-1">
-            {search.state === 'searching' && <p className="text-muted">Searching MusicBrainz and Deezer…</p>}
+            {search.state === 'searching' && <p className="text-muted">Searching for releases…</p>}
             {search.state === 'failed' && <p className="text-danger">{search.error}</p>}
             {search.state === 'done' && (
               <>

@@ -3,7 +3,7 @@ failing never hides the others' results."""
 
 import pytest
 
-from bears.modules.importer.cover_search import CoverSearchSource, set_cover_search_sources
+from bears.core.cover_search import CoverSearchSource, set_cover_search_sources
 from bears.modules.importer.schemas import CoverSearchResult
 from bears.tests.modules.importer.covers.scene import FROM_DEEZER
 

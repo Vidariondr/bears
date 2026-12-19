@@ -7,7 +7,7 @@ don't show, and say so."""
 
 import httpx
 
-from bears.modules.importer.cover_search import (
+from bears.core.cover_search import (
     CoverArtArchiveCoverSearch,
     DeezerCoverSearch,
     ItunesCoverSearch,

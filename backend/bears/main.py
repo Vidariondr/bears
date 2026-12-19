@@ -27,7 +27,8 @@ from bears.modules.library.router import router as library_router
 job_queue = JobQueue()
 job_queue.register("importer.match", run_match_job)
 register_scan_job(job_queue)
-register_link_all_job(job_queue)
+if settings.module_library_enabled:  # any module can be fully turned off
+    register_link_all_job(job_queue)
 # The downloader (once built) registers the `download.request` handler; failures mark requests.
 register_download_requests(job_queue)
 import_watcher = ImportWatcher(job_queue)

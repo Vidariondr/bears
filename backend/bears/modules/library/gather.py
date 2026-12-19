@@ -26,6 +26,7 @@ from bears.core.library_edits import (
     moves,
     preview,
 )
+from bears.modules.library.track_edits import ALBUM_GONE
 
 LABEL = "Gather into one folder"
 NOT_SCATTERED = "This album is already in one folder."
@@ -35,7 +36,7 @@ EDIT_ALBUM_FIRST = (
 
 
 class NotScatteredError(Exception):
-    pass
+    """Gather of an album that already sits in one folder. The message is for the user."""
 
 
 @dataclass(frozen=True)
@@ -149,7 +150,7 @@ async def gather(session: AsyncSession, album_id: int) -> tuple[EditResult, list
     moved). Returns the engine's result and the folders left behind with what's still in them."""
     plan = await plan_gather(session, album_id)
     if plan is None:
-        raise EditRefused("This album is no longer in your library.")
+        raise EditRefused(ALBUM_GONE)
     if plan.blocked:
         raise EditRefused(plan.blocked[0])
     result = await apply(plan.edit)

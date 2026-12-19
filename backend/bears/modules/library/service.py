@@ -47,7 +47,7 @@ FILTERS = ("missing", "scattered", "unlinked", "pending_move", "proposed")
 
 
 class BadCursorError(ValueError):
-    pass
+    """The `cursor` of a page of albums can't be read. The message is for the user."""
 
 
 def _names(display: str | None, separate_json: str | None) -> list[str]:
@@ -204,7 +204,7 @@ def _decode_cursor(cursor: str) -> list:
         ):
             raise ValueError
     except Exception as exc:
-        raise BadCursorError("this page of albums is out of date: reload the Library") from exc
+        raise BadCursorError("This page of albums is out of date. Reload the Library.") from exc
     return values
 
 

@@ -28,6 +28,17 @@ MusicBrainz or Deezer the first time and cached after, each release track paired
 album's track that is it (`track_id` null: a Missing track); 404 when nothing is linked, 502
 when the source can't be reached. `POST .../release/refresh` fetches it again.
 
+When an album's Release ids leave its files, its link follows the tracks rather than vanishing
+(`bears.core.library.releases.settle_links`): a tags link whose tracks now form one album whose
+files name no Release becomes a hand link there. That is what lets the Undo of Write Release to
+files give the album its hand link back; it also means ids stripped outside Bears (and seen by a
+scan) leave a hand link to the same Release.
+
+Edits that move tracks (Edit track, Move to album, Edit album, Rename artist, Write Release)
+take each track's sidecars (`Title.lrc`) along, and a folder's Folder cover when all its tracks
+move to one new folder; folders they leave empty are deleted (`Edit.carry_companions`,
+`prune_folders`).
+
 Find Release (`release_search.py`, Library ticket 18) links an album by hand, in Bears' database
 only (no file is written, so no PID check): `POST .../release-search` (`{artist, album}`, each
 defaulting to the album's own) searches MusicBrainz and Deezer with fielded queries, ranked by

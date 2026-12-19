@@ -89,7 +89,7 @@ function WriteReleaseDialog({ albumId, onWritten, onClose }: Props & { onClose: 
           Write Release to files
         </h2>
         <p className="text-muted">
-          Writes the Release's MusicBrainz ids into every track of the album: nothing else in the tags changes.
+          Writes the Release's ids into every track of the album: nothing else in the tags changes.
         </p>
         {!preview ? (
           !error && <p className="text-muted">Loading…</p>

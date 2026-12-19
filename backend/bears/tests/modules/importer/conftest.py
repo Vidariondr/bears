@@ -3,13 +3,13 @@ from collections.abc import Sequence
 import pytest
 from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 
+from bears.core.cover_search import set_cover_search_sources
 from bears.core.library import scan as library_scan
 from bears.modules.importer.candidate_sources import (
     CandidateSource,
     CandidateSources,
     set_candidate_sources,
 )
-from bears.modules.importer.cover_search import set_cover_search_sources
 
 
 @pytest.fixture(autouse=True)
