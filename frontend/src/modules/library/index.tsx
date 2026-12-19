@@ -12,18 +12,23 @@ import {
   type AlbumFilter,
   type AlbumPage,
   type AlbumQuery,
-  type LibraryTrack,
+  type PlayableTrack,
   type ScanState,
 } from './api'
 import { ArtistNames } from './ArtistNames'
+import { RecentEdits } from './RecentEdits'
 import { ScanControl } from './ScanControl'
 import { readingProgress } from './scanText'
+import { TrackModal } from './TrackModal'
 
 const SCAN_POLL_RUNNING_MS = 1500
 const SCAN_POLL_IDLE_MS = 15000
 const SEARCH_DELAY_MS = 250
 
-const FILTERS: { key: AlbumFilter; label: string }[] = [{ key: 'scattered', label: 'Scattered' }]
+const FILTERS: { key: AlbumFilter; label: string }[] = [
+  { key: 'scattered', label: 'Scattered' },
+  { key: 'pending_move', label: 'Pending moves' },
+]
 
 export default function LibraryPage() {
   const [search, setSearch] = useState('')
@@ -35,10 +40,20 @@ export default function LibraryPage() {
   const [scan, setScan] = useState<ScanState | null>(null)
   const [starting, setStarting] = useState(false)
   // The track in the floating preview player; it stays while albums open and close.
-  const [preview, setPreview] = useState<LibraryTrack | null>(null)
+  const [preview, setPreview] = useState<PlayableTrack | null>(null)
   // Bumped to load the first page again (a scan read more files, or finished).
   const [reload, setReload] = useState(0)
+  // The track open in the track modal.
+  const [editing, setEditing] = useState<number | null>(null)
+  // Bumped when an edit, an Undo or a Pending move changed the library: the open album and
+  // Recent edits load again.
+  const [edits, setEdits] = useState(0)
   const request = useRef(0)
+
+  const changed = useCallback(() => {
+    setEdits((n) => n + 1)
+    setReload((n) => n + 1)
+  }, [])
 
   // The search box asks the server once typing pauses.
   useEffect(() => {
@@ -254,8 +269,13 @@ export default function LibraryPage() {
                         </button>
                         <span className="block text-xs break-words text-muted md:hidden">{artist}</span>
                         {album.scattered && (
-                          <span className="mt-1 inline-block md:hidden">
+                          <span className="mt-1 mr-1 inline-block md:hidden">
                             <ScatteredBadge />
+                          </span>
+                        )}
+                        {album.pending_move && (
+                          <span className="mt-1 inline-block md:hidden">
+                            <PendingMoveBadge />
                           </span>
                         )}
                       </td>
@@ -263,7 +283,10 @@ export default function LibraryPage() {
                       <td className="hidden p-2 tabular-nums md:table-cell">{album.year ?? ''}</td>
                       <td className="p-2 tabular-nums">{album.track_count}</td>
                       <td className="hidden p-2 md:table-cell" />
-                      <td className="hidden p-2 md:table-cell">{album.scattered && <ScatteredBadge />}</td>
+                      <td className="hidden space-y-1 p-2 md:table-cell">
+                        {album.scattered && <ScatteredBadge />}
+                        {album.pending_move && <PendingMoveBadge />}
+                      </td>
                     </tr>
                     {open && (
                       <tr className="border-b border-line">
@@ -273,6 +296,8 @@ export default function LibraryPage() {
                             onArtist={filterByArtist}
                             playingId={preview?.id ?? null}
                             onPlay={setPreview}
+                            onOpen={setEditing}
+                            refresh={edits}
                           />
                         </td>
                       </tr>
@@ -294,12 +319,23 @@ export default function LibraryPage() {
           </div>
         </>
       )}
+      <RecentEdits version={edits} onChanged={changed} />
+      {editing !== null && (
+        <TrackModal
+          key={editing}
+          trackId={editing}
+          onClose={() => setEditing(null)}
+          onSaved={changed}
+          playingId={preview?.id ?? null}
+          onPlay={setPreview}
+        />
+      )}
       {preview && <FloatingPlayer track={previewTrack(preview)} onClose={() => setPreview(null)} />}
     </section>
   )
 }
 
-function previewTrack(track: LibraryTrack): PreviewTrack {
+function previewTrack(track: PlayableTrack): PreviewTrack {
   return {
     key: String(track.id),
     src: trackAudioUrl(track.id),
@@ -316,6 +352,17 @@ function ScatteredBadge() {
       className="inline-flex items-center rounded-full border border-warning/50 px-2 py-px text-[0.6875rem] whitespace-nowrap text-warning"
     >
       Scattered
+    </span>
+  )
+}
+
+function PendingMoveBadge() {
+  return (
+    <span
+      title="A track waits for Navidrome to rescan before Bears moves it"
+      className="inline-flex items-center rounded-full border border-warning/50 px-2 py-px text-[0.6875rem] whitespace-nowrap text-warning"
+    >
+      Pending move
     </span>
   )
 }

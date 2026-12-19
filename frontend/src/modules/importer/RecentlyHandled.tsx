@@ -1,6 +1,6 @@
 import { useRef, useState } from 'react'
 import { undoReject, type PendingImport } from './api'
-import { DIALOG_CLASS, useBackdropClose } from './dialog'
+import { DIALOG_CLASS, useBackdropClose } from '../../shared/dialog'
 import { BUTTON_SECONDARY, FIELD_MAP } from './tagFields'
 
 type Props = {

@@ -6,14 +6,16 @@ import json
 from dataclasses import dataclass
 from pathlib import Path
 
-from sqlalchemy import ColumnElement, exists, func, or_, select, tuple_
+from sqlalchemy import ColumnElement, Select, exists, func, or_, select, tuple_
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from bears.config import settings
 from bears.core.covers import CoverImage, find_folder_cover, find_front_cover
 from bears.core.library import LibraryAlbum, LibraryTrack, artist_names
+from bears.core.library.models import LibraryEditFile
+from bears.core.library_edits import moves
 
-FILTERS = ("scattered",)
+FILTERS = ("scattered", "pending_move")
 
 
 class BadCursorError(ValueError):
@@ -50,6 +52,7 @@ class AlbumRow:
     year: int | None
     track_count: int
     scattered: bool
+    pending_move: bool  # a track of it waits on a Pending move
 
 
 @dataclass(frozen=True)
@@ -68,7 +71,25 @@ class AlbumPage:
     artist: ArtistStrip | None
 
 
-def _album_row(album: LibraryAlbum) -> AlbumRow:
+def _pending_tracks() -> Select:
+    return select(LibraryEditFile.track_id).where(LibraryEditFile.outcome == moves.PENDING)
+
+
+def _has_pending_move() -> ColumnElement:
+    return exists().where(
+        LibraryTrack.album_key == LibraryAlbum.key, LibraryTrack.id.in_(_pending_tracks())
+    )
+
+
+async def _pending_album_keys(session: AsyncSession) -> set[str]:
+    return set(
+        await session.scalars(
+            select(LibraryTrack.album_key).where(LibraryTrack.id.in_(_pending_tracks()))
+        )
+    )
+
+
+def _album_row(album: LibraryAlbum, pending_keys: set[str]) -> AlbumRow:
     return AlbumRow(
         id=album.id,
         album=album.album,
@@ -77,6 +98,7 @@ def _album_row(album: LibraryAlbum) -> AlbumRow:
         year=album.year,
         track_count=album.track_count,
         scattered=album.scattered,
+        pending_move=album.key in pending_keys,
     )
 
 
@@ -175,7 +197,7 @@ async def list_albums(
         conditions.append(LibraryAlbum.key.in_(keys))
         strip = ArtistStrip(name=artist, albums=len(keys), tracks=tracks)
 
-    flag = {"scattered": LibraryAlbum.scattered.is_(True)}
+    flag = {"scattered": LibraryAlbum.scattered.is_(True), "pending_move": _has_pending_move()}
     counts = {}
     for name in FILTERS:
         counts[name] = await session.scalar(
@@ -190,8 +212,9 @@ async def list_albums(
     found = list(await session.scalars(query.order_by(*_sort_key()).limit(limit + 1)))
     more = len(found) > limit
     found = found[:limit]
+    pending_keys = await _pending_album_keys(session)
     return AlbumPage(
-        albums=[_album_row(a) for a in found],
+        albums=[_album_row(a, pending_keys) for a in found],
         next_cursor=_encode_cursor(found[-1]) if more else None,
         total=total or 0,
         counts=counts,
@@ -213,6 +236,7 @@ class TrackRow:
     length: float | None
     format: str
     folder: str  # relative to the music folder
+    pending_move: bool  # waiting for Navidrome to rescan before it moves
 
 
 @dataclass(frozen=True)
@@ -237,8 +261,14 @@ async def get_album(session: AsyncSession, album_id: int) -> AlbumDetail | None:
         select(LibraryTrack).where(LibraryTrack.album_key == album.key).order_by(*_track_order())
     )
     folders = json.loads(album.scattered_folders) if album.scattered_folders else None
+    tracks = list(tracks)
+    pending = set(
+        await session.scalars(
+            _pending_tracks().where(LibraryEditFile.track_id.in_([t.id for t in tracks]))
+        )
+    )
     return AlbumDetail(
-        **vars(_album_row(album)),
+        **vars(_album_row(album, {album.key} if pending else set())),
         scattered_folders=[_relative(f) for f in folders] if folders else None,
         tracks=[
             TrackRow(
@@ -251,6 +281,7 @@ async def get_album(session: AsyncSession, album_id: int) -> AlbumDetail | None:
                 length=t.length,
                 format=t.format,
                 folder=_relative(str(Path(t.path).parent)),
+                pending_move=t.id in pending,
             )
             for t in tracks
         ],

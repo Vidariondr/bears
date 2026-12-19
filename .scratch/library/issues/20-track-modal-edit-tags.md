@@ -7,7 +7,7 @@ engine with its PID prompt; Pending moves and edit history (with Undo) become vi
 
 **Category:** enhancement
 
-**Status:** ready-for-agent
+**Status:** resolved (implemented 2026-12-19)
 
 See spec: stories 19–21, 27. Decisions: ticket 06 points 4, 6; ticket 04 points 1, 4, 5.
 
@@ -37,10 +37,10 @@ See spec: stories 19–21, 27. Decisions: ticket 06 points 4, 6; ticket 04 point
 with confirmation), `GET /api/library/edits`, `POST /api/library/edits/{id}/undo`.
 
 **Acceptance criteria:**
-- [ ] HTTP-seam tests: title edit saves with no confirmation; album edit needs confirmation and
+- [x] HTTP-seam tests: title edit saves with no confirmation; album edit needs confirmation and
       returns the backend message; a path change becomes a Pending move
-- [ ] Smoke check: open a track, change the title, save, see it in the row and in Recent edits,
+- [x] Smoke check: open a track, change the title, save, see it in the row and in Recent edits,
       Undo it
-- [ ] The full pre-commit hook passes
+- [x] The full pre-commit hook passes
 
 **Out of scope:** album-wide edits (22), Move to album (21).
