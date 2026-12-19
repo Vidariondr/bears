@@ -1,6 +1,6 @@
 """Minimal Subsonic API client for talking to the sibling Navidrome container: authentication,
 a health check, and triggering a library rescan. Expand with starred/playlist endpoints as the
-tag editor and playlist-sync features need them."""
+Library and playlist-sync features need them."""
 
 import hashlib
 import secrets

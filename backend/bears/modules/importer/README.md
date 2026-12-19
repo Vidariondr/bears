@@ -66,4 +66,4 @@ sleep 11  # two poll cycles for the size-settle check
 curl localhost:8000/api/importer/pending
 ```
 
-Works without `tag_editor`, `audio_editor`, or `discovery` enabled.
+Works without `library`, `audio_editor`, or `discovery` enabled.

@@ -10,7 +10,7 @@ existing [Navidrome](https://www.navidrome.org/) server: 🐻🎧
 - **Importer** — watches an import folder, matches files against AcoustID/MusicBrainz/
   iTunes/Deezer, checks whether a track fits an existing album, and waits for you to accept
   the proposed tags.
-- **Tag editor** — browse the library, move tracks between albums, hand-edit tags/artwork.
+- **Library** — browse the library, move tracks between albums, hand-edit tags/artwork.
 - **Audio editor** — trim excess out of a track with ffmpeg.
 
 Every module works independently (see `docs/architecture.md`) and is careful not to change a

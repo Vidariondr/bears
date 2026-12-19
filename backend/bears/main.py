@@ -17,7 +17,7 @@ from bears.modules.downloader.router import router as downloader_router
 from bears.modules.importer.matcher import run_match_job
 from bears.modules.importer.router import router as importer_router
 from bears.modules.importer.watcher import ImportWatcher
-from bears.modules.tag_editor.router import router as tag_editor_router
+from bears.modules.library.router import router as library_router
 
 job_queue = JobQueue()
 job_queue.register("importer.match", run_match_job)
@@ -44,7 +44,7 @@ _MODULE_ROUTERS = [
     (settings.module_discovery_enabled, discovery_router),
     (settings.module_downloader_enabled, downloader_router),
     (settings.module_importer_enabled, importer_router),
-    (settings.module_tag_editor_enabled, tag_editor_router),
+    (settings.module_library_enabled, library_router),
     (settings.module_audio_editor_enabled, audio_editor_router),
 ]
 
