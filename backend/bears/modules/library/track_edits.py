@@ -4,6 +4,7 @@ Pending move."""
 
 import asyncio
 import json
+from collections import Counter
 from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import Any
@@ -12,7 +13,13 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from bears.config import settings
-from bears.core.library import LibraryTrack
+from bears.core.library import (
+    LibraryAlbum,
+    LibraryTrack,
+    cached_tracklist,
+    match_tracks,
+    release_link,
+)
 from bears.core.library.models import LibraryEditFile
 from bears.core.library_edits import Edit, FileChange, moves
 from bears.core.library_layout import UnusableLayoutError, layout_tags, render_library_path
@@ -128,4 +135,87 @@ async def track_edit(session: AsyncSession, track_id: int, values: dict[str, Any
     return Edit(
         f"Edit “{name}”",
         (FileChange(track_id, tags=tags, clear=frozenset(blank), relayout=relayout),),
+    )
+
+
+# --- Move to album ----------------------------------------------------------------------------
+
+# The tags that make a track part of an album (ticket 03 point 5): copied from the target album.
+ALBUM_LEVEL = ("album", "album_artist", "album_artists", "year", "musicbrainz_albumid")
+
+
+class AlbumGoneError(LookupError):
+    pass
+
+
+@dataclass(frozen=True)
+class AlbumMove:
+    edit: Edit
+    warnings: list[str]  # plain words, e.g. the track number is taken there
+
+
+def _most_common(values):
+    counts = Counter(v for v in values if v is not None)
+    return counts.most_common(1)[0][0] if counts else None
+
+
+async def move_to_album(session: AsyncSession, track_id: int, album_id: int) -> AlbumMove:
+    """The edit "Move to album" makes: the track takes the target album's album-level tags (as
+    its files carry them) and moves to its layout path. Its track and disc number come from the
+    target's cached Release tracklist when the track is one of its Missing tracks (and then its
+    release track id too, from a MusicBrainz Release); otherwise the numbers stay, with a warning
+    when that number is taken there, and the release track id is cleared."""
+    row = await session.get(LibraryTrack, track_id)
+    if row is None:
+        raise TrackGoneError(track_id)
+    album = await session.get(LibraryAlbum, album_id)
+    if album is None:
+        raise AlbumGoneError(album_id)
+    members = await session.scalars(select(LibraryTrack).where(LibraryTrack.album_key == album.key))
+    others = [t for t in members if t.id != track_id]
+
+    values: dict[str, Any] = {}
+    for name in ALBUM_LEVEL:
+        value = _most_common(getattr(t, name) for t in others)
+        if name == "album_artists" and value is not None:
+            value = json.loads(value)
+        values[name] = value
+    if values["album_artist"] is None:
+        # Such an album is grouped by its track artist: name it, so the track joins all the same.
+        values["album_artist"] = _most_common(t.artist for t in others)
+
+    values["musicbrainz_releasetrackid"] = None
+    warnings: list[str] = []
+    fit = await _missing_track_fit(session, album.key, others, row)
+    if fit is not None:
+        values["disc"], values["track"], values["musicbrainz_releasetrackid"] = fit
+    elif row.track is not None and any(
+        (t.disc or 1, t.track) == (row.disc or 1, row.track) for t in others
+    ):
+        warnings.append(f"Track {row.track} is already taken in “{album.album or 'this album'}”.")
+
+    edit = await track_edit(session, track_id, values)
+    name = row.title or Path(row.path).stem
+    label = f"Move “{name}” to “{album.album or 'Unknown album'}”"
+    return AlbumMove(replace(edit, label=label), warnings)
+
+
+async def _missing_track_fit(
+    session: AsyncSession, key: str, others: list[LibraryTrack], row: LibraryTrack
+) -> tuple[int, int, str | None] | None:
+    """(disc, track, release track id) of the target's Missing track this track is, if any."""
+    tracklist = await cached_tracklist(session, key)
+    if tracklist is None:
+        return None
+    missing = match_tracks(others, tracklist.tracks).missing
+    matches = match_tracks([row], missing).matches
+    if not matches:
+        return None
+    ((release_track, _),) = matches
+    link = await release_link(session, key)
+    musicbrainz = link is not None and link.source == "musicbrainz"
+    return (
+        release_track.disc,
+        release_track.position,
+        release_track.release_track_id if musicbrainz else None,
     )

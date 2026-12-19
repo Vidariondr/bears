@@ -7,7 +7,7 @@ album's album-level tags and moves (two-step) to its layout path.
 
 **Category:** enhancement
 
-**Status:** ready-for-agent
+**Status:** resolved (implemented 2026-12-19)
 
 See spec: story 23. Decisions: ticket 04 point 1 ("Move to album is the same operation"), ticket
 03 point 5 (which fields are album-level).
