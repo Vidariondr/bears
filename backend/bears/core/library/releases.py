@@ -95,11 +95,14 @@ def _musicbrainz_tracklist(body: dict) -> Tracklist:
                     release_track_id=track.get("id"),
                 )
             )
+    group = body.get("release-group") or {}
+    # A compilation is an Album by primary type; Library Candidates rank it below a plain Album.
+    compilation = "Compilation" in (group.get("secondary-types") or [])
     return Tracklist(
         title=body.get("title"),
         date=body.get("date") or None,
         status=body.get("status"),
-        type=(body.get("release-group") or {}).get("primary-type"),
+        type="Compilation" if compilation else group.get("primary-type"),
         tracks=tracks,
     )
 
