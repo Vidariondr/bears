@@ -60,6 +60,11 @@ class TracklistUnavailable(Exception):
     """The source couldn't be reached or doesn't know the Release."""
 
 
+class TagsLinked(ValueError):
+    """The album's files name its Release (`musicbrainz_albumid`): its link can't be set or
+    removed in Bears."""
+
+
 # --- Fetching ---------------------------------------------------------------------------------
 
 
@@ -90,11 +95,14 @@ def _musicbrainz_tracklist(body: dict) -> Tracklist:
                     release_track_id=track.get("id"),
                 )
             )
+    group = body.get("release-group") or {}
+    # A compilation is an Album by primary type; Library Candidates rank it below a plain Album.
+    compilation = "Compilation" in (group.get("secondary-types") or [])
     return Tracklist(
         title=body.get("title"),
         date=body.get("date") or None,
         status=body.get("status"),
-        type=(body.get("release-group") or {}).get("primary-type"),
+        type="Compilation" if compilation else group.get("primary-type"),
         tracks=tracks,
     )
 
@@ -201,6 +209,13 @@ async def load_tracklist(session: AsyncSession, key: str, refresh: bool = False)
     link = await session.get(LibraryReleaseLink, link_id, populate_existing=True)
     if link is None or (link.source, link.release_id) != (source, release_id):
         return tracklist
+    await _store_tracklist(session, link_id, tracklist)
+    await recount(session, [link.album_key])
+    await session.commit()
+    return tracklist
+
+
+async def _store_tracklist(session: AsyncSession, link_id: int, tracklist: Tracklist) -> None:
     row = await session.get(LibraryReleaseTracklist, link_id)
     if row is None:
         row = LibraryReleaseTracklist(link_id=link_id)
@@ -214,28 +229,48 @@ async def load_tracklist(session: AsyncSession, key: str, refresh: bool = False)
     row.tracks = json.dumps([asdict(t) for t in tracklist.tracks])
     row.fetched_at = datetime.now(UTC)
     await session.flush()
-    await recount(session, [link.album_key])
-    await session.commit()
-    return tracklist
 
 
-async def set_hand_link(session: AsyncSession, key: str, source: str, release_id: str) -> None:
-    """Link the album to a Release picked in Bears (replacing a hand link and its cache).
-    Commits. ValueError when the album's tags already name its Release: the tags win."""
+async def set_hand_link(
+    session: AsyncSession,
+    key: str,
+    source: str,
+    release_id: str,
+    tracklist: Tracklist | None = None,
+) -> None:
+    """Link the album to a Release picked in Bears (replacing a hand link and its cache), caching
+    `tracklist` when given (the Release's, just fetched). Commits. `TagsLinked` when the album's
+    tags name its Release: the tags win."""
     if source not in SOURCES:
         raise ValueError(f"unknown Release source: {source}")
     row = await _link_row(session, key)
-    if row is not None and row.origin == "tags":
-        raise ValueError("this album's files already name its Release")
+    if key.startswith(_MBID_PREFIX) or (row is not None and row.origin == "tags"):
+        raise TagsLinked(key)
     if row is not None:
         await _drop_link(session, row)
         await session.flush()
-    session.add(
-        LibraryReleaseLink(album_key=key, source=source, release_id=release_id, origin="hand")
-    )
+    row = LibraryReleaseLink(album_key=key, source=source, release_id=release_id, origin="hand")
+    session.add(row)
+    await session.flush()
+    if tracklist is not None:
+        await _store_tracklist(session, row.id, tracklist)
+    await recount(session, [key])
+    await session.commit()
+
+
+async def unlink(session: AsyncSession, key: str) -> bool:
+    """Remove the album's hand link and its cached tracklist (its Missing tracks go with it).
+    Commits. False when the album has no link; `TagsLinked` when its tags name its Release."""
+    row = await _link_row(session, key)
+    if row is None:
+        return False
+    if row.origin == "tags":
+        raise TagsLinked(key)
+    await _drop_link(session, row)
     await session.flush()
     await recount(session, [key])
     await session.commit()
+    return True
 
 
 async def _drop_link(session: AsyncSession, row: LibraryReleaseLink) -> None:

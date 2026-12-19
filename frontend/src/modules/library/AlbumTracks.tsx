@@ -13,16 +13,19 @@ import {
   refreshAlbumRelease,
   searchCovers,
   undoEdit,
+  unlinkRelease,
   uploadAlbumCover,
   type AlbumDetail,
   type AlbumRelease,
   type DownloadState,
   type EditDone,
+  type LibraryAlbum,
   type PlayableTrack,
 } from './api'
 import { ArtistNames } from './ArtistNames'
 import { coverChangeNote } from './coverNote'
 import { downloadLabel, findAllMissing } from './downloadText'
+import { FindRelease } from './FindRelease'
 import { GatherPanel } from './GatherPanel'
 import { RELEASE_SOURCE_NAMES, withMissingTracks } from './releaseRows'
 import { trackLength } from './scanText'
@@ -35,12 +38,25 @@ type Props = {
   onPlay: (track: PlayableTrack) => void
   /** Open the track modal. */
   onOpen: (trackId: number) => void
+  /** Open Edit album. */
+  onEditAlbum: (albumId: number, name: string | null) => void
   /** Bumped when an edit elsewhere on the page may have changed this album. */
   reloadKey: number
   /** The album's cover changed (or a change was undone): the table reloads its image. */
   onCoverChanged: () => void
-  /** The Release's tracklist arrived: the table row can show `have/total`. */
-  onRelease: (albumId: number, counts: { release_track_count: number; missing_count: number }) => void
+  /** The Release's tracklist arrived, or the album was linked or unlinked: the table row can
+   * show its source and `have/total`. */
+  onRelease: (albumId: number, release: ReleaseCounts) => void
+}
+
+export type ReleaseCounts = Pick<LibraryAlbum, 'release_source' | 'release_track_count' | 'missing_count'>
+
+function countsOf(release: AlbumRelease): ReleaseCounts {
+  return {
+    release_source: release.source,
+    release_track_count: release.total,
+    missing_count: release.total - release.matched,
+  }
 }
 
 /** The last Change cover on this album, offering its Undo until that's done. */
@@ -61,6 +77,7 @@ export function AlbumTracks({
   playingId,
   onPlay,
   onOpen,
+  onEditAlbum,
   reloadKey,
   onRelease,
   onCoverChanged,
@@ -103,6 +120,8 @@ export function AlbumTracks({
   }
   const [release, setRelease] = useState<ReleaseState>({ state: 'none' })
   const [attempt, setAttempt] = useState(0)
+  const [unlinking, setUnlinking] = useState(false)
+  const [unlinkError, setUnlinkError] = useState<string | null>(null)
 
   useEffect(() => {
     let live = true
@@ -127,7 +146,7 @@ export function AlbumTracks({
       .then((loaded) => {
         if (!live) return
         setRelease({ state: 'loaded', release: loaded, refreshing: false })
-        onRelease(albumId, { release_track_count: loaded.total, missing_count: loaded.total - loaded.matched })
+        onRelease(albumId, countsOf(loaded))
       })
       .catch(() => {
         if (live) setRelease({ state: 'failed' })
@@ -143,7 +162,7 @@ export function AlbumTracks({
     try {
       const loaded = await refreshAlbumRelease(albumId)
       setRelease({ state: 'loaded', release: loaded, refreshing: false })
-      onRelease(albumId, { release_track_count: loaded.total, missing_count: loaded.total - loaded.matched })
+      onRelease(albumId, countsOf(loaded))
     } catch {
       setRelease({ state: 'failed' })
     }
@@ -163,6 +182,29 @@ export function AlbumTracks({
       getAlbumRelease(albumId)
         .then((loaded) => setRelease({ state: 'loaded', release: loaded, refreshing: false }))
         .catch(() => setRelease({ state: 'failed' }))
+    }
+  }
+
+  function showLinked(loaded: AlbumRelease) {
+    setRelease({ state: 'loaded', release: loaded, refreshing: false })
+    setAlbum((prev) =>
+      prev ? { ...prev, release: { source: loaded.source, release_id: loaded.release_id, origin: loaded.origin } } : prev,
+    )
+    onRelease(albumId, countsOf(loaded))
+  }
+
+  async function unlink() {
+    setUnlinkError(null)
+    setUnlinking(true)
+    try {
+      await unlinkRelease(albumId)
+      setRelease({ state: 'none' })
+      setAlbum((prev) => (prev ? { ...prev, release: null } : prev))
+      onRelease(albumId, { release_source: null, release_track_count: null, missing_count: null })
+    } catch (err) {
+      setUnlinkError(errorDetail(err))
+    } finally {
+      setUnlinking(false)
     }
   }
 
@@ -200,6 +242,7 @@ export function AlbumTracks({
                 {[release.release.date, release.release.type].filter(Boolean).join(' · ')}
               </span>
             )}
+            {album.release.origin === 'tags' && <span className="text-xs text-muted">from the files' tags</span>}
             {release.state === 'loaded' && (
               <button type="button" disabled={release.refreshing} onClick={refresh} className={BUTTON_SECONDARY}>
                 {release.refreshing ? 'Refreshing…' : 'Refresh Release'}
@@ -214,17 +257,24 @@ export function AlbumTracks({
                 Find all missing ({toFind})
               </button>
             )}
+            {album.release.origin === 'hand' && (
+              <button type="button" disabled={unlinking} onClick={unlink} className={BUTTON_SECONDARY}>
+                Unlink
+              </button>
+            )}
           </>
         ) : (
           <>
             <span className="text-muted">No Release linked</span>
-            <button type="button" disabled title="Coming soon" className={BUTTON_SECONDARY}>
-              Find Release
-            </button>
+            <FindRelease album={album} onLinked={showLinked} />
           </>
         )}
       </div>
+      {unlinkError && <p className="text-sm text-danger">{unlinkError}</p>}
       <div className="flex flex-wrap items-center gap-2 text-sm">
+        <button type="button" onClick={() => onEditAlbum(album.id, album.album)} className={BUTTON_SECONDARY}>
+          Edit album
+        </button>
         <ChangeCover<LinkPick>
           note={coverChangeNote(mode, album.has_folder_cover, folders !== null)}
           searchQuery={[album.album_artist, album.album].filter(Boolean).join(' ')}

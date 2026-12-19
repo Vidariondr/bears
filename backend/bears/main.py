@@ -76,6 +76,15 @@ async def healthz() -> dict[str, str]:
     return {"status": "ok"}
 
 
+_MODULES = ("discovery", "downloader", "importer", "library", "audio_editor")
+
+
+@app.get("/api/modules")
+async def modules() -> dict[str, bool]:
+    """Which modules are enabled, so a page can leave out links into a disabled one."""
+    return {name: getattr(settings, f"module_{name}_enabled") for name in _MODULES}
+
+
 # Cross-cutting, not a content module: no enable flag, same as /healthz.
 app.include_router(settings_router)
 

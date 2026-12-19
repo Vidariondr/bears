@@ -1,0 +1,134 @@
+"""The smoke check's fake Release sources (Find Release): MusicBrainz and Deezer answered offline
+at the HTTP transport (`bears.core.http.set_transport`), so the app's real clients, parsing,
+ranking and matching run. Test-only; `server.py` installs it.
+
+Whatever is searched, each source finds one Release of COVERLESS_LIBRARY_TRACK's album "Hum":
+its own track plus one more, so linking either adds exactly one Missing track (RELEASE_MISSING).
+Every other request goes out as before (the smoke run's Navidrome is unreachable; the manual
+environment's `--offline` Bears still talks to its real Navidrome).
+"""
+
+import re
+
+import httpx
+
+from bears.tests.smoke import scenario
+
+MBID = "00000000-0000-4000-8000-00000000f00d"
+DEEZER_ID = "4242"
+RELEASE_MISSING = "Distant Hum"
+
+_TAGS = scenario.COVERLESS_LIBRARY_TRACK.tags
+_TRACKS = [(_TAGS.title, scenario.SECONDS), (RELEASE_MISSING, 200)]
+
+
+def _mb_search() -> dict:
+    return {
+        "releases": [
+            {
+                "id": MBID,
+                "title": _TAGS.album,
+                "status": "Official",
+                "date": "2020-05-01",
+                "country": "XW",
+                "artist-credit": [{"name": _TAGS.artist}],
+                "release-group": {"primary-type": "Album"},
+                "track-count": len(_TRACKS),
+                "media": [{"format": "Digital Media", "track-count": len(_TRACKS)}],
+            }
+        ]
+    }
+
+
+def _mb_lookup() -> dict:
+    return {
+        "id": MBID,
+        "title": _TAGS.album,
+        "status": "Official",
+        "date": "2020-05-01",
+        "release-group": {"primary-type": "Album"},
+        "media": [
+            {
+                "position": 1,
+                "tracks": [
+                    {
+                        "id": f"smoke-track-{n}",
+                        "position": n,
+                        "title": title,
+                        "length": seconds * 1000,
+                        "artist-credit": [{"name": _TAGS.artist}],
+                        "recording": {"id": f"smoke-recording-{n}"},
+                    }
+                    for n, (title, seconds) in enumerate(_TRACKS, start=1)
+                ],
+            }
+        ],
+    }
+
+
+def _deezer_album() -> dict:
+    return {
+        "id": int(DEEZER_ID),
+        "title": f"{_TAGS.album} (Deluxe)",
+        "nb_tracks": len(_TRACKS),
+        "record_type": "album",
+        "release_date": "2021-01-01",
+        "artist": {"name": _TAGS.artist},
+    }
+
+
+def _deezer_tracks() -> dict:
+    return {
+        "data": [
+            {
+                "id": 9000 + n,
+                "title": title,
+                "duration": seconds,
+                "track_position": n,
+                "disk_number": 1,
+                "artist": {"name": _TAGS.artist},
+            }
+            for n, (title, seconds) in enumerate(_TRACKS, start=1)
+        ]
+    }
+
+
+def _reply(request: httpx.Request) -> httpx.Response | None:
+    host, path = request.url.host, request.url.path
+    if host == "musicbrainz.org":
+        if path == "/ws/2/release":
+            return httpx.Response(200, json=_mb_search())
+        if path == f"/ws/2/release/{MBID}":
+            return httpx.Response(200, json=_mb_lookup())
+        return httpx.Response(404, json={"error": "Not Found"})
+    if host == "api.deezer.com":
+        if path == "/search/album":
+            return httpx.Response(200, json={"data": [_deezer_album()], "total": 1})
+        if path == f"/album/{DEEZER_ID}":
+            return httpx.Response(200, json=_deezer_album())
+        if path == f"/album/{DEEZER_ID}/tracks":
+            return httpx.Response(200, json=_deezer_tracks())
+        if re.fullmatch(r"/album/\d+(/tracks)?", path):
+            return httpx.Response(200, json={"error": {"message": "no data"}})
+        return httpx.Response(404)
+    return None
+
+
+class _FakeReleaseTransport(httpx.AsyncBaseTransport):
+    def __init__(self) -> None:
+        self._real = httpx.AsyncHTTPTransport()
+
+    async def handle_async_request(self, request: httpx.Request) -> httpx.Response:
+        reply = _reply(request)
+        if reply is None:
+            return await self._real.handle_async_request(request)
+        await request.aread()
+        return reply
+
+    async def aclose(self) -> None:
+        """Every client closes its transport on leaving `async with`; this one is shared by all
+        of them for the life of the process, so it stays open."""
+
+
+def release_transport() -> httpx.AsyncBaseTransport:
+    return _FakeReleaseTransport()

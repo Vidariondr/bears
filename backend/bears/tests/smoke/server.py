@@ -1,8 +1,9 @@
 """The smoke check's launcher: the real Bears app with the fake Candidate sources swapped in.
 
 Cover downloads go to the fakes' `fetch_cover`, and cover search to the fake cover search
-sources, the same way. Cover search results have to be http links, so this launcher also serves
-their images itself, at `SEARCH_COVERS_PATH`.
+sources, the same way. MusicBrainz and Deezer (Find Release) are answered at the HTTP transport
+by `fake_releases.py`, which lets every other request through. Cover search results have to be
+http links, so this launcher also serves their images itself, at `SEARCH_COVERS_PATH`.
 
 Run as its own process (`python -m bears.tests.smoke.server <port>`) by `bears.tests.smoke`,
 which sets the BEARS_* env vars first: `bears.config` reads them once, at import. Production
@@ -19,11 +20,13 @@ from fastapi import HTTPException
 from fastapi.responses import Response
 from fastapi.routing import APIRoute
 
+from bears.core import http
 from bears.core.cover_search import set_cover_search_sources
 from bears.core.covers import set_cover_fetcher
 from bears.core.library.download_requests import DOWNLOAD_JOB
 from bears.main import app
 from bears.modules.importer.candidate_sources import set_candidate_sources
+from bears.tests.smoke.fake_releases import release_transport
 from bears.tests.smoke.fake_sources import (
     SEARCH_COVERS,
     SEARCH_COVERS_PATH,
@@ -56,6 +59,7 @@ def main() -> None:
     )
     set_cover_fetcher(fetch_cover)
     app.state.job_queue.register(DOWNLOAD_JOB, _fake_download)
+    http.set_transport(release_transport())
     # Ahead of the frontend's catch-all mount at "/", which would otherwise answer first.
     app.router.routes.insert(0, APIRoute(f"{SEARCH_COVERS_PATH}{{name}}", _search_cover))
     uvicorn.run(app, host=args.host, port=args.port, log_level="warning")

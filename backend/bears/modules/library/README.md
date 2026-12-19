@@ -28,6 +28,16 @@ MusicBrainz or Deezer the first time and cached after, each release track paired
 album's track that is it (`track_id` null: a Missing track); 404 when nothing is linked, 502
 when the source can't be reached. `POST .../release/refresh` fetches it again.
 
+Find Release (`release_search.py`, Library ticket 18) links an album by hand, in Bears' database
+only (no file is written, so no PID check): `POST .../release-search` (`{artist, album}`, each
+defaulting to the album's own) searches MusicBrainz and Deezer with fielded queries, ranked by
+track count against the album's files, then date against their year, then Official; a failed
+source is named in `failed` ("MusicBrainz is busy, try again."). `POST .../release-preview`
+(`{source, release_id}` or `{ref}`: a pasted release URL or id) pairs a Release's tracklist with
+the album's tracks without storing anything. `PUT .../release` links it and caches the tracklist;
+`DELETE .../release` unlinks (not an edit, no Undo). All three refuse (409) an album whose files
+name its Release. Searches and fetches run inside `http.user_waiting()` (busy: 503).
+
 Gather (`gather.py`, Library ticket 25): `GET /api/library/albums/{id}/gather` previews moving a
 Scattered album's tracks to their layout paths (from → to, sidecars and a Folder cover moving
 along, clashes, files staying behind, `blocked` reasons; 409 when the album isn't Scattered) and

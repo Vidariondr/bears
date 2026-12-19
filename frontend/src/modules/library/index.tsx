@@ -2,7 +2,8 @@ import { Fragment, useCallback, useEffect, useRef, useState } from 'react'
 import { BUTTON_SECONDARY, INPUT } from '../../shared/controls'
 import { CoverArt } from '../../shared/CoverArt'
 import { FloatingPlayer, type PreviewTrack } from '../../shared/FloatingPlayer'
-import { AlbumTracks } from './AlbumTracks'
+import { AlbumModal } from './AlbumModal'
+import { AlbumTracks, type ReleaseCounts } from './AlbumTracks'
 import {
   albumCoverUrl,
   trackAudioUrl,
@@ -50,9 +51,14 @@ export default function LibraryPage() {
   const [reload, setReload] = useState(0)
   // The track open in the track modal.
   const [editing, setEditing] = useState<number | null>(null)
+  // The album open in Edit album.
+  const [editingAlbum, setEditingAlbum] = useState<{ id: number; name: string | null } | null>(null)
   // Bumped when an edit, an Undo or a Pending move changed the library: the open album and
   // Recent edits load again.
   const [edits, setEdits] = useState(0)
+  // Bumped each time the first page has loaded again: the open album reloads only then, so an
+  // album an edit (or its Undo) gave a new id is closed rather than fetched under its old id.
+  const [listLoads, setListLoads] = useState(0)
   const request = useRef(0)
 
   const changed = useCallback(() => {
@@ -72,6 +78,7 @@ export default function LibraryPage() {
       .then((loaded) => {
         if (mine !== request.current) return
         setPage(loaded)
+        setListLoads((n) => n + 1)
         setError(null)
       })
       .catch((err) => {
@@ -131,9 +138,10 @@ export default function LibraryPage() {
     }
   }
 
-  // An opened album's tracklist arrived (or was refreshed): its row shows `have/total` at once.
+  // An opened album's tracklist arrived (or was refreshed, linked or unlinked): its row shows its
+  // source and `have/total` at once.
   const showReleaseCounts = useCallback(
-    (albumId: number, counts: { release_track_count: number; missing_count: number }) => {
+    (albumId: number, counts: ReleaseCounts) => {
       setPage((prev) =>
         prev ? { ...prev, albums: prev.albums.map((a) => (a.id === albumId ? { ...a, ...counts } : a)) } : prev,
       )
@@ -319,11 +327,12 @@ export default function LibraryPage() {
                             playingId={preview?.id ?? null}
                             onPlay={setPreview}
                             onOpen={setEditing}
-                            reloadKey={edits}
+                            onEditAlbum={(id, name) => setEditingAlbum({ id, name })}
+                            reloadKey={listLoads}
                             onRelease={showReleaseCounts}
                             onCoverChanged={() => {
                               setCoverVersions((v) => ({ ...v, [album.id]: (v[album.id] ?? 0) + 1 }))
-                              setEdits((n) => n + 1)
+                              changed()
                             }}
                           />
                         </td>
@@ -355,6 +364,19 @@ export default function LibraryPage() {
           onSaved={changed}
           playingId={preview?.id ?? null}
           onPlay={setPreview}
+        />
+      )}
+      {editingAlbum !== null && (
+        <AlbumModal
+          key={editingAlbum.id}
+          albumId={editingAlbum.id}
+          name={editingAlbum.name}
+          onClose={() => setEditingAlbum(null)}
+          onSaved={(done) => {
+            // A renamed album has a new id: keep it open under that one.
+            if (done.album_id !== null && expanded === editingAlbum.id) setExpanded(done.album_id)
+            changed()
+          }}
         />
       )}
       {preview && <FloatingPlayer track={previewTrack(preview)} onClose={() => setPreview(null)} />}

@@ -1,4 +1,4 @@
-import { apiGet, apiPatch, apiPost, apiPut, apiPutForm } from '../../shared/api'
+import { apiDelete, apiGet, apiPatch, apiPost, apiPut, apiPutForm } from '../../shared/api'
 import type { CoverSearchAnswer, LinkPick } from '../../shared/covers'
 
 export type LibraryAlbum = {
@@ -98,7 +98,10 @@ export type ReleaseTrack = {
   download: DownloadState | null
 }
 
-export type AlbumRelease = ReleaseLink & {
+/** A Release's tracklist paired with the album's tracks. */
+export type ReleasePreview = {
+  source: ReleaseSource
+  release_id: string
   /** The Release's page at its source. */
   url: string
   title: string | null
@@ -108,7 +111,42 @@ export type AlbumRelease = ReleaseLink & {
   tracks: ReleaseTrack[]
   matched: number
   total: number
+  /** The album's tracks that aren't on the Release. */
+  unmatched_track_ids: number[]
 }
+
+export type AlbumRelease = ReleasePreview & { origin: ReleaseLink['origin'] }
+
+/** One Find Release search result. */
+export type ReleaseResult = {
+  source: ReleaseSource
+  release_id: string
+  url: string
+  title: string | null
+  artist: string | null
+  date: string | null
+  /** MusicBrainz only. */
+  country: string | null
+  /** MusicBrainz only: "CD", "2×CD", "CD + DVD". */
+  format: string | null
+  track_count: number | null
+  /** MusicBrainz only: "Official", "Bootleg", … */
+  status: string | null
+  type: string | null
+}
+
+export type ReleaseSearch = {
+  /** The query used. */
+  artist: string
+  album: string
+  /** Best fit first. */
+  results: ReleaseResult[]
+  /** A sentence per source that couldn't be searched. */
+  failed: string[]
+}
+
+/** A search result, or a pasted release link or id. */
+export type ReleaseRef = { source: ReleaseSource; release_id: string } | { ref: string }
 
 export type ScanState = {
   running: boolean
@@ -146,6 +184,25 @@ export function getAlbumRelease(id: number): Promise<AlbumRelease> {
 
 export function refreshAlbumRelease(id: number): Promise<AlbumRelease> {
   return apiPost<AlbumRelease>(`/library/albums/${id}/release/refresh`, {})
+}
+
+/** Find Release: MusicBrainz and Deezer searched for album artist + album, best fit first. */
+export function searchReleases(id: number, query: { artist?: string; album?: string }): Promise<ReleaseSearch> {
+  return apiPost<ReleaseSearch>(`/library/albums/${id}/release-search`, query)
+}
+
+/** A Release's tracklist next to the album's tracks, before linking it. */
+export function previewRelease(id: number, ref: ReleaseRef): Promise<ReleasePreview> {
+  return apiPost<ReleasePreview>(`/library/albums/${id}/release-preview`, ref)
+}
+
+/** Link the album by hand (Bears' database only, no file is written). */
+export function linkRelease(id: number, source: ReleaseSource, releaseId: string): Promise<AlbumRelease> {
+  return apiPut<AlbumRelease>(`/library/albums/${id}/release`, { source, release_id: releaseId })
+}
+
+export function unlinkRelease(id: number): Promise<void> {
+  return apiDelete<void>(`/library/albums/${id}/release`)
 }
 
 /** `version` changes after a Change cover, so the browser fetches the new image. */
@@ -319,6 +376,18 @@ export function previewUndo(id: number): Promise<EditPreview> {
   return apiPost<EditPreview>(`/library/edits/${id}/undo`, { dry_run: true })
 }
 
+/** A Move to album preview: an edit preview plus plain-words warnings (a number already taken). */
+export type AlbumMovePreview = EditPreview & { warnings: string[] }
+
+export function previewMoveToAlbum(trackId: number, albumId: number): Promise<AlbumMovePreview> {
+  return apiPost<AlbumMovePreview>(`/library/tracks/${trackId}/move-to-album`, { album_id: albumId, dry_run: true })
+}
+
+/** Moves; a 409 (code `confirmation_needed` or `edit_refused`) says why it didn't. */
+export function moveToAlbum(trackId: number, albumId: number, confirm: string | null): Promise<TrackDetail> {
+  return apiPost<TrackDetail>(`/library/tracks/${trackId}/move-to-album`, { album_id: albumId, confirm })
+}
+
 /** Undoes an edit; a 409 (code `confirmation_needed` or `edit_refused`) says why it didn't. */
 export function undoEdit(id: number, confirm: string | null = null): Promise<{ entry_id: number }> {
   return apiPost(`/library/edits/${id}/undo`, { confirm })
@@ -338,4 +407,40 @@ export function findDownload(albumId: number, releaseTrackIds?: string[]): Promi
   return apiPost<DownloadRequest[]>(`/library/albums/${albumId}/missing/download`, {
     release_track_ids: releaseTrackIds ?? null,
   })
+}
+
+// --- Edit album -------------------------------------------------------------------------------
+
+export type AlbumTag = 'album' | 'album_artist' | 'album_artists' | 'year'
+
+/** One album-level field as the album's tracks have it; `mixed`: they differ. */
+export type AlbumField = { value: string | number | string[] | null; mixed: boolean }
+
+export type AlbumFields = Record<AlbumTag, AlbumField>
+
+export type AlbumTagChanges = Partial<Pick<TrackTags, AlbumTag>>
+
+export type AlbumEditPreview = EditPreview & {
+  /** How many of the album's files move. */
+  moving: number
+}
+
+export type AlbumEdited = {
+  entry_id: number
+  /** The album's id now: renaming an album gives it a new one. */
+  album_id: number | null
+}
+
+export async function getAlbumFields(albumId: number): Promise<AlbumFields> {
+  return (await apiGet<{ fields: AlbumFields }>(`/library/albums/${albumId}/tags`)).fields
+}
+
+export function previewAlbumEdit(albumId: number, tags: AlbumTagChanges): Promise<AlbumEditPreview> {
+  return apiPatch<AlbumEditPreview>(`/library/albums/${albumId}`, { tags, dry_run: true })
+}
+
+/** Saves on every track or none; a 409 (code `confirmation_needed` or `edit_refused`) says why
+ * it didn't. */
+export function saveAlbumEdit(albumId: number, tags: AlbumTagChanges, confirm: string | null): Promise<AlbumEdited> {
+  return apiPatch<AlbumEdited>(`/library/albums/${albumId}`, { tags, confirm })
 }

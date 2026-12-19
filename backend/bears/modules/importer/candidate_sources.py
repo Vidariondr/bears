@@ -272,6 +272,7 @@ def _release_candidates(
     title: str | None,
     credit: _Credit,
     recording_id: str | None,
+    isrc: str | None = None,
     releases: list[dict],
     album_tag: str | None,
     limit: int,
@@ -303,6 +304,7 @@ def _release_candidates(
             disc=release.disc,
             year=release.year,
             musicbrainz_trackid=recording_id,
+            isrc=isrc,
             musicbrainz_releasetrackid=release.releasetrackid,
             musicbrainz_albumid=release.release_id,
             cover_url=coverartarchive.front_cover_url(release.release_id),
@@ -343,6 +345,7 @@ class MusicBrainzSource(CandidateSource):
                 "confidence": float(recording.get("score", 0)) / 100.0,
                 "title": recording.get("title"),
             }
+            isrcs = recording.get("isrcs") or []
             releases = recording.get("releases") or []
             if not releases:
                 candidates.append(
@@ -350,6 +353,7 @@ class MusicBrainzSource(CandidateSource):
                         **fields,
                         **_artist_fields(credit),
                         musicbrainz_trackid=recording.get("id"),
+                        isrc=isrcs[0] if isrcs else None,
                     )
                 )
                 continue
@@ -360,6 +364,7 @@ class MusicBrainzSource(CandidateSource):
                     **fields,
                     credit=credit,
                     recording_id=recording.get("id"),
+                    isrc=isrcs[0] if isrcs else None,
                     releases=releases,
                     album_tag=None,
                     limit=SEARCH_RELEASE_LIMIT,

@@ -1,6 +1,6 @@
-"""Reading the Library for the album table: the album list (search, artist filter, flag
-filters, keyset paging), one album with its tracks, and an album's cover. Read-only (Change
-cover is `covers.py`)."""
+"""The Library for the album table: the album list (search, artist filter, flag filters,
+keyset paging), one album with its tracks, its Release (and linking one by hand: a database-only
+link, no file is written) and its cover (Change cover is `covers.py`)."""
 
 import base64
 import json
@@ -11,17 +11,23 @@ from sqlalchemy import ColumnElement, Select, exists, func, or_, select, tuple_
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from bears.config import settings
+from bears.core import http
 from bears.core.covers import CoverImage, find_folder_cover, find_front_cover
 from bears.core.library import (
     LibraryAlbum,
     LibraryReleaseLink,
     LibraryTrack,
     ReleaseLink,
+    TagsLinked,
+    Tracklist,
     artist_names,
+    fetch_tracklist,
     load_tracklist,
     match_tracks,
     release_link,
     release_links,
+    set_hand_link,
+    unlink,
 )
 from bears.core.library.download_requests import (
     RequestState,
@@ -30,6 +36,8 @@ from bears.core.library.download_requests import (
 )
 from bears.core.library.models import LibraryEditFile
 from bears.core.library_edits import moves
+from bears.modules.library import release_search
+from bears.modules.library.release_search import RELEASE_PAGES
 
 FILTERS = ("missing", "scattered", "unlinked", "pending_move")
 
@@ -334,11 +342,6 @@ async def get_album(session: AsyncSession, album_id: int) -> AlbumDetail | None:
 
 # --- The album's Release ----------------------------------------------------------------------
 
-RELEASE_PAGES = {
-    "musicbrainz": "https://musicbrainz.org/release/{}",
-    "deezer": "https://www.deezer.com/album/{}",
-}
-
 
 @dataclass(frozen=True)
 class ReleaseTrackRow:
@@ -353,7 +356,11 @@ class ReleaseTrackRow:
 
 
 @dataclass(frozen=True)
-class AlbumRelease(ReleaseLink):
+class PairedRelease:
+    """A Release's tracklist matched against the album's tracks."""
+
+    source: str
+    release_id: str
     url: str
     title: str | None
     date: str | None
@@ -362,30 +369,36 @@ class AlbumRelease(ReleaseLink):
     tracks: list[ReleaseTrackRow]
     matched: int
     total: int
+    unmatched_track_ids: list[int]  # the album's tracks that aren't on the Release
 
 
-async def album_release(
-    session: AsyncSession, album_id: int, refresh: bool = False
-) -> AlbumRelease | None:
-    """The album's linked Release with its tracklist (fetched and cached the first time, or
-    again when `refresh`), each release track paired with the album's track that is it. None
-    when the album doesn't exist or has no Release linked; raises `TracklistUnavailable`."""
-    album = await session.get(LibraryAlbum, album_id)
-    if album is None:
-        return None
-    link = await release_link(session, album.key)
-    if link is None:
-        return None
-    tracklist = await load_tracklist(session, album.key, refresh=refresh)
-    tracks = list(
-        await session.scalars(select(LibraryTrack).where(LibraryTrack.album_key == album.key))
+@dataclass(frozen=True)
+class AlbumRelease(PairedRelease):
+    origin: str
+
+
+async def _album_tracks(session: AsyncSession, key: str) -> list[LibraryTrack]:
+    return list(
+        await session.scalars(
+            select(LibraryTrack).where(LibraryTrack.album_key == key).order_by(*_track_order())
+        )
     )
+
+
+def _paired(
+    source: str,
+    release_id: str,
+    tracklist: Tracklist,
+    tracks: list[LibraryTrack],
+    requests: dict[str, RequestState] | None = None,  # Missing tracks' Download requests
+) -> PairedRelease:
     result = match_tracks(tracks, tracklist.tracks)
     matched = {id(release): track.id for release, track in result.matches}
-    requests = await missing_request_states(session, album.key)
-    return AlbumRelease(
-        **vars(link),
-        url=RELEASE_PAGES[link.source].format(link.release_id),
+    requests = requests or {}
+    return PairedRelease(
+        source=source,
+        release_id=release_id,
+        url=RELEASE_PAGES[source].format(release_id),
         title=tracklist.title,
         date=tracklist.date,
         status=tracklist.status,
@@ -405,7 +418,102 @@ async def album_release(
         ],
         matched=len(result.matches),
         total=len(tracklist.tracks),
+        unmatched_track_ids=[t.id for t in result.unmatched],
     )
+
+
+async def album_release(
+    session: AsyncSession, album_id: int, refresh: bool = False
+) -> AlbumRelease | None:
+    """The album's linked Release with its tracklist (fetched and cached the first time, or
+    again when `refresh`), each release track paired with the album's track that is it. None
+    when the album doesn't exist or has no Release linked; raises `TracklistUnavailable`."""
+    album = await session.get(LibraryAlbum, album_id)
+    if album is None:
+        return None
+    link = await release_link(session, album.key)
+    if link is None:
+        return None
+    tracklist = await load_tracklist(session, album.key, refresh=refresh)
+    tracks = await _album_tracks(session, album.key)
+    requests = await missing_request_states(session, album.key)
+    paired = _paired(link.source, link.release_id, tracklist, tracks, requests)
+    return AlbumRelease(**vars(paired), origin=link.origin)
+
+
+# --- Linking a Release by hand ----------------------------------------------------------------
+
+
+async def _linkable(session: AsyncSession, album_id: int) -> LibraryAlbum | None:
+    """The album, when it may be linked by hand; raises `TagsLinked` when its tags name its
+    Release."""
+    album = await session.get(LibraryAlbum, album_id)
+    if album is None:
+        return None
+    link = await release_link(session, album.key)
+    if link is not None and link.origin == "tags":
+        raise TagsLinked(album.key)
+    return album
+
+
+@dataclass(frozen=True)
+class ReleaseSearch:
+    artist: str
+    album: str
+    outcome: release_search.SearchOutcome
+
+
+async def search_releases(
+    session: AsyncSession, album_id: int, artist: str | None, album_name: str | None
+) -> ReleaseSearch | None:
+    """Find Release: MusicBrainz and Deezer searched for album artist + album (the album's own,
+    unless given), ranked against its files. None when the album doesn't exist."""
+    album = await session.get(LibraryAlbum, album_id)
+    if album is None:
+        return None
+    artist = (album.album_artist or "" if artist is None else artist).strip()
+    album_name = (album.album or "" if album_name is None else album_name).strip()
+    outcome = await release_search.search(artist, album_name, album.track_count, album.year)
+    return ReleaseSearch(artist=artist, album=album_name, outcome=outcome)
+
+
+async def preview_release(
+    session: AsyncSession, album_id: int, source: str, release_id: str
+) -> PairedRelease | None:
+    """A Release's tracklist next to the album's tracks, before linking it: nothing is stored.
+    None when the album doesn't exist; raises `TagsLinked` or `TracklistUnavailable`."""
+    album = await _linkable(session, album_id)
+    if album is None:
+        return None
+    with http.user_waiting():
+        tracklist = await fetch_tracklist(source, release_id)
+    return _paired(source, release_id, tracklist, await _album_tracks(session, album.key))
+
+
+async def link_release(
+    session: AsyncSession, album_id: int, source: str, release_id: str
+) -> AlbumRelease | None:
+    """Link the album to a Release by hand and cache its tracklist: no file is written. Nothing
+    is linked when the tracklist can't be fetched (`TracklistUnavailable`). None when the album
+    doesn't exist; raises `TagsLinked`."""
+    album = await _linkable(session, album_id)
+    if album is None:
+        return None
+    key = album.key
+    with http.user_waiting():
+        tracklist = await fetch_tracklist(source, release_id)
+    await set_hand_link(session, key, source, release_id, tracklist)
+    paired = _paired(source, release_id, tracklist, await _album_tracks(session, key))
+    return AlbumRelease(**vars(paired), origin="hand")
+
+
+async def unlink_release(session: AsyncSession, album_id: int) -> bool:
+    """Remove the album's hand link. False when the album doesn't exist or has no link; raises
+    `TagsLinked`."""
+    album = await session.get(LibraryAlbum, album_id)
+    if album is None:
+        return False
+    return await unlink(session, album.key)
 
 
 # --- Cover ------------------------------------------------------------------------------------

@@ -41,7 +41,7 @@ function names(text: string): string[] {
 }
 
 /** The input's value as the tag it writes; null when blank. */
-function parse(key: EditableTag, text: string): string | number | string[] | null {
+export function parseTag(key: EditableTag, text: string): string | number | string[] | null {
   if (LIST_FIELDS.includes(key)) {
     const list = names(text)
     return list.length ? list : null
@@ -59,7 +59,7 @@ function same(a: unknown, b: unknown): boolean {
 export function formChanges(tags: TrackTags, form: TrackForm): TagChanges {
   const changes: Record<string, unknown> = {}
   for (const { key } of TRACK_FIELDS) {
-    const value = parse(key, form[key])
+    const value = parseTag(key, form[key])
     const before = LIST_FIELDS.includes(key) && Array.isArray(tags[key]) && !(tags[key] as string[]).length ? null : tags[key]
     if (!same(value, before)) changes[key] = value
   }
