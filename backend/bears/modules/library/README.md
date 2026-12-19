@@ -38,6 +38,16 @@ the album's tracks without storing anything. `PUT .../release` links it and cach
 `DELETE .../release` unlinks (not an edit, no Undo). All three refuse (409) an album whose files
 name its Release. Searches and fetches run inside `http.user_waiting()` (busy: 503).
 
+Link all albums (`link_all.py`, Library ticket 33): `POST /api/library/link-all`
+(`{retry_skipped}`) queues the `library.link_all` job (own lane, one at a time, resumable,
+background HTTP pacing) that stores a Proposed Release per unlinked album
+(`bears.core.library.proposals`: confident / ambiguous / none, dropped when the album's tracks
+change or it is linked). `GET /api/library/link-all` (progress, `proposed`, `skipped`),
+`POST /api/library/link-all/cancel`. Review: the `proposed` filter chip, each album row's
+`proposal`, `GET .../albums/{id}/proposal` (the stored tracklist paired with the files, or an
+ambiguous album's search results) and `POST /api/library/proposals/link` (`{album_ids}`: "Link
+checked", hand links with the stored tracklists cached, no network).
+
 Gather (`gather.py`, Library ticket 25): `GET /api/library/albums/{id}/gather` previews moving a
 Scattered album's tracks to their layout paths (from → to, sidecars and a Folder cover moving
 along, clashes, files staying behind, `blocked` reasons; 409 when the album isn't Scattered) and

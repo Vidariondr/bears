@@ -17,11 +17,27 @@ export type LibraryAlbum = {
   /** Against the cached tracklist; both null while none is cached (show the plain count). */
   release_track_count: number | null
   missing_count: number | null
+  /** What Link all albums proposes for it; null when linked or nothing is proposed. */
+  proposal: Proposal | null
+}
+
+/** A Proposed Release: "confident" (one Release to confirm) or "ambiguous" (choose by hand). */
+export type Proposal = {
+  kind: 'confident' | 'ambiguous'
+  source: ReleaseSource | null
+  release_id: string | null
+  url: string | null
+  title: string | null
+  date: string | null
+  /** The Release stands for this many identical editions. */
+  editions: number | null
+  /** The Missing tracks linking it would add. */
+  missing_count: number | null
 }
 
 export type ReleaseSource = 'musicbrainz' | 'deezer'
 
-export type AlbumFilter = 'missing' | 'scattered' | 'unlinked' | 'pending_move'
+export type AlbumFilter = 'missing' | 'scattered' | 'unlinked' | 'pending_move' | 'proposed'
 
 export type ArtistStrip = { name: string; albums: number; tracks: number }
 
@@ -371,4 +387,48 @@ export function moveToAlbum(trackId: number, albumId: number, confirm: string | 
 /** Undoes an edit; a 409 (code `confirmation_needed` or `edit_refused`) says why it didn't. */
 export function undoEdit(id: number, confirm: string | null = null): Promise<{ entry_id: number }> {
   return apiPost(`/library/edits/${id}/undo`, { confirm })
+}
+
+export type LinkAllState = {
+  running: boolean
+  /** Albums done / total. */
+  progress: { done: number; total: number | null; text: string } | null
+  /** Albums with a Proposed Release waiting for review. */
+  proposed: number
+  /** Albums tried without a confident result: "Retry skipped" tries them again. */
+  skipped: number
+}
+
+export function getLinkAll(): Promise<LinkAllState> {
+  return apiGet<LinkAllState>('/library/link-all')
+}
+
+export function startLinkAll(retrySkipped: boolean): Promise<{ job_id: string; started: boolean }> {
+  return apiPost('/library/link-all', { retry_skipped: retrySkipped })
+}
+
+export function cancelLinkAll(): Promise<void> {
+  return apiPost('/library/link-all/cancel')
+}
+
+export type AlbumProposal = {
+  proposal: Proposal
+  /** A confident one's Release next to the album's tracks. */
+  preview: ReleasePreview | null
+  /** An ambiguous one's search results, best fit first. */
+  results: ReleaseResult[]
+}
+
+export function getAlbumProposal(id: number): Promise<AlbumProposal> {
+  return apiGet<AlbumProposal>(`/library/albums/${id}/proposal`)
+}
+
+export type ProposalLinked = Pick<LibraryAlbum, 'release_track_count' | 'missing_count'> & {
+  album_id: number
+  release_source: ReleaseSource
+}
+
+/** "Link checked": each album linked to its confident Proposed Release. */
+export function linkProposals(albumIds: number[]): Promise<{ linked: ProposalLinked[] }> {
+  return apiPost('/library/proposals/link', { album_ids: albumIds })
 }

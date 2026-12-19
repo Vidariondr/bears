@@ -9,8 +9,10 @@ import {
   searchReleases,
   type AlbumDetail,
   type AlbumRelease,
+  type LibraryTrack,
   type ReleasePreview,
   type ReleaseRef,
+  type ReleaseResult,
   type ReleaseSearch,
 } from './api'
 import { previewPairs, resultDetails } from './findRelease'
@@ -23,20 +25,36 @@ type Props = {
   album: AlbumDetail
   /** The album is linked now. */
   onLinked: (release: AlbumRelease) => void
+  /** Start from these results (Link all's, for an ambiguous album) instead of searching. */
+  initialResults?: ReleaseResult[]
 }
 
 /** "Find Release" on an unlinked album, and its dialog: MusicBrainz and Deezer searched for the
  * album artist and album (editable), best fit first, or a pasted release link; picking one
  * previews its tracklist next to the album's files before "Link". */
-export function FindRelease({ album, onLinked }: Props) {
-  const [open, setOpen] = useState(false)
+export function FindRelease({
+  album,
+  onLinked,
+  initialResults,
+  label = 'Find Release',
+  startOpen = false,
+}: Props & { label?: string; startOpen?: boolean }) {
+  const [open, setOpen] = useState(startOpen)
   return (
     <>
       <button type="button" aria-haspopup="dialog" onClick={() => setOpen(true)} className={BUTTON_SECONDARY}>
-        Find Release
+        {label}
       </button>
       {open &&
-        createPortal(<FindReleaseDialog album={album} onLinked={onLinked} onClose={() => setOpen(false)} />, document.body)}
+        createPortal(
+          <FindReleaseDialog
+            album={album}
+            onLinked={onLinked}
+            initialResults={initialResults}
+            onClose={() => setOpen(false)}
+          />,
+          document.body,
+        )}
     </>
   )
 }
@@ -48,12 +66,19 @@ type Preview =
   | { state: 'loaded'; key: string; preview: ReleasePreview }
   | { state: 'failed'; key: string; error: string }
 
-function FindReleaseDialog({ album, onLinked, onClose }: Props & { onClose: () => void }) {
+function FindReleaseDialog({ album, onLinked, initialResults, onClose }: Props & { onClose: () => void }) {
   const dialogRef = useRef<HTMLDialogElement>(null)
   const backdropClose = useBackdropClose()
   const [artist, setArtist] = useState(album.album_artist ?? '')
   const [title, setTitle] = useState(album.album ?? '')
-  const [search, setSearch] = useState<Search>({ state: 'searching' })
+  const [search, setSearch] = useState<Search>(
+    initialResults
+      ? {
+          state: 'done',
+          search: { artist: album.album_artist ?? '', album: album.album ?? '', results: initialResults, failed: [] },
+        }
+      : { state: 'searching' },
+  )
   const [pasted, setPasted] = useState('')
   const [preview, setPreview] = useState<Preview>({ state: 'none' })
   const [linking, setLinking] = useState(false)
@@ -71,12 +96,15 @@ function FindReleaseDialog({ album, onLinked, onClose }: Props & { onClose: () =
       .catch((err) => setSearch({ state: 'failed', error: errorDetail(err) }))
   }
 
-  // The album's own artist and title, searched as soon as the dialog opens.
+  // The album's own artist and title, searched as soon as the dialog opens (unless it starts
+  // from given results).
+  const searchOnOpen = initialResults === undefined
   useEffect(() => {
+    if (!searchOnOpen) return
     searchReleases(album.id, {})
       .then((found) => setSearch({ state: 'done', search: found }))
       .catch((err) => setSearch({ state: 'failed', error: errorDetail(err) }))
-  }, [album.id])
+  }, [album.id, searchOnOpen])
 
   function show(key: string, ref: ReleaseRef) {
     latestPreview.current = key
@@ -229,8 +257,6 @@ function ReleasePreviewPanel({
   error: string | null
   onLink: () => void
 }) {
-  const pairs = previewPairs(preview, album.tracks)
-  const multiDisc = preview.tracks.some((t) => t.disc > 1)
   return (
     <>
       <p>
@@ -241,8 +267,31 @@ function ReleasePreviewPanel({
           {[preview.date, preview.type, RELEASE_SOURCE_NAMES[preview.source]].filter(Boolean).join(' · ')}
         </span>
       </p>
+      <ReleasePairs preview={preview} tracks={album.tracks} />
+      {error && (
+        <p role="alert" className="text-danger">
+          {error}
+        </p>
+      )}
+      <div className="flex flex-wrap items-center gap-2">
+        <button type="button" disabled={linking} onClick={onLink} className={BUTTON_PRIMARY}>
+          {linking ? 'Linking…' : 'Link this Release'}
+        </button>
+        <span className="text-xs text-muted">Only Bears keeps this link: no file changes.</span>
+      </div>
+    </>
+  )
+}
+
+/** A Release's tracklist next to the album's files: what matches, the Missing tracks it would
+ * add and the files that aren't on it. */
+export function ReleasePairs({ preview, tracks }: { preview: ReleasePreview; tracks: LibraryTrack[] }) {
+  const pairs = previewPairs(preview, tracks)
+  const multiDisc = preview.tracks.some((t) => t.disc > 1)
+  return (
+    <>
       <p className="text-xs">
-        {preview.matched} of {album.tracks.length} files match ·{' '}
+        {preview.matched} of {tracks.length} files match ·{' '}
         {pairs.missing === 0 ? 'no Missing tracks' : `adds ${pairs.missing} Missing ${pairs.missing === 1 ? 'track' : 'tracks'}`}
       </p>
       <table aria-label="Release tracks next to yours" className="w-full text-xs">
@@ -285,17 +334,6 @@ function ReleasePreviewPanel({
           </ul>
         </div>
       )}
-      {error && (
-        <p role="alert" className="text-danger">
-          {error}
-        </p>
-      )}
-      <div className="flex flex-wrap items-center gap-2">
-        <button type="button" disabled={linking} onClick={onLink} className={BUTTON_PRIMARY}>
-          {linking ? 'Linking…' : 'Link this Release'}
-        </button>
-        <span className="text-xs text-muted">Only Bears keeps this link: no file changes.</span>
-      </div>
     </>
   )
 }

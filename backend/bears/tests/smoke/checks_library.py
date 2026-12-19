@@ -1,7 +1,8 @@
 """Library smoke checks: the album table shows the seeded library, an album expands to its
 tracks, and search and the artist filter narrow the table; then a track edit in the track modal
-and Change cover on the coverless album, each undone again, and Find Release links an album and
-Unlink takes it back, so the library ends as seeded.
+and Change cover on the coverless album, each undone again, Find Release links an album and
+Unlink takes it back, and Link all albums proposes a Release that Link checked links and Unlink
+takes back, so the library ends as seeded.
 """
 
 import re
@@ -165,6 +166,46 @@ def check_find_release(run: SmokeRun, browser: Browser) -> None:
             expect(release_line).to_contain_text("No Release linked")
             expect(missing_row).to_be_hidden()
             pg.context.close()
+
+
+def check_link_all(run: SmokeRun, browser: Browser) -> None:
+    """Link all albums proposes the fake sources' Release for the coverless album (the others
+    don't fit it); the review shows it pre-checked with its tracklist, Link checked links it,
+    and the row's Unlink takes it back."""
+    with run.group("library link all"):
+        pg = run.new_page(browser, 1440, 900, "light")
+        album = scenario.COVERLESS_LIBRARY_TRACK.tags.album
+        title = pg.get_by_role("button", name=album, exact=True)
+        row = pg.locator("tr").filter(has=title)
+
+        run.step("Link all albums proposes a Release")
+        pg.goto(f"{run.base_url}/library")
+        pg.get_by_role("button", name="Link all albums").click()
+        chip = pg.get_by_role("button", name="Release proposed · 1")
+        expect(chip).to_be_visible(timeout=30_000)
+
+        run.step("the review lists it pre-checked, with the Missing track it adds")
+        chip.click()
+        checkbox = row.get_by_role("checkbox")
+        expect(checkbox).to_be_checked()
+        expect(row).to_contain_text("+1 Missing track")
+
+        run.step("expanding shows the Release next to the files")
+        title.click()
+        expect(
+            pg.get_by_role("region", name="Proposed Release next to your files")
+        ).to_contain_text(RELEASE_MISSING)
+        title.click()
+
+        run.step("Link checked links it; the row stays as Linked")
+        pg.get_by_role("button", name="Link checked · 1").click()
+        expect(row).to_contain_text("Linked")
+
+        run.step("Unlink takes it back")
+        row.get_by_role("button", name="Unlink").click()
+        expect(row.get_by_role("button", name="Unlink")).to_be_hidden()
+        expect(row).not_to_contain_text("Linked")
+        pg.context.close()
 
 
 def check_track_modal(run: SmokeRun, browser: Browser) -> None:

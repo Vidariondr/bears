@@ -8,7 +8,7 @@ confirms proposals in bulk.
 
 **Category:** enhancement
 
-**Status:** ready-for-agent
+**Status:** resolved (implemented 2026-12-19)
 
 See spec: stories 16–17. Decision: ticket 11 (every point; term **Proposed Release**).
 
