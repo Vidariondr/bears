@@ -94,6 +94,8 @@ still stubs.**
 
 **Next step**: `/manual-test` the Library against a real Navidrome, first the star-landing checks
 (Edit album, Write Release to files, Rename artist: does the album's star land on its new id?).
+Then the Library build's retro tickets, `.scratch/library-retro/issues/01`–`06`, approved by the
+user, and the Library manual test's backlog issues 34–35 in `.scratch/importer-backlog/issues/`.
 Importer feedback from real-world testing (`/manual-test`, or the user's own Navidrome) still
 lands in `.scratch/importer-backlog/` and takes priority when the user reports it.
 
