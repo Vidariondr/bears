@@ -2,7 +2,7 @@
 like Navidrome's album PID, Scattered albums, the last scan), kept here rather than in the library
 module so the importer can read it too (`docs/architecture.md`)."""
 
-from bears.core.library.grouping import album_key
+from bears.core.library.grouping import album_key, artist_names
 from bears.core.library.models import LibraryAlbum, LibraryScanState, LibraryTrack
 from bears.core.library.scan import (
     SCAN_JOB,
@@ -28,6 +28,7 @@ __all__ = [
     "ScanStatus",
     "ScanSummary",
     "album_key",
+    "artist_names",
     "files_in_use",
     "forget_file",
     "mark_in_use",

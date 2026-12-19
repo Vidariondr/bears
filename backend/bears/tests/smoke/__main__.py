@@ -20,7 +20,7 @@ from pathlib import Path
 
 from playwright.sync_api import sync_playwright
 
-from bears.tests.smoke import checks_app, checks_importer, scenario
+from bears.tests.smoke import checks_app, checks_importer, checks_library, scenario
 from bears.tests.smoke.harness import SmokeRun
 
 REPO = Path(__file__).resolve().parents[4]
@@ -98,6 +98,7 @@ def _run_checks(run: SmokeRun, library_dir: Path) -> None:
         checks_app.check_replaygain_setting(run, browser)
         checks_app.check_recently_handled_modal_closing(run, browser)
         checks_app.check_phone_band(run, browser)
+        checks_library.check_album_table(run, browser)
         checks_importer.check_states(run, browser)
         checks_importer.check_flows(run, browser, library_dir)
         browser.close()

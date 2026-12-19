@@ -14,6 +14,12 @@ so the importer can read it with this module disabled; the scan runs at startup 
 Endpoints: `POST /api/library/scan` (`{"full": true}` re-reads every file; a no-op while a scan
 runs), `GET /api/library/scan` (the last scan's summary, and progress while one runs).
 
+The album table (`service.py`, read-only): `GET /api/library/albums?q=&artist=&filter=&cursor=`
+(keyset-paged, sorted by album artist, year, album; `artist` matches a whole name as album
+artist or track artist after Navidrome's split rules), `GET /api/library/albums/{id}` (with its
+tracks in disc/track order) and `GET /api/library/albums/{id}/cover` (Folder cover, else Embedded
+cover, of the first track; 204 when none).
+
 Router prefix: `/api/library`. Enable flag: `BEARS_MODULE_LIBRARY_ENABLED`.
 
 ## Running standalone

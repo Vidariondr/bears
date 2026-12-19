@@ -65,3 +65,5 @@ async def test_a_requested_scan_runs_once_and_reports_what_it_found(
     assert state["first_scan_done"] is True
     assert (state["added"], state["removed"], state["changed"]) == (1, 0, 0)
     assert state["unreadable_paths"] == [str(music / "Pixies/Doolittle/02.mp3")]
+    # With its zone, so the browser shows it in local time rather than reading UTC as local.
+    assert state["finished_at"].endswith(("Z", "+00:00"))
