@@ -13,6 +13,7 @@ from sqlalchemy import select
 from bears.config import settings
 from bears.core.db import async_session
 from bears.core.jobs import JobQueue
+from bears.core.library.download_requests import request_for_import_path
 from bears.core.tags import AUDIO_EXTENSIONS
 from bears.modules.importer import chosen_cover
 from bears.modules.importer.models import PendingImport
@@ -131,9 +132,17 @@ class ImportWatcher:
 
     async def _create_pending_import(self, path: Path) -> None:
         pending_id = str(uuid.uuid4())
+        # A file the downloader fetched for a Download request is linked to it, so the importer
+        # can offer what was asked for (a Replacement Candidate, a pinned Library Candidate).
         async with async_session() as session:
+            request = await request_for_import_path(path, session)
             session.add(
-                PendingImport(id=pending_id, source_path=str(path), status=IncomingStatus.SCANNING)
+                PendingImport(
+                    id=pending_id,
+                    source_path=str(path),
+                    status=IncomingStatus.SCANNING,
+                    download_request_id=request.id if request is not None else None,
+                )
             )
             await session.commit()
         await self._job_queue.enqueue(

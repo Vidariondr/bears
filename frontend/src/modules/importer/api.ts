@@ -28,6 +28,8 @@ export type TrackCandidate = {
   isrc?: string | null
   /** Set on a Library Candidate only (source "library"). */
   library_fit?: LibraryFit | null
+  /** Set on a Replacement Candidate only (source "replacement"): a Redownload's file. */
+  replacement?: Replacement | null
   fits_existing_album: boolean
   existing_album_track_count?: number | null
   existing_album_tracks?: ExistingAlbumTrack[] | null
@@ -47,6 +49,26 @@ export type LibraryFit = {
   disc: number
   track: number
   discs: number
+  /** Pinned: the file was downloaded to fill this Missing track (a Download request). */
+  requested?: boolean
+  /** Requested only: the file's length is over 3 s off the tracklist's (likely another version). */
+  length_differs?: boolean
+}
+
+/** A file's format (extension), bitrate (bits per second) and length (seconds). */
+export type AudioFacts = { format: string; bitrate: number | null; length: number | null }
+
+/** What a Replacement Candidate replaces: the Library track a Redownload was asked for, its audio
+ * against the new file's, and `waiting` (plain words) while Accept must wait for a Pending move. */
+export type Replacement = {
+  track_id: number
+  album: string | null
+  disc: number | null
+  track: number | null
+  old: AudioFacts
+  new: AudioFacts
+  length_differs: boolean
+  waiting: string | null
 }
 
 export type ExistingAlbumTrack = {

@@ -21,7 +21,7 @@ from mutagen.apev2 import APENoHeaderError, APEv2
 from mutagen.easyid3 import EasyID3
 from mutagen.easymp4 import EasyMP4Tags
 from mutagen.flac import FLAC
-from mutagen.id3 import ID3
+from mutagen.id3 import ID3, TCOM, TCON, USLT
 from mutagen.mp3 import MP3
 from mutagen.mp4 import MP4, MP4Tags
 from mutagen.wave import WAVE
@@ -335,6 +335,64 @@ def remove_leftover_tags(path: Path) -> None:
         audio.save(deleteid3=True)
     elif tags is not None:
         audio.save()
+
+
+# The fields besides Bears' own that Accept keeps (genre, composer, plain lyrics), by container.
+_KEPT_FIELDS_ID3 = {"genre": "TCON", "composer": "TCOM", "lyrics": "USLT"}
+_KEPT_FIELDS_MP4 = {"genre": "©gen", "composer": "©wrt", "lyrics": "©lyr"}
+_KEPT_FIELDS_VORBIS = {"genre": "genre", "composer": "composer", "lyrics": "lyrics"}
+
+
+def _kept_fields(path: Path) -> tuple[Any, dict[str, list[str]]]:
+    audio = open_audio(path, easy=False)
+    if audio.tags is None:
+        audio.add_tags()
+    tags = audio.tags
+    values: dict[str, list[str]] = {}
+    if isinstance(tags, ID3):
+        for name, frame_id in _KEPT_FIELDS_ID3.items():
+            texts = [str(t) for f in tags.getall(frame_id) for t in _as_list(f.text)]
+            if texts:
+                values[name] = texts
+    elif isinstance(audio, MP4):
+        for name, key in _KEPT_FIELDS_MP4.items():
+            if tags.get(key):
+                values[name] = [str(v) for v in tags[key]]
+    else:
+        for name, key in _KEPT_FIELDS_VORBIS.items():
+            if tags.get(key):
+                values[name] = [str(v) for v in tags[key]]
+    return audio, values
+
+
+def _as_list(text: Any) -> list[Any]:
+    return text if isinstance(text, list) else [text]
+
+
+def copy_kept_tags(src: Path, dst: Path) -> None:
+    """Make `dst`'s genre, composer and (plain) lyrics `src`'s, across formats too: a field `src`
+    lacks is removed from `dst`. For a file that replaces another's audio under its tags.
+    Raises UnsupportedTagFormatError like `open_audio`."""
+    _, values = _kept_fields(src)
+    audio, _ = _kept_fields(dst)
+    tags = audio.tags
+    if isinstance(tags, ID3):
+        for frame_id in _KEPT_FIELDS_ID3.values():
+            tags.delall(frame_id)
+        if "genre" in values:
+            tags.add(TCON(encoding=3, text=values["genre"]))
+        if "composer" in values:
+            tags.add(TCOM(encoding=3, text=values["composer"]))
+        if "lyrics" in values:
+            tags.add(USLT(encoding=3, lang="eng", desc="", text="\n".join(values["lyrics"])))
+    else:
+        keys = _KEPT_FIELDS_MP4 if isinstance(audio, MP4) else _KEPT_FIELDS_VORBIS
+        for name, key in keys.items():
+            if name in values:
+                tags[key] = values[name]
+            elif key in tags:
+                del tags[key]
+    audio.save()
 
 
 def _remove_apev2_leftovers(path: Path) -> None:

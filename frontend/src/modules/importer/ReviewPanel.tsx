@@ -84,6 +84,10 @@ export function ReviewPanel({
   const candidate = track.candidates.find((c) => c.id === selectedId)
   const noMatch = isNoMatchFound(track)
   const acceptable = isAcceptable(track.source_path)
+  // A Replacement Candidate keeps the Library track's tags (nothing to edit), and its Accept waits
+  // while that track has a Pending move.
+  const replacement = candidate?.replacement ?? null
+  const waiting = replacement?.waiting ?? null
 
   async function accept(opts: AcceptOpts, force = false) {
     setBusy(true)
@@ -93,8 +97,15 @@ export function ReviewPanel({
       setConflict(null)
       onHandled(accepted.warning)
     } catch (err) {
-      // A 409 is the "already in your library" one, unless the Candidate is gone (stale page).
-      if (err instanceof ApiError && err.status === 409 && err.code !== 'candidate_gone' && !force) {
+      // A 409 is the "already in your library" one, unless the Candidate is gone (stale page) or a
+      // Replacement can't be done now.
+      if (
+        err instanceof ApiError &&
+        err.status === 409 &&
+        err.code !== 'candidate_gone' &&
+        err.code !== 'replacement_refused' &&
+        !force
+      ) {
         setConflict({ message: errorDetail(err), opts })
       } else {
         setError(errorDetail(err))
@@ -142,7 +153,8 @@ export function ReviewPanel({
             {acceptable && (
               <button
                 type="button"
-                disabled={busy || !candidate}
+                disabled={busy || !candidate || waiting != null}
+                title={waiting ?? undefined}
                 onClick={() => accept({})}
                 className={noMatch ? BUTTON_SECONDARY : BUTTON_PRIMARY}
               >
@@ -159,7 +171,13 @@ export function ReviewPanel({
               Reject
             </button>
             {acceptable && (
-              <button type="button" disabled={busy} onClick={() => setEditing(true)} className={BUTTON_SECONDARY}>
+              <button
+                type="button"
+                disabled={busy || replacement != null}
+                title={replacement ? "A replacement keeps the Library track's tags" : undefined}
+                onClick={() => setEditing(true)}
+                className={BUTTON_SECONDARY}
+              >
                 Edit manually
               </button>
             )}
@@ -170,6 +188,12 @@ export function ReviewPanel({
       <BandPortal slot={slots.notices}>
         {candidate && acceptable && (
           <LibraryTargetWarning target={target} />
+        )}
+
+        {waiting && (
+          <p className="text-sm text-muted">
+            {waiting}: Accept is available once the Library track's move is done.
+          </p>
         )}
 
         {error && <p className="text-sm text-danger">{error}</p>}

@@ -30,6 +30,35 @@ class LibraryFit(BaseModel):
     disc: int
     track: int
     discs: int
+    # A pinned Library Candidate: the file was downloaded to fill this Missing track (a Download
+    # request), so it is offered even when ordinary fit wouldn't find it.
+    requested: bool = False
+    # Requested only: the file's length is over 3 s off the tracklist's (likely another version).
+    length_differs: bool = False
+
+
+class AudioFacts(BaseModel):
+    """What a file is, for comparing a Replacement Candidate's old and new audio."""
+
+    format: str  # the extension, e.g. "flac"
+    bitrate: int | None  # bits per second
+    length: float | None  # seconds
+
+
+class Replacement(BaseModel):
+    """What a Replacement Candidate replaces: the Library track a Redownload was requested for
+    (its album and position, for "Replaces *Discovery* track 1"), its audio against the new
+    file's, and whether Accept must wait (`waiting`: the track has a Pending move)."""
+
+    track_id: int
+    album: str | None
+    disc: int | None
+    track: int | None
+    old: AudioFacts
+    new: AudioFacts
+    # The lengths are over 3 s apart: likely a different version.
+    length_differs: bool
+    waiting: str | None = None
 
 
 class TrackCandidate(BaseModel):
@@ -38,7 +67,8 @@ class TrackCandidate(BaseModel):
     # Candidate's is derived from its album and release track, so it is the same on every serve.
     id: str = Field(default_factory=lambda: uuid4().hex)
     # "acoustid+musicbrainz" | "itunes" | "deezer" | "musicbrainz" | "tags-only" | "filename" |
-    # "library" (a Library Candidate: computed when the row is served, never stored)
+    # "library" (a Library Candidate: computed when the row is served, never stored) |
+    # "replacement" (a Replacement Candidate for a Redownload, computed likewise)
     source: str
     confidence: float
 
@@ -66,6 +96,8 @@ class TrackCandidate(BaseModel):
     isrc: str | None = None
     # Set on a Library Candidate only.
     library_fit: LibraryFit | None = None
+    # Set on a Replacement Candidate only (source "replacement").
+    replacement: Replacement | None = None
 
     fits_existing_album: bool = False
     existing_album_track_count: int | None = None

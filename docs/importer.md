@@ -72,6 +72,24 @@ steps, endpoints, the 409 / `force` collision rule, the Reject area and its 7-da
   recording fields from the matched Candidate. Computed on every serve, never stored (except
   the accepted one, kept in the row's record); the id is derived from album + release track.
   No network calls: only albums with a cached tracklist are considered.
+- **Requested files** (`importer/requested_files.py`): the watcher links a file to the Download
+  request (`bears.core.library.download_requests`) that arrived at its path
+  (`pending_imports.download_request_id`). While that request is still `arrived` and its target
+  still there, the row's top Candidate is what was asked for, above Library Candidates:
+  - Redownload → **Replacement Candidate** (source `replacement`): "Replaces *Doolittle* track
+    1 (your Library)", old → new format/bitrate/length, a length gap over 3 s flagged. Accept
+    removes the download's Leftover tags, gives it the Library file's genre, composer, lyrics
+    and embedded pictures, measures ReplayGain, then swaps it in through the edit engine
+    (`replace_track_audio`, label "Redownload"): the track's tags as they are at Accept, the old
+    file set aside 7 days, Undo in Recent edits; a new extension lands at the new path. 409
+    (`X-Error-Code: replacement_refused`) while the track has a Pending move; the UI disables
+    Accept then. Manual edit doesn't apply. `library-target` reports the track's own path, no
+    collision.
+  - Missing track → **pinned Library Candidate** ("Fills track 3 of *Discovery* (requested)"),
+    built like any Library Candidate from the tracklist entry, even when fit wouldn't find it;
+    `library_fit.length_differs` against the tracklist length.
+  - Accept or Reject closes the request (Accept closes it before registering the file, so the
+    filled Missing track doesn't cancel it first).
 - **Before Accept**, the UI calls `POST /pending/{id}/library-target`. If the target path
   already holds a library track, it shows an inline "already in your library" warning with the
   PID verdict (changes / doesn't change / unknown), and Accept becomes **Replace anyway**.

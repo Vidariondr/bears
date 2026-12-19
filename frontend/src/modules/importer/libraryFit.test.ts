@@ -17,6 +17,10 @@ describe('what a Library Candidate says', () => {
     expect(libraryFitText({ ...fills, kind: 'duplicate' })).toBe('Already in your Library as Discovery track 1')
   })
 
+  it('says when the file was downloaded for that Missing track', () => {
+    expect(libraryFitText({ ...fills, track: 3, requested: true })).toBe('Fills track 3 of Discovery (requested)')
+  })
+
   it('is weaker when only the title matched', () => {
     expect(libraryFitText({ ...fills, probable: true })).toBe('Probably fills track 1 of Discovery')
     expect(libraryFitText({ ...fills, kind: 'duplicate', probable: true })).toBe(

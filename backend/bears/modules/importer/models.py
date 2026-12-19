@@ -1,6 +1,6 @@
 from datetime import UTC, datetime
 
-from sqlalchemy import DateTime, String, Text
+from sqlalchemy import DateTime, Integer, String, Text
 from sqlalchemy.orm import Mapped, mapped_column
 
 from bears.core.models import Base
@@ -39,6 +39,9 @@ class PendingImport(Base):
     chosen_cover_source: Mapped[str | None] = mapped_column(String, nullable=True)
     # The link the Chosen cover was downloaded from; None for an embedded, folder or uploaded one.
     chosen_cover_url: Mapped[str | None] = mapped_column(String, nullable=True)
+    # The Download request (`bears.core.library.download_requests`) this file answers, linked by
+    # the watcher when it noticed the file; None for an ordinary Incoming track.
+    download_request_id: Mapped[int | None] = mapped_column(Integer, nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime, default=lambda: datetime.now(UTC))
     updated_at: Mapped[datetime] = mapped_column(
         DateTime, default=lambda: datetime.now(UTC), onupdate=lambda: datetime.now(UTC)

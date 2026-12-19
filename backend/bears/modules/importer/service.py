@@ -28,6 +28,7 @@ from bears.core.covers import (
 from bears.core.files import atomic_move
 from bears.core.jobs import JobQueue
 from bears.core.library import register_file
+from bears.core.library_edits import EditFailed, EditRefused
 from bears.core.library_layout import UnusableLayoutError, layout_tags, render_library_path
 from bears.core.navidrome_client import NavidromeClient
 from bears.core.replaygain import LoudnessMeasurementError, measure_track_gain, write_track_gain
@@ -39,7 +40,7 @@ from bears.core.tags import (
     replacement_pid_impact,
     write_tags,
 )
-from bears.modules.importer import chosen_cover
+from bears.modules.importer import chosen_cover, requested_files
 from bears.modules.importer.candidate_sources import get_candidate_sources
 from bears.modules.importer.existing_album import (
     annotate_existing_album,
@@ -339,6 +340,8 @@ async def reject_pending(session: AsyncSession, pending_id: str) -> PendingImpor
     pending.status = IncomingStatus.REJECTED
     pending.handled_at = datetime.now(UTC)
     await session.commit()
+    # The Library row goes back to before the request (Missing, or the track as it was).
+    await requested_files.close(pending)
     return await _to_out(session, pending)
 
 
@@ -472,12 +475,20 @@ _UNKNOWN_CANDIDATE = "This result is gone. Reload the track and pick again."
 
 
 async def _candidates(session: AsyncSession, pending: PendingImport) -> list[TrackCandidate]:
-    """The Incoming track's Candidates as served: while it awaits review, its Library Candidates
-    (computed now) on top, then the stored ones in their order."""
+    """The Incoming track's Candidates as served: while it awaits review, what its Download
+    request asks for (a Replacement Candidate or a pinned Library Candidate, `requested_files`)
+    on top, then its Library Candidates (computed now), then the stored ones in their order."""
     stored = [TrackCandidate(**c) for c in json.loads(pending.candidates_json)]
     if pending.status != IncomingStatus.NEEDS_REVIEW:
         return stored
-    return await library_candidates(session, stored, Path(pending.source_path)) + stored
+    requested = await requested_files.requested_candidate(session, pending)
+    top = [requested] if requested is not None else []
+    library = [
+        c
+        for c in await library_candidates(session, stored, Path(pending.source_path))
+        if all(c.id != t.id for t in top)
+    ]
+    return top + library + stored
 
 
 async def _candidate_by_id(
@@ -508,11 +519,7 @@ async def _library_target(
 ) -> _LibraryTarget:
     """Where Accept would put the Incoming track: the selected Candidate (else the first, else
     none) plus any manual-edit overrides, rendered through the layout template."""
-    if body.candidate_id is not None:
-        candidate = await _candidate_by_id(session, pending, body.candidate_id)
-    else:
-        candidates = await _candidates(session, pending)
-        candidate = candidates[0].model_dump() if candidates else {}
+    candidate = await _selected_candidate(session, pending, body.candidate_id)
     # Both lists always set, so Accept never leaves the download's own (a Candidate stored before
     # it had lists counts as having none).
     no_lists = {"artists": [], "album_artists": []}
@@ -568,6 +575,19 @@ async def check_library_target(
     pending = await session.get(PendingImport, pending_id)
     if pending is None:
         return None
+    selected = await _selected_candidate(session, pending, body.candidate_id)
+    if selected.get("source") == requested_files.SOURCE:
+        # A Replacement takes the Library track's place on purpose (no Replace prompt).
+        path = await requested_files.replacement_path(
+            session, TrackCandidate(**selected), Path(pending.source_path)
+        )
+        if path is not None:
+            folder = find_folder_cover(path.parent)
+            return LibraryTargetOut(
+                target_path=str(path),
+                exists=False,
+                folder_cover=folder.name if folder is not None else None,
+            )
     target, collision = await _resolve_library_target(session, pending, body)
     folder = await _album_folder_cover(session, target)
     return LibraryTargetOut(
@@ -587,6 +607,9 @@ async def accept_pending(
     pending = await session.get(PendingImport, pending_id)
     if pending is None:
         return None
+    selected = await _selected_candidate(session, pending, body.candidate_id)
+    if selected.get("source") == requested_files.SOURCE:
+        return await _accept_replacement(session, pending, TrackCandidate(**selected))
 
     source_path = Path(pending.source_path)
     target, collision = await _resolve_library_target(session, pending, body)
@@ -617,6 +640,8 @@ async def accept_pending(
     pending.chosen_cover_url = None
     await session.commit()
     chosen_cover.remove(pending.id)
+    # Before registering: a Missing track it fills would otherwise cancel its request first.
+    await requested_files.close(pending)
     await _register_in_library(target.path)
 
     try:
@@ -627,6 +652,64 @@ async def accept_pending(
     out = await _to_out(session, pending)
     out.warning = " ".join(w for w in (replaygain_warning, cover_warning) if w) or None
     return out
+
+
+class ReplacementRefused(Exception):
+    """Accept of a Replacement Candidate can't be done now (a Pending move, the track gone, a
+    Library edit refused). The message is for the user."""
+
+
+class ReplacementFailed(Exception):
+    """Accept of a Replacement Candidate failed and every file was put back. The message is for
+    the user."""
+
+
+async def _accept_replacement(
+    session: AsyncSession, pending: PendingImport, candidate: TrackCandidate
+) -> PendingImportOut:
+    """Accept = Replace for a Redownload: the new audio swapped in as an undoable Library edit
+    under the Library track's tags as they are now (`requested_files.accept_replacement`)."""
+    replaygain_on = await get_setting(session, "library.replaygain") == "on"
+    # The edit engine writes with its own session; an open read here would block it.
+    await session.commit()
+
+    async def replaygain(path: Path) -> str | None:
+        return await _measure_replaygain(path) if replaygain_on else None
+
+    try:
+        path, warning = await requested_files.accept_replacement(
+            candidate, Path(pending.source_path), replaygain
+        )
+    except (requested_files.ReplacementWaiting, EditRefused) as exc:
+        raise ReplacementRefused(str(exc)) from exc
+    except EditFailed as exc:
+        raise ReplacementFailed(str(exc)) from exc
+
+    stored = json.loads(pending.candidates_json)
+    pending.candidates_json = json.dumps([candidate.model_dump(), *stored])
+    pending.status = IncomingStatus.ACCEPTED
+    pending.chosen_candidate_id = candidate.id
+    pending.final_tags_json = json.dumps(read_existing_tags(path).as_dict())
+    pending.library_path = str(path)
+    pending.handled_at = datetime.now(UTC)
+    pending.chosen_cover_source = None
+    pending.chosen_cover_url = None
+    await session.commit()
+    chosen_cover.remove(pending.id)
+    await requested_files.close(pending)
+    out = await _to_out(session, pending)
+    out.warning = warning
+    return out
+
+
+async def _selected_candidate(
+    session: AsyncSession, pending: PendingImport, candidate_id: str | None
+) -> dict[str, Any]:
+    """The Candidate named (else the first, else {} without any)."""
+    if candidate_id is not None:
+        return await _candidate_by_id(session, pending, candidate_id)
+    candidates = await _candidates(session, pending)
+    return candidates[0].model_dump() if candidates else {}
 
 
 async def _register_in_library(path: Path) -> None:
@@ -647,6 +730,10 @@ async def _apply_replaygain(session: AsyncSession, path: Path) -> str | None:
     track's PID (docs/navidrome-pid.md)."""
     if await get_setting(session, "library.replaygain") != "on":
         return None
+    return await _measure_replaygain(path)
+
+
+async def _measure_replaygain(path: Path) -> str | None:
     try:
         gain = await asyncio.to_thread(measure_track_gain, path)
     except LoudnessMeasurementError as exc:

@@ -227,6 +227,8 @@ async def test_a_single_whose_recording_is_on_a_linked_album_fills_its_missing_t
         "disc": 1,
         "track": 1,
         "discs": 1,
+        "requested": False,
+        "length_differs": False,
     }
 
     response = await client.post(

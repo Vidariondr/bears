@@ -300,12 +300,22 @@ async def is_cancelled(request_id: int) -> bool:
         return request is None or request.status == CANCELLED
 
 
-async def request_for_import_path(path: Path | str) -> DownloadRequest | None:
-    """The arrived request whose file is at `path`, if any."""
-    async with async_session() as session:
-        return await session.scalar(
-            _latest(DownloadRequest.import_path == str(path), DownloadRequest.status == ARRIVED)
-        )
+async def request_for_import_path(
+    path: Path | str, session: AsyncSession | None = None
+) -> DownloadRequest | None:
+    """The arrived request whose file is at `path`, if any (read with `session` when given)."""
+    query = _latest(DownloadRequest.import_path == str(path), DownloadRequest.status == ARRIVED)
+    if session is not None:
+        return await session.scalar(query)
+    async with async_session() as own:
+        return await own.scalar(query)
+
+
+async def arrived_request(session: AsyncSession, request_id: int) -> DownloadRequest | None:
+    """The request, while its file is in the import folder awaiting review (it may have been
+    cancelled since it arrived: its target went first)."""
+    request = await session.get(DownloadRequest, request_id)
+    return request if request is not None and request.status == ARRIVED else None
 
 
 async def close_request(request_id: int) -> None:

@@ -295,6 +295,22 @@ def restore_pictures(path: Path, snapshot: bytes) -> None:
     audio.save()
 
 
+def copy_pictures(src: Path, dst: Path) -> None:
+    """Make `dst`'s embedded pictures `src`'s: every one when both are the same kind of file,
+    across formats (an MP3 replaced by a FLAC) the front cover alone. `src` without pictures
+    leaves `dst` without any. A `dst` that can't hold pictures is left alone."""
+    if not holds_pictures(dst):
+        return
+    snapshot = pictures_snapshot(src)
+    if json.loads(snapshot)["kind"] == json.loads(pictures_snapshot(dst))["kind"]:
+        restore_pictures(dst, snapshot)
+        return
+    clear_pictures(dst)
+    front = find_front_cover(src)
+    if front is not None:
+        write_front_cover(dst, front)
+
+
 def _b64(data: bytes) -> str:
     return base64.b64encode(data).decode("ascii")
 

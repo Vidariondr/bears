@@ -2,6 +2,7 @@ import { useState } from 'react'
 import type { TrackCandidate } from './api'
 import { CoverArt } from '../../shared/CoverArt'
 import { libraryFitText } from './libraryFit'
+import { audioChange, replacementText } from './replacement'
 import { BUTTON_PRIMARY, INPUT } from './tagFields'
 
 type Props = {
@@ -49,6 +50,28 @@ function LibraryFitBadge({ candidate }: { candidate: TrackCandidate }) {
     >
       <span aria-hidden="true">{duplicate ? '=' : '+'}</span>
       <span className="truncate">{libraryFitText(fit)}</span>
+      {fit.length_differs && <LengthWarning />}
+    </span>
+  )
+}
+
+/** Over 3 s off: the download may not be the version asked for. */
+function LengthWarning() {
+  return <span className="shrink-0 text-danger">· likely a different version</span>
+}
+
+/** A Replacement Candidate's old → new audio (format, bitrate, length). */
+function ReplacementBadge({ candidate }: { candidate: TrackCandidate }) {
+  const replacement = candidate.replacement
+  if (!replacement) return null
+  return (
+    <span
+      className="mt-1 inline-flex max-w-full items-center gap-1 rounded-full bg-accent/20 px-2 py-0.5 text-xs font-semibold text-fg"
+      title="Accepting it replaces the Library track's audio and keeps its tags (Undo in the Library's Recent edits)"
+    >
+      <span aria-hidden="true">↻</span>
+      <span className="truncate">{audioChange(replacement)}</span>
+      {replacement.length_differs && <LengthWarning />}
     </span>
   )
 }
@@ -71,8 +94,13 @@ function CandidateRow({
     .join(' · ')
   const title = candidate.title ?? '?'
   const artist = candidate.artist ?? '?'
-  const fromLibrary = candidate.library_fit != null
-  const album = fromLibrary ? `Into ${candidate.album ?? '?'} (your Library)` : (candidate.album ?? 'no album')
+  const replacement = candidate.replacement
+  const fromLibrary = candidate.library_fit != null || replacement != null
+  const album = replacement
+    ? replacementText(replacement)
+    : fromLibrary
+      ? `Into ${candidate.album ?? '?'} (your Library)`
+      : (candidate.album ?? 'no album')
   const detail = [album, meta].filter(Boolean).join(' · ')
   return (
     <button
@@ -94,7 +122,9 @@ function CandidateRow({
         <span className="block truncate text-xs text-muted" title={detail}>
           {detail}
         </span>
-        {fromLibrary ? (
+        {replacement ? (
+          <ReplacementBadge candidate={candidate} />
+        ) : fromLibrary ? (
           <LibraryFitBadge candidate={candidate} />
         ) : (
           candidate.fits_existing_album && <ExistingAlbumBadge candidate={candidate} />

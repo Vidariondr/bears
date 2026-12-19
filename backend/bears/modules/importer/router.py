@@ -29,6 +29,8 @@ from bears.modules.importer.service import (
     NotAwaitingReviewError,
     PidCollisionError,
     RejectNotAllowedError,
+    ReplacementFailed,
+    ReplacementRefused,
     RetryNotAllowedError,
     UndoRejectError,
     UnknownCandidateError,
@@ -117,6 +119,12 @@ async def accept_pending(
         result = await service.accept_pending(session, pending_id, body)
     except PidCollisionError as exc:
         raise HTTPException(status_code=409, detail=exc.message) from exc
+    except ReplacementRefused as exc:
+        raise HTTPException(
+            status_code=409, detail=str(exc), headers={"X-Error-Code": "replacement_refused"}
+        ) from exc
+    except ReplacementFailed as exc:
+        raise HTTPException(status_code=500, detail=str(exc)) from exc
     except UnsupportedTagFormatError as exc:
         logger.warning("accept of %s refused: %s", pending_id, exc)
         raise HTTPException(status_code=422, detail=_UNTAGGABLE) from exc

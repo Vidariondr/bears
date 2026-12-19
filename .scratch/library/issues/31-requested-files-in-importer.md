@@ -8,7 +8,7 @@ track), sorted above everything, and closes the request on Accept or Reject.
 
 **Category:** enhancement
 
-**Status:** ready-for-agent
+**Status:** resolved (implemented 2026-12-19)
 
 See spec: stories 28–29. Decisions: ticket 05 points 4, 6–10 (term **Replacement Candidate**),
 ticket 07 points 2, 5–6.
