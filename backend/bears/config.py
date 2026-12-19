@@ -40,6 +40,10 @@ class Settings(BaseSettings):
     # BEARS_NAVIDROME_ARTIST_SPLIT='[" / ", "; "]', if you've customized Navidrome's.
     navidrome_artist_split: list[str] = [" / ", " feat. ", " feat ", " ft. ", " ft ", "; "]
 
+    # Seconds between Library scans of the music folder (one also runs at startup); 0: none
+    # after the startup scan, only on request.
+    library_scan_interval: float = 3600
+
     module_discovery_enabled: bool = True
     module_downloader_enabled: bool = True
     module_importer_enabled: bool = True

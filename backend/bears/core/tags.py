@@ -48,6 +48,12 @@ _SEPARATE_ARTISTS_FREEFORM = {"artists": "ARTISTS", "albumartists": "ALBUMARTIST
 for _key, _description in {**_MUSICBRAINZ_FREEFORM, **_SEPARATE_ARTISTS_FREEFORM}.items():
     EasyID3.RegisterTXXXKey(_key, _description)
     EasyMP4Tags.RegisterFreeformKey(_key, _description)
+# ISRC: EasyID3 maps "isrc" to TSRC and Vorbis comments use ISRC natively; MP4 needs the freeform
+# atom other taggers write.
+EasyMP4Tags.RegisterFreeformKey("isrc", "ISRC")
+
+# The audio files Bears looks at, by extension; anything else in a folder is ignored.
+AUDIO_EXTENSIONS = {".mp3", ".flac", ".m4a", ".ogg", ".oga", ".opus", ".wav", ".aiff", ".aif"}
 
 
 @dataclass(frozen=True)
@@ -71,6 +77,9 @@ class TrackTags:
     # file's list alone; an empty tuple means no list, so writing it removes the file's.
     artists: tuple[str, ...] | None = None
     album_artists: tuple[str, ...] | None = None
+    # Read-only: read and stored (the Library matches Releases on it), never written by
+    # `write_tags`, since no Candidate carries one.
+    isrc: str | None = None
 
     @classmethod
     def from_mapping(cls, values: Mapping[str, Any]) -> "TrackTags":
@@ -125,6 +134,8 @@ _EASY_KEYS = {
     "artists": "artists",
     "album_artists": "albumartists",
 }
+# Read like _EASY_KEYS, never written.
+_READ_ONLY_EASY_KEYS = {"isrc": "isrc"}
 
 
 class UnsupportedTagFormatError(Exception):
@@ -162,9 +173,13 @@ def open_audio(path: Path, *, easy: bool = True) -> Any:
 
 
 def read_tags(path: Path) -> TrackTags:
-    audio = open_audio(path)
+    return tags_of(open_audio(path))
+
+
+def tags_of(audio: Any) -> TrackTags:
+    """The tags of a file `open_audio` (or `mutagen.File(..., easy=True)`) opened."""
     raw: dict[str, Any] = {}
-    for field, easy_key in _EASY_KEYS.items():
+    for field, easy_key in {**_EASY_KEYS, **_READ_ONLY_EASY_KEYS}.items():
         values = audio.get(easy_key)
         if values:
             raw[field] = [str(v) for v in values] if field in _LIST_FIELDS else str(values[0])
@@ -178,6 +193,8 @@ def write_tags(path: Path, tags: TrackTags) -> None:
     if audio.tags is None:
         audio.add_tags()
     for field, value in tags.as_dict().items():
+        if field in _READ_ONLY_EASY_KEYS:
+            continue
         key = _EASY_KEYS[field]
         if field not in _LIST_FIELDS:
             audio[key] = str(value)

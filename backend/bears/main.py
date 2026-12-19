@@ -1,4 +1,5 @@
-from contextlib import asynccontextmanager
+import asyncio
+from contextlib import asynccontextmanager, suppress
 from pathlib import Path
 
 from fastapi import FastAPI
@@ -10,6 +11,7 @@ from starlette.types import Scope
 from bears.config import settings
 from bears.core.db import init_models
 from bears.core.jobs import JobQueue
+from bears.core.library import register_scan_job, scan_on_schedule
 from bears.core.settings_router import router as settings_router
 from bears.modules.audio_editor.router import router as audio_editor_router
 from bears.modules.discovery.router import router as discovery_router
@@ -21,18 +23,25 @@ from bears.modules.library.router import router as library_router
 
 job_queue = JobQueue()
 job_queue.register("importer.match", run_match_job)
+register_scan_job(job_queue)
 import_watcher = ImportWatcher(job_queue)
 
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     await init_models()
-    job_queue.start()
+    await job_queue.start()
+    # Core, not the library module: the importer reads the Library tables even when the
+    # library module is disabled.
+    library_scans = asyncio.create_task(scan_on_schedule(job_queue, settings.library_scan_interval))
     if settings.module_importer_enabled:
         import_watcher.start()
     yield
     if settings.module_importer_enabled:
         await import_watcher.stop()
+    library_scans.cancel()
+    with suppress(asyncio.CancelledError):
+        await library_scans
     await job_queue.stop()
 
 

@@ -1,28 +1,83 @@
 """A persistent, in-process job queue. No Redis/Celery: jobs are rows in the `jobs` SQLite
-table, and a single asyncio worker loop drains them, so queued/in-flight work survives a
-process restart instead of needing an external broker."""
+table, and asyncio worker loops drain them, so queued/in-flight work survives a process restart
+instead of needing an external broker.
+
+Each job type belongs to a lane: one job at a time per lane, lanes run side by side. Most types
+share the default lane; a long job (the Library scan) gets its own so it doesn't hold up the
+rest. A job a stop interrupted is queued again at the next start, so handlers must be safe to
+run again from the beginning.
+
+A running handler reaches its own job through `current_job()`: it reports progress there and
+checks `cancelled` between units of work, raising `JobCancelled` to stop."""
 
 import asyncio
+import contextvars
 import json
+import logging
 import uuid
 from collections.abc import Awaitable, Callable
+from dataclasses import dataclass
 from datetime import UTC, datetime
 
-from sqlalchemy import select
+from sqlalchemy import select, update
 
 from bears.core.db import async_session
 from bears.core.models import Job
 
+logger = logging.getLogger(__name__)
+
 JobHandler = Callable[[dict], Awaitable[None]]
+
+DEFAULT_LANE = "default"
+
+
+class JobCancelled(Exception):
+    """Raised by a handler that saw `cancelled`: the job ends as `cancelled`, not `failed`."""
+
+
+@dataclass(frozen=True)
+class JobProgress:
+    done: int
+    total: int | None
+    text: str
+
+
+class JobContext:
+    """The running job as its handler sees it."""
+
+    def __init__(self, job_id: str | None) -> None:
+        self.job_id = job_id
+        self.progress: JobProgress | None = None
+        self._cancel = False
+
+    def report(self, done: int, total: int | None = None, text: str = "") -> None:
+        self.progress = JobProgress(done, total, text)
+
+    @property
+    def cancelled(self) -> bool:
+        return self._cancel
+
+
+_current: contextvars.ContextVar[JobContext | None] = contextvars.ContextVar(
+    "bears_current_job", default=None
+)
+
+
+def current_job() -> JobContext:
+    """The job the calling handler runs as; outside a job, a context nobody reads or cancels."""
+    return _current.get() or JobContext(None)
 
 
 class JobQueue:
     def __init__(self) -> None:
         self._handlers: dict[str, JobHandler] = {}
-        self._task: asyncio.Task | None = None
+        self._lanes: dict[str, str] = {}
+        self._running: dict[str, JobContext] = {}
+        self._tasks: list[asyncio.Task] = []
 
-    def register(self, job_type: str, handler: JobHandler) -> None:
+    def register(self, job_type: str, handler: JobHandler, lane: str = DEFAULT_LANE) -> None:
         self._handlers[job_type] = handler
+        self._lanes[job_type] = lane
 
     async def enqueue(self, job_type: str, payload: dict) -> str:
         job_id = str(uuid.uuid4())
@@ -31,44 +86,103 @@ class JobQueue:
             await session.commit()
         return job_id
 
-    async def _run_once(self) -> bool:
+    async def active_job(self, job_type: str) -> Job | None:
+        """The queued or running job of this type, oldest first, if any."""
         async with async_session() as session:
             result = await session.execute(
-                select(Job).where(Job.status == "queued").order_by(Job.created_at).limit(1)
+                select(Job)
+                .where(Job.type == job_type, Job.status.in_(("queued", "running")))
+                .order_by(Job.created_at)
+                .limit(1)
             )
-            job = result.scalar_one_or_none()
+            return result.scalar_one_or_none()
+
+    def progress(self, job_id: str) -> JobProgress | None:
+        """What a running job last reported; None once it isn't running."""
+        context = self._running.get(job_id)
+        return context.progress if context else None
+
+    def cancel(self, job_id: str) -> bool:
+        """Ask a running job to stop; False if it isn't running."""
+        context = self._running.get(job_id)
+        if context is None:
+            return False
+        context._cancel = True
+        return True
+
+    def _lane_filter(self, lane: str):
+        other_lanes = {t for t, job_lane in self._lanes.items() if job_lane != lane}
+        if lane == DEFAULT_LANE:
+            # Unregistered types run (and fail) in the default lane.
+            return Job.type.not_in(other_lanes)
+        return Job.type.in_({t for t, job_lane in self._lanes.items() if job_lane == lane})
+
+    async def _run_once(self, lane: str | None = None) -> bool:
+        """Run the oldest queued job (of `lane`, or of any lane); False if there was none."""
+        async with async_session() as session:
+            query = select(Job).where(Job.status == "queued")
+            if lane is not None:
+                query = query.where(self._lane_filter(lane))
+            job = (
+                await session.execute(query.order_by(Job.created_at).limit(1))
+            ).scalar_one_or_none()
             if job is None:
                 return False
-
             job.status = "running"
             await session.commit()
 
-            handler = self._handlers.get(job.type)
-            try:
-                if handler is None:
-                    raise ValueError(f"no handler registered for job type '{job.type}'")
-                await handler(json.loads(job.payload))
-                job.status = "done"
-            except Exception as exc:
-                job.status = "failed"
-                job.error = str(exc)
-            job.updated_at = datetime.now(UTC)
+        context = JobContext(job.id)
+        self._running[job.id] = context
+        token = _current.set(context)
+        status, error = "done", None
+        handler = self._handlers.get(job.type)
+        try:
+            if handler is None:
+                raise ValueError(f"no handler registered for job type '{job.type}'")
+            await handler(json.loads(job.payload))
+        except JobCancelled:
+            status = "cancelled"
+        except Exception as exc:
+            logger.exception("job %s (%s) failed", job.id, job.type)
+            status, error = "failed", str(exc)
+        finally:
+            _current.reset(token)
+            del self._running[job.id]
+
+        async with async_session() as session:
+            await session.execute(
+                update(Job)
+                .where(Job.id == job.id)
+                .values(status=status, error=error, updated_at=datetime.now(UTC))
+            )
             await session.commit()
         return True
 
-    async def worker_loop(self, poll_interval: float = 1.0) -> None:
+    async def _requeue_interrupted(self) -> None:
+        async with async_session() as session:
+            await session.execute(
+                update(Job).where(Job.status == "running").values(status="queued")
+            )
+            await session.commit()
+
+    async def worker_loop(self, lane: str = DEFAULT_LANE, poll_interval: float = 1.0) -> None:
         while True:
-            ran = await self._run_once()
+            ran = await self._run_once(lane)
             if not ran:
                 await asyncio.sleep(poll_interval)
 
-    def start(self) -> None:
-        self._task = asyncio.create_task(self.worker_loop())
+    async def start(self, poll_interval: float = 1.0) -> None:
+        """Queue again the jobs a stop interrupted, then run every lane registered so far."""
+        await self._requeue_interrupted()
+        for lane in {DEFAULT_LANE, *self._lanes.values()}:
+            self._tasks.append(asyncio.create_task(self.worker_loop(lane, poll_interval)))
 
     async def stop(self) -> None:
-        if self._task is not None:
-            self._task.cancel()
+        for task in self._tasks:
+            task.cancel()
+        for task in self._tasks:
             try:
-                await self._task
+                await task
             except asyncio.CancelledError:
                 pass
+        self._tasks.clear()

@@ -13,8 +13,7 @@ from typing import Any
 
 from bears.core.covers import find_folder_cover
 from bears.core.library_layout import UnusableLayoutError, render_library_path
-from bears.core.tags import TrackTags, UnsupportedTagFormatError, read_tags
-from bears.modules.importer.matcher import AUDIO_EXTENSIONS
+from bears.core.tags import AUDIO_EXTENSIONS, TrackTags, UnsupportedTagFormatError, read_tags
 from bears.modules.importer.schemas import ExistingAlbumTrack, TrackCandidate
 
 _LEADING_NUMBER = re.compile(r"^\s*(\d+)")

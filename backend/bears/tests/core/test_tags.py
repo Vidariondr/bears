@@ -241,3 +241,31 @@ def test_pid_ignores_fields_that_are_unchanged_or_left_unset(audio_file):
     impact = pid_impact(path, TrackTags(title="Wave of Mutilation", track=3, artist="Pixies"))
 
     assert not impact.changes
+
+
+def _write_raw_isrc(path, isrc: str) -> None:
+    """Under the names other taggers write (ID3 TSRC, Vorbis ISRC, MP4 freeform ISRC), via raw
+    mutagen, since Bears itself never writes one."""
+    audio = mutagen.File(path)
+    if audio.tags is None:
+        audio.add_tags()
+    if isinstance(audio.tags, ID3):
+        from mutagen.id3 import TSRC
+
+        audio.tags.add(TSRC(encoding=3, text=[isrc]))
+    elif isinstance(audio, MP4):
+        audio.tags["----:com.apple.iTunes:ISRC"] = [MP4FreeForm(isrc.encode())]
+    else:
+        audio.tags["ISRC"] = [isrc]
+    audio.save()
+
+
+@pytest.mark.parametrize("ext", SUPPORTED)
+def test_isrc_is_read_but_never_written(audio_file, ext):
+    tagged = audio_file(ext)
+    _write_raw_isrc(tagged, "GBAYE0601498")
+    assert read_tags(tagged).isrc == "GBAYE0601498"
+
+    untagged = audio_file(ext, dest=tagged.with_name(f"other.{ext}"))
+    write_tags(untagged, TrackTags(title="Wave of Mutilation", isrc="GBAYE0601498"))
+    assert read_tags(untagged) == TrackTags(title="Wave of Mutilation")

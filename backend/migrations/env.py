@@ -4,11 +4,12 @@ from alembic import context
 from sqlalchemy import engine_from_config, pool
 
 from bears.config import settings
-from bears.core.models import Base
 
 # Each module's models.py must be imported here so its tables register on Base.metadata
 # before autogenerate compares the schema — importing the app (bears.main) would work too,
 # but that also starts routers/watchers, which a migration run shouldn't need.
+from bears.core.library.models import LibraryTrack  # noqa: F401
+from bears.core.models import Base
 from bears.modules.importer.models import PendingImport  # noqa: F401
 
 config = context.config

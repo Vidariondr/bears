@@ -47,7 +47,8 @@ only applies to the 5 content modules themselves.
 |---|---|
 | `db.py` | Async SQLAlchemy engine/session for the SQLite app-state DB |
 | `models.py` | `Job` and `Setting` ORM models |
-| `jobs.py` | Persistent, in-process async job queue (no Redis/Celery) |
+| `jobs.py` | Persistent, in-process async job queue (no Redis/Celery): lanes (one job at a time each, side by side; `library.scan` has its own), interrupted jobs re-queued at start, progress and cancel via `current_job()` |
+| `library/` | The Library tables (tracks, albums grouped like Navidrome's album PID, Scattered flag, scan state), the incremental Library scan job, `register_file`/`forget_file` for Bears' own writes, and the "in use" registry the scan skips. In core so the importer can read it |
 | `pid.py` | Navidrome PID expression parser + impact checker — see `navidrome-pid.md` |
 | `tags.py` | `TrackTags` + reading/writing a file's tags via mutagen (incl. MusicBrainz IDs) and `pid_impact` — the Navidrome PID verdict for writing new tags onto an existing file |
 | `navidrome_client.py` | Subsonic API client (ping, trigger scan, ...) |
@@ -60,6 +61,6 @@ only applies to the 5 content modules themselves.
 ## Why no Redis/Celery
 
 Bears is a single-user, single-container, self-hosted tool. A SQLite-backed jobs table plus
-one asyncio worker loop gives persistence across restarts without an extra service to run,
+a few asyncio worker loops (one per lane) gives persistence across restarts without an extra service to run,
 back up, or reason about. Revisit this only if usage ever needs concurrent multi-worker
 processing, which a single-user tool shouldn't.

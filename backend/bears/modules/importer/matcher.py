@@ -28,8 +28,6 @@ TAGS_ONLY_CONFIDENCE = 0.1
 # keeping the hits' own order among themselves.
 DISAGREEING_HIT_FACTOR = TAGS_ONLY_CONFIDENCE * 0.9
 
-AUDIO_EXTENSIONS = {".mp3", ".flac", ".m4a", ".ogg", ".oga", ".opus", ".wav", ".aiff", ".aif"}
-
 
 def read_existing_tags(path: Path) -> TrackTags:
     """The Incoming track's current tags, or none if they can't be read (WAVE/AIFF, a file

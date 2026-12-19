@@ -8,7 +8,7 @@ grouped like Navidrome's album PID, filled and kept current by an incremental Li
 
 **Category:** enhancement
 
-**Status:** ready-for-agent
+**Status:** resolved (implemented 2026-12-19)
 
 See spec: `.scratch/library/spec.md`. Decisions: ticket 10 (`issues/10-outside-changes-rescan.md`),
 map Notes (grouping, scale).

@@ -8,6 +8,12 @@ Like `importer`, every tag write or move goes through `bears.core.pid.check_pid_
 see `docs/navidrome-pid.md` for why, and the sequencing rule (retag, let a scan settle, then
 move — or vice versa — rather than both at once) that avoids orphaning Navidrome favorites.
 
+The Library's data (tracks, albums, the Library scan) lives in `bears.core.library`, not here,
+so the importer can read it with this module disabled; the scan runs at startup and every
+`BEARS_LIBRARY_SCAN_INTERVAL` seconds (default 3600) whether or not this module is enabled.
+Endpoints: `POST /api/library/scan` (`{"full": true}` re-reads every file; a no-op while a scan
+runs), `GET /api/library/scan` (the last scan's summary, and progress while one runs).
+
 Router prefix: `/api/library`. Enable flag: `BEARS_MODULE_LIBRARY_ENABLED`.
 
 ## Running standalone

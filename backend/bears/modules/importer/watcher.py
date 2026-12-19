@@ -13,8 +13,8 @@ from sqlalchemy import select
 from bears.config import settings
 from bears.core.db import async_session
 from bears.core.jobs import JobQueue
+from bears.core.tags import AUDIO_EXTENSIONS
 from bears.modules.importer import chosen_cover
-from bears.modules.importer.matcher import AUDIO_EXTENSIONS
 from bears.modules.importer.models import PendingImport
 from bears.modules.importer.rejected_area import is_ignored, purge_expired
 from bears.modules.importer.status import TERMINAL_STATUSES, IncomingStatus
