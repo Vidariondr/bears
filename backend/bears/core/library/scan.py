@@ -16,7 +16,7 @@ import json
 import logging
 import os
 from collections import Counter, defaultdict
-from collections.abc import Iterable, Iterator
+from collections.abc import Iterable, Iterator, Sequence
 from contextlib import contextmanager
 from dataclasses import dataclass, fields
 from datetime import UTC, datetime
@@ -197,34 +197,44 @@ async def register_file(path: Path, moved_from: Path | None = None) -> int | Non
     """Record the file Bears just wrote (or moved here from `moved_from`, keeping its track id)
     with its current tags, mtime and size. Returns the track id; None if the file can't be read,
     which also forgets it."""
-    read = await asyncio.to_thread(_read_file, path)
+    (track_id,) = await register_files([(path, moved_from)])
+    return track_id
+
+
+async def register_files(files: Sequence[tuple[Path, Path | None]]) -> list[int | None]:
+    """`register_file` for several files (path, moved_from) at once, in one transaction. A hand
+    Release link follows an album whose tracks all moved to one new album key only when they
+    are registered together like this: one at a time, the album looks split."""
+    reads = [await asyncio.to_thread(_read_file, path) for path, _ in files]
+    ids: list[int | None] = []
+    left: dict[str, set[int]] = {}
     async with async_session() as session:
-        row = await _row_at(session, path)
-        if row is None and moved_from is not None:
-            row = await _row_at(session, moved_from)
-        if read is None:
-            keys = []
-            left: dict[str, set[int]] = {}
-            if row is not None:
-                keys.append(row.album_key)
-                left[row.album_key] = {row.id}
-                await _delete_track(session, row)
+        for (path, moved_from), read in zip(files, reads, strict=True):
+            row = await _row_at(session, path)
+            if row is None and moved_from is not None:
+                row = await _row_at(session, moved_from)
+            if read is None:
+                if row is not None:
+                    left.setdefault(row.album_key, set()).add(row.id)
+                    await _delete_track(session, row)
+                    await session.flush()
+                    await _refresh_albums(session, [row.album_key])
+                ids.append(None)
+                continue
+            old_key = row.album_key if row is not None else None
+            if row is None:
+                row = LibraryTrack()
+                session.add(row)
+            _apply(row, path, read)
             await session.flush()
-            await _refresh_albums(session, keys)
+            await _refresh_albums(session, {row.album_key, old_key} - {None})
+            if old_key is not None and old_key != row.album_key:
+                left.setdefault(old_key, set()).add(row.id)
+            ids.append(row.id)
+        if left:
             await settle_links(session, left)
-            await session.commit()
-            return None
-        old_key = row.album_key if row is not None else None
-        if row is None:
-            row = LibraryTrack()
-            session.add(row)
-        _apply(row, path, read)
-        await session.flush()
-        await _refresh_albums(session, {row.album_key, old_key} - {None})
-        if old_key is not None and old_key != row.album_key:
-            await settle_links(session, {old_key: {row.id}})
         await session.commit()
-        return row.id
+    return ids
 
 
 async def forget_file(path: Path) -> None:

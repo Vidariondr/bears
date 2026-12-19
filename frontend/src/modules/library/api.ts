@@ -303,3 +303,39 @@ export function previewUndo(id: number): Promise<EditPreview> {
 export function undoEdit(id: number, confirm: string | null = null): Promise<{ entry_id: number }> {
   return apiPost(`/library/edits/${id}/undo`, { confirm })
 }
+
+// --- Edit album -------------------------------------------------------------------------------
+
+export type AlbumTag = 'album' | 'album_artist' | 'album_artists' | 'year'
+
+/** One album-level field as the album's tracks have it; `mixed`: they differ. */
+export type AlbumField = { value: string | number | string[] | null; mixed: boolean }
+
+export type AlbumFields = Record<AlbumTag, AlbumField>
+
+export type AlbumTagChanges = Partial<Pick<TrackTags, AlbumTag>>
+
+export type AlbumEditPreview = EditPreview & {
+  /** How many of the album's files move. */
+  moving: number
+}
+
+export type AlbumEdited = {
+  entry_id: number
+  /** The album's id now: renaming an album gives it a new one. */
+  album_id: number | null
+}
+
+export async function getAlbumFields(albumId: number): Promise<AlbumFields> {
+  return (await apiGet<{ fields: AlbumFields }>(`/library/albums/${albumId}/tags`)).fields
+}
+
+export function previewAlbumEdit(albumId: number, tags: AlbumTagChanges): Promise<AlbumEditPreview> {
+  return apiPatch<AlbumEditPreview>(`/library/albums/${albumId}`, { tags, dry_run: true })
+}
+
+/** Saves on every track or none; a 409 (code `confirmation_needed` or `edit_refused`) says why
+ * it didn't. */
+export function saveAlbumEdit(albumId: number, tags: AlbumTagChanges, confirm: string | null): Promise<AlbumEdited> {
+  return apiPatch<AlbumEdited>(`/library/albums/${albumId}`, { tags, confirm })
+}
