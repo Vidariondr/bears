@@ -14,7 +14,7 @@ import pytest
 from bears.core import http
 from bears.core.covers import CoverImage, download_cover
 from bears.core.metadata_apis import acoustid, deezer, itunes, musicbrainz
-from bears.core.navidrome_client import NavidromeClient
+from bears.core.navidrome_client import NavidromeClient, NavidromeError
 
 JPEG = b"\xff\xd8\xff\xe0" + b"jpeg body" * 10
 
@@ -271,10 +271,14 @@ async def test_cover_download_follows_redirects_to_the_image(http_wire):
 
 @pytest.mark.parametrize(
     ("call", "endpoint"),
-    [(NavidromeClient.ping, "ping"), (NavidromeClient.start_scan, "startScan")],
+    [
+        (NavidromeClient.ping, "ping"),
+        (NavidromeClient.start_scan, "startScan"),
+        (NavidromeClient.get_scan_status, "getScanStatus"),
+    ],
 )
 async def test_navidrome_calls_carry_subsonic_token_auth(http_wire, call, endpoint):
-    http_wire.respond({"subsonic-response": {"status": "ok"}})
+    http_wire.respond({"subsonic-response": {"status": "ok", "scanStatus": {"scanning": False}}})
     client = NavidromeClient("http://navidrome.test:4533/", "admin", "secret")
 
     await call(client)
@@ -294,3 +298,32 @@ async def test_navidrome_calls_carry_subsonic_token_auth(http_wire, call, endpoi
         "f": ["json"],
     }
     assert "secret" not in str(request.url)
+
+
+@pytest.mark.parametrize("scanning", [True, False])
+async def test_navidrome_scan_status_reads_whether_a_scan_is_running(http_wire, scanning):
+    # Navidrome 0.65's getScanStatus reply (Subsonic 1.15+), trimmed to the fields Bears reads.
+    http_wire.respond(
+        {
+            "subsonic-response": {
+                "status": "ok",
+                "version": "1.16.1",
+                "scanStatus": {"scanning": scanning, "count": 120, "folderCount": 12},
+            }
+        }
+    )
+    client = NavidromeClient("http://navidrome.test:4533", "admin", "secret")
+
+    status = await client.get_scan_status()
+
+    assert status.scanning is scanning
+
+
+async def test_navidrome_refusing_the_scan_status_raises(http_wire):
+    # Wrong credentials: Subsonic answers 200 with status "failed".
+    http_wire.respond(
+        {"subsonic-response": {"status": "failed", "error": {"code": 40, "message": "Wrong"}}}
+    )
+
+    with pytest.raises(NavidromeError):
+        await NavidromeClient("http://navidrome.test:4533", "admin", "x").get_scan_status()

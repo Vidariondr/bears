@@ -28,6 +28,13 @@ MusicBrainz or Deezer the first time and cached after, each release track paired
 album's track that is it (`track_id` null: a Missing track); 404 when nothing is linked, 502
 when the source can't be reached. `POST .../release/refresh` fetches it again.
 
+Gather (`gather.py`, Library ticket 25): `GET /api/library/albums/{id}/gather` previews moving a
+Scattered album's tracks to their layout paths (from → to, sidecars and a Folder cover moving
+along, clashes, files staying behind, `blocked` reasons; 409 when the album isn't Scattered) and
+`POST` runs it as one Library edit (`FileMove`s + `prune_folders`). `POST
+/api/library/edits/{entry_id}/undo` (body `{"confirm": ...}` optional) undoes any edit-history
+entry.
+
 Router prefix: `/api/library`. Enable flag: `BEARS_MODULE_LIBRARY_ENABLED`.
 
 ## Running standalone

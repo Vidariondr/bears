@@ -1,13 +1,24 @@
 import { useEffect, useState } from 'react'
 import { BUTTON_SECONDARY } from '../../shared/controls'
-import { getAlbum, getAlbumRelease, refreshAlbumRelease, type AlbumDetail, type AlbumRelease } from './api'
+import {
+  getAlbum,
+  getAlbumRelease,
+  refreshAlbumRelease,
+  type AlbumDetail,
+  type AlbumRelease,
+  type LibraryTrack,
+} from './api'
 import { ArtistNames } from './ArtistNames'
+import { GatherPanel } from './GatherPanel'
 import { RELEASE_SOURCE_NAMES, withMissingTracks } from './releaseRows'
 import { trackLength } from './scanText'
 
 type Props = {
   albumId: number
   onArtist: (name: string) => void
+  /** The track in the preview player, if any. */
+  playingId: number | null
+  onPlay: (track: LibraryTrack) => void
   /** The Release's tracklist arrived: the table row can show `have/total`. */
   onRelease: (albumId: number, counts: { release_track_count: number; missing_count: number }) => void
 }
@@ -18,11 +29,13 @@ type ReleaseState =
   | { state: 'failed' }
   | { state: 'loaded'; release: AlbumRelease; refreshing: boolean }
 
-/** An album row expanded in place: the Release line, the Scattered note and the tracklist, with
- * the Release's Missing tracks greyed in their place. */
-export function AlbumTracks({ albumId, onArtist, onRelease }: Props) {
+/** An album row expanded in place: the Release line, the Scattered note (with Gather) and the
+ * tracklist, with the Release's Missing tracks greyed in their place. */
+export function AlbumTracks({ albumId, onArtist, playingId, onPlay, onRelease }: Props) {
   const [album, setAlbum] = useState<AlbumDetail | null>(null)
   const [error, setError] = useState<string | null>(null)
+  const [gathering, setGathering] = useState(false)
+  const [version, setVersion] = useState(0)
   const [release, setRelease] = useState<ReleaseState>({ state: 'none' })
   const [attempt, setAttempt] = useState(0)
 
@@ -38,7 +51,7 @@ export function AlbumTracks({ albumId, onArtist, onRelease }: Props) {
     return () => {
       live = false
     }
-  }, [albumId])
+  }, [albumId, version])
 
   const linked = album?.release != null
   useEffect(() => {
@@ -126,7 +139,15 @@ export function AlbumTracks({ albumId, onArtist, onRelease }: Props) {
               <li key={folder}>{folder}</li>
             ))}
           </ul>
+          {!gathering && (
+            <button type="button" className={`${BUTTON_SECONDARY} mt-1 text-fg`} onClick={() => setGathering(true)}>
+              Gather into one folder…
+            </button>
+          )}
         </div>
+      )}
+      {gathering && (
+        <GatherPanel albumId={albumId} onMoved={() => setVersion((v) => v + 1)} onClose={() => setGathering(false)} />
       )}
       {release.state === 'loading' && (
         <p role="status" className="flex items-center gap-2 text-sm text-muted">
@@ -149,6 +170,7 @@ export function AlbumTracks({ albumId, onArtist, onRelease }: Props) {
       <table aria-label={`Tracks of ${album.album ?? 'this album'}`} className="w-full text-sm">
         <thead className="sr-only">
           <tr>
+            <th>Play</th>
             <th>Number</th>
             <th>Title</th>
             <th>Artist</th>
@@ -167,6 +189,7 @@ export function AlbumTracks({ albumId, onArtist, onRelease }: Props) {
                   aria-label={`Missing track: ${m.title ?? 'untitled'}`}
                   className="border-t border-dashed border-line align-top text-muted opacity-70"
                 >
+                  <td className="w-7 py-0.5" />
                   <td className="w-12 py-1 pr-2 text-right tabular-nums">
                     {multiDisc ? `${m.disc}-` : ''}
                     {m.position}
@@ -186,6 +209,18 @@ export function AlbumTracks({ albumId, onArtist, onRelease }: Props) {
             const t = row.track
             return (
               <tr key={t.id} className="border-t border-line align-top">
+                <td className="w-7 py-0.5">
+                  <button
+                    type="button"
+                    aria-label={`Play ${t.title ?? 'this track'}`}
+                    title="Play"
+                    aria-pressed={playingId === t.id}
+                    onClick={() => onPlay(t)}
+                    className={`rounded px-1.5 py-0.5 text-xs hover:bg-fg/5 ${playingId === t.id ? 'text-accent' : 'text-muted hover:text-fg'}`}
+                  >
+                    ▶
+                  </button>
+                </td>
                 <td className="w-12 py-1 pr-2 text-right text-muted tabular-nums">
                   {multiDisc && t.disc != null ? `${t.disc}-` : ''}
                   {t.track ?? ''}

@@ -6,13 +6,15 @@ from typing import Annotated, Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response
 from fastapi.responses import FileResponse
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from bears.config import settings
 from bears.core.db import get_session
 from bears.core.library import TracklistUnavailable, request_scan, scan_status
-from bears.modules.library import service
+from bears.core.library_edits import EditFailed, EditRefused, undo
+from bears.core.tags import audio_media_type
+from bears.modules.library import gather, service
 
 logger = logging.getLogger(__name__)
 router = APIRouter(prefix="/api/library", tags=["library"])
@@ -243,3 +245,137 @@ async def get_album_cover(album_id: int, session: AsyncSession = Depends(get_ses
         media_type = mimetypes.guess_type(cover.name)[0] or "application/octet-stream"
         return FileResponse(cover, media_type=media_type)
     return Response(content=cover.data, media_type=cover.mime)
+
+
+# --- Gather a Scattered album -----------------------------------------------------------------
+
+
+class GatherTrackOut(BaseModel):
+    track_id: int
+    title: str | None
+    from_: str = Field(serialization_alias="from")
+    to: str
+    clash: bool
+
+
+class GatherFileOut(BaseModel):
+    from_: str = Field(serialization_alias="from")
+    to: str
+    clash: bool
+
+
+class LeftBehindOut(BaseModel):
+    folder: str
+    files: list[str]  # names; a sub-folder ends in "/"
+
+
+class GatherPreviewOut(BaseModel):
+    into: str | None  # relative to the music folder
+    folder_count: int
+    tracks: list[GatherTrackOut]
+    files: list[GatherFileOut]  # sidecars and a Folder cover moving along
+    left_behind: list[LeftBehindOut]
+    blocked: list[str]  # why Gather is disabled, in plain words
+
+
+class GatherResultOut(BaseModel):
+    entry_id: int  # the edit history entry, for Undo
+    moved: int
+    removed_folders: list[str]
+    left_behind: list[LeftBehindOut]
+
+
+def _left_out(left: list[gather.LeftBehind]) -> list[LeftBehindOut]:
+    return [LeftBehindOut(folder=gather.relative(b.folder), files=b.files) for b in left]
+
+
+@router.get("/albums/{album_id}/gather")
+async def preview_gather(
+    album_id: int, session: AsyncSession = Depends(get_session)
+) -> GatherPreviewOut:
+    """What "Gather into one folder" would do: each track's from → to, the sidecars and Folder
+    cover moving along, clashes and the files that will stay behind."""
+    try:
+        plan = await gather.plan_gather(session, album_id)
+    except gather.NotScatteredError as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
+    except EditRefused as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
+    if plan is None:
+        raise HTTPException(status_code=404, detail="This album is no longer in your library.")
+    return GatherPreviewOut(
+        into=gather.relative(plan.into) if plan.into else None,
+        folder_count=plan.folder_count,
+        tracks=[
+            GatherTrackOut(
+                track_id=t.track_id,
+                title=t.title,
+                from_=gather.relative(t.src),
+                to=gather.relative(t.dst),
+                clash=t.clash,
+            )
+            for t in plan.tracks
+        ],
+        files=[
+            GatherFileOut(from_=gather.relative(m.src), to=gather.relative(m.dst), clash=m.clash)
+            for m in plan.others
+        ],
+        left_behind=_left_out(plan.left_behind),
+        blocked=plan.blocked,
+    )
+
+
+@router.post("/albums/{album_id}/gather")
+async def run_gather(
+    album_id: int, session: AsyncSession = Depends(get_session)
+) -> GatherResultOut:
+    """Gather the album: every move or none. 409 when Gather is blocked (clashes, a Pending
+    move, tags that differ), 500 when a move failed and everything was put back."""
+    try:
+        result, left = await gather.gather(session, album_id)
+    except (gather.NotScatteredError, EditRefused) as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
+    except EditFailed as exc:
+        raise HTTPException(status_code=500, detail=str(exc)) from exc
+    return GatherResultOut(
+        entry_id=result.entry_id,
+        moved=len(result.files),
+        removed_folders=[gather.relative(f) for f in result.removed_folders],
+        left_behind=_left_out(left),
+    )
+
+
+# --- Undo -------------------------------------------------------------------------------------
+
+
+class UndoRequest(BaseModel):
+    confirm: str | None = None  # the Undo preview's `confirm`, when it asked for one
+
+
+class UndoResultOut(BaseModel):
+    entry_id: int
+
+
+@router.post("/edits/{entry_id}/undo")
+async def undo_edit(entry_id: int, body: UndoRequest | None = None) -> UndoResultOut:
+    """Undo one edit-history entry. 409 when it can't be (changed outside Bears, already undone,
+    a Pending move) or needs the preview's confirmation; 500 when a write failed."""
+    try:
+        result = await undo(entry_id, body.confirm if body else None)
+    except EditRefused as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
+    except EditFailed as exc:
+        raise HTTPException(status_code=500, detail=str(exc)) from exc
+    return UndoResultOut(entry_id=result.entry_id)
+
+
+@router.get("/tracks/{track_id}/audio")
+async def stream_track_audio(
+    track_id: int, session: AsyncSession = Depends(get_session)
+) -> FileResponse:
+    """Streams a Library track's file for the preview player. FileResponse handles Range
+    requests (206) so the player can seek."""
+    path = await service.track_audio(session, track_id)
+    if path is None:
+        raise HTTPException(status_code=404, detail="This track's file is no longer there.")
+    return FileResponse(path, media_type=audio_media_type(path))

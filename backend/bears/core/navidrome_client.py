@@ -1,15 +1,32 @@
 """Minimal Subsonic API client for talking to the sibling Navidrome container: authentication,
-a health check, and triggering a library rescan. Expand with starred/playlist endpoints as the
-Library and playlist-sync features need them."""
+a health check, and triggering and watching a library rescan. Expand with starred/playlist
+endpoints as the Library and playlist-sync features need them."""
 
 import hashlib
 import secrets
+from dataclasses import dataclass
 
 from bears.config import settings
 from bears.core import http
 
 CLIENT_NAME = "bears"
 API_VERSION = "1.16.1"
+
+
+class NavidromeError(Exception):
+    """Navidrome answered, but refused the call (Subsonic status "failed", e.g. wrong
+    credentials). Technical: for the log."""
+
+
+@dataclass(frozen=True)
+class ScanStatus:
+    scanning: bool
+
+
+def navidrome_configured() -> bool:
+    """Whether Bears talks to a Navidrome at all: with no user name set there's no Navidrome
+    whose ids a Library edit could orphan."""
+    return bool(settings.navidrome_username)
 
 
 class NavidromeClient:
@@ -50,3 +67,10 @@ class NavidromeClient:
 
     async def start_scan(self) -> dict:
         return await self._get("startScan")
+
+    async def get_scan_status(self) -> ScanStatus:
+        """Whether Navidrome is scanning its library right now (Subsonic `getScanStatus`)."""
+        data = await self._get("getScanStatus")
+        if data.get("status") != "ok":
+            raise NavidromeError(f"getScanStatus refused: {data.get('error')}")
+        return ScanStatus(scanning=bool(data["scanStatus"]["scanning"]))

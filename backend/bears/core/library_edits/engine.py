@@ -1,0 +1,836 @@
+"""The Library edit engine: every Library edit (retag, move to album, cover, swapped-in audio,
+Gather, Rename artist, Undo) goes through `preview` and `apply` here, so no edit writes files
+itself.
+
+`preview` computes each file's Navidrome PID verdict and where it goes, without writing.
+`apply` refuses an edit the preview blocked, wants the preview's `confirm` back whenever the
+verdict isn't "unchanged", then writes every file or none (a failed write puts the files already
+written back), leaves moves that follow a retag pending until Navidrome has rescanned
+(`moves.py`), and records one edit-history entry. `undo` builds a new edit from an entry's
+"before" and runs it through the same two steps."""
+
+import asyncio
+import hashlib
+import json
+import logging
+import os
+from collections.abc import Callable
+from dataclasses import asdict, dataclass, field, fields, replace
+from datetime import UTC, datetime
+from pathlib import Path
+from typing import Literal
+
+from sqlalchemy import func, select
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from bears.config import settings
+from bears.core.covers import (
+    CoverImage,
+    UnsupportedImageError,
+    clear_pictures,
+    find_front_cover,
+    folder_cover_files,
+    write_folder_cover,
+    write_front_cover,
+)
+from bears.core.db import async_session
+from bears.core.files import atomic_move
+from bears.core.library import album_key, files_in_use, mark_in_use, register_file
+from bears.core.library.models import (
+    LibraryEdit,
+    LibraryEditFile,
+    LibraryScanState,
+    LibraryTrack,
+)
+from bears.core.library_edits import moves, set_aside
+from bears.core.library_layout import UnusableLayoutError, layout_tags, render_library_path
+from bears.core.navidrome_client import NavidromeClient, navidrome_configured
+from bears.core.settings_store import get_setting
+from bears.core.tags import (
+    TrackTags,
+    UnsupportedTagFormatError,
+    read_tags,
+    retag_pid_impact,
+    write_tags,
+)
+
+logger = logging.getLogger(__name__)
+
+Verdict = Literal["unchanged", "changes", "unknown"]
+
+# The fields an edit can write: every TrackTags field but the read-only ISRC.
+_WRITABLE = frozenset(f.name for f in fields(TrackTags)) - {"isrc"}
+
+
+# --- What an edit is ------------------------------------------------------------------------
+
+
+@dataclass(frozen=True)
+class EmbeddedCover:
+    """A new Embedded cover for the file, or None to clear its embedded pictures."""
+
+    image: CoverImage | None
+
+
+@dataclass(frozen=True)
+class FolderCoverChange:
+    """Make `image` the folder's Folder cover (None: no Folder cover). The previous ones are set
+    aside for Undo. `restore` (Undo only) puts set-aside files back instead: (file, name)."""
+
+    folder: Path
+    image: CoverImage | None
+    restore: tuple[tuple[Path, str], ...] = ()
+
+
+@dataclass(frozen=True)
+class FileChange:
+    """One Library track's part of an edit. `tags` sets fields (None: untouched), `clear`
+    removes fields; with `exact`, `tags` is the file's whole new tag set. `path` moves the file;
+    `relayout` puts it where the layout template says its new tags belong. `audio` swaps that
+    file in for the track's audio (the old file is set aside), keeping the track's tags."""
+
+    track_id: int
+    tags: TrackTags = TrackTags()
+    clear: frozenset[str] = frozenset()
+    exact: bool = False
+    path: Path | None = None
+    relayout: bool = False
+    audio: Path | None = None
+    cover: EmbeddedCover | None = None
+
+    @property
+    def retags(self) -> bool:
+        return self.exact or bool(self.clear) or self.tags != TrackTags()
+
+
+@dataclass(frozen=True)
+class FileMove:
+    """A file that isn't a Library track (a sidecar like `Title.lrc`, a Folder cover) moving
+    with the edit. Never overwrites: a `dst` that exists is a clash."""
+
+    src: Path
+    dst: Path
+
+
+@dataclass(frozen=True)
+class Edit:
+    label: str  # "Edit track", "Edit album", "Gather", ...: the edit history's label
+    files: tuple[FileChange, ...] = ()
+    folder_covers: tuple[FolderCoverChange, ...] = ()
+    undo_of: int | None = None
+    moves: tuple[FileMove, ...] = ()
+    # Delete the folders the edit's moves leave completely empty (and parents that become empty,
+    # up to the music folder). Undo moves the files back, which recreates them.
+    prune_folders: bool = False
+
+
+# --- What preview and apply say -------------------------------------------------------------
+
+
+@dataclass(frozen=True)
+class FilePreview:
+    track_id: int
+    path: Path
+    new_path: Path  # == path when the file stays put
+    move_waits: bool  # the move is a Pending move: it waits for Navidrome to rescan
+    tags_change: bool
+    verdict: Verdict
+    pid_reason: str  # technical, for a tooltip or the log
+    clash: bool
+
+
+@dataclass(frozen=True)
+class MovePreview:
+    src: Path
+    dst: Path
+    clash: bool
+
+
+@dataclass(frozen=True)
+class EditPreview:
+    label: str
+    files: list[FilePreview]
+    verdict: Verdict
+    messages: list[str]  # plain words: what the edit does to Navidrome's favorites and stars
+    blocked: list[str]  # plain words: why `apply` would refuse it
+    confirm: str | None  # hand back to `apply` when the verdict isn't "unchanged"
+    moves: list[MovePreview] = field(default_factory=list)  # the edit's `FileMove`s
+
+
+@dataclass(frozen=True)
+class FileOutcome:
+    track_id: int
+    path: Path
+    outcome: str  # "done" | "pending_move"
+
+
+@dataclass(frozen=True)
+class EditResult:
+    entry_id: int
+    files: list[FileOutcome]
+    removed_folders: list[Path] = field(default_factory=list)  # left empty, so deleted
+
+
+class EditRefused(Exception):
+    """`apply` or `undo` won't run the edit. The message is for the user."""
+
+
+class ConfirmationNeeded(EditRefused):
+    """The edit changes (or may change) a Navidrome id and the caller didn't pass the preview's
+    `confirm`. The message is for the user; `preview` has the details."""
+
+    def __init__(self, preview: EditPreview) -> None:
+        super().__init__(" ".join(preview.messages))
+        self.preview = preview
+
+
+class EditFailed(Exception):
+    """A write failed; every file the edit had written was put back. The message is for the
+    user."""
+
+
+@dataclass(frozen=True)
+class HistoryFile:
+    track_id: int
+    before_path: Path
+    after_path: Path
+    move_to: Path | None
+    outcome: str  # "done" | "pending_move" | "not_moved"
+    note: str | None
+
+
+@dataclass(frozen=True)
+class HistoryEntry:
+    id: int
+    label: str
+    created_at: datetime
+    undone: bool
+    undo_of: int | None
+    waiting_for_navidrome: bool
+    files: list[HistoryFile]
+
+
+# --- Messages ---------------------------------------------------------------------------------
+
+FIRST_SCAN = "Bears is still reading your library for the first time. Edits open up once it's done."
+PENDING_MOVE = (
+    "Waiting for Navidrome to rescan before an earlier edit moves these files. Try again once "
+    "they've moved."
+)
+LAYOUT_UNUSABLE = "The folder layout setting can't place these tracks. Check it in Settings."
+TRACK_GONE = "A track in this edit is no longer in your library. Reload and try again."
+
+
+def _clash_message(count: int) -> str:
+    if count == 1:
+        return "Another file is already where this track would go."
+    return f"Other files are already where {count} of these tracks would go."
+
+
+def _quoted(name: str | None) -> str:
+    return f"“{name or 'Unknown Album'}”"
+
+
+# --- Planning (shared by preview and apply) ---------------------------------------------------
+
+
+@dataclass
+class _FilePlan:
+    change: FileChange
+    row: LibraryTrack
+    path: Path
+    current: TrackTags | None  # None: the file's tags can't be read
+    result: TrackTags
+    here: Path  # where the file is once written (another extension when audio is swapped in)
+    new_path: Path
+    preview: FilePreview
+    album_changes: bool = False
+
+
+@dataclass
+class _Plan:
+    edit: Edit
+    files: list[_FilePlan]
+    preview: EditPreview
+
+
+def _tags_json(tags: TrackTags) -> str:
+    return json.dumps({k: list(v) if isinstance(v, tuple) else v for k, v in asdict(tags).items()})
+
+
+def _result_tags(change: FileChange, current: TrackTags | None) -> TrackTags:
+    base = TrackTags() if change.exact else (current or TrackTags())
+    result = base.merged_with(change.tags)
+    result = replace(result, **{name: None for name in change.clear & _WRITABLE})
+    return replace(result, isrc=current.isrc if current else None)
+
+
+def _read(path: Path) -> TrackTags | None:
+    try:
+        return read_tags(path)
+    except (UnsupportedTagFormatError, OSError):
+        return None
+
+
+def _same_file(a: Path, b: Path) -> bool:
+    try:
+        return os.path.samefile(a, b)
+    except OSError:
+        return False
+
+
+async def _plan(session: AsyncSession, edit: Edit) -> _Plan:
+    blocked: list[str] = []
+    state = await session.get(LibraryScanState, 1)
+    if state is None or not state.first_scan_done:
+        blocked.append(FIRST_SCAN)
+
+    template = await get_setting(session, "library.layout_template")
+    plans: list[_FilePlan] = []
+    layout_failed = False
+    for change in edit.files:
+        row = await session.get(LibraryTrack, change.track_id)
+        if row is None:
+            raise EditRefused(TRACK_GONE)
+        path = Path(row.path)
+        current = await asyncio.to_thread(_read, path)
+        result = _result_tags(change, current)
+        here = path.with_suffix(change.audio.suffix) if change.audio else path
+        new_path = here
+        if change.relayout:
+            try:
+                new_path = render_library_path(
+                    settings.library_dir, template, layout_tags(result.as_dict(), here)
+                )
+            except UnusableLayoutError:
+                logger.warning("layout template can't place track %s", row.id, exc_info=True)
+                layout_failed = True
+        elif change.path is not None:
+            new_path = change.path
+
+        tags_change = change.retags and current != result
+        album_changes = False
+        if not tags_change:
+            verdict: Verdict = "unchanged"
+            reason = "no tag changes"
+        elif current is None:
+            verdict, reason = "unknown", "the file's tags can't be read"
+        else:
+            impact = retag_pid_impact(current, result)
+            album_changes = impact.album.changes
+            verdict = "changes" if impact.track.changes or album_changes else "unchanged"
+            reason = f"track: {impact.track.reason}; album: {impact.album.reason}"
+        moves_file = new_path != path and not _same_file(new_path, path)
+        preview = FilePreview(
+            track_id=row.id,
+            path=path,
+            new_path=new_path,
+            move_waits=moves_file and tags_change and navidrome_configured(),
+            tags_change=tags_change,
+            verdict=verdict,
+            pid_reason=reason,
+            clash=moves_file and new_path.exists() and not _same_file(new_path, here),
+        )
+        plans.append(
+            _FilePlan(change, row, path, current, result, here, new_path, preview, album_changes)
+        )
+
+    # Two files of the edit headed for the same place clash too.
+    targets: dict[Path, int] = {}
+    for dst in [plan.new_path for plan in plans] + [m.dst for m in edit.moves]:
+        targets[dst] = targets.get(dst, 0) + 1
+    for plan in plans:
+        if targets[plan.new_path] > 1:
+            plan.preview = replace(plan.preview, clash=True)
+    move_previews = [
+        MovePreview(m.src, m.dst, m.dst.exists() or targets[m.dst] > 1) for m in edit.moves
+    ]
+
+    if layout_failed:
+        blocked.append(LAYOUT_UNUSABLE)
+    clashes = sum(p.preview.clash for p in plans) + sum(m.clash for m in move_previews)
+    if clashes:
+        blocked.append(_clash_message(clashes))
+    track_ids = [plan.row.id for plan in plans]
+    if track_ids and await session.scalar(
+        select(func.count()).where(
+            LibraryEditFile.track_id.in_(track_ids), LibraryEditFile.outcome == moves.PENDING
+        )
+    ):
+        blocked.append(PENDING_MOVE)
+
+    verdicts = {plan.preview.verdict for plan in plans}
+    verdict: Verdict = (
+        "unknown" if "unknown" in verdicts else "changes" if "changes" in verdicts else "unchanged"
+    )
+    messages = await _messages(session, plans)
+    files = [plan.preview for plan in plans]
+    confirm = None
+    if verdict != "unchanged":
+        confirm = hashlib.sha256(
+            json.dumps(
+                [
+                    verdict,
+                    messages,
+                    [
+                        [f.track_id, str(f.path), str(f.new_path), _tags_json(p.result)]
+                        for f, p in zip(files, plans, strict=True)
+                    ],
+                ]
+            ).encode()
+        ).hexdigest()[:16]
+    return _Plan(
+        edit,
+        plans,
+        EditPreview(edit.label, files, verdict, messages, blocked, confirm, move_previews),
+    )
+
+
+async def _messages(session: AsyncSession, plans: list[_FilePlan]) -> list[str]:
+    """What the edit does to Navidrome's ids, in plain words (Library ticket 04, point 4)."""
+    messages: list[str] = []
+
+    # Album PID changes, by the album the tracks leave.
+    leaving: dict[str, list[_FilePlan]] = {}
+    for plan in plans:
+        if plan.album_changes:
+            leaving.setdefault(plan.row.album_key, []).append(plan)
+    for old_key, group in leaving.items():
+        total = await session.scalar(select(func.count()).where(LibraryTrack.album_key == old_key))
+        old_name = group[0].row.album
+        new_keys = {
+            album_key(p.result.musicbrainz_albumid, p.result.album_artist, p.result.artist,
+                      p.result.album)
+            for p in group
+        }  # fmt: skip
+        if len(group) >= (total or 0):
+            new_name = group[0].result.album
+            messages.append(
+                f"The album's star and rating move to the new album {_quoted(new_name)}."
+                if new_name != old_name
+                else "The album's star and rating move with it to its new identity in Navidrome."
+            )
+            continue
+        existing = None
+        if len(new_keys) == 1:
+            existing = await session.scalar(
+                select(LibraryTrack.album).where(
+                    LibraryTrack.album_key == next(iter(new_keys)),
+                    LibraryTrack.album_key != old_key,
+                )
+            )
+        who = "This track leaves" if len(group) == 1 else f"{len(group)} tracks leave"
+        if existing is not None:
+            messages.append(f"{who} {_quoted(old_name)} and joins {_quoted(existing)}.")
+        elif len(group) == 1:
+            messages.append(f"{who} {_quoted(old_name)} and becomes its own album.")
+        else:
+            messages.append(f"{who} {_quoted(old_name)} and become an album of their own.")
+
+    track_only = [p for p in plans if p.preview.verdict == "changes" and not p.album_changes]
+    if track_only:
+        n = len(track_only)
+        messages.append(
+            "Navidrome will see this track as changed; its favorites, ratings and playlist "
+            "entries stay with it."
+            if n == 1
+            else f"Navidrome will see {n} tracks as changed; their favorites, ratings and "
+            "playlist entries stay with them."
+        )
+    unknown = [p for p in plans if p.preview.verdict == "unknown"]
+    if unknown:
+        what = f"“{unknown[0].path.name}”" if len(unknown) == 1 else f"{len(unknown)} files"
+        messages.append(
+            f"Bears couldn't read the tags of {what}, so it can't tell whether favorites, "
+            "ratings and playlists carry over."
+        )
+    return messages
+
+
+# --- Preview and apply ------------------------------------------------------------------------
+
+_lock = asyncio.Lock()
+
+
+async def preview(edit: Edit) -> EditPreview:
+    async with async_session() as session:
+        return (await _plan(session, edit)).preview
+
+
+@dataclass
+class _Written:
+    """One file as `apply` found it and what it did to it, enough to put it back."""
+
+    plan: _FilePlan
+    size: int
+    mtime_ns: int
+    set_aside_audio: Path | None = None
+    set_aside_cover: Path | None = None
+    after: TrackTags | None = None
+    undo: list[Callable[[], None]] = field(default_factory=list)
+
+
+def _write_file(written: _Written, folder: Callable[[], Path]) -> None:
+    plan, change = written.plan, written.plan.change
+    if change.audio is not None:
+        aside = set_aside.move_aside(folder(), plan.path)
+        written.set_aside_audio = aside
+        written.undo.append(lambda: atomic_move(aside, plan.path))
+        atomic_move(change.audio, plan.here)
+        written.undo.append(lambda: atomic_move(plan.here, change.audio))
+    if plan.preview.tags_change or change.audio is not None:
+        write_tags(plan.here, plan.result, exact=True)
+        if plan.current is not None and change.audio is None:
+            written.undo.append(lambda: write_tags(plan.here, plan.current, exact=True))
+    if change.cover is not None:
+        before = find_front_cover(plan.here)
+        if before is not None:
+            written.set_aside_cover = set_aside.keep_bytes(
+                folder(), f"{plan.row.id}-cover.{before.ext}", before.data
+            )
+        if change.cover.image is not None:
+            write_front_cover(plan.here, change.cover.image)
+        else:
+            clear_pictures(plan.here)
+        written.undo.append(
+            lambda: (
+                write_front_cover(plan.here, before)
+                if before is not None
+                else clear_pictures(plan.here)
+            )
+        )
+    written.after = _read(plan.here) or plan.result
+
+
+def _write_folder_cover(change: FolderCoverChange, folder: Callable[[], Path]) -> dict:
+    before = [
+        (set_aside.move_aside(folder(), f), f.name) for f in folder_cover_files(change.folder)
+    ]
+    after: str | None = None
+    if change.restore:
+        for src, name in change.restore:
+            atomic_move(src, change.folder / name)
+        after = change.restore[0][1]
+    elif change.image is not None:
+        after = write_folder_cover(change.folder, change.image).name
+    return {
+        "folder": str(change.folder),
+        "before": [[str(p), name] for p, name in before],
+        "after": after,
+    }
+
+
+def _move_new(src: Path, dst: Path) -> None:
+    """Move without ever overwriting: the preview checked, but the disk may have changed."""
+    if dst.exists():
+        raise FileExistsError(f"{dst} appeared since the preview")
+    atomic_move(src, dst)
+
+
+def _prune(folders: set[Path]) -> list[Path]:
+    """Delete each of these folders that is completely empty, then each parent that becomes
+    empty, never the music folder itself or anything outside it. Returns the deleted ones."""
+    root = settings.library_dir.resolve()
+    removed: list[Path] = []
+    for start in sorted(folders, key=lambda p: len(p.parts), reverse=True):
+        folder = start
+        while folder != root and folder.is_relative_to(root) and folder.is_dir():
+            try:
+                folder.rmdir()
+            except OSError:
+                break  # not empty
+            removed.append(folder)
+            folder = folder.parent
+    return removed
+
+
+def _put_back(written: list[_Written], undo_moves: list[Callable[[], None]]) -> None:
+    for step in reversed(undo_moves):
+        try:
+            step()
+        except Exception:
+            logger.exception("couldn't put a moved file back after a failed edit")
+    for w in reversed(written):
+        for step in reversed(w.undo):
+            try:
+                step()
+            except Exception:
+                logger.exception("couldn't put %s back after a failed edit", w.plan.path)
+
+
+async def apply(edit: Edit, confirm: str | None = None) -> EditResult:
+    """Run the edit (module docstring). Raises EditRefused (blocked, or `confirm` missing:
+    ConfirmationNeeded) or EditFailed (nothing changed)."""
+    async with _lock:
+        async with async_session() as session:
+            plan = await _plan(session, edit)
+        if plan.preview.blocked:
+            raise EditRefused(plan.preview.blocked[0])
+        if plan.preview.verdict != "unchanged" and confirm != plan.preview.confirm:
+            raise ConfirmationNeeded(plan.preview)
+        return await _apply(plan)
+
+
+async def _apply(plan: _Plan) -> EditResult:
+    folder_holder: list[Path] = []
+
+    def folder() -> Path:
+        if not folder_holder:
+            folder_holder.append(set_aside.new_folder())
+        return folder_holder[0]
+
+    edit = plan.edit
+    touched = [p for f in plan.files for p in (f.path, f.here, f.new_path)]
+    touched += [p for m in edit.moves for p in (m.src, m.dst)]
+    written: list[_Written] = []
+    moved: list[_Written] = []  # moved now, not a Pending move
+    undo_moves: list[Callable[[], None]] = []
+    with files_in_use(touched):
+        try:
+            for file_plan in plan.files:
+                stat = file_plan.path.stat()
+                w = _Written(file_plan, stat.st_size, stat.st_mtime_ns)
+                written.append(w)
+                await asyncio.to_thread(_write_file, w, folder)
+            covers = [
+                await asyncio.to_thread(_write_folder_cover, change, folder)
+                for change in edit.folder_covers
+            ]
+            # Moves that needn't wait for Navidrome happen now, all or none like the writes.
+            for w in written:
+                here, new_path = w.plan.here, w.plan.new_path
+                if new_path == here or w.plan.preview.move_waits:
+                    continue
+                await asyncio.to_thread(_move_new, here, new_path)
+                w.undo.append(lambda here=here, new_path=new_path: atomic_move(new_path, here))
+                moved.append(w)
+            for move in edit.moves:
+                await asyncio.to_thread(_move_new, move.src, move.dst)
+                undo_moves.append(lambda m=move: atomic_move(m.dst, m.src))
+        except Exception as exc:
+            logger.exception("Library edit %r failed; putting the files back", edit.label)
+            await asyncio.to_thread(_put_back, written, undo_moves)
+            if edit.prune_folders:  # the folders the moves had made
+                made = {w.plan.new_path.parent for w in moved} | {m.dst.parent for m in edit.moves}
+                await asyncio.to_thread(_prune, made)
+            for w in written:
+                await register_file(w.plan.path, moved_from=w.plan.here)
+            name = written[-1].plan.path.name if written else "a file"
+            raise EditFailed(f"Couldn't change “{name}”, so no file was changed.") from exc
+
+        for w in written:
+            now = w.plan.new_path if w in moved else w.plan.here
+            await register_file(now, moved_from=w.plan.path)
+        removed: list[Path] = []
+        if edit.prune_folders:
+            left = {w.plan.path.parent for w in moved} | {m.src.parent for m in edit.moves}
+            removed = await asyncio.to_thread(_prune, left)
+        pending = [w for w in written if w.plan.new_path != w.plan.here and w not in moved]
+        # Pending moves stay off the scan's hands after this edit lets go of its files.
+        mark_in_use(p for w in pending for p in (w.plan.here, w.plan.new_path))
+
+    entry_id = await _record(plan, written, pending, covers)
+    if pending:
+        moves.kick()
+    elif navidrome_configured():
+        try:
+            await NavidromeClient().start_scan()
+        except Exception:
+            logger.warning("Navidrome rescan after a Library edit failed", exc_info=True)
+    return EditResult(
+        entry_id,
+        [
+            FileOutcome(
+                w.plan.row.id,
+                w.plan.here if w in pending else w.plan.new_path,
+                moves.PENDING if w in pending else moves.DONE,
+            )
+            for w in written
+        ],
+        removed,
+    )
+
+
+async def _record(
+    plan: _Plan,
+    written: list[_Written],
+    pending: list[_Written],
+    covers: list[dict],
+) -> int:
+    async with async_session() as session:
+        entry = LibraryEdit(
+            label=plan.edit.label,
+            created_at=datetime.now(UTC),
+            undone=False,
+            undo_of=plan.edit.undo_of,
+            folder_covers=json.dumps(covers),
+            file_moves=json.dumps([[str(m.src), str(m.dst)] for m in plan.edit.moves]),
+            prune_folders=plan.edit.prune_folders,
+        )
+        session.add(entry)
+        await session.flush()
+        for w in written:
+            waits = w in pending
+            session.add(
+                LibraryEditFile(
+                    edit_id=entry.id,
+                    track_id=w.plan.row.id,
+                    before_tags=_tags_json(w.plan.current or TrackTags()),
+                    after_tags=_tags_json(w.after or w.plan.result),
+                    before_path=str(w.plan.path),
+                    after_path=str(w.plan.here if waits else w.plan.new_path),
+                    move_to=str(w.plan.new_path) if waits else None,
+                    before_size=w.size,
+                    before_mtime_ns=w.mtime_ns,
+                    set_aside_audio=str(w.set_aside_audio) if w.set_aside_audio else None,
+                    cover_changed=w.plan.change.cover is not None,
+                    set_aside_cover=str(w.set_aside_cover) if w.set_aside_cover else None,
+                    outcome=moves.PENDING if waits else moves.DONE,
+                )
+            )
+        if plan.edit.undo_of is not None:
+            undone = await session.get(LibraryEdit, plan.edit.undo_of)
+            if undone is not None:
+                undone.undone = True
+        await session.commit()
+        return entry.id
+
+
+# --- Undo -------------------------------------------------------------------------------------
+
+ALREADY_UNDONE = "This edit has already been undone."
+CHANGED_OUTSIDE = "“{name}” changed outside Bears since this edit, so it can't be undone."
+AUDIO_PURGED = (
+    "The audio this edit replaced has been cleared out (Bears keeps it for "
+    f"{set_aside.KEEP_DAYS} days), so it can't be undone."
+)
+ENTRY_GONE = "This edit is no longer in the history."
+
+
+def _cover_from(path: str | None) -> EmbeddedCover:
+    if path is None:
+        return EmbeddedCover(None)
+    try:
+        return EmbeddedCover(CoverImage.from_bytes(Path(path).read_bytes()))
+    except (OSError, UnsupportedImageError) as exc:
+        raise EditRefused(AUDIO_PURGED.replace("audio", "cover")) from exc
+
+
+async def _undo_edit(entry_id: int) -> Edit:
+    async with async_session() as session:
+        entry = await session.get(LibraryEdit, entry_id)
+        if entry is None:
+            raise EditRefused(ENTRY_GONE)
+        if entry.undone:
+            raise EditRefused(ALREADY_UNDONE)
+        rows = list(
+            (
+                await session.execute(
+                    select(LibraryEditFile)
+                    .where(LibraryEditFile.edit_id == entry_id)
+                    .order_by(LibraryEditFile.id)
+                )
+            ).scalars()
+        )
+    changes = []
+    for row in rows:
+        if row.outcome == moves.PENDING:
+            raise EditRefused(PENDING_MOVE)
+        where = Path(row.after_path)
+        if await asyncio.to_thread(_read, where) != moves.tags_from_json(row.after_tags):
+            raise EditRefused(CHANGED_OUTSIDE.format(name=where.name))
+        audio = None
+        if row.set_aside_audio is not None:
+            audio = Path(row.set_aside_audio)
+            if not audio.is_file():
+                raise EditRefused(AUDIO_PURGED)
+        before = moves.tags_from_json(row.before_tags)
+        changes.append(
+            FileChange(
+                track_id=row.track_id,
+                tags=replace(before, isrc=None),
+                exact=True,
+                path=Path(row.before_path),
+                audio=audio,
+                cover=_cover_from(row.set_aside_cover) if row.cover_changed else None,
+            )
+        )
+    covers = []
+    for record in json.loads(entry.folder_covers):
+        restore = tuple((Path(p), name) for p, name in record["before"])
+        if any(not p.is_file() for p, _ in restore):
+            raise EditRefused(AUDIO_PURGED.replace("audio", "cover"))
+        covers.append(FolderCoverChange(Path(record["folder"]), None, restore))
+    back = []
+    for src, dst in reversed(json.loads(entry.file_moves)):
+        if not Path(dst).exists():
+            raise EditRefused(CHANGED_OUTSIDE.format(name=Path(dst).name))
+        back.append(FileMove(Path(dst), Path(src)))
+    return Edit(
+        f"Undo: {entry.label}",
+        tuple(changes),
+        tuple(covers),
+        undo_of=entry.id,
+        moves=tuple(back),
+        prune_folders=entry.prune_folders,
+    )
+
+
+async def preview_undo(entry_id: int) -> EditPreview:
+    return await preview(await _undo_edit(entry_id))
+
+
+async def undo(entry_id: int, confirm: str | None = None) -> EditResult:
+    """Undo a history entry: a new edit back to its "before" (module docstring). Raises
+    EditRefused when a file changed outside Bears since, or its set-aside audio is gone."""
+    return await apply(await _undo_edit(entry_id), confirm)
+
+
+# --- History ----------------------------------------------------------------------------------
+
+
+async def list_history(limit: int = 50, track_id: int | None = None) -> list[HistoryEntry]:
+    """The most recent edits first; with `track_id`, only those that touched that track."""
+    async with async_session() as session:
+        query = select(LibraryEdit).order_by(LibraryEdit.id.desc()).limit(limit)
+        if track_id is not None:
+            query = query.where(
+                LibraryEdit.id.in_(
+                    select(LibraryEditFile.edit_id).where(LibraryEditFile.track_id == track_id)
+                )
+            )
+        entries = list((await session.execute(query)).scalars())
+        rows = list(
+            (
+                await session.execute(
+                    select(LibraryEditFile)
+                    .where(LibraryEditFile.edit_id.in_([e.id for e in entries]))
+                    .order_by(LibraryEditFile.id)
+                )
+            ).scalars()
+        )
+    by_entry: dict[int, list[HistoryFile]] = {}
+    for row in rows:
+        by_entry.setdefault(row.edit_id, []).append(
+            HistoryFile(
+                row.track_id,
+                Path(row.before_path),
+                Path(row.after_path),
+                Path(row.move_to) if row.move_to else None,
+                row.outcome,
+                row.note,
+            )
+        )
+    waiting = moves.waiting_for_navidrome()
+    return [
+        HistoryEntry(
+            e.id,
+            e.label,
+            e.created_at,
+            e.undone,
+            e.undo_of,
+            waiting and any(f.outcome == moves.PENDING for f in by_entry.get(e.id, [])),
+            by_entry.get(e.id, []),
+        )
+        for e in entries
+    ]

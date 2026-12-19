@@ -5,7 +5,7 @@ Release's tracklist cached when the album is first opened, and each album's Rele
 Missing track counts. The next Library scan fills the links from tags.
 
 Revision ID: c4e8a2f6d1b9
-Revises: a7c2e9d4b1f6
+Revises: c4e7a2f9d1b3
 Create Date: 2026-12-19 18:00:00.000000
 
 """
@@ -16,7 +16,7 @@ import sqlalchemy as sa
 from alembic import op
 
 revision: str = "c4e8a2f6d1b9"
-down_revision: str | None = "a7c2e9d4b1f6"
+down_revision: str | None = "c4e7a2f9d1b3"
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
 

@@ -7,7 +7,7 @@ move-only, all-or-nothing edit to each track's layout path, with sidecars and cl
 
 **Category:** enhancement
 
-**Status:** ready-for-agent
+**Status:** resolved (implemented 2026-12-19)
 
 See spec: story 25. Decision: ticket 08 (every point; terms **Scattered album**, **Gather**).
 
@@ -32,12 +32,12 @@ See spec: story 25. Decision: ticket 08 (every point; terms **Scattered album**,
 - Disabled while the album has a Pending move ("waiting for the Navidrome scan").
 
 **Acceptance criteria:**
-- [ ] HTTP-seam tests: two folders gathered into the template path with `.lrc` sidecars and the
+- [x] HTTP-seam tests: two folders gathered into the template path with `.lrc` sidecars and the
       empty folder removed; a clash blocks; a non-audio file stays and is listed; Undo restores
       every path and the removed folder
-- [ ] A Scattered two-disc album (disc 1 in `A/`, disc 2 in `B/`) with the default flat template
+- [x] A Scattered two-disc album (disc 1 in `A/`, disc 2 in `B/`) with the default flat template
       (`{album_artist}/{album}/{track:02d} - {title}.{ext}`) ends up in one folder; Gather isn't
       offered on an album that isn't Scattered
-- [ ] The full pre-commit hook passes
+- [x] The full pre-commit hook passes
 
 **Out of scope:** moving whole-but-misplaced albums; re-layout after a template change.

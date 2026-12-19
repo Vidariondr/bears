@@ -116,6 +116,10 @@ favorite/playlist link.
 move/album change, sequence them — apply the tag edit, let a Navidrome scan settle, then do
 the move (or the reverse) — rather than doing both before Navidrome ever rescans.
 
+Library edits get this from `bears.core.library_edits`: every edit goes through its `apply`,
+which retags at once and leaves the move pending until Navidrome's `getScanStatus` says a scan
+started after the retag has finished (`library_edits/moves.py`).
+
 ## Cover art is exempt
 
 Embedded pictures (front cover, back cover, booklet scans) aren't tags any PID expression can
