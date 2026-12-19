@@ -27,6 +27,7 @@ from bears.core.covers import (
 )
 from bears.core.files import atomic_move
 from bears.core.jobs import JobQueue
+from bears.core.library import register_file
 from bears.core.library_layout import UnusableLayoutError, render_library_path
 from bears.core.navidrome_client import NavidromeClient
 from bears.core.replaygain import LoudnessMeasurementError, measure_track_gain, write_track_gain
@@ -597,6 +598,7 @@ async def accept_pending(
     pending.chosen_cover_url = None
     await session.commit()
     chosen_cover.remove(pending.id)
+    await _register_in_library(target.path)
 
     try:
         await NavidromeClient().start_scan()
@@ -606,6 +608,16 @@ async def accept_pending(
     out = await _to_out(session, pending)
     out.warning = " ".join(w for w in (replaygain_warning, cover_warning) if w) or None
     return out
+
+
+async def _register_in_library(path: Path) -> None:
+    """Put the accepted track (after its cover step, which may have changed the file) in the
+    Library tables now rather than at the next scan; a Replace updates the existing row, keeping
+    its id. A failure is only logged: the next Library scan catches it up."""
+    try:
+        await register_file(path)
+    except Exception:
+        logger.warning("accepted track %s not registered in the Library", path, exc_info=True)
 
 
 async def _apply_replaygain(session: AsyncSession, path: Path) -> str | None:
