@@ -6,6 +6,7 @@ import asyncio
 import logging
 
 from bears.core.library_edits import moves, set_aside
+from bears.core.library_edits.audio import TrackForEditing, replace_track_audio, track_for_editing
 from bears.core.library_edits.engine import (
     ConfirmationNeeded,
     Edit,
@@ -59,13 +60,16 @@ __all__ = [
     "HistoryEntry",
     "HistoryFile",
     "MovePreview",
+    "TrackForEditing",
     "apply",
     "list_history",
     "moves",
     "preview",
     "preview_undo",
     "purge_on_schedule",
+    "replace_track_audio",
     "resume_pending_moves",
     "set_aside",
+    "track_for_editing",
     "undo",
 ]

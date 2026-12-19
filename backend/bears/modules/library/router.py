@@ -562,6 +562,42 @@ async def edit_track(
     return TrackDetailOut(**vars(track))
 
 
+class MoveToAlbumRequest(BaseModel):
+    album_id: int
+    dry_run: bool = False  # only preview: nothing is written
+    confirm: str | None = None  # the preview's `confirm`, when its verdict isn't "unchanged"
+
+
+class MoveToAlbumPreviewOut(EditPreviewOut):
+    warnings: list[str]  # plain words, e.g. the track's number is already taken there
+
+
+@router.post("/tracks/{track_id}/move-to-album", response_model=None)
+async def move_track_to_album(
+    track_id: int, body: MoveToAlbumRequest, session: AsyncSession = Depends(get_session)
+) -> TrackDetailOut | MoveToAlbumPreviewOut | JSONResponse:
+    """Move the track to another Library album: it takes that album's album-level tags (and,
+    when it is one of the album's Missing tracks, its number from the Release) and moves to its
+    layout path. `dry_run` and `confirm` as in PATCH /tracks/{id}."""
+    try:
+        move = await track_edits.move_to_album(session, track_id, body.album_id)
+    except track_edits.TrackGoneError as exc:
+        raise HTTPException(status_code=404, detail=_TRACK_GONE) from exc
+    except track_edits.AlbumGoneError as exc:
+        raise HTTPException(status_code=404, detail=ALBUM_GONE) from exc
+    try:
+        if body.dry_run:
+            preview = _preview_out(await library_edits.preview(move.edit))
+            return MoveToAlbumPreviewOut(**preview.model_dump(), warnings=move.warnings)
+        await library_edits.apply(move.edit, confirm=body.confirm)
+    except _EDIT_ERRORS as exc:
+        return _refused(exc)
+    track = await track_edits.get_track(session, track_id)
+    if track is None:
+        raise HTTPException(status_code=404, detail=_TRACK_GONE)
+    return TrackDetailOut(**vars(track))
+
+
 @router.get("/edits")
 async def list_edits(limit: Annotated[int, Query(ge=1, le=200)] = 50) -> list[HistoryEntryOut]:
     """Recent edits, newest first."""

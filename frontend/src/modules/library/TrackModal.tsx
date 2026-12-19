@@ -1,8 +1,10 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
+import { Link } from 'react-router'
 import { ApiError } from '../../shared/api'
 import { BUTTON_PRIMARY, BUTTON_SECONDARY, INPUT } from '../../shared/controls'
 import { DIALOG_CLASS, useBackdropClose } from '../../shared/dialog'
 import { errorDetail } from '../../shared/errorDetail'
+import { audioEditorLink, useEnabledModules } from '../../shared/modules'
 import {
   getTrack,
   previewTrackEdit,
@@ -11,6 +13,7 @@ import {
   type PlayableTrack,
   type TrackDetail,
 } from './api'
+import { MoveToAlbum } from './MoveToAlbum'
 import { trackLength } from './scanText'
 import { TRACK_FIELDS, formChanges, formFromTags, invalidFields, type TrackForm } from './trackForm'
 
@@ -38,6 +41,7 @@ export function TrackModal({ trackId, onClose, onSaved, playingId, onPlay }: Pro
   const [preview, setPreview] = useState<EditPreview | null>(null)
   const [confirming, setConfirming] = useState<EditPreview | null>(null)
   const [discarding, setDiscarding] = useState(false)
+  const [moving, setMoving] = useState(false)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
 
@@ -66,6 +70,7 @@ export function TrackModal({ trackId, onClose, onSaved, playingId, onPlay }: Pro
   const invalid = form ? invalidFields(form) : []
   const readOnly = track?.pending_move != null
   const dirty = changedKeys.length > 0
+  const editorLink = audioEditorLink(trackId, useEnabledModules())
 
   // Live preview: where the file would move and what Navidrome makes of it, once typing pauses.
   const changesKey = JSON.stringify(changes)
@@ -178,6 +183,15 @@ export function TrackModal({ trackId, onClose, onSaved, playingId, onPlay }: Pro
 
         {!track || !form ? (
           error ? <p className="text-sm text-danger">{error}</p> : <p className="text-sm text-muted">Loading…</p>
+        ) : moving ? (
+          <MoveToAlbum
+            track={track}
+            onMoved={() => {
+              onSaved()
+              close()
+            }}
+            onBack={() => setMoving(false)}
+          />
         ) : (
           <>
             {readOnly && (
@@ -263,6 +277,21 @@ export function TrackModal({ trackId, onClose, onSaved, playingId, onPlay }: Pro
               </div>
             ) : (
               <div className="flex flex-wrap justify-end gap-2">
+                <button
+                  type="button"
+                  disabled={readOnly || busy || dirty}
+                  title={dirty ? 'Save or undo your changes first' : undefined}
+                  onClick={() => setMoving(true)}
+                  className={`${BUTTON_SECONDARY} ${editorLink ? '' : 'mr-auto'}`}
+                >
+                  Move to album…
+                </button>
+                {editorLink && (
+                  // The audio editor opens the track read-only while it has a Pending move.
+                  <Link to={editorLink} className={`${BUTTON_SECONDARY} mr-auto`}>
+                    Send to audio editor
+                  </Link>
+                )}
                 <button type="button" onClick={requestClose} className={BUTTON_SECONDARY}>
                   Cancel
                 </button>

@@ -299,6 +299,18 @@ export function previewUndo(id: number): Promise<EditPreview> {
   return apiPost<EditPreview>(`/library/edits/${id}/undo`, { dry_run: true })
 }
 
+/** A Move to album preview: an edit preview plus plain-words warnings (a number already taken). */
+export type AlbumMovePreview = EditPreview & { warnings: string[] }
+
+export function previewMoveToAlbum(trackId: number, albumId: number): Promise<AlbumMovePreview> {
+  return apiPost<AlbumMovePreview>(`/library/tracks/${trackId}/move-to-album`, { album_id: albumId, dry_run: true })
+}
+
+/** Moves; a 409 (code `confirmation_needed` or `edit_refused`) says why it didn't. */
+export function moveToAlbum(trackId: number, albumId: number, confirm: string | null): Promise<TrackDetail> {
+  return apiPost<TrackDetail>(`/library/tracks/${trackId}/move-to-album`, { album_id: albumId, confirm })
+}
+
 /** Undoes an edit; a 409 (code `confirmation_needed` or `edit_refused`) says why it didn't. */
 export function undoEdit(id: number, confirm: string | null = null): Promise<{ entry_id: number }> {
   return apiPost(`/library/edits/${id}/undo`, { confirm })
