@@ -8,7 +8,7 @@ album's track list and the "track number already taken" warning stay, read from 
 
 **Category:** enhancement
 
-**Status:** ready-for-agent
+**Status:** resolved (implemented 2026-12-19)
 
 See spec: story 34. Decision: ticket 03 point 1.
 

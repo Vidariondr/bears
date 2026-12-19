@@ -53,11 +53,13 @@ steps, endpoints, the 409 / `force` collision rule, the Reject area and its 7-da
   in-browser playback.
 - Tracks where matching found nothing show **No match found**, with manual search. Tracks that
   failed show an error panel. Both offer **Retry**.
-- **Existing album**: a Candidate gets a badge when its album folder already exists in the
-  library. The album folder is whatever the layout template renders, so a custom template
-  changes it. The detail panel lists that album's tracks and warns when the Candidate's track
-  number is already taken. Both are computed when the track is served, and only for tracks
-  awaiting review.
+- **Existing album**: a Candidate gets a badge when the Library already has its album, grouped
+  like Navidrome's album PID (`bears.core.library.album_key`: the MusicBrainz Album Id, else
+  album artist + album), wherever that album's folder is. The detail panel lists the album's
+  Library tracks and warns when the Candidate's disc + track number is already taken; its
+  Folder cover is the one in the album's folder (the first folder of a Scattered album). All
+  computed when the track is served, and only for tracks awaiting review. The layout template
+  still decides only where Accept puts the file.
 - **Before Accept**, the UI calls `POST /pending/{id}/library-target`. If the target path
   already holds a library track, it shows an inline "already in your library" warning with the
   PID verdict (changes / doesn't change / unknown), and Accept becomes **Replace anyway**.
