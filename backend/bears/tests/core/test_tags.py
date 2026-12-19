@@ -1,9 +1,16 @@
 import mutagen
 import pytest
-from mutagen.id3 import ID3, TXXX
+from mutagen.id3 import ID3, SYLT, TXXX, Encoding
 from mutagen.mp4 import MP4, MP4FreeForm
 
-from bears.core.tags import TrackTags, UnsupportedTagFormatError, pid_impact, read_tags, write_tags
+from bears.core.tags import (
+    TrackTags,
+    UnsupportedTagFormatError,
+    copy_kept_tags,
+    pid_impact,
+    read_tags,
+    write_tags,
+)
 
 SUPPORTED = ["flac", "mp3", "m4a", "ogg"]
 
@@ -269,3 +276,32 @@ def test_isrc_is_read_but_never_written(audio_file, ext):
     untagged = audio_file(ext, dest=tagged.with_name(f"other.{ext}"))
     write_tags(untagged, TrackTags(title="Wave of Mutilation", isrc="GBAYE0601498"))
     assert read_tags(untagged) == TrackTags(title="Wave of Mutilation")
+
+
+@pytest.mark.parametrize(("src_ext", "dst_ext"), [("mp3", "flac"), ("flac", "m4a"), ("m4a", "mp3")])
+def test_copied_kept_tags_carry_the_isrc_across_formats(audio_file, tmp_path, src_ext, dst_ext):
+    # A redownload replaces a track's audio: its ISRC stays the track's.
+    src = audio_file(src_ext, tmp_path / f"old.{src_ext}")
+    dst = audio_file(dst_ext, tmp_path / f"new.{dst_ext}")
+    audio = mutagen.File(src, easy=True)
+    audio["isrc"] = "GBDUW0000059"
+    audio.save()
+
+    copy_kept_tags(src, dst)
+
+    assert read_tags(dst).isrc == "GBDUW0000059"
+
+
+def test_copied_kept_tags_carry_synced_lyrics_between_mp3s(audio_file, tmp_path):
+    src = audio_file("mp3", tmp_path / "old.mp3")
+    dst = audio_file("mp3", tmp_path / "new.mp3")
+    audio = mutagen.File(src)
+    if audio.tags is None:
+        audio.add_tags()
+    audio.tags.add(SYLT(encoding=Encoding.UTF8, lang="eng", format=2, type=1, text=[("la", 0)]))
+    audio.save()
+
+    copy_kept_tags(src, dst)
+
+    (synced,) = mutagen.File(dst).tags.getall("SYLT")
+    assert synced.text == [("la", 0)]

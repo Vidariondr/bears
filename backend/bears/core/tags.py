@@ -21,9 +21,9 @@ from mutagen.apev2 import APENoHeaderError, APEv2
 from mutagen.easyid3 import EasyID3
 from mutagen.easymp4 import EasyMP4Tags
 from mutagen.flac import FLAC
-from mutagen.id3 import ID3, TCOM, TCON, USLT
+from mutagen.id3 import ID3, TCOM, TCON, TSRC, USLT
 from mutagen.mp3 import MP3
-from mutagen.mp4 import MP4, MP4Tags
+from mutagen.mp4 import MP4, MP4FreeForm, MP4Tags
 from mutagen.wave import WAVE
 
 from bears.config import settings
@@ -370,14 +370,17 @@ def _as_list(text: Any) -> list[Any]:
 
 
 def copy_kept_tags(src: Path, dst: Path) -> None:
-    """Make `dst`'s genre, composer and (plain) lyrics `src`'s, across formats too: a field `src`
-    lacks is removed from `dst`. For a file that replaces another's audio under its tags.
+    """Make `dst`'s genre, composer, (plain) lyrics and ISRC `src`'s, across formats too: a field
+    `src` lacks is removed from `dst`. Synced lyrics (ID3 SYLT) go along between MP3s; other
+    formats keep synced lyrics as `.lrc` sidecars or in the plain lyrics. For a file that
+    replaces another's audio under its tags (`write_tags` never writes the ISRC).
     Raises UnsupportedTagFormatError like `open_audio`."""
-    _, values = _kept_fields(src)
+    src_audio, values = _kept_fields(src)
+    isrc = tags_of(open_audio(src)).isrc
     audio, _ = _kept_fields(dst)
     tags = audio.tags
     if isinstance(tags, ID3):
-        for frame_id in _KEPT_FIELDS_ID3.values():
+        for frame_id in (*_KEPT_FIELDS_ID3.values(), "TSRC"):
             tags.delall(frame_id)
         if "genre" in values:
             tags.add(TCON(encoding=3, text=values["genre"]))
@@ -385,13 +388,25 @@ def copy_kept_tags(src: Path, dst: Path) -> None:
             tags.add(TCOM(encoding=3, text=values["composer"]))
         if "lyrics" in values:
             tags.add(USLT(encoding=3, lang="eng", desc="", text="\n".join(values["lyrics"])))
+        if isrc:
+            tags.add(TSRC(encoding=3, text=[isrc]))
+        if isinstance(src_audio.tags, ID3):
+            tags.delall("SYLT")
+            for frame in src_audio.tags.getall("SYLT"):
+                tags.add(frame)
     else:
-        keys = _KEPT_FIELDS_MP4 if isinstance(audio, MP4) else _KEPT_FIELDS_VORBIS
+        mp4 = isinstance(audio, MP4)
+        keys = _KEPT_FIELDS_MP4 if mp4 else _KEPT_FIELDS_VORBIS
         for name, key in keys.items():
             if name in values:
                 tags[key] = values[name]
             elif key in tags:
                 del tags[key]
+        isrc_key = MP4_FREEFORM_PREFIX + "ISRC" if mp4 else "isrc"
+        if isrc:
+            tags[isrc_key] = [MP4FreeForm(isrc.encode())] if mp4 else [isrc]
+        elif isrc_key in tags:
+            del tags[isrc_key]
     audio.save()
 
 
