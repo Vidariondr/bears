@@ -3,7 +3,7 @@ and by `register_file` / `forget_file` whenever Bears writes a file itself."""
 
 from datetime import datetime
 
-from sqlalchemy import Boolean, DateTime, Float, Integer, String, Text
+from sqlalchemy import Boolean, DateTime, Float, ForeignKey, Integer, String, Text
 from sqlalchemy.orm import Mapped, mapped_column
 
 from bears.core.models import Base
@@ -58,6 +58,43 @@ class LibraryAlbum(Base):
     scattered: Mapped[bool] = mapped_column(Boolean, default=False)
     # JSON array of the folders its tracks sit in, when Scattered; NULL otherwise.
     scattered_folders: Mapped[str | None] = mapped_column(Text, nullable=True)
+    # Against the linked Release's cached tracklist: its track count and how many of those no
+    # track of the album matches. Both NULL while nothing is cached.
+    release_track_count: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    missing_count: Mapped[int | None] = mapped_column(Integer, nullable=True)
+
+
+class LibraryReleaseLink(Base):
+    """The Release an album is linked to (one per album, by album key). `origin` "tags": the
+    files' `musicbrainz_albumid`, set by the scan and never overridden; "hand": picked in Bears,
+    kept only in this table."""
+
+    __tablename__ = "library_release_links"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    album_key: Mapped[str] = mapped_column(String, unique=True)
+    source: Mapped[str] = mapped_column(String)  # "musicbrainz" | "deezer"
+    release_id: Mapped[str] = mapped_column(String)
+    origin: Mapped[str] = mapped_column(String)  # "tags" | "hand"
+
+
+class LibraryReleaseTracklist(Base):
+    """A linked Release's tracklist, fetched the first time the album is opened and kept until
+    "Refresh Release" or the link changes, so Missing tracks show offline."""
+
+    __tablename__ = "library_release_tracklists"
+
+    link_id: Mapped[int] = mapped_column(
+        Integer, ForeignKey("library_release_links.id", ondelete="CASCADE"), primary_key=True
+    )
+    title: Mapped[str | None] = mapped_column(String, nullable=True)
+    date: Mapped[str | None] = mapped_column(String, nullable=True)
+    status: Mapped[str | None] = mapped_column(String, nullable=True)
+    type: Mapped[str | None] = mapped_column(String, nullable=True)
+    # JSON array of the release tracks: disc, position, title, artist, length (s), recording_id,
+    # isrc, release_track_id.
+    tracks: Mapped[str] = mapped_column(Text)
+    fetched_at: Mapped[datetime] = mapped_column(DateTime)
 
 
 class LibraryScanState(Base):

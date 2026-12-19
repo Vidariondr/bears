@@ -18,7 +18,15 @@ The album table (`service.py`, read-only): `GET /api/library/albums?q=&artist=&f
 (keyset-paged, sorted by album artist, year, album; `artist` matches a whole name as album
 artist or track artist after Navidrome's split rules), `GET /api/library/albums/{id}` (with its
 tracks in disc/track order) and `GET /api/library/albums/{id}/cover` (Folder cover, else Embedded
-cover, of the first track; 204 when none).
+cover, of the first track; 204 when none). Filter chips: `missing` (Has Missing tracks),
+`scattered`, `unlinked` (No Release linked).
+
+Release links and cached tracklists live in `bears.core.library.releases` (the scan links albums
+whose files carry `musicbrainz_albumid`); the matcher is `bears.core.library.match_tracks`.
+`GET /api/library/albums/{id}/release` returns the linked Release's tracklist, fetched from
+MusicBrainz or Deezer the first time and cached after, each release track paired with the
+album's track that is it (`track_id` null: a Missing track); 404 when nothing is linked, 502
+when the source can't be reached. `POST .../release/refresh` fetches it again.
 
 Router prefix: `/api/library`. Enable flag: `BEARS_MODULE_LIBRARY_ENABLED`.
 

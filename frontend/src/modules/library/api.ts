@@ -9,9 +9,16 @@ export type LibraryAlbum = {
   year: number | null
   track_count: number
   scattered: boolean
+  /** The linked Release's source; null: no Release linked. */
+  release_source: ReleaseSource | null
+  /** Against the cached tracklist; both null while none is cached (show the plain count). */
+  release_track_count: number | null
+  missing_count: number | null
 }
 
-export type AlbumFilter = 'scattered'
+export type ReleaseSource = 'musicbrainz' | 'deezer'
+
+export type AlbumFilter = 'missing' | 'scattered' | 'unlinked'
 
 export type ArtistStrip = { name: string; albums: number; tracks: number }
 
@@ -42,7 +49,37 @@ export type LibraryTrack = {
 export type AlbumDetail = LibraryAlbum & {
   /** Relative to the music folder; null when the album isn't Scattered. */
   scattered_folders: string[] | null
+  release: ReleaseLink | null
   tracks: LibraryTrack[]
+}
+
+export type ReleaseLink = {
+  source: ReleaseSource
+  release_id: string
+  /** 'tags': named by the files' tags; 'hand': picked in Bears. */
+  origin: 'tags' | 'hand'
+}
+
+export type ReleaseTrack = {
+  disc: number
+  position: number
+  title: string | null
+  artist: string | null
+  length: number | null
+  /** The album's track that is this one; null: a Missing track. */
+  track_id: number | null
+}
+
+export type AlbumRelease = ReleaseLink & {
+  /** The Release's page at its source. */
+  url: string
+  title: string | null
+  date: string | null
+  status: string | null
+  type: string | null
+  tracks: ReleaseTrack[]
+  matched: number
+  total: number
 }
 
 export type ScanState = {
@@ -72,6 +109,15 @@ export function listAlbums(query: AlbumQuery, cursor: string | null = null): Pro
 
 export function getAlbum(id: number): Promise<AlbumDetail> {
   return apiGet<AlbumDetail>(`/library/albums/${id}`)
+}
+
+/** The album's Release and tracklist: fetched from the source the first time, then cached. */
+export function getAlbumRelease(id: number): Promise<AlbumRelease> {
+  return apiGet<AlbumRelease>(`/library/albums/${id}/release`)
+}
+
+export function refreshAlbumRelease(id: number): Promise<AlbumRelease> {
+  return apiPost<AlbumRelease>(`/library/albums/${id}/release/refresh`, {})
 }
 
 export function albumCoverUrl(id: number): string {

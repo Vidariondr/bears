@@ -1,17 +1,30 @@
 import { useEffect, useState } from 'react'
-import { getAlbum, type AlbumDetail } from './api'
+import { BUTTON_SECONDARY } from '../../shared/controls'
+import { getAlbum, getAlbumRelease, refreshAlbumRelease, type AlbumDetail, type AlbumRelease } from './api'
 import { ArtistNames } from './ArtistNames'
+import { RELEASE_SOURCE_NAMES, withMissingTracks } from './releaseRows'
 import { trackLength } from './scanText'
 
 type Props = {
   albumId: number
   onArtist: (name: string) => void
+  /** The Release's tracklist arrived: the table row can show `have/total`. */
+  onRelease: (albumId: number, counts: { release_track_count: number; missing_count: number }) => void
 }
 
-/** An album row expanded in place: the Scattered note and the tracklist. */
-export function AlbumTracks({ albumId, onArtist }: Props) {
+type ReleaseState =
+  | { state: 'none' }
+  | { state: 'loading' }
+  | { state: 'failed' }
+  | { state: 'loaded'; release: AlbumRelease; refreshing: boolean }
+
+/** An album row expanded in place: the Release line, the Scattered note and the tracklist, with
+ * the Release's Missing tracks greyed in their place. */
+export function AlbumTracks({ albumId, onArtist, onRelease }: Props) {
   const [album, setAlbum] = useState<AlbumDetail | null>(null)
   const [error, setError] = useState<string | null>(null)
+  const [release, setRelease] = useState<ReleaseState>({ state: 'none' })
+  const [attempt, setAttempt] = useState(0)
 
   useEffect(() => {
     let live = true
@@ -27,13 +40,84 @@ export function AlbumTracks({ albumId, onArtist }: Props) {
     }
   }, [albumId])
 
+  const linked = album?.release != null
+  useEffect(() => {
+    if (!linked) return
+    let live = true
+    setRelease({ state: 'loading' })
+    getAlbumRelease(albumId)
+      .then((loaded) => {
+        if (!live) return
+        setRelease({ state: 'loaded', release: loaded, refreshing: false })
+        onRelease(albumId, { release_track_count: loaded.total, missing_count: loaded.total - loaded.matched })
+      })
+      .catch(() => {
+        if (live) setRelease({ state: 'failed' })
+      })
+    return () => {
+      live = false
+    }
+  }, [albumId, linked, attempt, onRelease])
+
+  async function refresh() {
+    if (release.state !== 'loaded') return
+    setRelease({ ...release, refreshing: true })
+    try {
+      const loaded = await refreshAlbumRelease(albumId)
+      setRelease({ state: 'loaded', release: loaded, refreshing: false })
+      onRelease(albumId, { release_track_count: loaded.total, missing_count: loaded.total - loaded.matched })
+    } catch {
+      setRelease({ state: 'failed' })
+    }
+  }
+
   if (error) return <p className="text-sm text-danger">{error}</p>
   if (!album) return <p className="text-sm text-muted">Loading tracks…</p>
 
   const folders = album.scattered_folders
-  const multiDisc = album.tracks.some((t) => t.disc != null && t.disc > 1)
+  const tracklist = release.state === 'loaded' ? release.release.tracks : null
+  const rows = withMissingTracks(album.tracks, tracklist)
+  const multiDisc = rows.some((row) =>
+    row.kind === 'track' ? row.track.disc != null && row.track.disc > 1 : row.missing.disc > 1,
+  )
   return (
     <div className="space-y-2">
+      <div aria-label="Release" className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm">
+        {album.release ? (
+          <>
+            <span className="text-muted">{RELEASE_SOURCE_NAMES[album.release.source]}</span>
+            {release.state === 'loaded' ? (
+              <a
+                href={release.release.url}
+                target="_blank"
+                rel="noreferrer"
+                className="font-semibold break-words hover:underline"
+              >
+                {release.release.title ?? 'Untitled Release'}
+              </a>
+            ) : (
+              <span className="break-all text-muted">{album.release.release_id}</span>
+            )}
+            {release.state === 'loaded' && (
+              <span className="text-xs text-muted">
+                {[release.release.date, release.release.type].filter(Boolean).join(' · ')}
+              </span>
+            )}
+            {release.state === 'loaded' && (
+              <button type="button" disabled={release.refreshing} onClick={refresh} className={BUTTON_SECONDARY}>
+                {release.refreshing ? 'Refreshing…' : 'Refresh Release'}
+              </button>
+            )}
+          </>
+        ) : (
+          <>
+            <span className="text-muted">No Release linked</span>
+            <button type="button" disabled title="Coming soon" className={BUTTON_SECONDARY}>
+              Find Release
+            </button>
+          </>
+        )}
+      </div>
       {folders && (
         <div className="text-sm text-warning">
           <p>This album's files are in {folders.length} folders:</p>
@@ -43,6 +127,24 @@ export function AlbumTracks({ albumId, onArtist }: Props) {
             ))}
           </ul>
         </div>
+      )}
+      {release.state === 'loading' && (
+        <p role="status" className="flex items-center gap-2 text-sm text-muted">
+          <span
+            aria-hidden="true"
+            className="inline-block size-3 animate-spin rounded-full border-2 border-line border-t-accent"
+          />
+          Loading the Release…
+        </p>
+      )}
+      {release.state === 'failed' && (
+        <p className="text-sm text-danger">
+          Couldn't load the Release (
+          <button type="button" className="underline hover:text-fg" onClick={() => setAttempt((n) => n + 1)}>
+            retry
+          </button>
+          )
+        </p>
       )}
       <table aria-label={`Tracks of ${album.album ?? 'this album'}`} className="w-full text-sm">
         <thead className="sr-only">
@@ -56,26 +158,53 @@ export function AlbumTracks({ albumId, onArtist }: Props) {
           </tr>
         </thead>
         <tbody>
-          {album.tracks.map((t) => (
-            <tr key={t.id} className="border-t border-line align-top">
-              <td className="w-12 py-1 pr-2 text-right text-muted tabular-nums">
-                {multiDisc && t.disc != null ? `${t.disc}-` : ''}
-                {t.track ?? ''}
-              </td>
-              <td className="py-1 pr-2 break-words">
-                {t.title != null ? <span>{t.title}</span> : <span className="text-muted italic">no title</span>}
-                <span className="block text-xs text-muted md:hidden">
+          {rows.map((row) => {
+            if (row.kind === 'missing') {
+              const m = row.missing
+              return (
+                <tr
+                  key={`missing-${m.disc}-${m.position}`}
+                  aria-label={`Missing track: ${m.title ?? 'untitled'}`}
+                  className="border-t border-dashed border-line align-top text-muted opacity-70"
+                >
+                  <td className="w-12 py-1 pr-2 text-right tabular-nums">
+                    {multiDisc ? `${m.disc}-` : ''}
+                    {m.position}
+                  </td>
+                  <td className="py-1 pr-2 break-words italic">
+                    {m.title ?? 'no title'}
+                    <span className="ml-2 text-xs not-italic">missing</span>
+                    <span className="block text-xs not-italic md:hidden">{m.artist}</span>
+                  </td>
+                  <td className="hidden py-1 pr-2 break-words md:table-cell">{m.artist}</td>
+                  {folders && <td />}
+                  <td className="w-14 py-1 pr-2 text-right tabular-nums">{trackLength(m.length)}</td>
+                  <td className="hidden w-12 py-1 md:table-cell" />
+                </tr>
+              )
+            }
+            const t = row.track
+            return (
+              <tr key={t.id} className="border-t border-line align-top">
+                <td className="w-12 py-1 pr-2 text-right text-muted tabular-nums">
+                  {multiDisc && t.disc != null ? `${t.disc}-` : ''}
+                  {t.track ?? ''}
+                </td>
+                <td className="py-1 pr-2 break-words">
+                  {t.title != null ? <span>{t.title}</span> : <span className="text-muted italic">no title</span>}
+                  <span className="block text-xs text-muted md:hidden">
+                    <ArtistNames display={t.artist} names={t.artist_names} onArtist={onArtist} />
+                  </span>
+                </td>
+                <td className="hidden py-1 pr-2 break-words text-muted md:table-cell">
                   <ArtistNames display={t.artist} names={t.artist_names} onArtist={onArtist} />
-                </span>
-              </td>
-              <td className="hidden py-1 pr-2 break-words text-muted md:table-cell">
-                <ArtistNames display={t.artist} names={t.artist_names} onArtist={onArtist} />
-              </td>
-              {folders && <td className="py-1 pr-2 text-xs break-all text-muted">{t.folder}</td>}
-              <td className="w-14 py-1 pr-2 text-right text-muted tabular-nums">{trackLength(t.length)}</td>
-              <td className="hidden w-12 py-1 text-xs text-muted uppercase md:table-cell">{t.format}</td>
-            </tr>
-          ))}
+                </td>
+                {folders && <td className="py-1 pr-2 text-xs break-all text-muted">{t.folder}</td>}
+                <td className="w-14 py-1 pr-2 text-right text-muted tabular-nums">{trackLength(t.length)}</td>
+                <td className="hidden w-12 py-1 text-xs text-muted uppercase md:table-cell">{t.format}</td>
+              </tr>
+            )
+          })}
         </tbody>
       </table>
     </div>

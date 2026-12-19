@@ -9,7 +9,7 @@ track-fits-Release matcher later issues reuse.
 
 **Category:** enhancement
 
-**Status:** ready-for-agent
+**Status:** resolved (implemented 2026-12-19)
 
 See spec: stories 6–7, 12. Decisions: ticket 01 (sources), ticket 02 points 1, 6, ticket 06 points
 1, 3, ticket 10 points 8–10.

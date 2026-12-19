@@ -15,7 +15,7 @@ import asyncio
 import json
 import logging
 import os
-from collections import Counter
+from collections import Counter, defaultdict
 from collections.abc import Iterable, Iterator
 from contextlib import contextmanager
 from dataclasses import dataclass, fields
@@ -33,6 +33,7 @@ from bears.core.db import async_session
 from bears.core.jobs import JobCancelled, JobProgress, JobQueue, current_job
 from bears.core.library.grouping import AlbumTrack, album_key, summarise_album
 from bears.core.library.models import LibraryAlbum, LibraryScanState, LibraryTrack
+from bears.core.library.releases import settle_links, sync_links
 from bears.core.tags import AUDIO_EXTENSIONS, TrackTags, tags_of
 
 logger = logging.getLogger(__name__)
@@ -179,6 +180,8 @@ async def _refresh_albums(session: AsyncSession, keys: Iterable[str]) -> None:
             album.scattered_folders = (
                 json.dumps(summary.scattered_folders) if summary.scattered_folders else None
             )
+        await session.flush()
+        await sync_links(session, chunk)
 
 
 # --- Bears' own writes ------------------------------------------------------------------------
@@ -195,11 +198,14 @@ async def register_file(path: Path, moved_from: Path | None = None) -> int | Non
             row = await _row_at(session, moved_from)
         if read is None:
             keys = []
+            left: dict[str, set[int]] = {}
             if row is not None:
                 keys.append(row.album_key)
+                left[row.album_key] = {row.id}
                 await session.delete(row)
             await session.flush()
             await _refresh_albums(session, keys)
+            await settle_links(session, left)
             await session.commit()
             return None
         old_key = row.album_key if row is not None else None
@@ -209,6 +215,8 @@ async def register_file(path: Path, moved_from: Path | None = None) -> int | Non
         _apply(row, path, read)
         await session.flush()
         await _refresh_albums(session, {row.album_key, old_key} - {None})
+        if old_key is not None and old_key != row.album_key:
+            await settle_links(session, {old_key: {row.id}})
         await session.commit()
         return row.id
 
@@ -223,6 +231,7 @@ async def forget_file(path: Path) -> None:
         await session.delete(row)
         await session.flush()
         await _refresh_albums(session, [key])
+        await settle_links(session, {key: {row.id}})
         await session.commit()
 
 
@@ -302,6 +311,8 @@ async def scan_library(full: bool = False) -> ScanSummary:
     job.report(done, total, f"{done:,} / {total:,} files")
     added = changed = 0
     unreadable: list[str] = []
+    # The tracks (by id) that left each album key during this scan, for `settle_links`.
+    left: dict[str, set[int]] = defaultdict(set)
 
     for start in range(0, len(to_read), _BATCH):
         if job.cancelled:
@@ -327,10 +338,13 @@ async def scan_library(full: bool = False) -> ScanSummary:
                         added += 1
                 elif _content_of_row(row) != (read.tags, read.format, read.bitrate, read.length):
                     changed += 1
-                if row.album_key:
-                    touched.add(row.album_key)
+                old_key = row.album_key
+                if old_key:
+                    touched.add(old_key)
                 _apply(row, Path(path), read)
                 touched.add(row.album_key)
+                if old_key and old_key != row.album_key:
+                    left[old_key].add(row.id)
             await session.flush()
             await _refresh_albums(session, touched)
             await session.commit()
@@ -351,10 +365,12 @@ async def scan_library(full: bool = False) -> ScanSummary:
                 if row.path in _in_use or (row.path not in unreadable and Path(row.path).exists()):
                     continue
                 touched.add(row.album_key)
+                left[row.album_key].add(row.id)
                 await session.delete(row)
                 removed += 1
         await session.flush()
         await _refresh_albums(session, touched)
+        await settle_links(session, left)
 
         state = await _scan_state(session)
         state.finished_at = datetime.now(UTC)
