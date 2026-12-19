@@ -10,11 +10,12 @@ from pydantic import BaseModel, Field
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from bears.config import settings
+from bears.core import http
 from bears.core.db import get_session
-from bears.core.library import TracklistUnavailable, request_scan, scan_status
+from bears.core.library import TagsLinked, TracklistUnavailable, request_scan, scan_status
 from bears.core.library_edits import EditFailed, EditRefused, undo
 from bears.core.tags import audio_media_type
-from bears.modules.library import gather, service
+from bears.modules.library import gather, release_search, service
 
 logger = logging.getLogger(__name__)
 router = APIRouter(prefix="/api/library", tags=["library"])
@@ -146,7 +147,9 @@ class ReleaseTrackOut(BaseModel):
     track_id: int | None  # the album's track that is this one; None: a Missing track
 
 
-class AlbumReleaseOut(ReleaseLinkOut):
+class ReleasePreviewOut(BaseModel):
+    source: str
+    release_id: str
     url: str  # the Release's page at its source
     title: str | None
     date: str | None
@@ -155,6 +158,11 @@ class AlbumReleaseOut(ReleaseLinkOut):
     tracks: list[ReleaseTrackOut]
     matched: int
     total: int
+    unmatched_track_ids: list[int]  # the album's tracks that aren't on the Release
+
+
+class AlbumReleaseOut(ReleasePreviewOut):
+    origin: str  # "tags": named by the files' tags; "hand": picked in Bears
 
 
 Filter = Literal["missing", "scattered", "unlinked"]
@@ -193,13 +201,31 @@ async def get_album(album_id: int, session: AsyncSession = Depends(get_session))
     """One album with its tracks in disc and track order."""
     album = await service.get_album(session, album_id)
     if album is None:
-        raise HTTPException(status_code=404, detail="This album is no longer in your library.")
+        raise HTTPException(status_code=404, detail=_NO_ALBUM)
     return AlbumDetailOut(
         **{
             **vars(album),
             "release": ReleaseLinkOut(**vars(album.release)) if album.release else None,
             "tracks": [TrackOut(**vars(t)) for t in album.tracks],
         }
+    )
+
+
+_NO_ALBUM = "This album is no longer in your library."
+_TAGS_LINKED = "This album's Release comes from its files' tags."
+
+
+def _unavailable(album_id: int, source: str, exc: TracklistUnavailable) -> HTTPException:
+    logger.warning("could not load a Release for album %s: %s", album_id, exc)
+    if isinstance(exc.__cause__, http.ServiceBusy):
+        name = release_search.SOURCE_NAMES.get(source, source)
+        return HTTPException(status_code=503, detail=f"{name} is busy, try again.")
+    return HTTPException(status_code=502, detail="Couldn't load the Release.")
+
+
+def _release_out(release: service.AlbumRelease) -> AlbumReleaseOut:
+    return AlbumReleaseOut(
+        **{**vars(release), "tracks": [ReleaseTrackOut(**vars(t)) for t in release.tracks]}
     )
 
 
@@ -211,9 +237,7 @@ async def _album_release(session: AsyncSession, album_id: int, refresh: bool) ->
         raise HTTPException(status_code=502, detail="Couldn't load the Release.") from exc
     if release is None:
         raise HTTPException(status_code=404, detail="This album has no Release linked.")
-    return AlbumReleaseOut(
-        **{**vars(release), "tracks": [ReleaseTrackOut(**vars(t)) for t in release.tracks]}
-    )
+    return _release_out(release)
 
 
 @router.get("/albums/{album_id}/release")
@@ -232,6 +256,135 @@ async def refresh_album_release(
 ) -> AlbumReleaseOut:
     """Fetch the linked Release's tracklist again ("Refresh Release")."""
     return await _album_release(session, album_id, refresh=True)
+
+
+# --- Linking a Release by hand ----------------------------------------------------------------
+
+ReleaseSource = Literal["musicbrainz", "deezer"]
+
+
+class ReleaseSearchRequest(BaseModel):
+    # Each defaults to the album's own; an empty string leaves that field out of the queries.
+    artist: str | None = None
+    album: str | None = None
+
+
+class ReleaseResultOut(BaseModel):
+    source: str
+    release_id: str
+    url: str
+    title: str | None
+    artist: str | None
+    date: str | None
+    country: str | None
+    format: str | None
+    track_count: int | None
+    status: str | None
+    type: str | None
+
+
+class ReleaseSearchOut(BaseModel):
+    artist: str  # the query used
+    album: str
+    results: list[ReleaseResultOut]  # best fit first
+    failed: list[str]  # a sentence per source that couldn't be searched
+
+
+class ReleaseRefRequest(BaseModel):
+    """A search result (`source` + `release_id`), or `ref`: a pasted release link or id."""
+
+    source: ReleaseSource | None = None
+    release_id: str | None = None
+    ref: str | None = None
+
+
+class ReleasePick(BaseModel):
+    source: ReleaseSource
+    release_id: str
+
+
+def _resolve(body: ReleaseRefRequest) -> tuple[str, str]:
+    if body.ref is not None:
+        parsed = release_search.parse_release_ref(body.ref)
+        if parsed is None:
+            raise HTTPException(
+                status_code=422, detail="That isn't a MusicBrainz or Deezer release link."
+            )
+        return parsed
+    if body.source is None or not body.release_id:
+        raise HTTPException(status_code=422, detail="Pick a Release or paste its link.")
+    return body.source, body.release_id
+
+
+@router.post("/albums/{album_id}/release-search")
+async def search_album_releases(
+    album_id: int, body: ReleaseSearchRequest, session: AsyncSession = Depends(get_session)
+) -> ReleaseSearchOut:
+    """Find Release: MusicBrainz and Deezer searched with fielded album artist + album queries,
+    ranked by fit to the album's files. A source that fails is named in `failed`."""
+    found = await service.search_releases(session, album_id, body.artist, body.album)
+    if found is None:
+        raise HTTPException(status_code=404, detail=_NO_ALBUM)
+    return ReleaseSearchOut(
+        artist=found.artist,
+        album=found.album,
+        results=[ReleaseResultOut(**vars(r)) for r in found.outcome.results],
+        failed=found.outcome.failed,
+    )
+
+
+@router.post("/albums/{album_id}/release-preview")
+async def preview_album_release(
+    album_id: int, body: ReleaseRefRequest, session: AsyncSession = Depends(get_session)
+) -> ReleasePreviewOut:
+    """A Release's tracklist paired with the album's tracks, before linking: what's matched and
+    the Missing tracks it would add. 409 when the album's tags name its Release, 422 for a
+    pasted link that isn't a release, 502/503 when the source can't be reached or is busy."""
+    source, release_id = _resolve(body)
+    try:
+        preview = await service.preview_release(session, album_id, source, release_id)
+    except TagsLinked as exc:
+        raise HTTPException(status_code=409, detail=_TAGS_LINKED) from exc
+    except TracklistUnavailable as exc:
+        raise _unavailable(album_id, source, exc) from exc
+    if preview is None:
+        raise HTTPException(status_code=404, detail=_NO_ALBUM)
+    return ReleasePreviewOut(
+        **{**vars(preview), "tracks": [ReleaseTrackOut(**vars(t)) for t in preview.tracks]}
+    )
+
+
+@router.put("/albums/{album_id}/release")
+async def link_album_release(
+    album_id: int, body: ReleasePick, session: AsyncSession = Depends(get_session)
+) -> AlbumReleaseOut:
+    """Link the album to this Release by hand and cache its tracklist. Only Bears' database
+    changes: no file is written, so Navidrome is unaffected. 409 when the album's tags name its
+    Release."""
+    try:
+        release = await service.link_release(session, album_id, body.source, body.release_id)
+    except TagsLinked as exc:
+        raise HTTPException(status_code=409, detail=_TAGS_LINKED) from exc
+    except TracklistUnavailable as exc:
+        raise _unavailable(album_id, body.source, exc) from exc
+    if release is None:
+        raise HTTPException(status_code=404, detail=_NO_ALBUM)
+    return _release_out(release)
+
+
+@router.delete("/albums/{album_id}/release", status_code=204)
+async def unlink_album_release(
+    album_id: int, session: AsyncSession = Depends(get_session)
+) -> Response:
+    """Unlink: remove a hand link and its cached tracklist. Not an edit (no Undo). 404 when the
+    album has no link, 409 when its tags name its Release."""
+    try:
+        removed = await service.unlink_release(session, album_id)
+    except TagsLinked as exc:
+        raise HTTPException(status_code=409, detail=_TAGS_LINKED) from exc
+    if not removed:
+        raise HTTPException(status_code=404, detail="This album has no Release linked.")
+    return Response(status_code=204)
 
 
 @router.get("/albums/{album_id}/cover")

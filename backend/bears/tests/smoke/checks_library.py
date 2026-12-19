@@ -1,11 +1,12 @@
 """Library smoke checks: the album table shows the seeded library, an album expands to its
-tracks, and search and the artist filter narrow the table. Read-only: nothing in the library
-changes.
+tracks, search and the artist filter narrow the table, and Find Release links an album and
+Unlink takes it back. No file in the library changes.
 """
 
 from playwright.sync_api import Browser, expect
 
 from bears.tests.smoke import scenario
+from bears.tests.smoke.fake_releases import DEEZER_ID, RELEASE_MISSING
 from bears.tests.smoke.harness import SmokeRun
 
 
@@ -106,4 +107,58 @@ def check_preview_player(run: SmokeRun, browser: Browser) -> None:
                 "closing the player removes it",
                 pg,
             )
+            pg.context.close()
+
+
+def check_find_release(run: SmokeRun, browser: Browser) -> None:
+    """Find Release on an unlinked album (the fake sources in `fake_releases.py`): searched on
+    desktop, pasted on phone; Link shows the Missing track, Unlink takes it back."""
+    with run.group("library find release"):
+        for size, width, height in (("desktop", 1440, 900), ("phone", 390, 844)):
+            pg = run.new_page(browser, width, height, "light")
+            album = scenario.COVERLESS_LIBRARY_TRACK.tags.album
+            release_line = pg.get_by_label("Release", exact=True)
+            missing_row = pg.get_by_role("row", name=f"Missing track: {RELEASE_MISSING}")
+
+            run.step(f"{size}: an unlinked album offers Find Release")
+            pg.goto(f"{run.base_url}/library")
+            pg.get_by_role("button", name=album, exact=True).click()
+            expect(release_line).to_contain_text("No Release linked")
+            release_line.get_by_role("button", name="Find Release").click()
+            dialog = pg.get_by_role("dialog", name="Find Release")
+            expect(dialog).to_be_visible()
+            preview = dialog.get_by_role("region", name="Release preview")
+
+            if size == "desktop":
+                run.step(f"{size}: both sources' results, a pick previews its tracks")
+                results = dialog.get_by_role("region", name="Search results")
+                expect(results.get_by_role("button")).to_have_count(2)
+                expect(results.get_by_role("button").first).to_contain_text("MusicBrainz")
+                results.get_by_role("button").first.click()
+            else:
+                run.step(f"{size}: a pasted Deezer link previews its tracks")
+                dialog.get_by_label("Or paste a MusicBrainz or Deezer release link").fill(
+                    f"https://www.deezer.com/album/{DEEZER_ID}"
+                )
+                dialog.get_by_role("button", name="Preview").click()
+                expect(preview).to_contain_text("Deezer")
+            expect(preview).to_contain_text("adds 1 Missing track")
+            expect(preview).to_contain_text(RELEASE_MISSING)
+            box = dialog.bounding_box()
+            run.check(
+                box["x"] >= 0 and box["x"] + box["width"] <= width,
+                "the dialog fits the viewport",
+                pg,
+            )
+
+            run.step(f"{size}: Link shows the Missing track in the album")
+            preview.get_by_role("button", name="Link this Release").click()
+            expect(dialog).to_be_hidden()
+            expect(missing_row).to_be_visible()
+            expect(release_line.get_by_role("button", name="Unlink")).to_be_visible()
+
+            run.step(f"{size}: Unlink takes the link and its Missing track away")
+            release_line.get_by_role("button", name="Unlink").click()
+            expect(release_line).to_contain_text("No Release linked")
+            expect(missing_row).to_be_hidden()
             pg.context.close()

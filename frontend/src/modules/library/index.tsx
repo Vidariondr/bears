@@ -2,7 +2,7 @@ import { Fragment, useCallback, useEffect, useRef, useState } from 'react'
 import { BUTTON_SECONDARY, INPUT } from '../../shared/controls'
 import { CoverArt } from '../../shared/CoverArt'
 import { FloatingPlayer, type PreviewTrack } from '../../shared/FloatingPlayer'
-import { AlbumTracks } from './AlbumTracks'
+import { AlbumTracks, type ReleaseCounts } from './AlbumTracks'
 import {
   albumCoverUrl,
   trackAudioUrl,
@@ -116,9 +116,10 @@ export default function LibraryPage() {
     }
   }
 
-  // An opened album's tracklist arrived (or was refreshed): its row shows `have/total` at once.
+  // An opened album's tracklist arrived (or was refreshed, linked or unlinked): its row shows its
+  // source and `have/total` at once.
   const showReleaseCounts = useCallback(
-    (albumId: number, counts: { release_track_count: number; missing_count: number }) => {
+    (albumId: number, counts: ReleaseCounts) => {
       setPage((prev) =>
         prev ? { ...prev, albums: prev.albums.map((a) => (a.id === albumId ? { ...a, ...counts } : a)) } : prev,
       )

@@ -8,7 +8,7 @@ release URL/id can be pasted instead. "Unlink" removes a hand link.
 
 **Category:** enhancement
 
-**Status:** ready-for-agent
+**Status:** resolved (implemented 2026-12-19)
 
 See spec: stories 13–15. Decisions: ticket 02 points 2–5, ticket 11 point 6 (no Undo, Unlink).
 
@@ -39,11 +39,11 @@ See spec: stories 13–15. Decisions: ticket 02 points 2–5, ticket 11 point 6 
 `PUT /api/library/albums/{id}/release`, `DELETE /api/library/albums/{id}/release`.
 
 **Acceptance criteria:**
-- [ ] Wire-faked tests: search builds fielded queries for both sources; ranking puts the
+- [x] Wire-faked tests: search builds fielded queries for both sources; ranking puts the
       fitting track count first; pasted MB and Deezer URLs parse; link + unlink round trip
-- [ ] Linking a tag-linked album is refused
-- [ ] Smoke check: open Find Release on a seeded unlinked album with fake sources, link one, see
+- [x] Linking a tag-linked album is refused
+- [x] Smoke check: open Find Release on a seeded unlinked album with fake sources, link one, see
       Missing rows
-- [ ] The full pre-commit hook passes
+- [x] The full pre-commit hook passes
 
 **Out of scope:** Write Release to files (24), Link all (33).

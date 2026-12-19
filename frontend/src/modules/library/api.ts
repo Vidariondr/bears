@@ -1,4 +1,4 @@
-import { apiGet, apiPost } from '../../shared/api'
+import { apiDelete, apiGet, apiPost, apiPut } from '../../shared/api'
 
 export type LibraryAlbum = {
   id: number
@@ -70,7 +70,10 @@ export type ReleaseTrack = {
   track_id: number | null
 }
 
-export type AlbumRelease = ReleaseLink & {
+/** A Release's tracklist paired with the album's tracks. */
+export type ReleasePreview = {
+  source: ReleaseSource
+  release_id: string
   /** The Release's page at its source. */
   url: string
   title: string | null
@@ -80,7 +83,42 @@ export type AlbumRelease = ReleaseLink & {
   tracks: ReleaseTrack[]
   matched: number
   total: number
+  /** The album's tracks that aren't on the Release. */
+  unmatched_track_ids: number[]
 }
+
+export type AlbumRelease = ReleasePreview & { origin: ReleaseLink['origin'] }
+
+/** One Find Release search result. */
+export type ReleaseResult = {
+  source: ReleaseSource
+  release_id: string
+  url: string
+  title: string | null
+  artist: string | null
+  date: string | null
+  /** MusicBrainz only. */
+  country: string | null
+  /** MusicBrainz only: "CD", "2×CD", "CD + DVD". */
+  format: string | null
+  track_count: number | null
+  /** MusicBrainz only: "Official", "Bootleg", … */
+  status: string | null
+  type: string | null
+}
+
+export type ReleaseSearch = {
+  /** The query used. */
+  artist: string
+  album: string
+  /** Best fit first. */
+  results: ReleaseResult[]
+  /** A sentence per source that couldn't be searched. */
+  failed: string[]
+}
+
+/** A search result, or a pasted release link or id. */
+export type ReleaseRef = { source: ReleaseSource; release_id: string } | { ref: string }
 
 export type ScanState = {
   running: boolean
@@ -118,6 +156,25 @@ export function getAlbumRelease(id: number): Promise<AlbumRelease> {
 
 export function refreshAlbumRelease(id: number): Promise<AlbumRelease> {
   return apiPost<AlbumRelease>(`/library/albums/${id}/release/refresh`, {})
+}
+
+/** Find Release: MusicBrainz and Deezer searched for album artist + album, best fit first. */
+export function searchReleases(id: number, query: { artist?: string; album?: string }): Promise<ReleaseSearch> {
+  return apiPost<ReleaseSearch>(`/library/albums/${id}/release-search`, query)
+}
+
+/** A Release's tracklist next to the album's tracks, before linking it. */
+export function previewRelease(id: number, ref: ReleaseRef): Promise<ReleasePreview> {
+  return apiPost<ReleasePreview>(`/library/albums/${id}/release-preview`, ref)
+}
+
+/** Link the album by hand (Bears' database only, no file is written). */
+export function linkRelease(id: number, source: ReleaseSource, releaseId: string): Promise<AlbumRelease> {
+  return apiPut<AlbumRelease>(`/library/albums/${id}/release`, { source, release_id: releaseId })
+}
+
+export function unlinkRelease(id: number): Promise<void> {
+  return apiDelete<void>(`/library/albums/${id}/release`)
 }
 
 export function albumCoverUrl(id: number): string {

@@ -1,6 +1,6 @@
 import { type PointerEvent, type MouseEvent, useRef } from 'react'
 
-/** The look of the importer's modals: a native <dialog> (Esc closes it, focus is trapped and
+/** The look of the app's modals: a native <dialog> (Esc closes it, focus is trapped and
  * restored by the browser) on a blurred backdrop. */
 export const DIALOG_CLASS =
   'm-auto max-h-[85vh] w-[min(40rem,calc(100vw-2rem))] rounded border border-line bg-raised p-0 text-fg shadow-lg backdrop:bg-surface/80 backdrop:backdrop-blur-sm'

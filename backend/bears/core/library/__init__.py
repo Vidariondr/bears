@@ -14,6 +14,7 @@ from bears.core.library.models import (
 from bears.core.library.releases import (
     NoReleaseLinked,
     ReleaseLink,
+    TagsLinked,
     Tracklist,
     TracklistUnavailable,
     cached_tracklist,
@@ -22,6 +23,7 @@ from bears.core.library.releases import (
     release_link,
     release_links,
     set_hand_link,
+    unlink,
 )
 from bears.core.library.scan import (
     SCAN_JOB,
@@ -51,6 +53,7 @@ __all__ = [
     "ReleaseTrack",
     "ScanStatus",
     "ScanSummary",
+    "TagsLinked",
     "TrackMatch",
     "Tracklist",
     "TracklistUnavailable",
@@ -73,5 +76,6 @@ __all__ = [
     "scan_library",
     "scan_on_schedule",
     "scan_status",
+    "unlink",
     "unmark_in_use",
 ]

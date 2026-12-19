@@ -11,7 +11,7 @@ import { coverSourceLabel, IN_THE_ALBUM_FOLDER, INSIDE_THE_FILE } from './CoverP
 import { CoverSearch } from './CoverSearch'
 import { CoverTile, TILE, type Tile } from './CoverTile'
 import { CoverUploadOrLink } from './CoverUploadOrLink'
-import { DIALOG_CLASS, useBackdropClose } from './dialog'
+import { DIALOG_CLASS, useBackdropClose } from '../../shared/dialog'
 import { errorDetail } from './ReviewPanel'
 import { BUTTON_SECONDARY } from './tagFields'
 
