@@ -23,6 +23,10 @@ export type TrackCandidate = {
   /** The Release's type when it isn't a plain Album ("Single", "Compilation", "EP · Live"); for
    * display only, never a tag. */
   release_type?: string | null
+  /** The recording's ISRC, for matching only (never written). */
+  isrc?: string | null
+  /** Set on a Library Candidate only (source "library"). */
+  library_fit?: LibraryFit | null
   fits_existing_album: boolean
   existing_album_track_count?: number | null
   existing_album_tracks?: ExistingAlbumTrack[] | null
@@ -30,6 +34,18 @@ export type TrackCandidate = {
   /** File name of the Existing album's Folder cover (served at `folderCoverUrl`); null for a new
    * album or one without a cover file. */
   folder_cover?: string | null
+}
+
+/** What a Library Candidate does to its linked album: fills one of its Missing tracks, or
+ * duplicates a track the album already has (Accept still allowed). `probable` when only the title
+ * and length matched. `disc` / `track` are the Release's position; `discs` its disc count. */
+export type LibraryFit = {
+  kind: 'fills' | 'duplicate'
+  probable: boolean
+  album?: string | null
+  disc: number
+  track: number
+  discs: number
 }
 
 export type ExistingAlbumTrack = {

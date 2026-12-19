@@ -14,11 +14,27 @@ class ExistingAlbumTrack(BaseModel):
     filename: str
 
 
+class LibraryFit(BaseModel):
+    """What a Library Candidate does to its album: fills one of its Missing tracks, or is a
+    duplicate of a track the album already has (which never blocks Accept). `probable` when only
+    the title and length matched. `disc` / `track` are the Release's position, `discs` its disc
+    count (a one-disc Release names no disc)."""
+
+    kind: Literal["fills", "duplicate"]
+    probable: bool
+    album: str | None
+    disc: int
+    track: int
+    discs: int
+
+
 class TrackCandidate(BaseModel):
     # Opaque and stable for the Incoming track's life: assigned when the Candidate is created and
-    # stored with it. Requests name a Candidate by it, so the list can grow and re-sort.
+    # stored with it. Requests name a Candidate by it, so the list can grow and re-sort. A Library
+    # Candidate's is derived from its album and release track, so it is the same on every serve.
     id: str = Field(default_factory=lambda: uuid4().hex)
-    # "acoustid+musicbrainz" | "itunes" | "deezer" | "musicbrainz" | "tags-only" | "filename"
+    # "acoustid+musicbrainz" | "itunes" | "deezer" | "musicbrainz" | "tags-only" | "filename" |
+    # "library" (a Library Candidate: computed when the row is served, never stored)
     source: str
     confidence: float
 
@@ -41,6 +57,11 @@ class TrackCandidate(BaseModel):
     # For display only, never a tag: the Release's type when it isn't a plain Album ("Single",
     # "Compilation", "EP · Live", ...); None for an Album or a Candidate without a Release.
     release_type: str | None = None
+    # The recording's ISRC, for finding Library Candidates only (never written): from a source
+    # that gives one (MusicBrainz), or the file's own tags (tags-only).
+    isrc: str | None = None
+    # Set on a Library Candidate only.
+    library_fit: LibraryFit | None = None
 
     fits_existing_album: bool = False
     existing_album_track_count: int | None = None

@@ -60,6 +60,18 @@ steps, endpoints, the 409 / `force` collision rule, the Reject area and its 7-da
   Folder cover is the one in the album's folder (the first folder of a Scattered album). All
   computed when the track is served, and only for tracks awaiting review. The layout template
   still decides only where Accept puts the file.
+- **Library Candidates** (`importer/library_candidates.py`, fit in `bears.core.library.fit`):
+  when a Candidate's recording (or, without a tags-only Candidate, the file's own tags) is on a
+  *linked* Library album's cached tracklist (by recording id, then ISRC from the Candidate or
+  the file, then normalised title + length within 3 s: "probably"), the row gets "Into
+  *Discovery* (your Library)", one per album, on top: Missing-track fills first, then Album
+  before other types before Compilation, then earliest date. Each says whether it fills a
+  Missing track or duplicates one (never blocks Accept; a duplicate landing on the library
+  file's path gets the usual Replace prompt). Its tags: album fields from the album's files,
+  disc/track/release track id from the tracklist (release track id only for MusicBrainz),
+  recording fields from the matched Candidate. Computed on every serve, never stored (except
+  the accepted one, kept in the row's record); the id is derived from album + release track.
+  No network calls: only albums with a cached tracklist are considered.
 - **Before Accept**, the UI calls `POST /pending/{id}/library-target`. If the target path
   already holds a library track, it shows an inline "already in your library" warning with the
   PID verdict (changes / doesn't change / unknown), and Accept becomes **Replace anyway**.

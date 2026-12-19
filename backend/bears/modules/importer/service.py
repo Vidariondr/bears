@@ -45,6 +45,8 @@ from bears.modules.importer.existing_album import (
     annotate_existing_album,
     existing_album,
 )
+from bears.modules.importer.library_candidates import SOURCE as LIBRARY_SOURCE
+from bears.modules.importer.library_candidates import library_candidates
 from bears.modules.importer.matcher import dedupe_merge, read_existing_tags
 from bears.modules.importer.models import PendingImport
 from bears.modules.importer.rejected_area import RETENTION, mark_rejected_now, rejected_location
@@ -90,7 +92,7 @@ async def _layout_template(session: AsyncSession) -> str:
 
 
 async def _to_out(session: AsyncSession, pending: PendingImport) -> PendingImportOut:
-    candidates = [TrackCandidate(**c) for c in json.loads(pending.candidates_json)]
+    candidates = await _candidates(session, pending)
     # Existing album details and existing_tags only matter while a row awaits review; skip the
     # blocking library-folder and file reads for every other row, whose source_path may not even
     # exist on disk any more.
@@ -257,7 +259,9 @@ async def _picked_cover(
 
     if body.candidate_id is None:
         raise UnknownCandidateError(_UNKNOWN_CANDIDATE)
-    candidate = TrackCandidate.model_validate(_candidate_by_id(pending, body.candidate_id))
+    candidate = TrackCandidate.model_validate(
+        await _candidate_by_id(session, pending, body.candidate_id)
+    )
     if not candidate.cover_url:
         raise ChooseCoverError("This result has no cover.")
     return await _downloaded(candidate.cover_url), candidate.source, candidate.cover_url
@@ -467,12 +471,24 @@ class UnknownCandidateError(ValueError):
 _UNKNOWN_CANDIDATE = "This result is gone. Reload the track and pick again."
 
 
-def _candidate_by_id(pending: PendingImport, candidate_id: str) -> dict[str, Any]:
-    """The Incoming track's Candidate with this `id`; UnknownCandidateError when there's none."""
-    candidates = json.loads(pending.candidates_json)
+async def _candidates(session: AsyncSession, pending: PendingImport) -> list[TrackCandidate]:
+    """The Incoming track's Candidates as served: while it awaits review, its Library Candidates
+    (computed now) on top, then the stored ones in their order."""
+    stored = [TrackCandidate(**c) for c in json.loads(pending.candidates_json)]
+    if pending.status != IncomingStatus.NEEDS_REVIEW:
+        return stored
+    return await library_candidates(session, stored, Path(pending.source_path)) + stored
+
+
+async def _candidate_by_id(
+    session: AsyncSession, pending: PendingImport, candidate_id: str
+) -> dict[str, Any]:
+    """The Incoming track's Candidate with this `id` (a Library Candidate included);
+    UnknownCandidateError when there's none."""
+    candidates = await _candidates(session, pending)
     for candidate in candidates:
-        if candidate.get("id") == candidate_id:
-            return candidate
+        if candidate.id == candidate_id:
+            return candidate.model_dump()
     logger.info("no Candidate %r for %s (it has %d)", candidate_id, pending.id, len(candidates))
     raise UnknownCandidateError(_UNKNOWN_CANDIDATE)
 
@@ -493,10 +509,10 @@ async def _library_target(
     """Where Accept would put the Incoming track: the selected Candidate (else the first, else
     none) plus any manual-edit overrides, rendered through the layout template."""
     if body.candidate_id is not None:
-        candidate = _candidate_by_id(pending, body.candidate_id)
+        candidate = await _candidate_by_id(session, pending, body.candidate_id)
     else:
-        candidates = json.loads(pending.candidates_json)
-        candidate = candidates[0] if candidates else {}
+        candidates = await _candidates(session, pending)
+        candidate = candidates[0].model_dump() if candidates else {}
     # Both lists always set, so Accept never leaves the download's own (a Candidate stored before
     # it had lists counts as having none).
     no_lists = {"artists": [], "album_artists": []}
@@ -588,6 +604,10 @@ async def accept_pending(
     # Only once the track is in its album folder: a failed move must leave nothing behind there.
     cover_warning = await _apply_cover(session, pending, target.path, target.candidate)
 
+    if target.candidate.get("source") == LIBRARY_SOURCE:
+        # Library Candidates aren't stored; keep the one accepted, so the record names it.
+        stored = json.loads(pending.candidates_json)
+        pending.candidates_json = json.dumps([target.candidate, *stored])
     pending.status = IncomingStatus.ACCEPTED
     pending.chosen_candidate_id = target.candidate.get("id")
     pending.final_tags_json = json.dumps(target.tags.as_dict())

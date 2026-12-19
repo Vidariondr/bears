@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import type { TrackCandidate } from './api'
 import { CoverArt } from '../../shared/CoverArt'
+import { libraryFitText } from './libraryFit'
 import { BUTTON_PRIMARY, INPUT } from './tagFields'
 
 type Props = {
@@ -30,6 +31,28 @@ function ExistingAlbumBadge({ candidate }: { candidate: TrackCandidate }) {
   )
 }
 
+/** What a Library Candidate does to its album: fills a Missing track, or duplicates one. */
+function LibraryFitBadge({ candidate }: { candidate: TrackCandidate }) {
+  const fit = candidate.library_fit
+  if (!fit) return null
+  const duplicate = fit.kind === 'duplicate'
+  return (
+    <span
+      className={`mt-1 inline-flex max-w-full items-center gap-1 rounded-full px-2 py-0.5 text-xs font-semibold ${
+        duplicate ? 'bg-fg/10 text-muted' : 'bg-accent/20 text-fg'
+      }`}
+      title={
+        duplicate
+          ? "Reject this one if you don't need it twice, or Accept it to replace the one you have."
+          : 'Accepting it adds the missing track to this album in your Library'
+      }
+    >
+      <span aria-hidden="true">{duplicate ? '=' : '+'}</span>
+      <span className="truncate">{libraryFitText(fit)}</span>
+    </span>
+  )
+}
+
 function CandidateRow({
   candidate,
   selected,
@@ -48,7 +71,9 @@ function CandidateRow({
     .join(' · ')
   const title = candidate.title ?? '?'
   const artist = candidate.artist ?? '?'
-  const detail = [candidate.album ?? 'no album', meta].filter(Boolean).join(' · ')
+  const fromLibrary = candidate.library_fit != null
+  const album = fromLibrary ? `Into ${candidate.album ?? '?'} (your Library)` : (candidate.album ?? 'no album')
+  const detail = [album, meta].filter(Boolean).join(' · ')
   return (
     <button
       type="button"
@@ -69,11 +94,15 @@ function CandidateRow({
         <span className="block truncate text-xs text-muted" title={detail}>
           {detail}
         </span>
-        {candidate.fits_existing_album && <ExistingAlbumBadge candidate={candidate} />}
+        {fromLibrary ? (
+          <LibraryFitBadge candidate={candidate} />
+        ) : (
+          candidate.fits_existing_album && <ExistingAlbumBadge candidate={candidate} />
+        )}
       </span>
       <span className="shrink-0 text-right text-xs text-muted">
-        <span className="block">{candidate.source}</span>
-        <span className="block">{Math.round(candidate.confidence * 100)}%</span>
+        <span className="block">{fromLibrary ? 'your Library' : candidate.source}</span>
+        {!fromLibrary && <span className="block">{Math.round(candidate.confidence * 100)}%</span>}
       </span>
     </button>
   )
