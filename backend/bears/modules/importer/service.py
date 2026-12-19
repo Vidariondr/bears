@@ -27,8 +27,8 @@ from bears.core.covers import (
 )
 from bears.core.files import atomic_move
 from bears.core.jobs import JobQueue
-from bears.core.library import register_file
-from bears.core.library_edits import EditFailed, EditRefused
+from bears.core.library import AlbumInLibrary, LibraryTrack, register_file
+from bears.core.library_edits import EditFailed, EditRefused, set_aside
 from bears.core.library_layout import UnusableLayoutError, layout_tags, render_library_path
 from bears.core.navidrome_client import NavidromeClient
 from bears.core.replaygain import LoudnessMeasurementError, measure_track_gain, write_track_gain
@@ -443,10 +443,20 @@ class LibraryCollision:
     pid_changes: bool | None
     album_pid_changes: bool | None
     pid_reason: str
+    # The new file is of another format, so it takes the place of `target_path` under another
+    # file name: Navidrome then matches it to the old track only by the track PID.
+    new_file: bool = False
 
     def verdict(self) -> str:
         """What replacing does, in plain words: the inline warning shows it (`replace_verdict`)
         and the 409 ends with it, so the two never disagree. `pid_reason` stays out of it."""
+        if self.new_file and self.pid_changes is not False:
+            lost = "don't" if self.pid_changes else "may not"
+            return (
+                "The new file is of another format, so it gets another file name, and Navidrome "
+                f"{'can' if self.pid_changes else 'may'}not tell it's the same track: its "
+                f"favorites, ratings and playlist entries {lost} carry over."
+            )
         return {
             False: "Replacing it is safe: favorites, ratings and playlists carry over.",
             True: (
@@ -507,18 +517,23 @@ async def _candidate_by_id(
 @dataclass(frozen=True)
 class _LibraryTarget:
     """What Accept builds on: the selected Candidate (or {} without one), the final tags, and
-    the library path they render to."""
+    the library path the file goes to. `replaces`: the Library file a duplicate Library
+    Candidate replaces, when that is another file than `path` (another format)."""
 
     candidate: dict[str, Any]
     tags: TrackTags
     path: Path
+    replaces: Path | None = None
 
 
 async def _library_target(
     session: AsyncSession, pending: PendingImport, body: LibraryTargetRequest
 ) -> _LibraryTarget:
     """Where Accept would put the Incoming track: the selected Candidate (else the first, else
-    none) plus any manual-edit overrides, rendered through the layout template."""
+    none) plus any manual-edit overrides. A duplicate Library Candidate goes where the Library
+    track it duplicates is (ticket 03: Replace it, or Reject); a track joining an Existing album
+    goes into that album's folder (so it doesn't become Scattered); else the layout template
+    places it."""
     candidate = await _selected_candidate(session, pending, body.candidate_id)
     # Both lists always set, so Accept never leaves the download's own (a Candidate stored before
     # it had lists counts as having none).
@@ -530,7 +545,41 @@ async def _library_target(
         await _layout_template(session),
         layout_tags(tags.as_dict(), source_path),
     )
+    present = await _duplicated_track(session, candidate)
+    if present is not None:
+        here = present.with_suffix(source_path.suffix)
+        return _LibraryTarget(candidate, tags, here, present if here != present else None)
+    folder = _album_folder_for(await existing_album(session, tags), tags.disc)
+    if folder is not None:
+        path = folder / path.name
     return _LibraryTarget(candidate, tags, path)
+
+
+async def _duplicated_track(session: AsyncSession, candidate: dict[str, Any]) -> Path | None:
+    """The file of the Library track a duplicate Library Candidate duplicates, if still there."""
+    fit = candidate.get("library_fit") or {}
+    if candidate.get("source") != LIBRARY_SOURCE or fit.get("kind") != "duplicate":
+        return None
+    track_id = fit.get("present_track_id")
+    row = await session.get(LibraryTrack, track_id) if track_id is not None else None
+    return Path(row.path) if row is not None else None
+
+
+def _album_folder_for(album: AlbumInLibrary | None, disc: int | None) -> Path | None:
+    """The folder a track joining this Library album goes into: the album's one folder, or (per-
+    disc folders) its disc's folder; None for a Scattered album or a new disc."""
+    if album is None:
+        return None
+    folders = {Path(t.path).parent for t in album.tracks}
+    if len(folders) == 1:
+        return folders.pop()
+    by_disc: dict[int, set[Path]] = {}
+    for t in album.tracks:
+        by_disc.setdefault(t.disc or 1, set()).add(Path(t.path).parent)
+    if any(len(f) != 1 for f in by_disc.values()) or len(by_disc) != len(folders):
+        return None  # Scattered
+    disc_folder = by_disc.get(disc or 1)
+    return next(iter(disc_folder)) if disc_folder else None
 
 
 async def _resolve_library_target(
@@ -540,7 +589,7 @@ async def _resolve_library_target(
     replacing it. Shared by the pre-Accept check and Accept itself so the warning the user sees
     and the conflict Accept raises can never disagree."""
     target = await _library_target(session, pending, body)
-    target_path = target.path
+    target_path = target.replaces or target.path
     if not target_path.exists():
         # A brand-new import has no Navidrome PID to protect.
         return target, None
@@ -554,6 +603,7 @@ async def _resolve_library_target(
             impact.track.changes,
             impact.album.changes,
             f"track PID: {impact.track.reason}; album PID: {impact.album.reason}",
+            new_file=target.replaces is not None,
         )
     except UnsupportedTagFormatError as exc:
         logger.warning("can't check the Navidrome PID of %s: %s", target_path, exc)
@@ -562,6 +612,7 @@ async def _resolve_library_target(
             None,
             None,
             "unknown: can't read the existing library file's tags to check its Navidrome PID",
+            new_file=target.replaces is not None,
         )
     return target, collision
 
@@ -624,6 +675,9 @@ async def accept_pending(
     # Before the move, so the Navidrome scan Accept triggers sees the ReplayGain tags too.
     replaygain_warning = await _apply_replaygain(session, source_path)
     atomic_move(source_path, target.path)
+    if target.replaces is not None:
+        # The file of another format it replaces: kept a while in the set-aside area, not lost.
+        set_aside.move_aside(set_aside.new_folder(), target.replaces)
     # Only once the track is in its album folder: a failed move must leave nothing behind there.
     cover_warning = await _apply_cover(session, pending, target.path, target.candidate)
 
@@ -642,7 +696,7 @@ async def accept_pending(
     chosen_cover.remove(pending.id)
     # Before registering: a Missing track it fills would otherwise cancel its request first.
     await requested_files.close(pending)
-    await _register_in_library(target.path)
+    await _register_in_library(target.path, moved_from=target.replaces)
 
     try:
         await NavidromeClient().start_scan()
@@ -712,12 +766,13 @@ async def _selected_candidate(
     return candidates[0].model_dump() if candidates else {}
 
 
-async def _register_in_library(path: Path) -> None:
+async def _register_in_library(path: Path, moved_from: Path | None = None) -> None:
     """Put the accepted track (after its cover step, which may have changed the file) in the
-    Library tables now rather than at the next scan; a Replace updates the existing row, keeping
-    its id. A failure is only logged: the next Library scan catches it up."""
+    Library tables now rather than at the next scan; a Replace updates the existing row (the one
+    at `moved_from` when it replaced a file of another format), keeping its id. A failure is only
+    logged: the next Library scan catches it up."""
     try:
-        await register_file(path)
+        await register_file(path, moved_from=moved_from)
     except Exception:
         logger.warning("accepted track %s not registered in the Library", path, exc_info=True)
 

@@ -107,6 +107,7 @@ def _library_candidate(fit: Fit, recording: dict[str, Any]) -> TrackCandidate:
             disc=track.disc,
             track=track.position,
             discs=len({t.disc for t in fit.tracklist.tracks}),
+            present_track_id=fit.present.id if fit.present is not None else None,
         ),
     )
 

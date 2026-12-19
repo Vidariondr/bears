@@ -35,6 +35,8 @@ class LibraryFit(BaseModel):
     requested: bool = False
     # Requested only: the file's length is over 3 s off the tracklist's (likely another version).
     length_differs: bool = False
+    # A duplicate: the Library track it duplicates, which Accept replaces (after the prompt).
+    present_track_id: int | None = None
 
 
 class AudioFacts(BaseModel):

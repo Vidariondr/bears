@@ -14,7 +14,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 
 from bears.core.db import get_session
-from bears.core.library import LibraryAlbum, load_tracklist, register_file
+from bears.core.library import LibraryAlbum, LibraryTrack, load_tracklist, register_file
 from bears.core.library import scan as library_scan
 from bears.core.models import Base
 from bears.core.tags import TrackTags, write_tags
@@ -229,6 +229,7 @@ async def test_a_single_whose_recording_is_on_a_linked_album_fills_its_missing_t
         "discs": 1,
         "requested": False,
         "length_differs": False,
+        "present_track_id": None,
     }
 
     response = await client.post(
@@ -402,3 +403,74 @@ async def test_fills_come_before_duplicates_and_albums_before_compilations(
     ]
     assert candidates[1]["release_type"] == "Compilation"
     assert candidates[3]["source"] == "musicbrainz"
+
+
+async def test_a_fill_lands_in_the_album_s_own_folder_not_the_layout_folder(
+    client, linked_album, incoming, library_dir
+):
+    await linked_album(folder="Daft Punk/2001 - Discovery")
+    await incoming([SINGLE])
+    fit = (await _candidates(client))[0]
+
+    response = await client.post(
+        "/api/importer/pending/p1/accept", json={"candidate_id": fit["id"]}
+    )
+
+    assert response.status_code == 200, response.text
+    assert response.json()["library_path"] == str(
+        library_dir / "Daft Punk/2001 - Discovery/01 - One More Time.flac"
+    )
+    assert not (library_dir / "Daft Punk/Discovery").exists()
+
+
+async def test_a_duplicate_replaces_the_library_file_wherever_it_is(
+    client, linked_album, incoming, library_dir
+):
+    await linked_album(with_track_1=True, folder="Daft Punk/2001 - Discovery")
+    old = library_dir / "Daft Punk/2001 - Discovery/01 - One More Time.flac"
+    await incoming([SINGLE])
+    body = {"candidate_id": (await _candidates(client))[0]["id"]}
+
+    conflict = await client.post("/api/importer/pending/p1/accept", json=body)
+    replaced = await client.post("/api/importer/pending/p1/accept", json={**body, "force": True})
+
+    assert conflict.status_code == 409
+    assert str(old) in conflict.json()["detail"]
+    assert replaced.status_code == 200, replaced.text
+    assert replaced.json()["library_path"] == str(old)
+    assert not (library_dir / "Daft Punk/Discovery").exists()  # no second copy
+
+
+async def test_a_duplicate_of_another_format_takes_the_library_file_s_place(
+    client, maker, linked_album, library_dir, tmp_path, audio_file, monkeypatch
+):
+    monkeypatch.setattr(service.settings, "db_path", tmp_path / "state" / "bears.db")
+    await linked_album(with_track_1=True)
+    old = library_dir / "Daft Punk/Discovery/01 - One More Time.flac"
+    async with maker() as s:
+        track_id = (await s.scalar(select(LibraryTrack).where(LibraryTrack.path == str(old)))).id
+    path = audio_file("mp3", tmp_path / "import" / "omt.mp3")
+    async with maker() as s:
+        s.add(
+            PendingImport(
+                id="p1",
+                source_path=str(path),
+                status="needs_review",
+                candidates_json=json.dumps([SINGLE]),
+            )
+        )
+        await s.commit()
+    body = {"candidate_id": (await _candidates(client))[0]["id"]}
+
+    conflict = await client.post("/api/importer/pending/p1/accept", json=body)
+    replaced = await client.post("/api/importer/pending/p1/accept", json={**body, "force": True})
+
+    assert conflict.status_code == 409
+    assert str(old) in conflict.json()["detail"]
+    assert replaced.status_code == 200, replaced.text
+    new = old.with_suffix(".mp3")
+    assert replaced.json()["library_path"] == str(new)
+    assert new.exists() and not old.exists()
+    async with maker() as s:
+        row = await s.scalar(select(LibraryTrack).where(LibraryTrack.path == str(new)))
+    assert row.id == track_id  # the same Library track, its history kept
