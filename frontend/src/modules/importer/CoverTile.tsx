@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import type { CoverPick } from './api'
-import { CoverArt } from './CoverArt'
+import { CoverArt } from '../../shared/CoverArt'
 
 /** One cover in the Change cover modal. */
 export type Tile = {

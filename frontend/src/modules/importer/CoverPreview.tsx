@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { chosenCoverUrl, pendingCoverUrl, type CoverArtMode, type PendingImport, type TrackCandidate } from './api'
-import { CoverArt } from './CoverArt'
+import { CoverArt } from '../../shared/CoverArt'
 
 // Candidate source -> where its cover comes from, as the caption names it. Cover tiles and
 // captions name the service on purpose (CODING_STANDARDS.md).

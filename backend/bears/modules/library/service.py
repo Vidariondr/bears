@@ -1,0 +1,284 @@
+"""Reading the Library for the album table: the album list (search, artist filter, flag
+filters, keyset paging), one album with its tracks, and an album's cover. Read-only."""
+
+import base64
+import json
+from dataclasses import dataclass
+from pathlib import Path
+
+from sqlalchemy import ColumnElement, exists, func, or_, select, tuple_
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from bears.config import settings
+from bears.core.covers import CoverImage, find_folder_cover, find_front_cover
+from bears.core.library import LibraryAlbum, LibraryTrack, artist_names
+
+FILTERS = ("scattered",)
+
+
+class BadCursorError(ValueError):
+    pass
+
+
+def _names(display: str | None, separate_json: str | None) -> list[str]:
+    separate = json.loads(separate_json) if separate_json else None
+    return artist_names(display, separate, settings.navidrome_artist_split)
+
+
+def _like(value: str) -> str:
+    escaped = value.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
+    return f"%{escaped}%"
+
+
+def _relative(folder: str) -> str:
+    """A folder as the user knows it: relative to the music folder when it is inside it."""
+    try:
+        return str(Path(folder).relative_to(settings.library_dir))
+    except ValueError:
+        return folder
+
+
+# --- The album list ---------------------------------------------------------------------------
+
+
+@dataclass(frozen=True)
+class AlbumRow:
+    id: int
+    album: str | None
+    album_artist: str | None
+    album_artist_names: list[str]
+    year: int | None
+    track_count: int
+    scattered: bool
+
+
+@dataclass(frozen=True)
+class ArtistStrip:
+    name: str
+    albums: int
+    tracks: int
+
+
+@dataclass(frozen=True)
+class AlbumPage:
+    albums: list[AlbumRow]
+    next_cursor: str | None
+    total: int  # albums matching the search, artist and filters
+    counts: dict[str, int]  # per filter chip: albums matching the search and artist with it on
+    artist: ArtistStrip | None
+
+
+def _album_row(album: LibraryAlbum) -> AlbumRow:
+    return AlbumRow(
+        id=album.id,
+        album=album.album,
+        album_artist=album.album_artist,
+        album_artist_names=_names(album.album_artist, None),
+        year=album.year,
+        track_count=album.track_count,
+        scattered=album.scattered,
+    )
+
+
+def _sort_key() -> tuple[ColumnElement, ...]:
+    return (
+        func.lower(func.coalesce(LibraryAlbum.album_artist, "")),
+        func.coalesce(LibraryAlbum.year, 0),
+        func.lower(func.coalesce(LibraryAlbum.album, "")),
+        LibraryAlbum.id,
+    )
+
+
+def _encode_cursor(album: LibraryAlbum) -> str:
+    values = [
+        (album.album_artist or "").lower(),
+        album.year or 0,
+        (album.album or "").lower(),
+        album.id,
+    ]
+    return base64.urlsafe_b64encode(json.dumps(values).encode()).decode()
+
+
+def _decode_cursor(cursor: str) -> list:
+    try:
+        values = json.loads(base64.urlsafe_b64decode(cursor.encode()))
+        artist, year, album, album_id = values
+        if not (
+            isinstance(artist, str)
+            and isinstance(year, int)
+            and isinstance(album, str)
+            and isinstance(album_id, int)
+        ):
+            raise ValueError
+    except Exception as exc:
+        raise BadCursorError("this page of albums is out of date: reload the Library") from exc
+    return values
+
+
+def _search(q: str) -> ColumnElement:
+    pattern = _like(q)
+    in_tracks = exists().where(
+        LibraryTrack.album_key == LibraryAlbum.key,
+        or_(
+            LibraryTrack.title.ilike(pattern, escape="\\"),
+            LibraryTrack.artist.ilike(pattern, escape="\\"),
+            LibraryTrack.album_artist.ilike(pattern, escape="\\"),
+        ),
+    )
+    return or_(
+        LibraryAlbum.album.ilike(pattern, escape="\\"),
+        LibraryAlbum.album_artist.ilike(pattern, escape="\\"),
+        in_tracks,
+    )
+
+
+async def _artist_albums(session: AsyncSession, name: str) -> tuple[set[str], int]:
+    """The album keys where `name` is the album artist or a track artist (a whole name, as
+    Navidrome splits it), and how many tracks credit it either way. SQL narrows to rows that
+    contain the name somewhere; the split rules decide."""
+    patterns = {_like(name), _like(json.dumps(name)[1:-1])}  # JSON lists escape non-ASCII
+    columns = (
+        LibraryTrack.artist,
+        LibraryTrack.artists,
+        LibraryTrack.album_artist,
+        LibraryTrack.album_artists,
+    )
+    rows = await session.execute(
+        select(LibraryTrack.album_key, *columns).where(
+            or_(*(c.like(p, escape="\\") for c in columns for p in patterns))
+        )
+    )
+    keys: set[str] = set()
+    tracks = 0
+    for key, artist, artists, album_artist, album_artists in rows:
+        if name in _names(artist, artists) or name in _names(album_artist, album_artists):
+            keys.add(key)
+            tracks += 1
+    return keys, tracks
+
+
+async def list_albums(
+    session: AsyncSession,
+    *,
+    q: str = "",
+    artist: str = "",
+    filters: list[str] | None = None,
+    cursor: str | None = None,
+    limit: int = 100,
+) -> AlbumPage:
+    conditions: list[ColumnElement] = []
+    if q.strip():
+        conditions.append(_search(q.strip()))
+    strip = None
+    if artist:
+        keys, tracks = await _artist_albums(session, artist)
+        conditions.append(LibraryAlbum.key.in_(keys))
+        strip = ArtistStrip(name=artist, albums=len(keys), tracks=tracks)
+
+    flag = {"scattered": LibraryAlbum.scattered.is_(True)}
+    counts = {}
+    for name in FILTERS:
+        counts[name] = await session.scalar(
+            select(func.count()).select_from(LibraryAlbum).where(*conditions, flag[name])
+        )
+    conditions += [flag[name] for name in filters or []]
+
+    total = await session.scalar(select(func.count()).select_from(LibraryAlbum).where(*conditions))
+    query = select(LibraryAlbum).where(*conditions)
+    if cursor:
+        query = query.where(tuple_(*_sort_key()) > tuple_(*_decode_cursor(cursor)))
+    found = list(await session.scalars(query.order_by(*_sort_key()).limit(limit + 1)))
+    more = len(found) > limit
+    found = found[:limit]
+    return AlbumPage(
+        albums=[_album_row(a) for a in found],
+        next_cursor=_encode_cursor(found[-1]) if more else None,
+        total=total or 0,
+        counts=counts,
+        artist=strip,
+    )
+
+
+# --- One album --------------------------------------------------------------------------------
+
+
+@dataclass(frozen=True)
+class TrackRow:
+    id: int
+    disc: int | None
+    track: int | None
+    title: str | None
+    artist: str | None
+    artist_names: list[str]
+    length: float | None
+    format: str
+    folder: str  # relative to the music folder
+
+
+@dataclass(frozen=True)
+class AlbumDetail(AlbumRow):
+    scattered_folders: list[str] | None  # relative to the music folder; None: not Scattered
+    tracks: list[TrackRow]
+
+
+def _track_order() -> tuple[ColumnElement, ...]:
+    return (
+        func.coalesce(LibraryTrack.disc, 0),
+        func.coalesce(LibraryTrack.track, 0),
+        LibraryTrack.path,
+    )
+
+
+async def get_album(session: AsyncSession, album_id: int) -> AlbumDetail | None:
+    album = await session.get(LibraryAlbum, album_id)
+    if album is None:
+        return None
+    tracks = await session.scalars(
+        select(LibraryTrack).where(LibraryTrack.album_key == album.key).order_by(*_track_order())
+    )
+    folders = json.loads(album.scattered_folders) if album.scattered_folders else None
+    return AlbumDetail(
+        **vars(_album_row(album)),
+        scattered_folders=[_relative(f) for f in folders] if folders else None,
+        tracks=[
+            TrackRow(
+                id=t.id,
+                disc=t.disc,
+                track=t.track,
+                title=t.title,
+                artist=t.artist,
+                artist_names=_names(t.artist, t.artists),
+                length=t.length,
+                format=t.format,
+                folder=_relative(str(Path(t.path).parent)),
+            )
+            for t in tracks
+        ],
+    )
+
+
+# --- Cover ------------------------------------------------------------------------------------
+
+
+async def album_cover(session: AsyncSession, album_id: int) -> Path | CoverImage | None:
+    """The cover Navidrome shows for the album: its first track's Folder cover, else that
+    track's Embedded cover. None when the album has neither (or doesn't exist)."""
+    album = await session.get(LibraryAlbum, album_id)
+    if album is None:
+        return None
+    first = await session.scalar(
+        select(LibraryTrack.path)
+        .where(LibraryTrack.album_key == album.key)
+        .order_by(*_track_order())
+        .limit(1)
+    )
+    if first is None:
+        return None
+    path = Path(first)
+    folder_cover = find_folder_cover(path.parent)
+    if folder_cover is not None:
+        return folder_cover
+    try:
+        return find_front_cover(path)
+    except Exception:
+        return None  # gone or unreadable since the last scan: no cover to show

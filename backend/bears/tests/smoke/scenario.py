@@ -50,6 +50,13 @@ LIBRARY_TRACK = Track(
     TrackTags(title="Pure Tone", artist="The Oscillators", album="Waveforms", track=1),
 )
 
+# A second library album, with no cover at all: the Library shows its placeholder.
+COVERLESS_LIBRARY_TRACK = Track(
+    "Quiet Room/Hum/01 - Low Hum.mp3",
+    330,
+    TrackTags(title="Low Hum", artist="Quiet Room", album="Hum", track=1),
+)
+
 # LIBRARY_TRACK's album has a Folder cover, which Navidrome shows before any Embedded cover.
 FOLDER_COVER = "The Oscillators/Waveforms/folder.png"
 FOLDER_COVER_SIZE = 500
@@ -130,9 +137,10 @@ def make_track(track: Track, dest: Path) -> None:
 
 
 def generate(import_dir: Path, library_dir: Path) -> None:
-    """Fill both (empty) folders: one album track in the library, every Incoming track in the
-    import folder."""
+    """Fill both (empty) folders: two one-track albums in the library, every Incoming track in
+    the import folder."""
     make_track(LIBRARY_TRACK, library_dir / LIBRARY_TRACK.filename)
+    make_track(COVERLESS_LIBRARY_TRACK, library_dir / COVERLESS_LIBRARY_TRACK.filename)
     (library_dir / FOLDER_COVER).write_bytes(FOLDER_COVER_PNG)
     for track in INCOMING:
         dest = import_dir / track.filename

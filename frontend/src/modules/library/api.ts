@@ -1,0 +1,87 @@
+import { apiGet, apiPost } from '../../shared/api'
+
+export type LibraryAlbum = {
+  id: number
+  album: string | null
+  album_artist: string | null
+  /** The artists Navidrome makes of the album artist ("A feat. B" → A, B): each one filters. */
+  album_artist_names: string[]
+  year: number | null
+  track_count: number
+  scattered: boolean
+}
+
+export type AlbumFilter = 'scattered'
+
+export type ArtistStrip = { name: string; albums: number; tracks: number }
+
+export type AlbumPage = {
+  albums: LibraryAlbum[]
+  /** Pass back as `cursor` for the next page; null on the last one. */
+  next_cursor: string | null
+  total: number
+  /** Per filter chip: the albums the chip would show with the current search and artist. */
+  counts: Record<AlbumFilter, number>
+  artist: ArtistStrip | null
+  music_folder: string
+}
+
+export type LibraryTrack = {
+  id: number
+  disc: number | null
+  track: number | null
+  title: string | null
+  artist: string | null
+  artist_names: string[]
+  length: number | null
+  format: string
+  /** Relative to the music folder. */
+  folder: string
+}
+
+export type AlbumDetail = LibraryAlbum & {
+  /** Relative to the music folder; null when the album isn't Scattered. */
+  scattered_folders: string[] | null
+  tracks: LibraryTrack[]
+}
+
+export type ScanState = {
+  running: boolean
+  progress: { done: number; total: number | null; text: string } | null
+  started_at: string | null
+  finished_at: string | null
+  added: number
+  removed: number
+  changed: number
+  unreadable: number
+  unreadable_paths: string[]
+  first_scan_done: boolean
+}
+
+export type AlbumQuery = { q: string; artist: string | null; filters: AlbumFilter[] }
+
+export const PAGE_SIZE = 100
+
+export function listAlbums(query: AlbumQuery, cursor: string | null = null): Promise<AlbumPage> {
+  const params = new URLSearchParams({ q: query.q, limit: String(PAGE_SIZE) })
+  if (query.artist) params.set('artist', query.artist)
+  for (const filter of query.filters) params.append('filter', filter)
+  if (cursor) params.set('cursor', cursor)
+  return apiGet<AlbumPage>(`/library/albums?${params}`)
+}
+
+export function getAlbum(id: number): Promise<AlbumDetail> {
+  return apiGet<AlbumDetail>(`/library/albums/${id}`)
+}
+
+export function albumCoverUrl(id: number): string {
+  return `/api/library/albums/${id}/cover`
+}
+
+export function getScan(): Promise<ScanState> {
+  return apiGet<ScanState>('/library/scan')
+}
+
+export function startScan(full: boolean): Promise<{ job_id: string; started: boolean }> {
+  return apiPost('/library/scan', { full })
+}

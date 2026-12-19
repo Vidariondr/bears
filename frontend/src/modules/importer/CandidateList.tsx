@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import type { TrackCandidate } from './api'
-import { CoverArt } from './CoverArt'
+import { CoverArt } from '../../shared/CoverArt'
 import { BUTTON_PRIMARY, INPUT } from './tagFields'
 
 type Props = {

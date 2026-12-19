@@ -1,6 +1,6 @@
 import { chosenCoverUrl, type PendingImport } from './api'
 import { selectedCandidate } from './candidateSelection'
-import { CoverArt } from './CoverArt'
+import { CoverArt } from '../../shared/CoverArt'
 import { filenameTitle, incomingState, isNoMatchFound } from './incomingOrder'
 import { matchingStepText } from './matchingStep'
 import { type RowStatus, StatusGlyph } from './StatusGlyph'

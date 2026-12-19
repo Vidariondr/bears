@@ -1,5 +1,6 @@
 """Album grouping and Scattered detection: pure functions of the tracks' tags and paths."""
 
+import re
 import unicodedata
 from collections import Counter, defaultdict
 from collections.abc import Iterable
@@ -78,3 +79,21 @@ def summarise_album(tracks: list[AlbumTrack]) -> AlbumSummary:
         track_count=len(tracks),
         scattered_folders=scattered_folders(tracks),
     )
+
+
+def artist_names(
+    display: str | None, separate: Iterable[str] | None, rules: Iterable[str]
+) -> list[str]:
+    """The artists Navidrome makes of one Artist / Album artist value: its Separate artists when
+    the file has them, else the display string cut by Navidrome's split `rules`
+    (`settings.navidrome_artist_split`, matched ignoring case), each part trimmed, empty ones
+    dropped."""
+    if separate:
+        return [name for name in separate if name.strip()]
+    if not display:
+        return []
+    separators = [re.escape(rule) for rule in rules if rule]
+    parts = (
+        re.split("|".join(separators), display, flags=re.IGNORECASE) if separators else [display]
+    )
+    return [part.strip() for part in parts if part.strip()]
