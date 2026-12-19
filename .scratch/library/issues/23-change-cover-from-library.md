@@ -8,7 +8,7 @@ edit with no PID prompt.
 
 **Category:** enhancement
 
-**Status:** ready-for-agent
+**Status:** resolved (implemented 2026-12-19)
 
 See spec: story 24. Decisions: ticket 04 last line ("Cover changes and Separate artists never
 affect a PID, so they skip the check"), ticket 06 point 3 (album actions: Change cover).
@@ -43,10 +43,10 @@ parts to core/shared.
 - The table's cover thumbnail updates.
 
 **Acceptance criteria:**
-- [ ] HTTP-seam tests for both modes: images written, Undo restores the previous cover (including
+- [x] HTTP-seam tests for both modes: images written, Undo restores the previous cover (including
       "no cover")
-- [ ] The importer's cover tests and smoke checks still pass unchanged
-- [ ] Smoke check: change a Library album's cover with the offline fake sources
-- [ ] The full pre-commit hook passes
+- [x] The importer's cover tests and smoke checks still pass unchanged
+- [x] Smoke check: change a Library album's cover with the offline fake sources
+- [x] The full pre-commit hook passes
 
 **Out of scope:** per-track covers different from the album's.

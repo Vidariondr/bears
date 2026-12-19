@@ -21,10 +21,10 @@ from fastapi.responses import Response
 from fastapi.routing import APIRoute
 
 from bears.core import http
+from bears.core.cover_search import set_cover_search_sources
 from bears.core.covers import set_cover_fetcher
 from bears.main import app
 from bears.modules.importer.candidate_sources import set_candidate_sources
-from bears.modules.importer.cover_search import set_cover_search_sources
 from bears.tests.smoke.fake_releases import release_transport
 from bears.tests.smoke.fake_sources import (
     SEARCH_COVERS,

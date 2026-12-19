@@ -4,18 +4,22 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Annotated, Literal
 
-from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response
-from fastapi.responses import FileResponse
-from pydantic import BaseModel, Field
+from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response, UploadFile
+from fastapi.responses import FileResponse, JSONResponse
+from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from bears.config import settings
-from bears.core import http
+from bears.core import cover_search, http, library_edits
+from bears.core.cover_search import CoverSearchOut
+from bears.core.covers import MAX_COVER_BYTES, CoverImage
 from bears.core.db import get_session
 from bears.core.library import TagsLinked, TracklistUnavailable, request_scan, scan_status
-from bears.core.library_edits import EditFailed, EditRefused, undo
+from bears.core.library_edits import EditFailed, EditRefused
 from bears.core.tags import audio_media_type
-from bears.modules.library import gather, release_search, service
+from bears.modules.library import covers, gather, release_search, service, track_edits
+
+ALBUM_GONE = "This album is no longer in your library."
 
 logger = logging.getLogger(__name__)
 router = APIRouter(prefix="/api/library", tags=["library"])
@@ -93,6 +97,7 @@ class AlbumOut(BaseModel):
     year: int | None
     track_count: int
     scattered: bool
+    pending_move: bool  # a track of it waits on a Pending move
     release_source: str | None  # "musicbrainz" | "deezer"; None: no Release linked
     # Against the cached tracklist; None while none is cached (show a plain count then).
     release_track_count: int | None
@@ -124,6 +129,7 @@ class TrackOut(BaseModel):
     length: float | None
     format: str
     folder: str
+    pending_move: bool
 
 
 class ReleaseLinkOut(BaseModel):
@@ -134,6 +140,7 @@ class ReleaseLinkOut(BaseModel):
 
 class AlbumDetailOut(AlbumOut):
     scattered_folders: list[str] | None
+    has_folder_cover: bool  # Navidrome shows it before any Embedded cover
     release: ReleaseLinkOut | None
     tracks: list[TrackOut]
 
@@ -165,7 +172,7 @@ class AlbumReleaseOut(ReleasePreviewOut):
     origin: str  # "tags": named by the files' tags; "hand": picked in Bears
 
 
-Filter = Literal["missing", "scattered", "unlinked"]
+Filter = Literal["missing", "scattered", "unlinked", "pending_move"]
 
 
 @router.get("/albums")
@@ -201,7 +208,7 @@ async def get_album(album_id: int, session: AsyncSession = Depends(get_session))
     """One album with its tracks in disc and track order."""
     album = await service.get_album(session, album_id)
     if album is None:
-        raise HTTPException(status_code=404, detail=_NO_ALBUM)
+        raise HTTPException(status_code=404, detail=ALBUM_GONE)
     return AlbumDetailOut(
         **{
             **vars(album),
@@ -211,7 +218,6 @@ async def get_album(album_id: int, session: AsyncSession = Depends(get_session))
     )
 
 
-_NO_ALBUM = "This album is no longer in your library."
 _TAGS_LINKED = "This album's Release comes from its files' tags."
 
 
@@ -324,7 +330,7 @@ async def search_album_releases(
     ranked by fit to the album's files. A source that fails is named in `failed`."""
     found = await service.search_releases(session, album_id, body.artist, body.album)
     if found is None:
-        raise HTTPException(status_code=404, detail=_NO_ALBUM)
+        raise HTTPException(status_code=404, detail=ALBUM_GONE)
     return ReleaseSearchOut(
         artist=found.artist,
         album=found.album,
@@ -348,7 +354,7 @@ async def preview_album_release(
     except TracklistUnavailable as exc:
         raise _unavailable(album_id, source, exc) from exc
     if preview is None:
-        raise HTTPException(status_code=404, detail=_NO_ALBUM)
+        raise HTTPException(status_code=404, detail=ALBUM_GONE)
     return ReleasePreviewOut(
         **{**vars(preview), "tracks": [ReleaseTrackOut(**vars(t)) for t in preview.tracks]}
     )
@@ -368,7 +374,7 @@ async def link_album_release(
     except TracklistUnavailable as exc:
         raise _unavailable(album_id, body.source, exc) from exc
     if release is None:
-        raise HTTPException(status_code=404, detail=_NO_ALBUM)
+        raise HTTPException(status_code=404, detail=ALBUM_GONE)
     return _release_out(release)
 
 
@@ -398,6 +404,67 @@ async def get_album_cover(album_id: int, session: AsyncSession = Depends(get_ses
         media_type = mimetypes.guess_type(cover.name)[0] or "application/octet-stream"
         return FileResponse(cover, media_type=media_type)
     return Response(content=cover.data, media_type=cover.mime)
+
+
+# --- Change cover -----------------------------------------------------------------------------
+
+
+@router.get("/cover-search")
+async def search_covers(q: str) -> CoverSearchOut:
+    """Album covers from every cover search source; the ones that failed are named in `failed`
+    rather than failing the search."""
+    with http.user_waiting():
+        return await cover_search.cover_search(q)
+
+
+class CoverLinkRequest(BaseModel):
+    url: str
+    source: str = "url"  # where it came from ("itunes", ... or "url" for a pasted link)
+
+
+class EditDone(BaseModel):
+    entry_id: int  # the edit history entry: POST /edits/{entry_id}/undo undoes it
+
+
+async def _change_cover(session: AsyncSession, album_id: int, image: CoverImage) -> EditDone:
+    try:
+        entry_id = await covers.change_album_cover(session, album_id, image)
+    except EditRefused as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
+    except EditFailed as exc:
+        raise HTTPException(status_code=500, detail=str(exc)) from exc
+    if entry_id is None:
+        raise HTTPException(status_code=404, detail=ALBUM_GONE)
+    return EditDone(entry_id=entry_id)
+
+
+@router.put("/albums/{album_id}/cover")
+async def change_cover_to_link(
+    album_id: int, body: CoverLinkRequest, session: AsyncSession = Depends(get_session)
+) -> EditDone:
+    """Make the image at `url` the album's cover, following the Cover art mode (`covers.py`).
+    422 with a message for the user when it can't be downloaded or isn't a JPEG or PNG."""
+    try:
+        with http.user_waiting():
+            image = await covers.image_from_link(body.url)
+    except covers.CoverPickError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    return await _change_cover(session, album_id, image)
+
+
+@router.put("/albums/{album_id}/cover/upload")
+async def change_cover_to_upload(
+    album_id: int, file: UploadFile, session: AsyncSession = Depends(get_session)
+) -> EditDone:
+    """Make an uploaded image (multipart field `file`) the album's cover; 422 with a message for
+    the user when it isn't a JPEG or PNG or is over the size cap."""
+    # One byte past the cap is enough to know it's too large, without reading all of it.
+    data = await file.read(MAX_COVER_BYTES + 1)
+    try:
+        image = covers.image_from_upload(data)
+    except covers.CoverPickError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    return await _change_cover(session, album_id, image)
 
 
 # --- Gather a Scattered album -----------------------------------------------------------------
@@ -498,30 +565,6 @@ async def run_gather(
     )
 
 
-# --- Undo -------------------------------------------------------------------------------------
-
-
-class UndoRequest(BaseModel):
-    confirm: str | None = None  # the Undo preview's `confirm`, when it asked for one
-
-
-class UndoResultOut(BaseModel):
-    entry_id: int
-
-
-@router.post("/edits/{entry_id}/undo")
-async def undo_edit(entry_id: int, body: UndoRequest | None = None) -> UndoResultOut:
-    """Undo one edit-history entry. 409 when it can't be (changed outside Bears, already undone,
-    a Pending move) or needs the preview's confirmation; 500 when a write failed."""
-    try:
-        result = await undo(entry_id, body.confirm if body else None)
-    except EditRefused as exc:
-        raise HTTPException(status_code=409, detail=str(exc)) from exc
-    except EditFailed as exc:
-        raise HTTPException(status_code=500, detail=str(exc)) from exc
-    return UndoResultOut(entry_id=result.entry_id)
-
-
 @router.get("/tracks/{track_id}/audio")
 async def stream_track_audio(
     track_id: int, session: AsyncSession = Depends(get_session)
@@ -532,3 +575,182 @@ async def stream_track_audio(
     if path is None:
         raise HTTPException(status_code=404, detail="This track's file is no longer there.")
     return FileResponse(path, media_type=audio_media_type(path))
+
+
+# --- The track modal: one track's tags, saving them, Recent edits and Undo ---------------------
+
+
+class TrackDetailOut(BaseModel):
+    id: int
+    tags: dict[str, str | int | list[str] | None]  # every tag Bears writes, plus isrc (read-only)
+    path: str  # relative to the music folder
+    format: str
+    bitrate: int | None
+    length: float | None
+    pending_move: str | None  # where a Pending move takes the file, relative
+
+
+class TagChanges(BaseModel):
+    """The fields to change; a field sent blank (null, "", []) is removed from the file."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    title: str | None = None
+    artist: str | None = None
+    artists: list[str] | None = None
+    album: str | None = None
+    album_artist: str | None = None
+    album_artists: list[str] | None = None
+    track: int | None = None
+    disc: int | None = None
+    year: int | None = None
+    musicbrainz_trackid: str | None = None
+    musicbrainz_releasetrackid: str | None = None
+    musicbrainz_albumid: str | None = None
+
+
+class TrackPatch(BaseModel):
+    tags: TagChanges
+    dry_run: bool = False  # only preview: nothing is written
+    confirm: str | None = None  # the preview's `confirm`, when its verdict isn't "unchanged"
+
+
+class EditPreviewOut(BaseModel):
+    verdict: Literal["unchanged", "changes", "unknown"]
+    messages: list[str]  # plain words: what the edit does to Navidrome's favorites and stars
+    blocked: list[str]  # plain words: why saving would be refused
+    confirm: str | None
+    moves_to: str | None  # where the file goes, relative; None: it stays put
+    move_waits: bool  # the move waits for Navidrome to rescan (a Pending move)
+
+
+class UndoRequest(BaseModel):
+    dry_run: bool = False
+    confirm: str | None = None
+
+
+class UndoneOut(BaseModel):
+    entry_id: int
+
+
+class HistoryFileOut(BaseModel):
+    track_id: int
+    path: str  # where the edit left the file, relative
+    move_to: str | None  # a Pending move's destination, relative
+    outcome: str  # "done" | "pending_move" | "not_moved"
+    note: str | None  # e.g. "not moved: changed outside Bears"
+
+
+class HistoryEntryOut(BaseModel):
+    id: int
+    label: str
+    created_at: datetime
+    undone: bool
+    undo_of: int | None
+    waiting_for_navidrome: bool
+    files: list[HistoryFileOut]
+
+
+def _preview_out(preview: library_edits.EditPreview) -> EditPreviewOut:
+    moving = next((f for f in preview.files if f.new_path != f.path), None)
+    return EditPreviewOut(
+        verdict=preview.verdict,
+        messages=preview.messages,
+        blocked=preview.blocked,
+        confirm=preview.confirm,
+        moves_to=track_edits.relative(moving.new_path) if moving else None,
+        move_waits=bool(moving and moving.move_waits),
+    )
+
+
+def _refused(exc: Exception) -> JSONResponse:
+    """409 for an edit the engine refused (code `confirmation_needed` when it only wants the
+    preview's `confirm`), 500 for one whose write failed and was put back."""
+    if isinstance(exc, library_edits.ConfirmationNeeded):
+        status, code = 409, "confirmation_needed"
+    elif isinstance(exc, library_edits.EditRefused):
+        status, code = 409, "edit_refused"
+    else:
+        status, code = 500, "edit_failed"
+    return JSONResponse({"detail": str(exc)}, status_code=status, headers={"X-Error-Code": code})
+
+
+_EDIT_ERRORS = (library_edits.EditRefused, library_edits.EditFailed)
+_TRACK_GONE = "This track is no longer in your library."
+
+
+@router.get("/tracks/{track_id}")
+async def get_track(track_id: int, session: AsyncSession = Depends(get_session)) -> TrackDetailOut:
+    track = await track_edits.get_track(session, track_id)
+    if track is None:
+        raise HTTPException(status_code=404, detail=_TRACK_GONE)
+    return TrackDetailOut(**vars(track))
+
+
+@router.patch("/tracks/{track_id}", response_model=None)
+async def edit_track(
+    track_id: int, body: TrackPatch, session: AsyncSession = Depends(get_session)
+) -> TrackDetailOut | EditPreviewOut | JSONResponse:
+    """Change the track's tags: with `dry_run`, the preview (verdict, plain-words messages, where
+    the file moves); otherwise save, which needs the preview's `confirm` back unless the verdict
+    is "unchanged" (409 `confirmation_needed`, the messages as `detail`). Returns the track as
+    saved."""
+    try:
+        edit = await track_edits.track_edit(
+            session, track_id, body.tags.model_dump(exclude_unset=True)
+        )
+    except track_edits.TrackGoneError as exc:
+        raise HTTPException(status_code=404, detail=_TRACK_GONE) from exc
+    try:
+        if body.dry_run:
+            return _preview_out(await library_edits.preview(edit))
+        await library_edits.apply(edit, confirm=body.confirm)
+    except _EDIT_ERRORS as exc:
+        return _refused(exc)
+    track = await track_edits.get_track(session, track_id)
+    if track is None:
+        raise HTTPException(status_code=404, detail=_TRACK_GONE)
+    return TrackDetailOut(**vars(track))
+
+
+@router.get("/edits")
+async def list_edits(limit: Annotated[int, Query(ge=1, le=200)] = 50) -> list[HistoryEntryOut]:
+    """Recent edits, newest first."""
+    return [
+        HistoryEntryOut(
+            id=e.id,
+            label=e.label,
+            created_at=_utc(e.created_at),
+            undone=e.undone,
+            undo_of=e.undo_of,
+            waiting_for_navidrome=e.waiting_for_navidrome,
+            files=[
+                HistoryFileOut(
+                    track_id=f.track_id,
+                    path=track_edits.relative(f.after_path),
+                    move_to=track_edits.relative(f.move_to) if f.move_to else None,
+                    outcome=f.outcome,
+                    note=f.note,
+                )
+                for f in e.files
+            ],
+        )
+        for e in await library_edits.list_history(limit=limit)
+    ]
+
+
+@router.post("/edits/{entry_id}/undo", response_model=None)
+async def undo_edit(
+    entry_id: int, body: UndoRequest | None = None
+) -> UndoneOut | EditPreviewOut | JSONResponse:
+    """Undo an edit (a new edit back to its "before"); with `dry_run`, its preview. 409 when it
+    can't be (changed outside Bears, already undone, a Pending move; code `edit_refused`) or
+    wants the preview's `confirm` back (code `confirmation_needed`); 500 when a write failed."""
+    body = body or UndoRequest()
+    try:
+        if body.dry_run:
+            return _preview_out(await library_edits.preview_undo(entry_id))
+        result = await library_edits.undo(entry_id, confirm=body.confirm)
+    except _EDIT_ERRORS as exc:
+        return _refused(exc)
+    return UndoneOut(entry_id=result.entry_id)

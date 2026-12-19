@@ -3,7 +3,7 @@ import type { LibraryTrack, ReleaseTrack } from './api'
 import { trackCount, withMissingTracks } from './releaseRows'
 
 function track(id: number, disc: number | null, number: number | null): LibraryTrack {
-  return { id, disc, track: number, title: `T${id}`, artist: null, artist_names: [], length: 1, format: 'mp3', folder: '' }
+  return { id, disc, track: number, title: `T${id}`, artist: null, artist_names: [], length: 1, format: 'mp3', folder: '', pending_move: false }
 }
 
 function releaseTrack(disc: number, position: number, trackId: number | null): ReleaseTrack {

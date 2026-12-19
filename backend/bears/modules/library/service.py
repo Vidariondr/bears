@@ -1,13 +1,13 @@
 """The Library for the album table: the album list (search, artist filter, flag filters,
 keyset paging), one album with its tracks, its Release (and linking one by hand: a database-only
-link, no file is written) and its cover."""
+link, no file is written) and its cover (Change cover is `covers.py`)."""
 
 import base64
 import json
 from dataclasses import dataclass
 from pathlib import Path
 
-from sqlalchemy import ColumnElement, exists, func, or_, select, tuple_
+from sqlalchemy import ColumnElement, Select, exists, func, or_, select, tuple_
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from bears.config import settings
@@ -29,10 +29,12 @@ from bears.core.library import (
     set_hand_link,
     unlink,
 )
+from bears.core.library.models import LibraryEditFile
+from bears.core.library_edits import moves
 from bears.modules.library import release_search
 from bears.modules.library.release_search import RELEASE_PAGES
 
-FILTERS = ("missing", "scattered", "unlinked")
+FILTERS = ("missing", "scattered", "unlinked", "pending_move")
 
 
 class BadCursorError(ValueError):
@@ -69,6 +71,7 @@ class AlbumRow:
     year: int | None
     track_count: int
     scattered: bool
+    pending_move: bool  # a track of it waits on a Pending move
     release_source: str | None  # the linked Release's source; None: no Release linked
     # Against the cached tracklist (None while nothing is cached): its size, and how many of its
     # tracks the album lacks.
@@ -92,7 +95,25 @@ class AlbumPage:
     artist: ArtistStrip | None
 
 
-def _album_row(album: LibraryAlbum, link: ReleaseLink | None) -> AlbumRow:
+def _pending_tracks() -> Select:
+    return select(LibraryEditFile.track_id).where(LibraryEditFile.outcome == moves.PENDING)
+
+
+def _has_pending_move() -> ColumnElement:
+    return exists().where(
+        LibraryTrack.album_key == LibraryAlbum.key, LibraryTrack.id.in_(_pending_tracks())
+    )
+
+
+async def _pending_album_keys(session: AsyncSession) -> set[str]:
+    return set(
+        await session.scalars(
+            select(LibraryTrack.album_key).where(LibraryTrack.id.in_(_pending_tracks()))
+        )
+    )
+
+
+def _album_row(album: LibraryAlbum, link: ReleaseLink | None, pending_keys: set[str]) -> AlbumRow:
     return AlbumRow(
         id=album.id,
         album=album.album,
@@ -101,6 +122,7 @@ def _album_row(album: LibraryAlbum, link: ReleaseLink | None) -> AlbumRow:
         year=album.year,
         track_count=album.track_count,
         scattered=album.scattered,
+        pending_move=album.key in pending_keys,
         release_source=link.source if link else None,
         release_track_count=album.release_track_count,
         missing_count=album.missing_count,
@@ -206,6 +228,7 @@ async def list_albums(
         "missing": LibraryAlbum.missing_count > 0,
         "scattered": LibraryAlbum.scattered.is_(True),
         "unlinked": ~exists().where(LibraryReleaseLink.album_key == LibraryAlbum.key),
+        "pending_move": _has_pending_move(),
     }
     counts = {}
     for name in FILTERS:
@@ -222,8 +245,9 @@ async def list_albums(
     more = len(found) > limit
     found = found[:limit]
     links = await release_links(session, [a.key for a in found])
+    pending_keys = await _pending_album_keys(session)
     return AlbumPage(
-        albums=[_album_row(a, links.get(a.key)) for a in found],
+        albums=[_album_row(a, links.get(a.key), pending_keys) for a in found],
         next_cursor=_encode_cursor(found[-1]) if more else None,
         total=total or 0,
         counts=counts,
@@ -245,11 +269,14 @@ class TrackRow:
     length: float | None
     format: str
     folder: str  # relative to the music folder
+    pending_move: bool  # waiting for Navidrome to rescan before it moves
 
 
 @dataclass(frozen=True)
 class AlbumDetail(AlbumRow):
     scattered_folders: list[str] | None  # relative to the music folder; None: not Scattered
+    # The first track's folder has a Folder cover, which Navidrome shows before Embedded ones.
+    has_folder_cover: bool
     release: ReleaseLink | None
     tracks: list[TrackRow]
 
@@ -266,14 +293,26 @@ async def get_album(session: AsyncSession, album_id: int) -> AlbumDetail | None:
     album = await session.get(LibraryAlbum, album_id)
     if album is None:
         return None
-    tracks = await session.scalars(
-        select(LibraryTrack).where(LibraryTrack.album_key == album.key).order_by(*_track_order())
+    tracks = list(
+        await session.scalars(
+            select(LibraryTrack)
+            .where(LibraryTrack.album_key == album.key)
+            .order_by(*_track_order())
+        )
     )
     folders = json.loads(album.scattered_folders) if album.scattered_folders else None
+    tracks = list(tracks)
+    pending = set(
+        await session.scalars(
+            _pending_tracks().where(LibraryEditFile.track_id.in_([t.id for t in tracks]))
+        )
+    )
     link = await release_link(session, album.key)
     return AlbumDetail(
-        **vars(_album_row(album, link)),
+        **vars(_album_row(album, link, {album.key} if pending else set())),
         scattered_folders=[_relative(f) for f in folders] if folders else None,
+        has_folder_cover=bool(tracks)
+        and find_folder_cover(Path(tracks[0].path).parent) is not None,
         release=link,
         tracks=[
             TrackRow(
@@ -286,6 +325,7 @@ async def get_album(session: AsyncSession, album_id: int) -> AlbumDetail | None:
                 length=t.length,
                 format=t.format,
                 folder=_relative(str(Path(t.path).parent)),
+                pending_move=t.id in pending,
             )
             for t in tracks
         ],

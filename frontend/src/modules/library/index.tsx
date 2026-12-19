@@ -12,13 +12,15 @@ import {
   type AlbumFilter,
   type AlbumPage,
   type AlbumQuery,
-  type LibraryTrack,
+  type PlayableTrack,
   type ScanState,
 } from './api'
 import { ArtistNames } from './ArtistNames'
+import { RecentEdits } from './RecentEdits'
 import { RELEASE_SOURCE_NAMES, trackCount } from './releaseRows'
 import { ScanControl } from './ScanControl'
 import { readingProgress } from './scanText'
+import { TrackModal } from './TrackModal'
 
 const SCAN_POLL_RUNNING_MS = 1500
 const SCAN_POLL_IDLE_MS = 15000
@@ -28,6 +30,7 @@ const FILTERS: { key: AlbumFilter; label: string }[] = [
   { key: 'missing', label: 'Has Missing tracks' },
   { key: 'scattered', label: 'Scattered' },
   { key: 'unlinked', label: 'No Release linked' },
+  { key: 'pending_move', label: 'Pending moves' },
 ]
 
 export default function LibraryPage() {
@@ -36,14 +39,26 @@ export default function LibraryPage() {
   const [page, setPage] = useState<AlbumPage | null>(null)
   const [loadingMore, setLoadingMore] = useState(false)
   const [expanded, setExpanded] = useState<number | null>(null)
+  // Per album, bumped by Change cover so its image is fetched again.
+  const [coverVersions, setCoverVersions] = useState<Record<number, number>>({})
   const [error, setError] = useState<string | null>(null)
   const [scan, setScan] = useState<ScanState | null>(null)
   const [starting, setStarting] = useState(false)
   // The track in the floating preview player; it stays while albums open and close.
-  const [preview, setPreview] = useState<LibraryTrack | null>(null)
+  const [preview, setPreview] = useState<PlayableTrack | null>(null)
   // Bumped to load the first page again (a scan read more files, or finished).
   const [reload, setReload] = useState(0)
+  // The track open in the track modal.
+  const [editing, setEditing] = useState<number | null>(null)
+  // Bumped when an edit, an Undo or a Pending move changed the library: the open album and
+  // Recent edits load again.
+  const [edits, setEdits] = useState(0)
   const request = useRef(0)
+
+  const changed = useCallback(() => {
+    setEdits((n) => n + 1)
+    setReload((n) => n + 1)
+  }, [])
 
   // The search box asks the server once typing pauses.
   useEffect(() => {
@@ -252,7 +267,7 @@ export default function LibraryPage() {
                       className={`cursor-pointer border-b border-line align-top ${open ? 'bg-fg/5' : 'hover:bg-fg/5'}`}
                     >
                       <td className="p-2">
-                        <CoverArt url={albumCoverUrl(album.id)} size="sm" />
+                        <CoverArt url={albumCoverUrl(album.id, coverVersions[album.id])} size="sm" />
                       </td>
                       <td className="p-2">
                         <button
@@ -271,8 +286,13 @@ export default function LibraryPage() {
                         </button>
                         <span className="block text-xs break-words text-muted md:hidden">{artist}</span>
                         {album.scattered && (
-                          <span className="mt-1 inline-block md:hidden">
+                          <span className="mt-1 mr-1 inline-block md:hidden">
                             <ScatteredBadge />
+                          </span>
+                        )}
+                        {album.pending_move && (
+                          <span className="mt-1 inline-block md:hidden">
+                            <PendingMoveBadge />
                           </span>
                         )}
                       </td>
@@ -286,7 +306,10 @@ export default function LibraryPage() {
                       <td className="hidden p-2 text-xs text-muted md:table-cell">
                         {album.release_source ? RELEASE_SOURCE_NAMES[album.release_source] : ''}
                       </td>
-                      <td className="hidden p-2 md:table-cell">{album.scattered && <ScatteredBadge />}</td>
+                      <td className="hidden space-y-1 p-2 md:table-cell">
+                        {album.scattered && <ScatteredBadge />}
+                        {album.pending_move && <PendingMoveBadge />}
+                      </td>
                     </tr>
                     {open && (
                       <tr className="border-b border-line">
@@ -296,7 +319,13 @@ export default function LibraryPage() {
                             onArtist={filterByArtist}
                             playingId={preview?.id ?? null}
                             onPlay={setPreview}
+                            onOpen={setEditing}
+                            reloadKey={edits}
                             onRelease={showReleaseCounts}
+                            onCoverChanged={() => {
+                              setCoverVersions((v) => ({ ...v, [album.id]: (v[album.id] ?? 0) + 1 }))
+                              setEdits((n) => n + 1)
+                            }}
                           />
                         </td>
                       </tr>
@@ -318,12 +347,23 @@ export default function LibraryPage() {
           </div>
         </>
       )}
+      <RecentEdits version={edits} onChanged={changed} />
+      {editing !== null && (
+        <TrackModal
+          key={editing}
+          trackId={editing}
+          onClose={() => setEditing(null)}
+          onSaved={changed}
+          playingId={preview?.id ?? null}
+          onPlay={setPreview}
+        />
+      )}
       {preview && <FloatingPlayer track={previewTrack(preview)} onClose={() => setPreview(null)} />}
     </section>
   )
 }
 
-function previewTrack(track: LibraryTrack): PreviewTrack {
+function previewTrack(track: PlayableTrack): PreviewTrack {
   return {
     key: String(track.id),
     src: trackAudioUrl(track.id),
@@ -340,6 +380,17 @@ function ScatteredBadge() {
       className="inline-flex items-center rounded-full border border-warning/50 px-2 py-px text-[0.6875rem] whitespace-nowrap text-warning"
     >
       Scattered
+    </span>
+  )
+}
+
+function PendingMoveBadge() {
+  return (
+    <span
+      title="A track waits for Navidrome to rescan before Bears moves it"
+      className="inline-flex items-center rounded-full border border-warning/50 px-2 py-px text-[0.6875rem] whitespace-nowrap text-warning"
+    >
+      Pending move
     </span>
   )
 }

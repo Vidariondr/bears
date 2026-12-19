@@ -8,7 +8,10 @@ from bears.core.covers import (
     download_cover,
     find_folder_cover,
     has_pictures,
+    holds_pictures,
+    pictures_snapshot,
     read_front_cover,
+    restore_pictures,
     set_cover_fetcher,
     write_folder_cover,
     write_front_cover,
@@ -102,6 +105,33 @@ def test_clearing_also_removes_a_back_cover(audio_file, ext):
     clear_pictures(path)
 
     assert back_covers(path) == []
+
+
+@pytest.mark.parametrize("ext", SUPPORTED)
+def test_a_pictures_snapshot_puts_back_every_picture_after_a_clear(audio_file, ext):
+    path = audio_file(ext)
+    write_front_cover(path, CoverImage.from_bytes(JPEG))
+    if ext != "m4a":  # MP4 has no picture types
+        add_back_cover(path, OTHER_PNG)
+    before = pictures(path)
+    snapshot = pictures_snapshot(path)
+    clear_pictures(path)
+    write_front_cover(path, CoverImage.from_bytes(PNG))
+
+    restore_pictures(path, snapshot)
+
+    if ext == "m4a":
+        assert read_front_cover(path) == CoverImage.from_bytes(JPEG)
+    else:
+        assert pictures(path) == before
+
+
+@pytest.mark.parametrize("ext", ["wav", "aiff"])
+def test_wave_and_aiff_hold_no_pictures_and_a_snapshot_of_none_restores_nothing(audio_file, ext):
+    path = audio_file(ext)
+
+    assert not holds_pictures(path)
+    restore_pictures(path, pictures_snapshot(path))
 
 
 @pytest.mark.parametrize("ext", ["wav", "aiff"])

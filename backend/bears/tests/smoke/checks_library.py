@@ -1,6 +1,7 @@
 """Library smoke checks: the album table shows the seeded library, an album expands to its
-tracks, search and the artist filter narrow the table, and Find Release links an album and
-Unlink takes it back. No file in the library changes.
+tracks, and search and the artist filter narrow the table; then a track edit in the track modal
+and Change cover on the coverless album, each undone again, and Find Release links an album and
+Unlink takes it back, so the library ends as seeded.
 """
 
 from playwright.sync_api import Browser, expect
@@ -162,3 +163,74 @@ def check_find_release(run: SmokeRun, browser: Browser) -> None:
             expect(release_line).to_contain_text("No Release linked")
             expect(missing_row).to_be_hidden()
             pg.context.close()
+
+
+def check_track_modal(run: SmokeRun, browser: Browser) -> None:
+    with run.group("library track modal"):
+        pg = run.new_page(browser, 1440, 900, "light")
+        tags = scenario.COVERLESS_LIBRARY_TRACK.tags
+        edited = f"{tags.title} (Edit)"
+        tracks = pg.get_by_role("table", name=f"Tracks of {tags.album}")
+
+        run.step("a track row opens the modal with every tag as an input")
+        pg.goto(f"{run.base_url}/library")
+        pg.get_by_role("button", name=tags.album).click()
+        tracks.get_by_role("button", name=tags.title, exact=True).click()
+        modal = pg.get_by_role("dialog", name=tags.title)
+        expect(modal).to_be_visible()
+        title = modal.get_by_label("Title", exact=True)
+        expect(title).to_have_value(tags.title)
+        expect(modal.get_by_label("Artist", exact=True)).to_have_value(tags.artist)
+        expect(modal.get_by_role("button", name="Save", exact=True)).to_be_disabled()
+
+        run.step("changing the title marks it, counts it and previews the move")
+        title.fill(edited)
+        expect(modal.get_by_role("button", name="Save 1 change")).to_be_enabled()
+        expect(modal).to_contain_text("Will move to")
+
+        run.step("Save asks first (the track's Navidrome id changes), then saves")
+        modal.get_by_role("button", name="Save 1 change").click()
+        modal.get_by_role("button", name="Save anyway").click()
+        expect(modal).to_be_hidden()
+        expect(tracks.get_by_role("button", name=edited, exact=True)).to_be_visible()
+
+        run.step("the edit is in Recent edits, and Undo puts the title back")
+        pg.get_by_text("Recent edits").click()
+        recent = pg.get_by_role("list", name="Recent edits")
+        expect(recent).to_contain_text(f"Edit “{tags.title}”")
+        recent.get_by_role("button", name="Undo").first.click()
+        recent.get_by_role("button", name="Undo anyway").click()
+        expect(recent).to_contain_text("Undone")
+        expect(tracks.get_by_role("button", name=tags.title, exact=True)).to_be_visible()
+        pg.context.close()
+
+
+def check_change_cover(run: SmokeRun, browser: Browser) -> None:
+    with run.group("library change cover"):
+        pg = run.new_page(browser, 1440, 900, "light")
+        tags = scenario.COVERLESS_LIBRARY_TRACK.tags
+        pg.goto(f"{run.base_url}/library")
+        album = pg.get_by_role("button", name=tags.album)
+        row = pg.locator("tr").filter(has=album)
+        expect(row.get_by_role("img", name="No cover art")).to_be_visible()
+
+        run.step("pick a cover search result for the coverless album")
+        album.click()
+        pg.get_by_role("button", name="Change cover").click()
+        modal = pg.locator("dialog[aria-labelledby=change-cover-title]")
+        note = pg.get_by_role("status").filter(has_text="Cover change")
+        expect(modal).to_contain_text("embedded in every track")
+        expect(modal.get_by_role("searchbox", name="Cover search")).to_have_value(
+            f"{tags.artist} {tags.album}"
+        )
+        modal.get_by_role("button", name="Search covers").click()
+        modal.locator("button[data-cover-tile]").filter(has_text="From iTunes").click()
+        expect(modal).to_be_hidden()
+        expect(note).to_contain_text("Cover changed.")
+        expect(row.get_by_role("img", name="cover art")).to_be_visible()
+
+        run.step("Undo puts the album back to no cover")
+        note.get_by_role("button", name="Undo").click()
+        expect(note).to_contain_text("Cover change undone.")
+        expect(row.get_by_role("img", name="No cover art")).to_be_visible()
+        pg.context.close()

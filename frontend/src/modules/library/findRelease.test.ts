@@ -32,7 +32,7 @@ describe('a search result’s details line', () => {
 })
 
 function track(id: number, title: string): LibraryTrack {
-  return { id, disc: 1, track: id, title, artist: null, artist_names: [], length: 1, format: 'mp3', folder: '' }
+  return { id, disc: 1, track: id, title, artist: null, artist_names: [], length: 1, format: 'mp3', folder: '', pending_move: false }
 }
 
 describe('the preview’s pairing', () => {
