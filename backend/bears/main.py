@@ -9,6 +9,7 @@ from starlette.responses import Response
 from starlette.types import Scope
 
 from bears.config import settings
+from bears.core import library_edits
 from bears.core.db import init_models
 from bears.core.jobs import JobQueue
 from bears.core.library import register_scan_job, scan_on_schedule
@@ -34,14 +35,19 @@ async def lifespan(app: FastAPI):
     # Core, not the library module: the importer reads the Library tables even when the
     # library module is disabled.
     library_scans = asyncio.create_task(scan_on_schedule(job_queue, settings.library_scan_interval))
+    # Library edits: Pending moves from before a restart carry on; old set-aside files go.
+    await library_edits.resume_pending_moves()
+    set_aside_purge = asyncio.create_task(library_edits.purge_on_schedule())
     if settings.module_importer_enabled:
         import_watcher.start()
     yield
     if settings.module_importer_enabled:
         await import_watcher.stop()
-    library_scans.cancel()
-    with suppress(asyncio.CancelledError):
-        await library_scans
+    for task in (library_scans, set_aside_purge):
+        task.cancel()
+        with suppress(asyncio.CancelledError):
+            await task
+    await library_edits.moves.stop()
     await job_queue.stop()
 
 

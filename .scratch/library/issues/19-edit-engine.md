@@ -9,7 +9,7 @@ Navidrome scan-status call.
 
 **Category:** enhancement
 
-**Status:** ready-for-agent
+**Status:** resolved (implemented 2026-12-19)
 
 See spec: stories 20–22, 27. Decisions: ticket 04 (all points), ticket 05 points 2, 7–8, 10 (audio
 set aside, Pending move blocks), ticket 10 points 4–6, 7, 11.
@@ -69,16 +69,16 @@ set aside, Pending move blocks), ticket 10 points 4–6, 7, 11.
 `undo(entry_id)`, `list_history(limit, track_id=None)`; `NavidromeClient.get_scan_status()`.
 
 **Acceptance criteria:**
-- [ ] Album-wide tag edit where the 3rd of 5 writes fails (simulated): files 1–2 are restored, none
+- [x] Album-wide tag edit where the 3rd of 5 writes fails (simulated): files 1–2 are restored, none
       changed, the failure is reported
-- [ ] Path-changing retag: file is retagged, stays put while the fake Navidrome reports scanning,
+- [x] Path-changing retag: file is retagged, stays put while the fake Navidrome reports scanning,
       moves once it reports done; with no Navidrome configured it moves at once
-- [ ] Pending move dropped when the file was retagged outside Bears before the move
-- [ ] Undo round-trips tags + path; Undo refused after an outside change
-- [ ] Verdicts: title-only change on a file with a release track id → no confirm needed; album
+- [x] Pending move dropped when the file was retagged outside Bears before the move
+- [x] Undo round-trips tags + path; Undo refused after an outside change
+- [x] Verdicts: title-only change on a file with a release track id → no confirm needed; album
       change → confirm required with the backend message
-- [ ] Apply refused during the first scan and on a clash
-- [ ] Wire test for `getScanStatus`
-- [ ] The full pre-commit hook passes
+- [x] Apply refused during the first scan and on a clash
+- [x] Wire test for `getScanStatus`
+- [x] The full pre-commit hook passes
 
 **Out of scope:** any UI (20 onwards).

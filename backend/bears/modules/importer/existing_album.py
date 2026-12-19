@@ -1,7 +1,7 @@
 """Existing album resolution: whether the Library already has the album a Candidate's tags put it
 on, grouped like Navidrome's album PID (`bears.core.library.album_key`: the MusicBrainz Album Id,
 else album artist + album), wherever that album's folder is. The layout template only decides
-where Accept puts the file (`layout_tags`), not which album it joins.
+where Accept puts the file (`bears.core.library_layout.layout_tags`), not which album it joins.
 
 Computed when a row is served rather than at match time, so it stays correct after a Library scan
 or after other tracks are accepted into the album.
@@ -9,7 +9,7 @@ or after other tracks are accepted into the album.
 
 import re
 from pathlib import Path
-from typing import Any, Protocol
+from typing import Protocol
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -18,20 +18,6 @@ from bears.core.library import AlbumInLibrary, album_key, albums_by_key
 from bears.modules.importer.schemas import ExistingAlbumTrack, TrackCandidate
 
 _LEADING_NUMBER = re.compile(r"^\s*(\d+)")
-
-
-def layout_tags(tags: dict[str, Any], source_path: Path) -> dict[str, Any]:
-    """The tag dict handed to the layout template when Accept places a track."""
-    return {
-        "album_artist": tags.get("album_artist") or "Unknown Artist",
-        "artist": tags.get("artist") or tags.get("album_artist") or "Unknown Artist",
-        "album": tags.get("album") or "Unknown Album",
-        "track": tags.get("track") or 0,
-        "disc": tags.get("disc") or 1,
-        "year": tags.get("year") or 0,
-        "title": tags.get("title") or source_path.stem,
-        "ext": source_path.suffix.lstrip(".").lower(),
-    }
 
 
 class _AlbumTags(Protocol):

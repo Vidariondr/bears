@@ -3,7 +3,7 @@ and by `register_file` / `forget_file` whenever Bears writes a file itself."""
 
 from datetime import datetime
 
-from sqlalchemy import Boolean, DateTime, Float, Integer, String, Text
+from sqlalchemy import Boolean, DateTime, Float, ForeignKey, Integer, String, Text
 from sqlalchemy.orm import Mapped, mapped_column
 
 from bears.core.models import Base
@@ -58,6 +58,53 @@ class LibraryAlbum(Base):
     scattered: Mapped[bool] = mapped_column(Boolean, default=False)
     # JSON array of the folders its tracks sit in, when Scattered; NULL otherwise.
     scattered_folders: Mapped[str | None] = mapped_column(Text, nullable=True)
+
+
+class LibraryEdit(Base):
+    """One applied Library edit (`bears.core.library_edits`): its Undo entry in the edit history.
+    Its per-file rows are `LibraryEditFile`."""
+
+    __tablename__ = "library_edits"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    label: Mapped[str] = mapped_column(String)  # "Edit track", "Edit album", "Undo: Gather", ...
+    created_at: Mapped[datetime] = mapped_column(DateTime)
+    undone: Mapped[bool] = mapped_column(Boolean, default=False)
+    # The entry this edit undid, when it is an Undo.
+    undo_of: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    # JSON array of Folder cover changes: {"folder", "before": [[set-aside path, file name], ...],
+    # "after": file name or null}.
+    folder_covers: Mapped[str] = mapped_column(Text, default="[]")
+
+
+class LibraryEditFile(Base):
+    """One file of a Library edit: its "before" and "after" and what became of it. Deleted with
+    its track when a scan finds the file gone."""
+
+    __tablename__ = "library_edit_files"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    edit_id: Mapped[int] = mapped_column(ForeignKey("library_edits.id"), index=True)
+    track_id: Mapped[int] = mapped_column(Integer, index=True)
+    # Full TrackTags as JSON objects (lists as arrays, absent fields null).
+    before_tags: Mapped[str] = mapped_column(Text)
+    after_tags: Mapped[str] = mapped_column(Text)
+    before_path: Mapped[str] = mapped_column(String)
+    # Where the file is after the edit; while a move is pending (or after it was dropped), the
+    # place it was meant to go is `move_to`.
+    after_path: Mapped[str] = mapped_column(String)
+    move_to: Mapped[str | None] = mapped_column(String, nullable=True)
+    before_size: Mapped[int] = mapped_column(Integer)
+    before_mtime_ns: Mapped[int] = mapped_column(Integer)
+    # The old audio, set aside when the edit swapped in other audio.
+    set_aside_audio: Mapped[str | None] = mapped_column(String, nullable=True)
+    # Whether the edit changed the Embedded cover, and the old one set aside (NULL: it had none).
+    cover_changed: Mapped[bool] = mapped_column(Boolean, default=False)
+    set_aside_cover: Mapped[str | None] = mapped_column(String, nullable=True)
+    # "done", "pending_move" (retagged, waiting for Navidrome to rescan before the move) or
+    # "not_moved" (the Pending move was dropped).
+    outcome: Mapped[str] = mapped_column(String)
+    note: Mapped[str | None] = mapped_column(String, nullable=True)
 
 
 class LibraryScanState(Base):

@@ -25,14 +25,20 @@ from pathlib import Path
 import mutagen
 from mutagen.aiff import AIFF
 from mutagen.wave import WAVE
-from sqlalchemy import select
+from sqlalchemy import delete, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from bears.config import settings
 from bears.core.db import async_session
 from bears.core.jobs import JobCancelled, JobProgress, JobQueue, current_job
 from bears.core.library.grouping import AlbumTrack, album_key, summarise_album
-from bears.core.library.models import LibraryAlbum, LibraryScanState, LibraryTrack
+from bears.core.library.models import (
+    LibraryAlbum,
+    LibraryEdit,
+    LibraryEditFile,
+    LibraryScanState,
+    LibraryTrack,
+)
 from bears.core.tags import AUDIO_EXTENSIONS, TrackTags, tags_of
 
 logger = logging.getLogger(__name__)
@@ -197,7 +203,7 @@ async def register_file(path: Path, moved_from: Path | None = None) -> int | Non
             keys = []
             if row is not None:
                 keys.append(row.album_key)
-                await session.delete(row)
+                await _delete_track(session, row)
             await session.flush()
             await _refresh_albums(session, keys)
             await session.commit()
@@ -220,10 +226,28 @@ async def forget_file(path: Path) -> None:
         if row is None:
             return
         key = row.album_key
-        await session.delete(row)
+        await _delete_track(session, row)
         await session.flush()
         await _refresh_albums(session, [key])
         await session.commit()
+
+
+async def _delete_track(session: AsyncSession, row: LibraryTrack) -> None:
+    """Drop a track that's gone, with its edit history: its rows of every edit, and an edit
+    left with no file at all. No tombstones (Library ticket 10, point 10)."""
+    edit_ids = set(
+        (
+            await session.execute(
+                select(LibraryEditFile.edit_id).where(LibraryEditFile.track_id == row.id)
+            )
+        ).scalars()
+    )
+    await session.execute(delete(LibraryEditFile).where(LibraryEditFile.track_id == row.id))
+    for edit_id in edit_ids:
+        left = await session.scalar(select(func.count()).where(LibraryEditFile.edit_id == edit_id))
+        if not left:
+            await session.execute(delete(LibraryEdit).where(LibraryEdit.id == edit_id))
+    await session.delete(row)
 
 
 async def _row_at(session: AsyncSession, path: Path) -> LibraryTrack | None:
@@ -351,7 +375,7 @@ async def scan_library(full: bool = False) -> ScanSummary:
                 if row.path in _in_use or (row.path not in unreadable and Path(row.path).exists()):
                     continue
                 touched.add(row.album_key)
-                await session.delete(row)
+                await _delete_track(session, row)
                 removed += 1
         await session.flush()
         await _refresh_albums(session, touched)

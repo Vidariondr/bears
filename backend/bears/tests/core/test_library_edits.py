@@ -1,0 +1,419 @@
+"""The Library edit engine on a temp music folder of real audio files and a fake Navidrome:
+PID verdicts and their messages, all-or-nothing writes, Pending moves, Undo and the history."""
+
+import asyncio
+import os
+from pathlib import Path
+
+import httpx
+import pytest
+from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
+
+from bears.core import library_edits
+from bears.core.library import register_file, scan_library
+from bears.core.library import scan as scan_module
+from bears.core.library_edits import (
+    ConfirmationNeeded,
+    Edit,
+    EditFailed,
+    EditRefused,
+    FileChange,
+    apply,
+    list_history,
+    moves,
+    preview,
+    set_aside,
+    undo,
+)
+from bears.core.library_edits import engine as engine_module
+from bears.core.models import Base
+from bears.core.tags import TrackTags, read_tags, write_tags
+
+DOOLITTLE = TrackTags(
+    album="Doolittle", album_artist="Pixies", artist="Pixies", year=1989, disc=1
+)  # fmt: skip
+SONGS = ["Debaser", "Tame", "Wave of Mutilation", "I Bleed", "Here Comes Your Man"]
+
+
+@pytest.fixture
+async def session_maker(monkeypatch, tmp_path):
+    engine = create_async_engine(f"sqlite+aiosqlite:///{tmp_path / 'bears.db'}")
+    async with engine.begin() as conn:
+        await conn.run_sync(Base.metadata.create_all)
+    maker = async_sessionmaker(engine, expire_on_commit=False)
+    for module in (scan_module, engine_module, moves):
+        monkeypatch.setattr(module, "async_session", maker)
+    yield maker
+    await moves.stop()
+    await engine.dispose()
+
+
+@pytest.fixture
+def music(tmp_path, monkeypatch, session_maker):
+    root = (tmp_path / "music").resolve()
+    root.mkdir()
+    monkeypatch.setattr(scan_module.settings, "library_dir", root)
+    monkeypatch.setattr(scan_module.settings, "db_path", tmp_path / "state" / "bears.db")
+    monkeypatch.setattr(scan_module.settings, "navidrome_username", "")
+    monkeypatch.setattr(moves, "POLL_SECONDS", 0.01)
+    monkeypatch.setattr(moves, "RETRY_SECONDS", 0.01)
+    return root
+
+
+@pytest.fixture
+def album(music, audio_file):
+    """Put Doolittle's first `count` songs in the music folder at their layout paths and scan;
+    returns {title: path}."""
+
+    async def _make(count: int = 5, **extra) -> dict[str, Path]:
+        paths = {}
+        for number, title in enumerate(SONGS[:count], start=1):
+            path = audio_file("mp3", dest=music / f"Pixies/Doolittle/{number:02d} - {title}.mp3")
+            write_tags(
+                path, TrackTags(**{**DOOLITTLE.as_dict(), **extra}, title=title, track=number)
+            )
+            paths[title] = path
+        await scan_library()
+        return paths
+
+    return _make
+
+
+async def _track_id(path: Path) -> int:
+    track_id = await register_file(path)
+    assert track_id is not None
+    return track_id
+
+
+async def _ids(paths) -> list[int]:
+    return [await _track_id(p) for p in paths]
+
+
+class FakeNavidrome:
+    """Answers startScan and getScanStatus; `scanning` and `down` are set by the test."""
+
+    def __init__(self) -> None:
+        self.scanning = False
+        self.down = False
+        self.calls: list[str] = []
+
+    def __call__(self, request: httpx.Request) -> httpx.Response:
+        endpoint = request.url.path.rsplit("/", 1)[-1]
+        self.calls.append(endpoint)
+        if self.down:
+            return httpx.Response(503)
+        body: dict = {"status": "ok"}
+        if endpoint == "getScanStatus":
+            body["scanStatus"] = {"scanning": self.scanning}
+        return httpx.Response(200, json={"subsonic-response": body})
+
+
+@pytest.fixture
+def navidrome(music, http_wire, monkeypatch):
+    monkeypatch.setattr(scan_module.settings, "navidrome_username", "admin")
+    monkeypatch.setattr(scan_module.settings, "navidrome_password", "secret")
+    fake = FakeNavidrome()
+    http_wire.respond(fake)
+    return fake
+
+
+async def _apply_confirmed(edit: Edit):
+    return await apply(edit, confirm=(await preview(edit)).confirm)
+
+
+# --- Verdicts ---------------------------------------------------------------------------------
+
+
+async def test_a_title_change_on_a_track_with_a_release_track_id_needs_no_confirmation(album):
+    paths = await album(1, musicbrainz_releasetrackid="rt-1")
+    edit = Edit(
+        "Edit track",
+        (FileChange(await _track_id(paths["Debaser"]), TrackTags(title="Debaser (Live)")),),
+    )
+
+    result = await apply(edit)
+
+    assert (await preview(edit)).verdict == "unchanged"
+    assert read_tags(result.files[0].path).title == "Debaser (Live)"
+
+
+async def test_changing_one_tracks_album_asks_first_saying_it_leaves_the_album(album):
+    paths = await album(2)
+    edit = Edit(
+        "Edit track",
+        (FileChange(await _track_id(paths["Tame"]), TrackTags(album="Tame (Single)")),),
+    )
+
+    shown = await preview(edit)
+    with pytest.raises(ConfirmationNeeded) as refused:
+        await apply(edit)
+    await apply(edit, confirm=shown.confirm)
+
+    assert shown.verdict == "changes"
+    assert "This track leaves “Doolittle” and becomes its own album." in shown.messages
+    assert str(refused.value) == " ".join(shown.messages)
+    assert read_tags(paths["Tame"]).album == "Tame (Single)"
+
+
+async def test_renaming_a_whole_album_says_its_star_moves_to_the_new_album(album):
+    paths = await album(2)
+    edit = Edit(
+        "Edit album",
+        tuple(
+            FileChange(i, TrackTags(album="Doolittle (Remaster)"))
+            for i in await _ids(paths.values())
+        ),
+    )
+
+    shown = await preview(edit)
+
+    assert shown.messages == [
+        "The album's star and rating move to the new album “Doolittle (Remaster)”."
+    ]
+
+
+# --- All or nothing ---------------------------------------------------------------------------
+
+
+async def test_an_album_edit_whose_third_write_fails_leaves_every_file_as_it_was(album):
+    paths = await album(5)
+    files = list(paths.values())
+    files[2].chmod(0o444)  # the 3rd write fails
+    edit = Edit(
+        "Edit album",
+        tuple(
+            FileChange(i, TrackTags(album="Doolittle (Remaster)", year=2014))
+            for i in await _ids(files)
+        ),
+    )
+
+    with pytest.raises(EditFailed) as failed:
+        await _apply_confirmed(edit)
+
+    assert "no file was changed" in str(failed.value)
+    assert [read_tags(p).album for p in files] == ["Doolittle"] * 5
+    assert [read_tags(p).year for p in files] == [1989] * 5
+    assert await list_history() == []
+
+
+# --- Pending moves ----------------------------------------------------------------------------
+
+
+def _retitle(track_id: int, title: str) -> FileChange:
+    return FileChange(track_id, TrackTags(title=title), relayout=True)
+
+
+async def test_a_retag_that_changes_the_path_moves_only_after_navidrome_has_rescanned(
+    album, navidrome, music
+):
+    paths = await album(1, musicbrainz_releasetrackid="rt-1")
+    old = paths["Debaser"]
+    new = music / "Pixies/Doolittle/01 - Debaser (Live).mp3"
+    navidrome.scanning = True
+
+    result = await apply(Edit("Edit track", (_retitle(await _track_id(old), "Debaser (Live)"),)))
+    await asyncio.sleep(0.1)
+
+    assert result.files[0].outcome == "pending_move"
+    assert read_tags(old).title == "Debaser (Live)"  # retagged where it is
+    assert not new.exists()
+    assert (await list_history())[0].files[0].outcome == "pending_move"
+    assert "startScan" not in navidrome.calls  # still waiting for the running scan
+
+    navidrome.scanning = False
+    await moves.settled()
+
+    assert not old.exists()
+    assert read_tags(new).title == "Debaser (Live)"
+    entry = (await list_history())[0]
+    assert (entry.files[0].outcome, entry.files[0].after_path) == ("done", new)
+    # One scan for the retag, then one for the move.
+    assert navidrome.calls.count("startScan") == 2
+
+
+async def test_without_navidrome_a_path_changing_retag_moves_at_once(album, music):
+    paths = await album(1, musicbrainz_releasetrackid="rt-1")
+
+    result = await apply(
+        Edit("Edit track", (_retitle(await _track_id(paths["Debaser"]), "Debaser (Live)"),))
+    )
+
+    new = music / "Pixies/Doolittle/01 - Debaser (Live).mp3"
+    assert result.files[0].outcome == "done"
+    assert not paths["Debaser"].exists()
+    assert read_tags(new).title == "Debaser (Live)"
+
+
+async def test_a_pending_move_is_dropped_when_the_file_was_retagged_outside_bears(
+    album, navidrome, music
+):
+    paths = await album(1, musicbrainz_releasetrackid="rt-1")
+    old = paths["Debaser"]
+    navidrome.scanning = True
+    await apply(Edit("Edit track", (_retitle(await _track_id(old), "Debaser (Live)"),)))
+
+    write_tags(old, TrackTags(title="Debaser (Demo)"))  # another tagger, before the move
+    navidrome.scanning = False
+    await moves.settled()
+
+    assert read_tags(old).title == "Debaser (Demo)"
+    assert not (music / "Pixies/Doolittle/01 - Debaser (Live).mp3").exists()
+    entry = (await list_history())[0]
+    assert (entry.files[0].outcome, entry.files[0].note) == (
+        "not_moved",
+        "not moved: changed outside Bears",
+    )
+
+
+async def test_pending_moves_wait_for_navidrome_while_it_cant_be_reached(album, navidrome, music):
+    paths = await album(1, musicbrainz_releasetrackid="rt-1")
+    navidrome.down = True
+    await apply(
+        Edit("Edit track", (_retitle(await _track_id(paths["Debaser"]), "Debaser (Live)"),))
+    )
+    await asyncio.sleep(0.1)
+
+    assert (await list_history())[0].waiting_for_navidrome
+    assert paths["Debaser"].exists()
+
+    navidrome.down = False
+    await moves.settled()
+
+    assert (music / "Pixies/Doolittle/01 - Debaser (Live).mp3").exists()
+    assert not (await list_history())[0].waiting_for_navidrome
+
+
+async def test_a_file_with_a_pending_move_cant_be_edited_again(album, navidrome):
+    paths = await album(1, musicbrainz_releasetrackid="rt-1")
+    track_id = await _track_id(paths["Debaser"])
+    navidrome.scanning = True
+    await apply(Edit("Edit track", (_retitle(track_id, "Debaser (Live)"),)))
+
+    with pytest.raises(EditRefused, match="Waiting for Navidrome"):
+        await apply(Edit("Edit track", (FileChange(track_id, TrackTags(year=1990)),)))
+
+
+# --- Refusals ---------------------------------------------------------------------------------
+
+
+async def test_edits_are_refused_until_the_first_scan_has_finished(music, audio_file):
+    path = audio_file("mp3", dest=music / "Pixies/Doolittle/01 - Debaser.mp3")
+    write_tags(path, DOOLITTLE.merged_with(TrackTags(title="Debaser", track=1)))
+    track_id = await _track_id(path)  # known to the Library, but no scan has finished
+
+    with pytest.raises(EditRefused, match="still reading your library"):
+        await apply(Edit("Edit track", (FileChange(track_id, TrackTags(year=1990)),)))
+
+
+async def test_an_edit_that_would_land_on_another_file_is_refused(album, music, audio_file):
+    paths = await album(1, musicbrainz_releasetrackid="rt-1")
+    taken = audio_file("mp3", dest=music / "Pixies/Doolittle/01 - Debaser (Live).mp3")
+    edit = Edit("Edit track", (_retitle(await _track_id(paths["Debaser"]), "Debaser (Live)"),))
+
+    shown = await preview(edit)
+    with pytest.raises(EditRefused, match="Another file is already where this track would go"):
+        await apply(edit)
+
+    assert shown.files[0].clash
+    assert read_tags(paths["Debaser"]).title == "Debaser"
+    assert taken.exists()
+
+
+# --- Undo -------------------------------------------------------------------------------------
+
+
+async def test_undo_puts_tags_and_path_back(album, music):
+    paths = await album(1, musicbrainz_releasetrackid="rt-1")
+    old = paths["Debaser"]
+    before = read_tags(old)
+    change = FileChange(
+        await _track_id(old),
+        TrackTags(title="Debaser (Live)", musicbrainz_trackid="rec-1"),  # a field it lacked
+        clear=frozenset({"year"}),
+        relayout=True,
+    )
+    entry_id = (await _apply_confirmed(Edit("Edit track", (change,)))).entry_id
+
+    edit = await library_edits.preview_undo(entry_id)
+    result = await undo(entry_id, confirm=edit.confirm)
+
+    assert result.files[0].path == old
+    assert read_tags(old) == before
+    assert not (music / "Pixies/Doolittle/01 - Debaser (Live).mp3").exists()
+    history = await list_history()
+    assert [(e.label, e.undone) for e in history] == [
+        ("Undo: Edit track", False),
+        ("Edit track", True),
+    ]
+
+
+async def test_undo_is_refused_once_the_file_changed_outside_bears(album):
+    paths = await album(1, musicbrainz_releasetrackid="rt-1")
+    path = paths["Debaser"]
+    entry_id = (
+        await apply(
+            Edit(
+                "Edit track",
+                (FileChange(await _track_id(path), TrackTags(title="Debaser (Live)")),),
+            )
+        )
+    ).entry_id
+
+    write_tags(path, TrackTags(year=2001))
+
+    with pytest.raises(EditRefused, match="changed outside Bears since this edit"):
+        await undo(entry_id)
+
+
+async def test_swapped_in_audio_is_set_aside_and_undo_brings_it_back(album, audio_file, tmp_path):
+    paths = await album(1, musicbrainz_releasetrackid="rt-1")
+    path = paths["Debaser"]
+    old_bytes = path.read_bytes()
+    replacement = audio_file("flac", dest=tmp_path / "import" / "debaser.flac")
+    track_id = await _track_id(path)
+
+    result = await apply(Edit("Redownload", (FileChange(track_id, audio=replacement),)))
+
+    flac = path.with_suffix(".flac")
+    assert result.files[0].path == flac
+    assert not path.exists() and not replacement.exists()
+    assert read_tags(flac).title == "Debaser"  # the track's tags, on the new audio
+
+    await undo(result.entry_id)
+
+    assert path.read_bytes() == old_bytes
+    assert not flac.exists()
+
+
+async def test_undo_of_swapped_audio_is_refused_once_the_old_audio_was_purged(
+    album, audio_file, tmp_path
+):
+    paths = await album(1, musicbrainz_releasetrackid="rt-1")
+    replacement = audio_file("flac", dest=tmp_path / "import" / "debaser.flac")
+    result = await apply(
+        Edit("Redownload", (FileChange(await _track_id(paths["Debaser"]), audio=replacement),))
+    )
+
+    set_aside.purge(now=10**12)
+
+    with pytest.raises(EditRefused, match="cleared out"):
+        await undo(result.entry_id)
+
+
+# --- History ----------------------------------------------------------------------------------
+
+
+async def test_a_track_removed_outside_bears_takes_its_history_with_it(album):
+    paths = await album(2, musicbrainz_releasetrackid="rt")
+    tame = await _track_id(paths["Tame"])
+    await apply(Edit("Edit track", (FileChange(tame, TrackTags(year=1990)),)))
+    await apply(
+        Edit("Edit track", (FileChange(await _track_id(paths["Debaser"]), TrackTags(year=1990)),))
+    )
+
+    os.remove(paths["Tame"])
+    await scan_library()
+
+    history = await list_history()
+    assert [e.files[0].before_path for e in history] == [paths["Debaser"]]
+    assert await list_history(track_id=tame) == []
