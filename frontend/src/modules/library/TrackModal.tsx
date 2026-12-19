@@ -11,6 +11,7 @@ import {
   type PlayableTrack,
   type TrackDetail,
 } from './api'
+import { MoveToAlbum } from './MoveToAlbum'
 import { trackLength } from './scanText'
 import { TRACK_FIELDS, formChanges, formFromTags, invalidFields, type TrackForm } from './trackForm'
 
@@ -38,6 +39,7 @@ export function TrackModal({ trackId, onClose, onSaved, playingId, onPlay }: Pro
   const [preview, setPreview] = useState<EditPreview | null>(null)
   const [confirming, setConfirming] = useState<EditPreview | null>(null)
   const [discarding, setDiscarding] = useState(false)
+  const [moving, setMoving] = useState(false)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
 
@@ -178,6 +180,15 @@ export function TrackModal({ trackId, onClose, onSaved, playingId, onPlay }: Pro
 
         {!track || !form ? (
           error ? <p className="text-sm text-danger">{error}</p> : <p className="text-sm text-muted">Loading…</p>
+        ) : moving ? (
+          <MoveToAlbum
+            track={track}
+            onMoved={() => {
+              onSaved()
+              close()
+            }}
+            onBack={() => setMoving(false)}
+          />
         ) : (
           <>
             {readOnly && (
@@ -263,6 +274,15 @@ export function TrackModal({ trackId, onClose, onSaved, playingId, onPlay }: Pro
               </div>
             ) : (
               <div className="flex flex-wrap justify-end gap-2">
+                <button
+                  type="button"
+                  disabled={readOnly || busy || dirty}
+                  title={dirty ? 'Save or undo your changes first' : undefined}
+                  onClick={() => setMoving(true)}
+                  className={`${BUTTON_SECONDARY} mr-auto`}
+                >
+                  Move to album…
+                </button>
                 <button type="button" onClick={requestClose} className={BUTTON_SECONDARY}>
                   Cancel
                 </button>
