@@ -4,6 +4,8 @@ and Change cover on the coverless album, each undone again, and Find Release lin
 Unlink takes it back, so the library ends as seeded.
 """
 
+import re
+
 from playwright.sync_api import Browser, expect
 
 from bears.tests.smoke import scenario
@@ -182,6 +184,8 @@ def check_track_modal(run: SmokeRun, browser: Browser) -> None:
         expect(title).to_have_value(tags.title)
         expect(modal.get_by_label("Artist", exact=True)).to_have_value(tags.artist)
         expect(modal.get_by_role("button", name="Save", exact=True)).to_be_disabled()
+        send = modal.get_by_role("link", name="Send to audio editor")
+        expect(send).to_have_attribute("href", re.compile(r"^/audio-editor\?track=\d+$"))
 
         run.step("changing the title marks it, counts it and previews the move")
         title.fill(edited)
