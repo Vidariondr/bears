@@ -8,6 +8,7 @@ import { audioEditorLink, useEnabledModules } from '../../shared/modules'
 import {
   getTrack,
   previewTrackEdit,
+  redownloadTrack,
   saveTrackEdit,
   type EditPreview,
   type PlayableTrack,
@@ -44,6 +45,19 @@ export function TrackModal({ trackId, onClose, onSaved, playingId, onPlay }: Pro
   const [moving, setMoving] = useState(false)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  const [redownload, setRedownload] = useState<'idle' | 'busy' | 'requested'>('idle')
+
+  async function requestRedownload() {
+    setRedownload('busy')
+    try {
+      await redownloadTrack(trackId)
+      setRedownload('requested')
+      onSaved() // the track's row shows "Redownload requested"
+    } catch (err) {
+      setRedownload('idle')
+      setError(errorDetail(err))
+    }
+  }
 
   useEffect(() => {
     dialogRef.current?.showModal()
@@ -277,21 +291,39 @@ export function TrackModal({ trackId, onClose, onSaved, playingId, onPlay }: Pro
               </div>
             ) : (
               <div className="flex flex-wrap justify-end gap-2">
-                <button
-                  type="button"
-                  disabled={readOnly || busy || dirty}
-                  title={dirty ? 'Save or undo your changes first' : undefined}
-                  onClick={() => setMoving(true)}
-                  className={`${BUTTON_SECONDARY} ${editorLink ? '' : 'mr-auto'}`}
-                >
-                  Move to album…
-                </button>
-                {editorLink && (
-                  // The audio editor opens the track read-only while it has a Pending move.
-                  <Link to={editorLink} className={`${BUTTON_SECONDARY} mr-auto`}>
-                    Send to audio editor
-                  </Link>
-                )}
+                <div className="mr-auto flex flex-wrap items-center gap-2">
+                  <button
+                    type="button"
+                    disabled={readOnly || busy || dirty}
+                    title={dirty ? 'Save or undo your changes first' : undefined}
+                    onClick={() => setMoving(true)}
+                    className={BUTTON_SECONDARY}
+                  >
+                    Move to album…
+                  </button>
+                  {editorLink && (
+                    // The audio editor opens the track read-only while it has a Pending move.
+                    <Link to={editorLink} className={BUTTON_SECONDARY}>
+                      Send to audio editor
+                    </Link>
+                  )}
+                  {track.actions.includes('redownload') &&
+                    (redownload === 'requested' ? (
+                      <span role="status" className="text-sm text-muted">
+                        Redownload requested
+                      </span>
+                    ) : (
+                      <button
+                        type="button"
+                        disabled={redownload === 'busy'}
+                        title="Download a new copy of this track's audio; you review it in the importer"
+                        onClick={requestRedownload}
+                        className={BUTTON_SECONDARY}
+                      >
+                        Redownload
+                      </button>
+                    ))}
+                </div>
                 <button type="button" onClick={requestClose} className={BUTTON_SECONDARY}>
                   Cancel
                 </button>

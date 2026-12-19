@@ -1,12 +1,15 @@
 import { useEffect, useState } from 'react'
+import { Link } from 'react-router'
 import { ChangeCover } from '../../shared/ChangeCover'
 import { getCoverArtMode, type CoverArtMode, type LinkPick } from '../../shared/covers'
 import { errorDetail } from '../../shared/errorDetail'
 import { BUTTON_SECONDARY } from '../../shared/controls'
 import {
   changeAlbumCover,
+  findDownload,
   getAlbum,
   getAlbumRelease,
+  redownloadTrack,
   refreshAlbumRelease,
   searchCovers,
   undoEdit,
@@ -14,12 +17,14 @@ import {
   uploadAlbumCover,
   type AlbumDetail,
   type AlbumRelease,
+  type DownloadState,
   type EditDone,
   type LibraryAlbum,
   type PlayableTrack,
 } from './api'
 import { ArtistNames } from './ArtistNames'
 import { coverChangeNote } from './coverNote'
+import { downloadLabel, findAllMissing } from './downloadText'
 import { FindRelease } from './FindRelease'
 import { GatherPanel } from './GatherPanel'
 import { RELEASE_SOURCE_NAMES, withMissingTracks } from './releaseRows'
@@ -83,6 +88,7 @@ export function AlbumTracks({
   const [version, setVersion] = useState(0)
   const [mode, setMode] = useState<CoverArtMode>('embedded')
   const [coverEdit, setCoverEdit] = useState<CoverEdit | null>(null)
+  const [downloadError, setDownloadError] = useState<string | null>(null)
 
   useEffect(() => {
     let live = true
@@ -162,6 +168,23 @@ export function AlbumTracks({
     }
   }
 
+  /** Make Download requests, then load the album and its Release again (quietly: no "Loading"
+   * flash) so the rows show their new state. */
+  async function requestDownloads(make: () => Promise<unknown>) {
+    setDownloadError(null)
+    try {
+      await make()
+    } catch (err) {
+      setDownloadError(errorDetail(err))
+    }
+    setVersion((v) => v + 1)
+    if (release.state === 'loaded') {
+      getAlbumRelease(albumId)
+        .then((loaded) => setRelease({ state: 'loaded', release: loaded, refreshing: false }))
+        .catch(() => setRelease({ state: 'failed' }))
+    }
+  }
+
   function showLinked(loaded: AlbumRelease) {
     setRelease({ state: 'loaded', release: loaded, refreshing: false })
     setAlbum((prev) =>
@@ -194,6 +217,8 @@ export function AlbumTracks({
   const multiDisc = rows.some((row) =>
     row.kind === 'track' ? row.track.disc != null && row.track.disc > 1 : row.missing.disc > 1,
   )
+  const canFind = album.actions.includes('find_download')
+  const toFind = findAllMissing(tracklist?.filter((t) => t.track_id === null) ?? [])
   return (
     <div className="space-y-2">
       <div aria-label="Release" className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm">
@@ -221,6 +246,15 @@ export function AlbumTracks({
             {release.state === 'loaded' && (
               <button type="button" disabled={release.refreshing} onClick={refresh} className={BUTTON_SECONDARY}>
                 {release.refreshing ? 'Refreshing…' : 'Refresh Release'}
+              </button>
+            )}
+            {canFind && toFind > 0 && (
+              <button
+                type="button"
+                onClick={() => requestDownloads(() => findDownload(album.id))}
+                className={BUTTON_SECONDARY}
+              >
+                Find all missing ({toFind})
               </button>
             )}
             {album.release.origin === 'hand' && (
@@ -261,6 +295,7 @@ export function AlbumTracks({
           </span>
         )}
       </div>
+      {downloadError && <p className="text-sm text-danger">{downloadError}</p>}
       {folders && (
         <div className="text-sm text-warning">
           <p>This album's files are in {folders.length} folders:</p>
@@ -327,6 +362,28 @@ export function AlbumTracks({
                   <td className="py-1 pr-2 break-words italic">
                     {m.title ?? 'no title'}
                     <span className="ml-2 text-xs not-italic">missing</span>
+                    {m.download ? (
+                      <DownloadStatus
+                        state={m.download}
+                        row="missing"
+                        onRetry={
+                          canFind && m.release_track_id !== null
+                            ? () => requestDownloads(() => findDownload(album.id, [m.release_track_id!]))
+                            : null
+                        }
+                      />
+                    ) : (
+                      canFind &&
+                      m.release_track_id !== null && (
+                        <button
+                          type="button"
+                          onClick={() => requestDownloads(() => findDownload(album.id, [m.release_track_id!]))}
+                          className="ml-2 text-xs not-italic text-fg underline hover:text-accent"
+                        >
+                          Find download
+                        </button>
+                      )
+                    )}
                     <span className="block text-xs not-italic md:hidden">{m.artist}</span>
                   </td>
                   <td className="hidden py-1 pr-2 break-words md:table-cell">{m.artist}</td>
@@ -383,6 +440,17 @@ export function AlbumTracks({
                       Moving after Navidrome scan
                     </span>
                   )}
+                  {t.download && (
+                    <DownloadStatus
+                      state={t.download}
+                      row="track"
+                      onRetry={
+                        album.actions.includes('redownload')
+                          ? () => requestDownloads(() => redownloadTrack(t.id))
+                          : null
+                      }
+                    />
+                  )}
                   <span className="block text-xs text-muted md:hidden">
                     <ArtistNames display={t.artist} names={t.artist_names} onArtist={onArtist} />
                   </span>
@@ -400,4 +468,50 @@ export function AlbumTracks({
       </table>
     </div>
   )
+}
+
+/** A row's Download request: requested, waiting in import (a link to the importer), or failed
+ * with Retry. Clicks stay off the row, which would open the track modal. */
+function DownloadStatus({
+  state,
+  row,
+  onRetry,
+}: {
+  state: DownloadState
+  row: 'track' | 'missing'
+  onRetry: (() => void) | null
+}) {
+  const label = downloadLabel(state.status, row)
+  const pill = 'ml-2 inline-flex items-center gap-1 rounded-full border px-2 py-px text-[0.6875rem] whitespace-nowrap not-italic'
+  if (state.status === 'arrived') {
+    return (
+      <Link
+        to="/importer"
+        onClick={(e) => e.stopPropagation()}
+        className={`${pill} border-accent/60 text-fg hover:bg-fg/5`}
+      >
+        {label} →
+      </Link>
+    )
+  }
+  if (state.status === 'failed') {
+    return (
+      <span title={state.error ?? undefined} className={`${pill} border-danger/60 text-danger`}>
+        {label}
+        {onRetry && (
+          <button
+            type="button"
+            onClick={(e) => {
+              e.stopPropagation()
+              onRetry()
+            }}
+            className="underline hover:text-fg"
+          >
+            Retry
+          </button>
+        )}
+      </span>
+    )
+  }
+  return <span className={`${pill} border-line text-muted`}>{label}</span>
 }

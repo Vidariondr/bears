@@ -209,6 +209,25 @@ def check_track_modal(run: SmokeRun, browser: Browser) -> None:
         pg.context.close()
 
 
+def check_redownload(run: SmokeRun, browser: Browser) -> None:
+    with run.group("library redownload"):
+        pg = run.new_page(browser, 1440, 900, "light")
+        tags = scenario.COVERLESS_LIBRARY_TRACK.tags
+        tracks = pg.get_by_role("table", name=f"Tracks of {tags.album}")
+
+        run.step("Redownload in the track modal requests the track; its row says so")
+        pg.goto(f"{run.base_url}/library")
+        pg.get_by_role("button", name=tags.album, exact=True).click()
+        tracks.get_by_role("button", name=tags.title, exact=True).click()
+        modal = pg.get_by_role("dialog", name=tags.title)
+        modal.get_by_role("button", name="Redownload").click()
+        expect(modal.get_by_role("status")).to_have_text("Redownload requested")
+        modal.get_by_role("button", name="Cancel").click()
+        expect(modal).to_be_hidden()
+        expect(tracks.get_by_text("Redownload requested")).to_be_visible()
+        pg.context.close()
+
+
 def check_edit_album(run: SmokeRun, browser: Browser) -> None:
     with run.group("library edit album"):
         pg = run.new_page(browser, 1440, 900, "light")
