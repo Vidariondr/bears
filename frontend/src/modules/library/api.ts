@@ -408,3 +408,35 @@ export function previewAlbumEdit(albumId: number, tags: AlbumTagChanges): Promis
 export function saveAlbumEdit(albumId: number, tags: AlbumTagChanges, confirm: string | null): Promise<AlbumEdited> {
   return apiPatch<AlbumEdited>(`/library/albums/${albumId}`, { tags, confirm })
 }
+
+// --- Rename artist ---------------------------------------------------------------------------
+
+export type RenameArtistPreview = {
+  /** Every changed string, old → new, by album. */
+  albums: {
+    album_id: number | null
+    album: string | null
+    album_artist: string | null
+    changes: { old: string; new: string }[]
+  }[]
+  /** The new name is already in the library: the two merge. */
+  merges_with: { name: string; albums: number } | null
+  new_album_ids: number
+  moving: number
+  move_waits: boolean
+  /** The prompt: the artist's star is lost, albums get new ids, tracks move. */
+  messages: string[]
+  /** Why Rename is disabled (a Pending move, clashes). */
+  blocked: string[]
+  clashes: { from: string; to: string }[]
+  confirm: string | null
+}
+
+export function previewRenameArtist(name: string, newName: string): Promise<RenameArtistPreview> {
+  return apiPost<RenameArtistPreview>('/library/artists/rename', { name, new_name: newName, dry_run: true })
+}
+
+/** Renames on every track or none: one Undo entry. */
+export function renameArtist(name: string, newName: string, confirm: string | null): Promise<{ entry_id: number }> {
+  return apiPost<{ entry_id: number }>('/library/artists/rename', { name, new_name: newName, confirm })
+}

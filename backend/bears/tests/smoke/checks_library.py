@@ -242,6 +242,38 @@ def check_edit_album(run: SmokeRun, browser: Browser) -> None:
         pg.context.close()
 
 
+def check_rename_artist(run: SmokeRun, browser: Browser) -> None:
+    with run.group("library rename artist"):
+        pg = run.new_page(browser, 1440, 900, "light")
+        artist = scenario.COVERLESS_LIBRARY_TRACK.tags.artist
+        renamed = f"{artist} Band"
+
+        run.step("Rename artist on the artist strip previews every changed credit")
+        pg.goto(f"{run.base_url}/library")
+        pg.get_by_role("button", name=artist, exact=True).first.click()
+        strip = pg.get_by_label("Artist", exact=True)
+        strip.get_by_role("button", name="Rename artist…").click()
+        modal = pg.get_by_role("dialog", name=f"Rename artist “{artist}”")
+        modal.get_by_label("New name").fill(renamed)
+        expect(modal).to_contain_text(f"{artist} → {renamed}")
+
+        run.step("Rename asks once, then the strip shows the new name")
+        modal.get_by_role("button", name="Rename", exact=True).click()
+        expect(modal).to_contain_text("its star there is lost")
+        modal.get_by_role("button", name="Rename anyway").click()
+        expect(modal).to_be_hidden()
+        expect(strip).to_contain_text(renamed)
+
+        run.step("Undo from Recent edits puts the name back")
+        pg.get_by_text("Recent edits").click()
+        recent = pg.get_by_role("list", name="Recent edits")
+        expect(recent).to_contain_text(f"Rename artist “{artist}” to “{renamed}”")
+        recent.get_by_role("button", name="Undo").first.click()
+        # The track artist names this album: no Navidrome id changes, so no prompt.
+        expect(recent).to_contain_text("Undone")
+        pg.context.close()
+
+
 def check_change_cover(run: SmokeRun, browser: Browser) -> None:
     with run.group("library change cover"):
         pg = run.new_page(browser, 1440, 900, "light")

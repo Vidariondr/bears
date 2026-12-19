@@ -25,6 +25,7 @@ from bears.modules.library import (
     service,
     track_edits,
 )
+from bears.modules.library import rename_artist as renaming
 
 ALBUM_GONE = "This album is no longer in your library."
 
@@ -876,3 +877,98 @@ async def edit_album(
         entry_id=result.entry_id,
         album_id=await album_edits.album_of(session, edit.files[0].track_id),
     )
+
+
+# --- Rename artist: every whole-name credit of an artist, Library-wide ---------------------------
+
+
+class RenameArtistRequest(BaseModel):
+    name: str  # the artist as the Library credits it now
+    new_name: str
+    dry_run: bool = False  # only preview: nothing is written
+    confirm: str | None = None  # the preview's `confirm`, when there is one
+
+
+class CreditChangeOut(BaseModel):
+    old: str
+    new: str
+
+
+class AlbumCreditsOut(BaseModel):
+    album_id: int | None
+    album: str | None
+    album_artist: str | None
+    changes: list[CreditChangeOut]  # every distinct string changed on the album, old → new
+
+
+class MergeOut(BaseModel):
+    name: str
+    albums: int  # albums already crediting the new name
+
+
+class ClashOut(BaseModel):
+    from_: str = Field(serialization_alias="from")
+    to: str
+
+
+class RenameArtistPreviewOut(BaseModel):
+    albums: list[AlbumCreditsOut]
+    merges_with: MergeOut | None
+    new_album_ids: int  # albums whose Navidrome id changes; their star moves to it
+    moving: int  # tracks that move to another folder
+    move_waits: bool  # the moves wait for Navidrome to rescan (Pending moves)
+    messages: list[str]  # the prompt: the artist's star is lost, albums re-keyed, tracks moving
+    blocked: list[str]  # why Rename is disabled, in plain words
+    clashes: list[ClashOut]  # files already where tracks would go (never overwritten)
+    confirm: str | None
+
+
+class ArtistRenamedOut(BaseModel):
+    entry_id: int  # the edit history entry, for Undo
+
+
+@router.post("/artists/rename", response_model=None)
+async def rename_artist(
+    body: RenameArtistRequest, session: AsyncSession = Depends(get_session)
+) -> ArtistRenamedOut | RenameArtistPreviewOut | JSONResponse:
+    """Rename an artist across the Library, all or none: with `dry_run`, the preview (every
+    changed string by album, a merge onto an existing name, the prompt); otherwise rename,
+    which needs the preview's `confirm` back when it has one. 404 when no track credits the
+    name, 400 for no new name; other errors as for PATCH /tracks/{id}."""
+    try:
+        plan = await renaming.plan_rename(session, body.name, body.new_name)
+    except renaming.RenameRefused as exc:
+        status = 404 if str(exc) == renaming.NOTHING_CREDITED else 400
+        raise HTTPException(status_code=status, detail=str(exc)) from exc
+    except _EDIT_ERRORS as exc:
+        return _refused(exc)
+    if body.dry_run:
+        moving = [f for f in plan.preview.files if f.new_path != f.path]
+        return RenameArtistPreviewOut(
+            albums=[
+                AlbumCreditsOut(
+                    album_id=a.album_id,
+                    album=a.album,
+                    album_artist=a.album_artist,
+                    changes=[CreditChangeOut(old=c.old, new=c.new) for c in a.changes],
+                )
+                for a in plan.albums
+            ],
+            merges_with=MergeOut(**vars(plan.merges_with)) if plan.merges_with else None,
+            new_album_ids=plan.new_album_ids,
+            moving=plan.moving,
+            move_waits=any(f.move_waits for f in moving),
+            messages=plan.messages,
+            blocked=plan.preview.blocked,
+            clashes=[
+                ClashOut(from_=track_edits.relative(f.path), to=track_edits.relative(f.new_path))
+                for f in plan.preview.files
+                if f.clash
+            ],
+            confirm=plan.preview.confirm,
+        )
+    try:
+        result = await library_edits.apply(plan.edit, confirm=body.confirm)
+    except _EDIT_ERRORS as exc:
+        return _refused(exc)
+    return ArtistRenamedOut(entry_id=result.entry_id)

@@ -18,6 +18,7 @@ import {
 } from './api'
 import { ArtistNames } from './ArtistNames'
 import { RecentEdits } from './RecentEdits'
+import { RenameArtistModal } from './RenameArtistModal'
 import { RELEASE_SOURCE_NAMES, trackCount } from './releaseRows'
 import { ScanControl } from './ScanControl'
 import { readingProgress } from './scanText'
@@ -53,6 +54,8 @@ export default function LibraryPage() {
   const [editing, setEditing] = useState<number | null>(null)
   // The album open in Edit album.
   const [editingAlbum, setEditingAlbum] = useState<{ id: number; name: string | null } | null>(null)
+  // The artist open in Rename artist.
+  const [renaming, setRenaming] = useState<string | null>(null)
   // Bumped when an edit, an Undo or a Pending move changed the library: the open album and
   // Recent edits load again.
   const [edits, setEdits] = useState(0)
@@ -216,10 +219,13 @@ export default function LibraryPage() {
               {plural(page.artist.albums, 'album')} · {plural(page.artist.tracks, 'track')}
             </span>
           )}
+          <button type="button" onClick={() => setRenaming(query.artist)} className={`${BUTTON_SECONDARY} ml-auto`}>
+            Rename artist…
+          </button>
           <button
             type="button"
             aria-label="Show every artist"
-            className="ml-auto text-muted hover:text-fg"
+            className="text-muted hover:text-fg"
             onClick={() => setQuery((prev) => ({ ...prev, artist: null }))}
           >
             ✕
@@ -375,6 +381,19 @@ export default function LibraryPage() {
           onSaved={(done) => {
             // A renamed album has a new id: keep it open under that one.
             if (done.album_id !== null && expanded === editingAlbum.id) setExpanded(done.album_id)
+            changed()
+          }}
+        />
+      )}
+      {renaming !== null && (
+        <RenameArtistModal
+          key={renaming}
+          name={renaming}
+          onClose={() => setRenaming(null)}
+          onRenamed={(newName) => {
+            // The strip follows the artist to its new name; albums that got a new id close.
+            setExpanded(null)
+            setQuery((prev) => (prev.artist === renaming ? { ...prev, artist: newName } : prev))
             changed()
           }}
         />

@@ -181,10 +181,17 @@ def _search(q: str) -> ColumnElement:
     )
 
 
-async def _artist_albums(session: AsyncSession, name: str) -> tuple[set[str], int]:
-    """The album keys where `name` is the album artist or a track artist (a whole name, as
-    Navidrome splits it), and how many tracks credit it either way. SQL narrows to rows that
-    contain the name somewhere; the split rules decide."""
+def credits(track: LibraryTrack, name: str) -> bool:
+    """Whether the track credits `name` as its artist or album artist: a whole name, as
+    Navidrome splits it."""
+    return name in _names(track.artist, track.artists) or name in _names(
+        track.album_artist, track.album_artists
+    )
+
+
+async def credited_tracks(session: AsyncSession, name: str) -> list[LibraryTrack]:
+    """Every track crediting `name` as artist or album artist, by album. SQL narrows to rows
+    that contain the name somewhere; the split rules decide."""
     patterns = {_like(name), _like(json.dumps(name)[1:-1])}  # JSON lists escape non-ASCII
     columns = (
         LibraryTrack.artist,
@@ -192,18 +199,20 @@ async def _artist_albums(session: AsyncSession, name: str) -> tuple[set[str], in
         LibraryTrack.album_artist,
         LibraryTrack.album_artists,
     )
-    rows = await session.execute(
-        select(LibraryTrack.album_key, *columns).where(
-            or_(*(c.like(p, escape="\\") for c in columns for p in patterns))
-        )
+    rows = await session.scalars(
+        select(LibraryTrack)
+        .where(or_(*(c.like(p, escape="\\") for c in columns for p in patterns)))
+        .order_by(LibraryTrack.album_key, LibraryTrack.disc, LibraryTrack.track, LibraryTrack.path)
+        .execution_options(populate_existing=True)
     )
-    keys: set[str] = set()
-    tracks = 0
-    for key, artist, artists, album_artist, album_artists in rows:
-        if name in _names(artist, artists) or name in _names(album_artist, album_artists):
-            keys.add(key)
-            tracks += 1
-    return keys, tracks
+    return [track for track in rows if credits(track, name)]
+
+
+async def _artist_albums(session: AsyncSession, name: str) -> tuple[set[str], int]:
+    """The album keys where `name` is the album artist or a track artist, and how many tracks
+    credit it either way."""
+    tracks = await credited_tracks(session, name)
+    return {t.album_key for t in tracks}, len(tracks)
 
 
 async def list_albums(
