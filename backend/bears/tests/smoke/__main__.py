@@ -100,6 +100,7 @@ def _run_checks(run: SmokeRun, library_dir: Path) -> None:
         checks_app.check_phone_band(run, browser)
         checks_library.check_album_table(run, browser)
         checks_library.check_preview_player(run, browser)
+        checks_library.check_track_modal(run, browser)
         checks_library.check_change_cover(run, browser)
         checks_importer.check_states(run, browser)
         checks_importer.check_flows(run, browser, library_dir)

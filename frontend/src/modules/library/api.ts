@@ -1,4 +1,4 @@
-import { apiGet, apiPost, apiPut, apiPutForm } from '../../shared/api'
+import { apiGet, apiPatch, apiPost, apiPut, apiPutForm } from '../../shared/api'
 import type { CoverSearchAnswer, LinkPick } from '../../shared/covers'
 
 export type LibraryAlbum = {
@@ -10,6 +10,8 @@ export type LibraryAlbum = {
   year: number | null
   track_count: number
   scattered: boolean
+  /** A track of it waits on a Pending move. */
+  pending_move: boolean
   /** The linked Release's source; null: no Release linked. */
   release_source: ReleaseSource | null
   /** Against the cached tracklist; both null while none is cached (show the plain count). */
@@ -19,7 +21,7 @@ export type LibraryAlbum = {
 
 export type ReleaseSource = 'musicbrainz' | 'deezer'
 
-export type AlbumFilter = 'missing' | 'scattered' | 'unlinked'
+export type AlbumFilter = 'missing' | 'scattered' | 'unlinked' | 'pending_move'
 
 export type ArtistStrip = { name: string; albums: number; tracks: number }
 
@@ -45,7 +47,12 @@ export type LibraryTrack = {
   format: string
   /** Relative to the music folder. */
   folder: string
+  /** Waiting for Navidrome to rescan before it moves. */
+  pending_move: boolean
 }
+
+/** What the floating preview player needs of a track. */
+export type PlayableTrack = Pick<LibraryTrack, 'id' | 'format' | 'title' | 'artist'>
 
 export type AlbumDetail = LibraryAlbum & {
   /** Relative to the music folder; null when the album isn't Scattered. */
@@ -199,6 +206,100 @@ export function runGather(albumId: number): Promise<GatherResult> {
   return apiPost<GatherResult>(`/library/albums/${albumId}/gather`)
 }
 
-export function undoEdit(entryId: number): Promise<{ entry_id: number }> {
-  return apiPost(`/library/edits/${entryId}/undo`, {})
+// --- The track modal and Recent edits ---------------------------------------------------------
+
+/** Every tag Bears writes, by its core.tags name; Separate artists are lists. */
+export type TrackTags = {
+  title: string | null
+  artist: string | null
+  artists: string[] | null
+  album: string | null
+  album_artist: string | null
+  album_artists: string[] | null
+  track: number | null
+  disc: number | null
+  year: number | null
+  musicbrainz_trackid: string | null
+  musicbrainz_releasetrackid: string | null
+  musicbrainz_albumid: string | null
+  /** Read-only. */
+  isrc: string | null
+}
+
+export type EditableTag = Exclude<keyof TrackTags, 'isrc'>
+
+/** The fields to change; a blank one (null, []) is removed from the file. */
+export type TagChanges = Partial<Pick<TrackTags, EditableTag>>
+
+export type TrackDetail = {
+  id: number
+  tags: TrackTags
+  /** Relative to the music folder. */
+  path: string
+  format: string
+  /** Bits per second. */
+  bitrate: number | null
+  length: number | null
+  /** Where a Pending move takes the file (relative); null when none waits. */
+  pending_move: string | null
+}
+
+export type EditPreview = {
+  verdict: 'unchanged' | 'changes' | 'unknown'
+  /** Plain words: what the edit does to Navidrome's favorites and stars. */
+  messages: string[]
+  /** Plain words: why saving would be refused. */
+  blocked: string[]
+  /** Hand back when saving, unless the verdict is "unchanged". */
+  confirm: string | null
+  /** Where the file goes (relative); null when it stays put. */
+  moves_to: string | null
+  /** The move waits for Navidrome to rescan (a Pending move). */
+  move_waits: boolean
+}
+
+export type EditFile = {
+  track_id: number
+  /** Where the edit left the file, relative. */
+  path: string
+  move_to: string | null
+  outcome: 'done' | 'pending_move' | 'not_moved'
+  /** e.g. "not moved: changed outside Bears". */
+  note: string | null
+}
+
+export type EditEntry = {
+  id: number
+  label: string
+  created_at: string
+  undone: boolean
+  undo_of: number | null
+  waiting_for_navidrome: boolean
+  files: EditFile[]
+}
+
+export function getTrack(id: number): Promise<TrackDetail> {
+  return apiGet<TrackDetail>(`/library/tracks/${id}`)
+}
+
+export function previewTrackEdit(id: number, tags: TagChanges): Promise<EditPreview> {
+  return apiPatch<EditPreview>(`/library/tracks/${id}`, { tags, dry_run: true })
+}
+
+/** Saves; a 409 (code `confirmation_needed` or `edit_refused`) says why it didn't. */
+export function saveTrackEdit(id: number, tags: TagChanges, confirm: string | null): Promise<TrackDetail> {
+  return apiPatch<TrackDetail>(`/library/tracks/${id}`, { tags, confirm })
+}
+
+export function listEdits(): Promise<EditEntry[]> {
+  return apiGet<EditEntry[]>('/library/edits')
+}
+
+export function previewUndo(id: number): Promise<EditPreview> {
+  return apiPost<EditPreview>(`/library/edits/${id}/undo`, { dry_run: true })
+}
+
+/** Undoes an edit; a 409 (code `confirmation_needed` or `edit_refused`) says why it didn't. */
+export function undoEdit(id: number, confirm: string | null = null): Promise<{ entry_id: number }> {
+  return apiPost(`/library/edits/${id}/undo`, { confirm })
 }

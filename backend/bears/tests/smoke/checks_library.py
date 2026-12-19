@@ -1,6 +1,6 @@
 """Library smoke checks: the album table shows the seeded library, an album expands to its
-tracks, and search and the artist filter narrow the table; then Change cover on the coverless
-album, undone again, so the library ends as seeded.
+tracks, and search and the artist filter narrow the table; then a track edit in the track modal
+and Change cover on the coverless album, each undone again, so the library ends as seeded.
 """
 
 from playwright.sync_api import Browser, expect
@@ -107,6 +107,46 @@ def check_preview_player(run: SmokeRun, browser: Browser) -> None:
                 pg,
             )
             pg.context.close()
+
+
+def check_track_modal(run: SmokeRun, browser: Browser) -> None:
+    with run.group("library track modal"):
+        pg = run.new_page(browser, 1440, 900, "light")
+        tags = scenario.COVERLESS_LIBRARY_TRACK.tags
+        edited = f"{tags.title} (Edit)"
+        tracks = pg.get_by_role("table", name=f"Tracks of {tags.album}")
+
+        run.step("a track row opens the modal with every tag as an input")
+        pg.goto(f"{run.base_url}/library")
+        pg.get_by_role("button", name=tags.album).click()
+        tracks.get_by_role("button", name=tags.title, exact=True).click()
+        modal = pg.get_by_role("dialog", name=tags.title)
+        expect(modal).to_be_visible()
+        title = modal.get_by_label("Title", exact=True)
+        expect(title).to_have_value(tags.title)
+        expect(modal.get_by_label("Artist", exact=True)).to_have_value(tags.artist)
+        expect(modal.get_by_role("button", name="Save", exact=True)).to_be_disabled()
+
+        run.step("changing the title marks it, counts it and previews the move")
+        title.fill(edited)
+        expect(modal.get_by_role("button", name="Save 1 change")).to_be_enabled()
+        expect(modal).to_contain_text("Will move to")
+
+        run.step("Save asks first (the track's Navidrome id changes), then saves")
+        modal.get_by_role("button", name="Save 1 change").click()
+        modal.get_by_role("button", name="Save anyway").click()
+        expect(modal).to_be_hidden()
+        expect(tracks.get_by_role("button", name=edited, exact=True)).to_be_visible()
+
+        run.step("the edit is in Recent edits, and Undo puts the title back")
+        pg.get_by_text("Recent edits").click()
+        recent = pg.get_by_role("list", name="Recent edits")
+        expect(recent).to_contain_text(f"Edit “{tags.title}”")
+        recent.get_by_role("button", name="Undo").first.click()
+        recent.get_by_role("button", name="Undo anyway").click()
+        expect(recent).to_contain_text("Undone")
+        expect(tracks.get_by_role("button", name=tags.title, exact=True)).to_be_visible()
+        pg.context.close()
 
 
 def check_change_cover(run: SmokeRun, browser: Browser) -> None:

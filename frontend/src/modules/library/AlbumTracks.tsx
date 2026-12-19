@@ -14,7 +14,7 @@ import {
   type AlbumDetail,
   type AlbumRelease,
   type EditDone,
-  type LibraryTrack,
+  type PlayableTrack,
 } from './api'
 import { ArtistNames } from './ArtistNames'
 import { coverChangeNote } from './coverNote'
@@ -27,7 +27,11 @@ type Props = {
   onArtist: (name: string) => void
   /** The track in the preview player, if any. */
   playingId: number | null
-  onPlay: (track: LibraryTrack) => void
+  onPlay: (track: PlayableTrack) => void
+  /** Open the track modal. */
+  onOpen: (trackId: number) => void
+  /** Bumped when an edit elsewhere on the page may have changed this album. */
+  reloadKey: number
   /** The album's cover changed (or a change was undone): the table reloads its image. */
   onCoverChanged: () => void
   /** The Release's tracklist arrived: the table row can show `have/total`. */
@@ -44,8 +48,18 @@ type ReleaseState =
   | { state: 'loaded'; release: AlbumRelease; refreshing: boolean }
 
 /** An album row expanded in place: the Release line, the Scattered note (with Gather) and the
- * tracklist, with the Release's Missing tracks greyed in their place. */
-export function AlbumTracks({ albumId, onArtist, playingId, onPlay, onRelease, onCoverChanged }: Props) {
+ * tracklist, with the Release's Missing tracks greyed in their place; a track row opens the
+ * track modal. */
+export function AlbumTracks({
+  albumId,
+  onArtist,
+  playingId,
+  onPlay,
+  onOpen,
+  reloadKey,
+  onRelease,
+  onCoverChanged,
+}: Props) {
   const [album, setAlbum] = useState<AlbumDetail | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [gathering, setGathering] = useState(false)
@@ -96,7 +110,7 @@ export function AlbumTracks({ albumId, onArtist, playingId, onPlay, onRelease, o
     return () => {
       live = false
     }
-  }, [albumId, version])
+  }, [albumId, version, reloadKey])
 
   const linked = album?.release != null
   useEffect(() => {
@@ -274,14 +288,21 @@ export function AlbumTracks({ albumId, onArtist, playingId, onPlay, onRelease, o
             }
             const t = row.track
             return (
-              <tr key={t.id} className="border-t border-line align-top">
+              <tr
+                key={t.id}
+                onClick={() => onOpen(t.id)}
+                className="cursor-pointer border-t border-line align-top hover:bg-fg/5"
+              >
                 <td className="w-7 py-0.5">
                   <button
                     type="button"
                     aria-label={`Play ${t.title ?? 'this track'}`}
                     title="Play"
                     aria-pressed={playingId === t.id}
-                    onClick={() => onPlay(t)}
+                    onClick={(e) => {
+                      e.stopPropagation()
+                      onPlay(t)
+                    }}
                     className={`rounded px-1.5 py-0.5 text-xs hover:bg-fg/5 ${playingId === t.id ? 'text-accent' : 'text-muted hover:text-fg'}`}
                   >
                     ▶
@@ -292,7 +313,26 @@ export function AlbumTracks({ albumId, onArtist, playingId, onPlay, onRelease, o
                   {t.track ?? ''}
                 </td>
                 <td className="py-1 pr-2 break-words">
-                  {t.title != null ? <span>{t.title}</span> : <span className="text-muted italic">no title</span>}
+                  <button
+                    type="button"
+                    aria-haspopup="dialog"
+                    title="Edit tags"
+                    onClick={(e) => {
+                      e.stopPropagation()
+                      onOpen(t.id)
+                    }}
+                    className="text-left break-words"
+                  >
+                    {t.title != null ? t.title : <span className="text-muted italic">no title</span>}
+                  </button>
+                  {t.pending_move && (
+                    <span
+                      title="Bears moves this file once Navidrome has rescanned"
+                      className="ml-2 inline-flex items-center rounded-full border border-warning/50 px-2 py-px text-[0.6875rem] whitespace-nowrap text-warning"
+                    >
+                      Moving after Navidrome scan
+                    </span>
+                  )}
                   <span className="block text-xs text-muted md:hidden">
                     <ArtistNames display={t.artist} names={t.artist_names} onArtist={onArtist} />
                   </span>

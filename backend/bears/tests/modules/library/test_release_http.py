@@ -135,7 +135,7 @@ async def test_missing_tracks_show_in_place_and_as_have_over_total(client, track
     page = (await client.get("/api/library/albums")).json()
     fourteen = next(a for a in page["albums"] if a["album"] == "Fourteen")
     assert (fourteen["release_track_count"], fourteen["missing_count"]) == (14, 2)
-    assert page["counts"] == {"scattered": 0, "missing": 1, "unlinked": 1}
+    assert page["counts"] == {"scattered": 0, "missing": 1, "unlinked": 1, "pending_move": 0}
     missing_chip = (await client.get("/api/library/albums", params={"filter": "missing"})).json()
     assert [a["album"] for a in missing_chip["albums"]] == ["Fourteen"]
     unlinked_chip = (await client.get("/api/library/albums", params={"filter": "unlinked"})).json()
