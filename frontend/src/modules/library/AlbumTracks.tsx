@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
-import { getAlbum, type AlbumDetail } from './api'
 import { BUTTON_SECONDARY } from '../../shared/controls'
+import { getAlbum, type AlbumDetail, type LibraryTrack } from './api'
 import { ArtistNames } from './ArtistNames'
 import { GatherPanel } from './GatherPanel'
 import { trackLength } from './scanText'
@@ -8,10 +8,13 @@ import { trackLength } from './scanText'
 type Props = {
   albumId: number
   onArtist: (name: string) => void
+  /** The track in the preview player, if any. */
+  playingId: number | null
+  onPlay: (track: LibraryTrack) => void
 }
 
 /** An album row expanded in place: the Scattered note (with Gather) and the tracklist. */
-export function AlbumTracks({ albumId, onArtist }: Props) {
+export function AlbumTracks({ albumId, onArtist, playingId, onPlay }: Props) {
   const [album, setAlbum] = useState<AlbumDetail | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [gathering, setGathering] = useState(false)
@@ -59,6 +62,7 @@ export function AlbumTracks({ albumId, onArtist }: Props) {
       <table aria-label={`Tracks of ${album.album ?? 'this album'}`} className="w-full text-sm">
         <thead className="sr-only">
           <tr>
+            <th>Play</th>
             <th>Number</th>
             <th>Title</th>
             <th>Artist</th>
@@ -70,6 +74,18 @@ export function AlbumTracks({ albumId, onArtist }: Props) {
         <tbody>
           {album.tracks.map((t) => (
             <tr key={t.id} className="border-t border-line align-top">
+              <td className="w-7 py-0.5">
+                <button
+                  type="button"
+                  aria-label={`Play ${t.title ?? 'this track'}`}
+                  title="Play"
+                  aria-pressed={playingId === t.id}
+                  onClick={() => onPlay(t)}
+                  className={`rounded px-1.5 py-0.5 text-xs hover:bg-fg/5 ${playingId === t.id ? 'text-accent' : 'text-muted hover:text-fg'}`}
+                >
+                  ▶
+                </button>
+              </td>
               <td className="w-12 py-1 pr-2 text-right text-muted tabular-nums">
                 {multiDisc && t.disc != null ? `${t.disc}-` : ''}
                 {t.track ?? ''}

@@ -78,6 +78,11 @@ export function albumCoverUrl(id: number): string {
   return `/api/library/albums/${id}/cover`
 }
 
+/** Streams the track's file for the preview player. */
+export function trackAudioUrl(id: number): string {
+  return `/api/library/tracks/${id}/audio`
+}
+
 export function getScan(): Promise<ScanState> {
   return apiGet<ScanState>('/library/scan')
 }

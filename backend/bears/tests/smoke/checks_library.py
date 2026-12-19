@@ -56,3 +56,54 @@ def check_album_table(run: SmokeRun, browser: Browser) -> None:
                     pg,
                 )
                 pg.context.close()
+
+
+def check_preview_player(run: SmokeRun, browser: Browser) -> None:
+    with run.group("library preview player"):
+        for size, width, height in (("desktop", 1440, 900), ("phone", 390, 844)):
+            pg = run.new_page(browser, width, height, "light")
+            first = scenario.LIBRARY_TRACK.tags
+            second = scenario.COVERLESS_LIBRARY_TRACK.tags
+            player = pg.get_by_role("region", name="Preview player")
+
+            run.step(f"{size}: a track's play button opens the floating player, playing it")
+            pg.goto(f"{run.base_url}/library")
+            pg.get_by_role("button", name=first.album).click()
+            pg.get_by_role("button", name=f"Play {first.title}").click()
+            expect(player).to_be_visible()
+            expect(player).to_contain_text(first.title)
+            expect(player).to_contain_text(first.artist)
+            pg.wait_for_function("document.querySelector('audio').currentTime > 0")
+            box = player.bounding_box()
+            run.check(
+                box["x"] >= 0
+                and box["x"] + box["width"] <= width
+                and box["y"] + box["height"] <= height,
+                "the player sits inside the viewport",
+                pg,
+            )
+
+            run.step(f"{size}: another album's track switches it, still one player")
+            pg.get_by_role("button", name=second.album).click()  # collapses the first album
+            expect(player).to_contain_text(first.title)
+            pg.get_by_role("button", name=f"Play {second.title}").click()
+            expect(player).to_contain_text(second.title)
+            run.check(
+                pg.evaluate("document.querySelectorAll('audio').length") == 1,
+                "one audio player on the page",
+                pg,
+            )
+            pg.wait_for_function(
+                "(() => { const a = document.querySelector('audio');"
+                " return !a.paused && a.currentTime > 0 })()"
+            )
+
+            run.step(f"{size}: ✕ closes the player")
+            player.get_by_role("button", name="Close player").click()
+            expect(player).to_be_hidden()
+            run.check(
+                pg.evaluate("document.querySelectorAll('audio').length") == 0,
+                "closing the player removes it",
+                pg,
+            )
+            pg.context.close()

@@ -55,6 +55,27 @@ EasyMP4Tags.RegisterFreeformKey("isrc", "ISRC")
 # The audio files Bears looks at, by extension; anything else in a folder is ignored.
 AUDIO_EXTENSIONS = {".mp3", ".flac", ".m4a", ".ogg", ".oga", ".opus", ".wav", ".aiff", ".aif"}
 
+# Explicit rather than `mimetypes`, whose answers vary with the host's /etc/mime.types.
+_AUDIO_MEDIA_TYPES = {
+    ".mp3": "audio/mpeg",
+    ".flac": "audio/flac",
+    ".m4a": "audio/mp4",
+    ".mp4": "audio/mp4",
+    ".aac": "audio/aac",
+    ".ogg": "audio/ogg",
+    ".oga": "audio/ogg",
+    ".opus": "audio/ogg",
+    ".wav": "audio/wav",
+    ".aif": "audio/aiff",
+    ".aiff": "audio/aiff",
+    ".wma": "audio/x-ms-wma",
+}
+
+
+def audio_media_type(path: Path) -> str:
+    """The Content-Type to stream an audio file with, for the in-browser preview player."""
+    return _AUDIO_MEDIA_TYPES.get(path.suffix.lower(), "application/octet-stream")
+
 
 @dataclass(frozen=True)
 class TrackTags:

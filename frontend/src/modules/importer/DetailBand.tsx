@@ -1,7 +1,8 @@
 import { type ReactNode, type RefObject, useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
-import { folderCoverUrl, type CoverArtMode, type LibraryTarget, type PendingImport, type TagsOverride } from './api'
-import { AudioPlayer } from './AudioPlayer'
+import { folderCoverUrl, pendingAudioUrl, type CoverArtMode, type LibraryTarget, type PendingImport, type TagsOverride } from './api'
+import { AudioPlayer } from '../../shared/AudioPlayer'
+import { isPreviewable } from '../../shared/formats'
 import { ChangeCover } from './ChangeCover'
 import { useCoverPreview } from './CoverPreview'
 import { displayName } from './incomingOrder'
@@ -122,7 +123,7 @@ export function DetailBand({
           )}
         </div>
         <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
-          <AudioPlayer track={track} />
+          <AudioPlayer src={pendingAudioUrl(track.id)} previewable={isPreviewable(track.source_path)} />
           <div ref={onSlots.actions} className="flex flex-wrap gap-2 empty:hidden" />
         </div>
       </header>

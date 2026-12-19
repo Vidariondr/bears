@@ -12,6 +12,7 @@ from bears.config import settings
 from bears.core.db import get_session
 from bears.core.library import request_scan, scan_status
 from bears.core.library_edits import EditFailed, EditRefused, undo
+from bears.core.tags import audio_media_type
 from bears.modules.library import gather, service
 
 router = APIRouter(prefix="/api/library", tags=["library"])
@@ -296,3 +297,15 @@ async def undo_edit(entry_id: int, body: UndoRequest | None = None) -> UndoResul
     except EditFailed as exc:
         raise HTTPException(status_code=500, detail=str(exc)) from exc
     return UndoResultOut(entry_id=result.entry_id)
+
+
+@router.get("/tracks/{track_id}/audio")
+async def stream_track_audio(
+    track_id: int, session: AsyncSession = Depends(get_session)
+) -> FileResponse:
+    """Streams a Library track's file for the preview player. FileResponse handles Range
+    requests (206) so the player can seek."""
+    path = await service.track_audio(session, track_id)
+    if path is None:
+        raise HTTPException(status_code=404, detail="This track's file is no longer there.")
+    return FileResponse(path, media_type=audio_media_type(path))
