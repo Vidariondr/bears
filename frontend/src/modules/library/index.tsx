@@ -328,6 +328,11 @@ export default function LibraryPage() {
                             onPlay={setPreview}
                             onOpen={setEditing}
                             onEditAlbum={(id, name) => setEditingAlbum({ id, name })}
+                            onAlbumEdited={(done) => {
+                              // Written ids give the album a new id: keep it open under that one.
+                              if (done.album_id !== null) setExpanded(done.album_id)
+                              changed()
+                            }}
                             reloadKey={listLoads}
                             onRelease={showReleaseCounts}
                             onCoverChanged={() => {

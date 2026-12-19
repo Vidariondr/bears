@@ -13,6 +13,7 @@ import {
   unlinkRelease,
   uploadAlbumCover,
   type AlbumDetail,
+  type AlbumEdited,
   type AlbumRelease,
   type EditDone,
   type LibraryAlbum,
@@ -24,6 +25,7 @@ import { FindRelease } from './FindRelease'
 import { GatherPanel } from './GatherPanel'
 import { RELEASE_SOURCE_NAMES, withMissingTracks } from './releaseRows'
 import { trackLength } from './scanText'
+import { WriteRelease } from './WriteRelease'
 
 type Props = {
   albumId: number
@@ -35,6 +37,9 @@ type Props = {
   onOpen: (trackId: number) => void
   /** Open Edit album. */
   onEditAlbum: (albumId: number, name: string | null) => void
+  /** An album-wide edit made here went through (Write Release to files): the album may have a
+   * new id. */
+  onAlbumEdited: (done: AlbumEdited) => void
   /** Bumped when an edit elsewhere on the page may have changed this album. */
   reloadKey: number
   /** The album's cover changed (or a change was undone): the table reloads its image. */
@@ -73,6 +78,7 @@ export function AlbumTracks({
   onPlay,
   onOpen,
   onEditAlbum,
+  onAlbumEdited,
   reloadKey,
   onRelease,
   onCoverChanged,
@@ -222,6 +228,9 @@ export function AlbumTracks({
               <button type="button" disabled={release.refreshing} onClick={refresh} className={BUTTON_SECONDARY}>
                 {release.refreshing ? 'Refreshing…' : 'Refresh Release'}
               </button>
+            )}
+            {album.release.origin === 'hand' && album.release.source === 'musicbrainz' && (
+              <WriteRelease albumId={album.id} onWritten={onAlbumEdited} />
             )}
             {album.release.origin === 'hand' && (
               <button type="button" disabled={unlinking} onClick={unlink} className={BUTTON_SECONDARY}>
