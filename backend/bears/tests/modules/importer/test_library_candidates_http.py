@@ -1,0 +1,402 @@
+"""HTTP seam: Library Candidates. When an Incoming track's recording is on a linked Library
+album's Release (its cached tracklist), the importer offers "Into *Discovery* (your Library)" on
+top of the list, saying whether it fills a Missing track or duplicates one, with tags that make
+the track join that album. Scenario: "One More Time" arrives as the 2000 single; *Discovery* is in
+the Library, linked, with track 1 missing."""
+
+import json
+
+import httpx
+import mutagen
+import pytest
+from fastapi import FastAPI
+from sqlalchemy import select
+from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
+
+from bears.core.db import get_session
+from bears.core.library import LibraryAlbum, load_tracklist, register_file
+from bears.core.library import scan as library_scan
+from bears.core.models import Base
+from bears.core.tags import TrackTags, write_tags
+from bears.modules.importer import service
+from bears.modules.importer.models import PendingImport
+from bears.modules.importer.router import router as importer_router
+
+DISCOVERY = "6c2d8a5e-1f0b-4d7a-9c3e-2b1a0f9e8d7c"
+DISCOVERY_KEY = f"mbid:{DISCOVERY}"
+COMPILATION = "9e8d7c6b-5a4f-4e3d-8c2b-1a0f9e8d7c6b"
+
+ALBUM_TAGS = {
+    "album": "Discovery",
+    "album_artist": "Daft Punk",
+    "album_artists": ("Daft Punk",),
+    "artist": "Daft Punk",
+    "year": 2001,
+    "musicbrainz_albumid": DISCOVERY,
+}
+
+# The 2000 single, as a MusicBrainz Candidate names it.
+SINGLE = {
+    "id": "single",
+    "source": "musicbrainz",
+    "confidence": 0.9,
+    "title": "One More Time",
+    "artist": "Daft Punk",
+    "artists": ["Daft Punk"],
+    "album": "One More Time",
+    "album_artist": "Daft Punk",
+    "album_artists": ["Daft Punk"],
+    "track": 1,
+    "disc": 1,
+    "year": 2000,
+    "musicbrainz_trackid": "rec-omt",
+    "musicbrainz_releasetrackid": "single-rt-1",
+    "musicbrainz_albumid": "0a1b2c3d-0000-4000-8000-000000000001",
+    "release_type": "Single",
+}
+
+
+def release_reply(
+    mbid: str,
+    *,
+    title: str = "Discovery",
+    date: str = "2001-03-07",
+    primary: str = "Album",
+    secondary: tuple[str, ...] = (),
+    one_more_time: dict | None = None,
+) -> dict:
+    """A MusicBrainz release lookup reply: One More Time, Aerodynamic, Digital Love."""
+    omt = {"id": "rec-omt", "isrcs": ["GBDUW0000059"], **(one_more_time or {})}
+    tracks = [
+        ("One More Time", omt, 320000),
+        ("Aerodynamic", {"id": "rec-aero", "isrcs": []}, 212000),
+        ("Digital Love", {"id": "rec-dl", "isrcs": []}, 301000),
+    ]
+    return {
+        "id": mbid,
+        "title": title,
+        "date": date,
+        "status": "Official",
+        "release-group": {"primary-type": primary, "secondary-types": list(secondary)},
+        "media": [
+            {
+                "position": 1,
+                "tracks": [
+                    {
+                        "id": f"{mbid}-rt-{n}",
+                        "position": n,
+                        "title": name,
+                        "length": length,
+                        "artist-credit": [{"name": "Daft Punk", "joinphrase": ""}],
+                        "recording": recording,
+                    }
+                    for n, (name, recording, length) in enumerate(tracks, start=1)
+                ],
+            }
+        ],
+    }
+
+
+@pytest.fixture
+async def maker(tmp_path, monkeypatch):
+    engine = create_async_engine(f"sqlite+aiosqlite:///{tmp_path / 'bears.db'}")
+    async with engine.begin() as conn:
+        await conn.run_sync(Base.metadata.create_all)
+    maker = async_sessionmaker(engine, expire_on_commit=False)
+    monkeypatch.setattr(library_scan, "async_session", maker)
+    yield maker
+    await engine.dispose()
+
+
+@pytest.fixture
+def library_dir(tmp_path, monkeypatch):
+    library = tmp_path / "library"
+    library.mkdir()
+    monkeypatch.setattr(service.settings, "library_dir", library)
+    return library
+
+
+@pytest.fixture(autouse=True)
+def _no_navidrome(monkeypatch):
+    async def _start_scan(self):
+        return None
+
+    monkeypatch.setattr(service.NavidromeClient, "start_scan", _start_scan)
+
+
+@pytest.fixture
+async def client(maker, library_dir, tmp_path, monkeypatch):
+    import_dir = tmp_path / "import"
+    import_dir.mkdir()
+    monkeypatch.setattr(service.settings, "import_dir", import_dir)
+    app = FastAPI()
+    app.include_router(importer_router)
+
+    async def _session():
+        async with maker() as s:
+            yield s
+
+    app.dependency_overrides[get_session] = _session
+    async with httpx.AsyncClient(
+        transport=httpx.ASGITransport(app=app), base_url="http://test"
+    ) as c:
+        yield c
+
+
+@pytest.fixture
+def library_track(library_dir, audio_file):
+    async def _make(relative: str, **tags):
+        path = audio_file("flac", library_dir / relative)
+        write_tags(path, TrackTags(**tags))
+        assert await register_file(path) is not None
+        return path
+
+    return _make
+
+
+@pytest.fixture
+def linked_album(library_track, maker, http_wire):
+    """A Library album with its tracks 2 and 3 (track 1 missing, unless `with_track_1`), linked
+    from its tags to `mbid` and its tracklist cached from `reply`."""
+
+    async def _make(mbid=DISCOVERY, reply=None, folder="Daft Punk/Discovery", **album):
+        tags = {**ALBUM_TAGS, "musicbrainz_albumid": mbid, **album}
+        with_track_1 = tags.pop("with_track_1", False)
+        numbered = [(2, "Aerodynamic"), (3, "Digital Love")]
+        if with_track_1:
+            numbered.insert(0, (1, "One More Time"))
+        for n, title in numbered:
+            await library_track(
+                f"{folder}/{n:02} - {title}.flac",
+                **tags,
+                title=title,
+                track=n,
+                musicbrainz_releasetrackid=f"{mbid}-rt-{n}",
+            )
+        http_wire.respond(reply or release_reply(mbid))
+        async with maker() as session:
+            await load_tracklist(session, f"mbid:{mbid}")
+
+    return _make
+
+
+@pytest.fixture
+def incoming(maker, tmp_path, audio_file):
+    """An Incoming track awaiting review: a real file with `tags`, and these Candidates."""
+
+    async def _make(candidates, **tags):
+        path = audio_file("flac", tmp_path / "import" / "omt.flac")
+        write_tags(path, TrackTags(**tags))
+        async with maker() as s:
+            s.add(
+                PendingImport(
+                    id="p1",
+                    source_path=str(path),
+                    status="needs_review",
+                    candidates_json=json.dumps(candidates),
+                )
+            )
+            await s.commit()
+        return path
+
+    return _make
+
+
+async def _candidates(client):
+    response = await client.get("/api/importer/pending/p1")
+    assert response.status_code == 200
+    return response.json()["candidates"]
+
+
+async def test_a_single_whose_recording_is_on_a_linked_album_fills_its_missing_track(
+    client, maker, linked_album, incoming
+):
+    await linked_album()
+    await incoming([SINGLE], title="One More Time", artist="Daft Punk")
+
+    candidates = await _candidates(client)
+
+    assert [c["source"] for c in candidates] == ["library", "musicbrainz"]
+    fit = candidates[0]
+    assert fit["album"] == "Discovery"
+    assert (fit["disc"], fit["track"]) == (1, 1)
+    assert fit["library_fit"] == {
+        "kind": "fills",
+        "probable": False,
+        "album": "Discovery",
+        "disc": 1,
+        "track": 1,
+        "discs": 1,
+    }
+
+    response = await client.post(
+        "/api/importer/pending/p1/accept", json={"candidate_id": fit["id"]}
+    )
+
+    assert response.status_code == 200, response.text
+    tags = response.json()["final_tags"]
+    assert {k: tags[k] for k in ("album", "album_artist", "year", "musicbrainz_albumid")} == {
+        "album": "Discovery",
+        "album_artist": "Daft Punk",
+        "year": 2001,
+        "musicbrainz_albumid": DISCOVERY,
+    }
+    assert tags["album_artists"] == ["Daft Punk"]
+    assert (tags["disc"], tags["track"]) == (1, 1)
+    assert tags["musicbrainz_releasetrackid"] == f"{DISCOVERY}-rt-1"
+    assert (tags["title"], tags["artist"], tags["musicbrainz_trackid"]) == (
+        "One More Time",
+        "Daft Punk",
+        "rec-omt",
+    )
+    assert tags["artists"] == ["Daft Punk"]
+    async with maker() as s:
+        album = await s.scalar(select(LibraryAlbum).where(LibraryAlbum.key == DISCOVERY_KEY))
+    assert (album.track_count, album.missing_count) == (3, 0)
+
+
+async def test_the_library_candidate_keeps_its_id_across_serves(client, linked_album, incoming):
+    await linked_album()
+    await incoming([SINGLE])
+
+    first, second = await _candidates(client), await _candidates(client)
+
+    assert first[0]["id"] == second[0]["id"]
+
+
+async def test_a_recording_the_album_already_has_is_a_duplicate_and_accept_still_works(
+    client, linked_album, incoming
+):
+    await linked_album(with_track_1=True)
+    await incoming([SINGLE])
+
+    fit = (await _candidates(client))[0]
+
+    assert fit["library_fit"]["kind"] == "duplicate"
+    assert (fit["library_fit"]["disc"], fit["library_fit"]["track"]) == (1, 1)
+    # It lands on the library file's own path: the usual Replace prompt, then Replace.
+    body = {"candidate_id": fit["id"]}
+    response = await client.post("/api/importer/pending/p1/accept", json=body)
+    assert response.status_code == 409
+    assert "already in your library" in response.json()["detail"]
+    response = await client.post("/api/importer/pending/p1/accept", json={**body, "force": True})
+    assert response.status_code == 200, response.text
+
+
+async def test_an_isrc_alone_is_enough_to_fit(client, linked_album, incoming):
+    await linked_album()
+    deezer = {**SINGLE, "id": "dz", "source": "deezer", "musicbrainz_trackid": None,
+              "isrc": "gbduw0000059"}  # fmt: skip
+    await incoming([deezer])
+
+    fit = (await _candidates(client))[0]
+
+    assert fit["source"] == "library"
+    assert fit["library_fit"]["probable"] is False
+
+
+async def test_the_file_s_own_isrc_counts_for_every_candidate(client, linked_album, incoming):
+    await linked_album()
+    itunes = {**SINGLE, "id": "it", "source": "itunes", "musicbrainz_trackid": None}
+    path = await incoming([itunes])
+    audio = mutagen.File(path)  # write_tags never writes an ISRC
+    audio["isrc"] = "GBDUW0000059"
+    audio.save()
+
+    assert (await _candidates(client))[0]["source"] == "library"
+
+
+@pytest.mark.parametrize(("release_length_ms", "fits"), [(3000, True), (3200, False)])
+async def test_a_title_alone_probably_fits_within_three_seconds(
+    client, linked_album, incoming, release_length_ms, fits
+):
+    # The Incoming file is 0.1 s long: 2.9 s off fits, 3.1 s off doesn't.
+    reply = release_reply(DISCOVERY, one_more_time={"id": "other-rec", "isrcs": []})
+    reply["media"][0]["tracks"][0]["length"] = release_length_ms
+    await linked_album(reply=reply)
+    itunes = {**SINGLE, "id": "it", "source": "itunes", "title": "one more  TIME",
+              "musicbrainz_trackid": None}  # fmt: skip
+    await incoming([itunes])
+
+    candidates = await _candidates(client)
+
+    if fits:
+        assert candidates[0]["source"] == "library"
+        assert candidates[0]["library_fit"]["probable"] is True
+        assert candidates[0]["confidence"] < 1
+    else:
+        assert [c["source"] for c in candidates] == ["itunes"]
+
+
+async def test_an_unlinked_album_never_fits(client, library_track, incoming):
+    # Discovery in the Library by name only: no Release id, no hand link, nothing cached.
+    for n, title in [(2, "Aerodynamic"), (3, "Digital Love")]:
+        await library_track(
+            f"Daft Punk/Discovery/{n:02}.flac",
+            **{**ALBUM_TAGS, "musicbrainz_albumid": None},
+            title=title,
+            track=n,
+        )
+    await incoming([SINGLE])
+
+    assert [c["source"] for c in await _candidates(client)] == ["musicbrainz"]
+
+
+async def test_a_no_match_row_fits_by_its_own_tags(client, linked_album, incoming):
+    await linked_album()
+    tags_only = {"id": "tags", "source": "tags-only", "confidence": 0.1,
+                 "title": "One More Time", "artist": "Daft Punk", "album": "One More Time",
+                 "album_artist": "Daft Punk", "musicbrainz_trackid": "rec-omt"}  # fmt: skip
+    await incoming([tags_only], title="One More Time", artist="Daft Punk",
+                   musicbrainz_trackid="rec-omt")  # fmt: skip
+
+    candidates = await _candidates(client)
+
+    assert [c["source"] for c in candidates] == ["library", "tags-only"]
+    fit = candidates[0]
+    assert (fit["title"], fit["artist"], fit["album"], fit["track"]) == (
+        "One More Time", "Daft Punk", "Discovery", 1,
+    )  # fmt: skip
+
+
+async def test_a_row_without_candidates_fits_by_the_file_s_tags(client, linked_album, incoming):
+    await linked_album()
+    await incoming([], title="One More Time", artist="Daft Punk", musicbrainz_trackid="rec-omt")
+
+    candidates = await _candidates(client)
+
+    assert [(c["source"], c["title"]) for c in candidates] == [("library", "One More Time")]
+
+
+async def test_fills_come_before_duplicates_and_albums_before_compilations(
+    client, linked_album, incoming
+):
+    best_of = "0f1e2d3c-4b5a-4968-8776-655443322110"
+    # A 1999 compilation that lacks it, a 1998 album that already has it, and Discovery (2001).
+    await linked_album(
+        mbid=COMPILATION,
+        folder="VA/Club Hits",
+        album="Club Hits",
+        album_artist="Various Artists",
+        reply=release_reply(COMPILATION, title="Club Hits", date="1999",
+                            secondary=("Compilation",)),
+    )  # fmt: skip
+    await linked_album(
+        mbid=best_of,
+        folder="Daft Punk/Best Of",
+        album="Best Of",
+        with_track_1=True,
+        reply=release_reply(best_of, title="Best Of", date="1998"),
+    )
+    await linked_album()
+    await incoming([SINGLE])
+
+    candidates = await _candidates(client)
+
+    assert [(c["album"], c["library_fit"]["kind"]) for c in candidates[:3]] == [
+        ("Discovery", "fills"),
+        ("Club Hits", "fills"),
+        ("Best Of", "duplicate"),
+    ]
+    assert candidates[1]["release_type"] == "Compilation"
+    assert candidates[3]["source"] == "musicbrainz"

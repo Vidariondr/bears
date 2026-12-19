@@ -592,3 +592,12 @@ async def test_a_failing_step_report_is_not_swallowed():
 
     with pytest.raises(RuntimeError, match="db gone"):
         await FakeCandidateSource(steps=["itunes_search"]).search("anything", 10, _broken_step)
+
+
+async def test_musicbrainz_search_gives_each_recording_s_isrc(http_wire):
+    http_wire.respond(recorded("musicbrainz/search_recordings_nin"))
+
+    candidates = await MusicBrainzSource().search("Nine Inch Nails 999,999", 10)
+
+    # Two of the recordings name an ISRC (Library Candidates match on it); the rest have none.
+    assert sorted(c.isrc for c in candidates if c.isrc) == ["QZNWW2525910", "QZZ7W2674703"]
