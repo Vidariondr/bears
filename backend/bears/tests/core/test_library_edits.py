@@ -18,6 +18,7 @@ from bears.core.library_edits import (
     EditFailed,
     EditRefused,
     FileChange,
+    FileMove,
     apply,
     list_history,
     moves,
@@ -193,6 +194,33 @@ async def test_an_album_edit_whose_third_write_fails_leaves_every_file_as_it_was
     assert "no file was changed" in str(failed.value)
     assert [read_tags(p).album for p in files] == ["Doolittle"] * 5
     assert [read_tags(p).year for p in files] == [1989] * 5
+    assert await list_history() == []
+
+
+async def test_a_move_only_edit_whose_last_move_fails_puts_every_file_back(album, music):
+    paths = await album(2)
+    files = list(paths.values())
+    lyrics = files[0].with_suffix(".lrc")
+    lyrics.write_text("[00:01] lyrics")
+    elsewhere = music / "Elsewhere"
+    edit = Edit(
+        "Gather",
+        tuple(
+            FileChange(i, path=elsewhere / p.name)
+            for i, p in zip(await _ids(files), files, strict=True)
+        ),
+        moves=(
+            FileMove(lyrics, elsewhere / lyrics.name),
+            FileMove(music / "gone.lrc", elsewhere / "gone.lrc"),  # disappeared since the preview
+        ),
+        prune_folders=True,
+    )
+
+    with pytest.raises(EditFailed):
+        await apply(edit)
+
+    assert all(p.exists() for p in [*files, lyrics])
+    assert not elsewhere.exists()
     assert await list_history() == []
 
 

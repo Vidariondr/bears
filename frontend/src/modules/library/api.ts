@@ -82,8 +82,8 @@ export function albumCoverUrl(id: number, version = 0): string {
   return `/api/library/albums/${id}/cover${version ? `?v=${version}` : ''}`
 }
 
-/** A finished Library edit: `edit_id` is its history entry, which `undoEdit` undoes. */
-export type EditDone = { edit_id: number }
+/** A finished Library edit: `entry_id` is its history entry, which `undoEdit` undoes. */
+export type EditDone = { entry_id: number }
 
 /** Album covers from iTunes, Deezer and the Cover Art Archive. */
 export function searchCovers(query: string): Promise<CoverSearchAnswer> {
@@ -103,9 +103,10 @@ export function uploadAlbumCover(id: number, file: File): Promise<EditDone> {
   return apiPutForm<EditDone>(`/library/albums/${id}/cover/upload`, form)
 }
 
-/** Undo an edit; a 409 whose detail says why it can't be (e.g. changed outside Bears since). */
-export function undoEdit(editId: number): Promise<EditDone> {
-  return apiPost<EditDone>(`/library/edits/${editId}/undo`, {})
+
+/** Streams the track's file for the preview player. */
+export function trackAudioUrl(id: number): string {
+  return `/api/library/tracks/${id}/audio`
 }
 
 export function getScan(): Promise<ScanState> {
@@ -114,4 +115,44 @@ export function getScan(): Promise<ScanState> {
 
 export function startScan(full: boolean): Promise<{ job_id: string; started: boolean }> {
   return apiPost('/library/scan', { full })
+}
+
+/** One file moving in a Gather; paths are relative to the music folder. */
+export type GatherMove = { from: string; to: string; clash: boolean }
+
+export type LeftBehind = {
+  folder: string
+  /** Names of what stays in the folder; a sub-folder ends in "/". */
+  files: string[]
+}
+
+export type GatherPreview = {
+  /** The folder the album ends up in (the parent of its disc folders); null when blocked early. */
+  into: string | null
+  folder_count: number
+  tracks: (GatherMove & { track_id: number; title: string | null })[]
+  /** Sidecars (`Title.lrc`) and a Folder cover moving along. */
+  files: GatherMove[]
+  left_behind: LeftBehind[]
+  /** Why Gather is disabled, in plain words; empty when it can run. */
+  blocked: string[]
+}
+
+export type GatherResult = {
+  entry_id: number
+  moved: number
+  removed_folders: string[]
+  left_behind: LeftBehind[]
+}
+
+export function previewGather(albumId: number): Promise<GatherPreview> {
+  return apiGet<GatherPreview>(`/library/albums/${albumId}/gather`)
+}
+
+export function runGather(albumId: number): Promise<GatherResult> {
+  return apiPost<GatherResult>(`/library/albums/${albumId}/gather`)
+}
+
+export function undoEdit(entryId: number): Promise<{ entry_id: number }> {
+  return apiPost(`/library/edits/${entryId}/undo`, {})
 }

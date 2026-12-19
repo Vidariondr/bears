@@ -128,8 +128,8 @@ async def _change_to_link(client, album_id: int, url: str = NEW_URL) -> httpx.Re
     )
 
 
-async def _undo(client, edit_id: int) -> httpx.Response:
-    return await client.post(f"/api/library/edits/{edit_id}/undo", json={})
+async def _undo(client, entry_id: int) -> httpx.Response:
+    return await client.post(f"/api/library/edits/{entry_id}/undo", json={})
 
 
 async def _album_cover(client, album_id: int) -> bytes | None:
@@ -152,7 +152,7 @@ async def test_embedded_mode_embeds_the_link_in_every_track_and_undo_restores_ea
     assert (_front(with_old), _front(without)) == (NEW, NEW)
     assert await _album_cover(client, album_id) == NEW
 
-    undone = await _undo(client, response.json()["edit_id"])
+    undone = await _undo(client, response.json()["entry_id"])
 
     assert undone.status_code == 200, undone.text
     assert (_front(with_old), _front(without)) == (OLD, None)
@@ -197,7 +197,7 @@ async def test_file_mode_replaces_the_folder_cover_and_clears_embedded_then_undo
     assert (_front(first), _front(second)) == (None, None)
     assert await _album_cover(client, album_id) == UPLOADED
 
-    undone = await _undo(client, response.json()["edit_id"])
+    undone = await _undo(client, response.json()["entry_id"])
 
     assert undone.status_code == 200, undone.text
     assert _folder_covers(folder) == {"folder.png": OLD}
@@ -216,7 +216,7 @@ async def test_file_mode_covers_each_folder_of_a_scattered_album_and_undo_leaves
     assert _folder_covers(music / "Pixies/Doolittle") == {"cover.jpg": NEW}
     assert _folder_covers(music / "Elsewhere") == {"cover.jpg": NEW}
 
-    assert (await _undo(client, response.json()["edit_id"])).status_code == 200
+    assert (await _undo(client, response.json()["entry_id"])).status_code == 200
     assert _folder_covers(music / "Pixies/Doolittle") == {}
     assert _folder_covers(music / "Elsewhere") == {}
     assert await _album_cover(client, album_id) is None
@@ -264,10 +264,10 @@ async def test_a_gone_album_is_a_404(client, album):
 
 async def test_undo_twice_is_refused_with_the_reason(client, album):
     album_id, _ = await album("Pixies/Doolittle/01.mp3")
-    edit_id = (await _change_to_link(client, album_id)).json()["edit_id"]
-    await _undo(client, edit_id)
+    entry_id = (await _change_to_link(client, album_id)).json()["entry_id"]
+    await _undo(client, entry_id)
 
-    again = await _undo(client, edit_id)
+    again = await _undo(client, entry_id)
 
     assert again.status_code == 409
     assert "already been undone" in again.json()["detail"]

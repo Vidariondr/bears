@@ -1,27 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
-import { pendingAudioUrl, type PendingImport } from './api'
-import { BUTTON_SECONDARY } from './tagFields'
-import { isPreviewable } from './formats'
-
-const VOLUME_KEY = 'bears.importer.volume'
-
-function loadVolume(): number {
-  try {
-    const stored = localStorage.getItem(VOLUME_KEY)
-    const v = Number(stored)
-    return stored !== null && v >= 0 && v <= 1 ? v : 1
-  } catch {
-    return 1
-  }
-}
-
-function saveVolume(v: number) {
-  try {
-    localStorage.setItem(VOLUME_KEY, String(v))
-  } catch {
-    // Private mode or blocked storage: volume just won't be remembered.
-  }
-}
+import { BUTTON_SECONDARY } from './controls'
+import { loadVolume, saveVolume } from './volume'
 
 function formatTime(seconds: number): string {
   if (!Number.isFinite(seconds) || seconds < 0) return '0:00'
@@ -30,14 +9,21 @@ function formatTime(seconds: number): string {
   return `${m}:${s.toString().padStart(2, '0')}`
 }
 
-type Props = { track: PendingImport }
+type Props = {
+  /** The streaming URL (Range-capable, so seeking works). */
+  src: string
+  /** False for a format browsers can't decode (see `isPreviewable`). */
+  previewable: boolean
+  /** Start playing on mount (the Library's play buttons). */
+  autoPlay?: boolean
+}
 
 /**
- * Play/pause, seek and volume for an Incoming track. DetailPanel is keyed by track id, so switching
- * Incoming track remounts this, and the unmount cleanup pauses the old element (a detached <audio>
- * would otherwise keep playing). Volume is remembered across tracks.
+ * The app's one audio player: play/pause, seek and volume for one track. Callers key it by
+ * track, so a different track remounts it, and the unmount cleanup pauses the old element (a
+ * detached <audio> would otherwise keep playing). Volume is remembered app-wide.
  */
-export function AudioPlayer({ track }: Props) {
+export function AudioPlayer({ src, previewable, autoPlay = false }: Props) {
   const audioRef = useRef<HTMLAudioElement>(null)
   const [playing, setPlaying] = useState(false)
   const [currentTime, setCurrentTime] = useState(0)
@@ -51,33 +37,36 @@ export function AudioPlayer({ track }: Props) {
 
   useEffect(() => {
     const audio = audioRef.current
+    if (autoPlay && audio) play(audio)
     return () => {
       audio?.pause()
     }
+    // Only on mount: a new track is a new mount.
   }, [])
 
-  if (!isPreviewable(track.source_path) || failed) {
+  if (!previewable || failed) {
     return <p className="text-sm text-muted">Preview not available for this format.</p>
+  }
+
+  function play(audio: HTMLAudioElement) {
+    audio.play().catch((err: unknown) => {
+      // AbortError just means a pause interrupted play(); only a decode failure is fatal.
+      if (err instanceof DOMException && err.name === 'NotSupportedError') setFailed(true)
+    })
   }
 
   const toggle = () => {
     const audio = audioRef.current
     if (!audio) return
-    if (audio.paused) {
-      audio.play().catch((err: unknown) => {
-        // AbortError just means a pause interrupted play(); only a decode failure is fatal.
-        if (err instanceof DOMException && err.name === 'NotSupportedError') setFailed(true)
-      })
-    } else {
-      audio.pause()
-    }
+    if (audio.paused) play(audio)
+    else audio.pause()
   }
 
   return (
     <div className="flex min-w-0 items-center gap-2">
       <audio
         ref={audioRef}
-        src={pendingAudioUrl(track.id)}
+        src={src}
         preload="metadata"
         onPlay={() => setPlaying(true)}
         onPause={() => setPlaying(false)}
@@ -87,10 +76,10 @@ export function AudioPlayer({ track }: Props) {
         onDurationChange={(e) => setDuration(e.currentTarget.duration)}
         onError={() => setFailed(true)}
       />
-      <button type="button" className={`${BUTTON_SECONDARY} w-14`} onClick={toggle}>
+      <button type="button" className={`${BUTTON_SECONDARY} w-14 shrink-0`} onClick={toggle}>
         {playing ? 'Pause' : 'Play'}
       </button>
-      <span className="w-10 text-right text-xs tabular-nums text-muted">{formatTime(currentTime)}</span>
+      <span className="w-10 shrink-0 text-right text-xs tabular-nums text-muted">{formatTime(currentTime)}</span>
       <input
         type="range"
         aria-label="Seek"
@@ -108,12 +97,12 @@ export function AudioPlayer({ track }: Props) {
           setCurrentTime(t)
         }}
       />
-      <span className="w-10 text-xs tabular-nums text-muted">{formatTime(duration)}</span>
+      <span className="w-10 shrink-0 text-xs tabular-nums text-muted">{formatTime(duration)}</span>
       <input
         type="range"
         aria-label="Volume"
         title="Volume"
-        className="w-20 accent-accent"
+        className="w-20 min-w-0 shrink accent-accent"
         min={0}
         max={1}
         step={0.05}

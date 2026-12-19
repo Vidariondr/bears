@@ -75,6 +75,10 @@ class LibraryEdit(Base):
     # JSON array of Folder cover changes: {"folder", "before": [[set-aside path, file name], ...],
     # "after": file name or null}.
     folder_covers: Mapped[str] = mapped_column(Text, default="[]")
+    # JSON array of the non-track files the edit moved (`FileMove`): [[src, dst], ...].
+    file_moves: Mapped[str] = mapped_column(Text, default="[]", server_default="[]")
+    # Whether the edit deleted folders its moves left empty (its Undo does the same).
+    prune_folders: Mapped[bool] = mapped_column(Boolean, default=False, server_default="0")
 
 
 class LibraryEditFile(Base):

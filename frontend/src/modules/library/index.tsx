@@ -1,15 +1,18 @@
 import { Fragment, useCallback, useEffect, useRef, useState } from 'react'
 import { BUTTON_SECONDARY, INPUT } from '../../shared/controls'
 import { CoverArt } from '../../shared/CoverArt'
+import { FloatingPlayer, type PreviewTrack } from '../../shared/FloatingPlayer'
 import { AlbumTracks } from './AlbumTracks'
 import {
   albumCoverUrl,
+  trackAudioUrl,
   getScan,
   listAlbums,
   startScan,
   type AlbumFilter,
   type AlbumPage,
   type AlbumQuery,
+  type LibraryTrack,
   type ScanState,
 } from './api'
 import { ArtistNames } from './ArtistNames'
@@ -33,6 +36,8 @@ export default function LibraryPage() {
   const [error, setError] = useState<string | null>(null)
   const [scan, setScan] = useState<ScanState | null>(null)
   const [starting, setStarting] = useState(false)
+  // The track in the floating preview player; it stays while albums open and close.
+  const [preview, setPreview] = useState<LibraryTrack | null>(null)
   // Bumped to load the first page again (a scan read more files, or finished).
   const [reload, setReload] = useState(0)
   const request = useRef(0)
@@ -124,7 +129,7 @@ export default function LibraryPage() {
   const narrowed = query.q !== '' || query.artist !== null || query.filters.length > 0
 
   return (
-    <section className="space-y-4">
+    <section className={`space-y-4 ${preview ? 'pb-36 md:pb-28' : ''}`}>
       <div className="flex flex-wrap items-start justify-between gap-2">
         <h1 className="text-2xl font-bold text-fg">Library</h1>
         <ScanControl scan={scan} starting={starting} onRescan={rescan} />
@@ -268,6 +273,8 @@ export default function LibraryPage() {
                           <AlbumTracks
                             albumId={album.id}
                             onArtist={filterByArtist}
+                            playingId={preview?.id ?? null}
+                            onPlay={setPreview}
                             onCoverChanged={() =>
                               setCoverVersions((v) => ({ ...v, [album.id]: (v[album.id] ?? 0) + 1 }))
                             }
@@ -292,8 +299,19 @@ export default function LibraryPage() {
           </div>
         </>
       )}
+      {preview && <FloatingPlayer track={previewTrack(preview)} onClose={() => setPreview(null)} />}
     </section>
   )
+}
+
+function previewTrack(track: LibraryTrack): PreviewTrack {
+  return {
+    key: String(track.id),
+    src: trackAudioUrl(track.id),
+    fileName: `.${track.format}`,
+    title: track.title,
+    artist: track.artist,
+  }
 }
 
 function ScatteredBadge() {

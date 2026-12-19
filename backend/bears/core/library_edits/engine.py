@@ -108,11 +108,24 @@ class FileChange:
 
 
 @dataclass(frozen=True)
+class FileMove:
+    """A file that isn't a Library track (a sidecar like `Title.lrc`, a Folder cover) moving
+    with the edit. Never overwrites: a `dst` that exists is a clash."""
+
+    src: Path
+    dst: Path
+
+
+@dataclass(frozen=True)
 class Edit:
     label: str  # "Edit track", "Edit album", "Gather", ...: the edit history's label
     files: tuple[FileChange, ...] = ()
     folder_covers: tuple[FolderCoverChange, ...] = ()
     undo_of: int | None = None
+    moves: tuple[FileMove, ...] = ()
+    # Delete the folders the edit's moves leave completely empty (and parents that become empty,
+    # up to the music folder). Undo moves the files back, which recreates them.
+    prune_folders: bool = False
 
 
 # --- What preview and apply say -------------------------------------------------------------
@@ -131,6 +144,13 @@ class FilePreview:
 
 
 @dataclass(frozen=True)
+class MovePreview:
+    src: Path
+    dst: Path
+    clash: bool
+
+
+@dataclass(frozen=True)
 class EditPreview:
     label: str
     files: list[FilePreview]
@@ -138,6 +158,7 @@ class EditPreview:
     messages: list[str]  # plain words: what the edit does to Navidrome's favorites and stars
     blocked: list[str]  # plain words: why `apply` would refuse it
     confirm: str | None  # hand back to `apply` when the verdict isn't "unchanged"
+    moves: list[MovePreview] = field(default_factory=list)  # the edit's `FileMove`s
 
 
 @dataclass(frozen=True)
@@ -151,6 +172,7 @@ class FileOutcome:
 class EditResult:
     entry_id: int
     files: list[FileOutcome]
+    removed_folders: list[Path] = field(default_factory=list)  # left empty, so deleted
 
 
 class EditRefused(Exception):
@@ -319,15 +341,19 @@ async def _plan(session: AsyncSession, edit: Edit) -> _Plan:
 
     # Two files of the edit headed for the same place clash too.
     targets: dict[Path, int] = {}
-    for plan in plans:
-        targets[plan.new_path] = targets.get(plan.new_path, 0) + 1
+    for dst in [plan.new_path for plan in plans] + [m.dst for m in edit.moves]:
+        targets[dst] = targets.get(dst, 0) + 1
     for plan in plans:
         if targets[plan.new_path] > 1:
             plan.preview = replace(plan.preview, clash=True)
+    move_previews = [
+        MovePreview(m.src, m.dst, m.dst.exists() or targets[m.dst] > 1) for m in edit.moves
+    ]
 
     if layout_failed:
         blocked.append(LAYOUT_UNUSABLE)
-    if clashes := sum(plan.preview.clash for plan in plans):
+    clashes = sum(p.preview.clash for p in plans) + sum(m.clash for m in move_previews)
+    if clashes:
         blocked.append(_clash_message(clashes))
     track_ids = [plan.row.id for plan in plans]
     if track_ids and await session.scalar(
@@ -357,7 +383,11 @@ async def _plan(session: AsyncSession, edit: Edit) -> _Plan:
                 ]
             ).encode()
         ).hexdigest()[:16]
-    return _Plan(edit, plans, EditPreview(edit.label, files, verdict, messages, blocked, confirm))
+    return _Plan(
+        edit,
+        plans,
+        EditPreview(edit.label, files, verdict, messages, blocked, confirm, move_previews),
+    )
 
 
 async def _messages(session: AsyncSession, plans: list[_FilePlan]) -> list[str]:
@@ -507,7 +537,36 @@ def _put_back_folder_covers(undo: list[Callable[[], None]]) -> None:
             logger.exception("couldn't put a Folder cover back after a failed edit")
 
 
-def _put_back(written: list[_Written]) -> None:
+def _move_new(src: Path, dst: Path) -> None:
+    """Move without ever overwriting: the preview checked, but the disk may have changed."""
+    if dst.exists():
+        raise FileExistsError(f"{dst} appeared since the preview")
+    atomic_move(src, dst)
+
+
+def _prune(folders: set[Path]) -> list[Path]:
+    """Delete each of these folders that is completely empty, then each parent that becomes
+    empty, never the music folder itself or anything outside it. Returns the deleted ones."""
+    root = settings.library_dir.resolve()
+    removed: list[Path] = []
+    for start in sorted(folders, key=lambda p: len(p.parts), reverse=True):
+        folder = start
+        while folder != root and folder.is_relative_to(root) and folder.is_dir():
+            try:
+                folder.rmdir()
+            except OSError:
+                break  # not empty
+            removed.append(folder)
+            folder = folder.parent
+    return removed
+
+
+def _put_back(written: list[_Written], undo_moves: list[Callable[[], None]]) -> None:
+    for step in reversed(undo_moves):
+        try:
+            step()
+        except Exception:
+            logger.exception("couldn't put a moved file back after a failed edit")
     for w in reversed(written):
         for step in reversed(w.undo):
             try:
@@ -537,9 +596,12 @@ async def _apply(plan: _Plan) -> EditResult:
             folder_holder.append(set_aside.new_folder())
         return folder_holder[0]
 
+    edit = plan.edit
     touched = [p for f in plan.files for p in (f.path, f.here, f.new_path)]
+    touched += [p for m in edit.moves for p in (m.src, m.dst)]
     written: list[_Written] = []
-    pending: list[_Written] = []
+    moved: list[_Written] = []  # moved now, not a Pending move
+    undo_moves: list[Callable[[], None]] = []
     covers_undo: list[Callable[[], None]] = []
     failing = "a file"
     with files_in_use(touched):
@@ -551,28 +613,43 @@ async def _apply(plan: _Plan) -> EditResult:
                 written.append(w)
                 await asyncio.to_thread(_write_file, w, folder)
             covers = []
-            for change in plan.edit.folder_covers:
+            for change in edit.folder_covers:
                 failing = f"the cover in “{change.folder.name}”"
                 covers.append(
                     await asyncio.to_thread(_write_folder_cover, change, folder, covers_undo)
                 )
+            # Moves that needn't wait for Navidrome happen now, all or none like the writes.
+            for w in written:
+                here, new_path = w.plan.here, w.plan.new_path
+                if new_path == here or w.plan.preview.move_waits:
+                    continue
+                failing = f"“{here.name}”"
+                await asyncio.to_thread(_move_new, here, new_path)
+                w.undo.append(lambda here=here, new_path=new_path: atomic_move(new_path, here))
+                moved.append(w)
+            for move in edit.moves:
+                failing = f"“{move.src.name}”"
+                await asyncio.to_thread(_move_new, move.src, move.dst)
+                undo_moves.append(lambda m=move: atomic_move(m.dst, m.src))
         except Exception as exc:
-            logger.exception("Library edit %r failed; putting the files back", plan.edit.label)
+            logger.exception("Library edit %r failed; putting the files back", edit.label)
+            await asyncio.to_thread(_put_back, written, undo_moves)
             await asyncio.to_thread(_put_back_folder_covers, covers_undo)
-            await asyncio.to_thread(_put_back, written)
+            if edit.prune_folders:  # the folders the moves had made
+                made = {w.plan.new_path.parent for w in moved} | {m.dst.parent for m in edit.moves}
+                await asyncio.to_thread(_prune, made)
             for w in written:
                 await register_file(w.plan.path, moved_from=w.plan.here)
             raise EditFailed(f"Couldn't change {failing}, so no file was changed.") from exc
 
         for w in written:
-            await register_file(w.plan.here, moved_from=w.plan.path)
-            if w.plan.new_path == w.plan.here:
-                continue
-            if w.plan.preview.move_waits:
-                pending.append(w)
-            else:
-                await asyncio.to_thread(atomic_move, w.plan.here, w.plan.new_path)
-                await register_file(w.plan.new_path, moved_from=w.plan.here)
+            now = w.plan.new_path if w in moved else w.plan.here
+            await register_file(now, moved_from=w.plan.path)
+        removed: list[Path] = []
+        if edit.prune_folders:
+            left = {w.plan.path.parent for w in moved} | {m.src.parent for m in edit.moves}
+            removed = await asyncio.to_thread(_prune, left)
+        pending = [w for w in written if w.plan.new_path != w.plan.here and w not in moved]
         # Pending moves stay off the scan's hands after this edit lets go of its files.
         mark_in_use(p for w in pending for p in (w.plan.here, w.plan.new_path))
 
@@ -594,11 +671,15 @@ async def _apply(plan: _Plan) -> EditResult:
             )
             for w in written
         ],
+        removed,
     )
 
 
 async def _record(
-    plan: _Plan, written: list[_Written], pending: list[_Written], covers: list[dict]
+    plan: _Plan,
+    written: list[_Written],
+    pending: list[_Written],
+    covers: list[dict],
 ) -> int:
     async with async_session() as session:
         entry = LibraryEdit(
@@ -607,6 +688,8 @@ async def _record(
             undone=False,
             undo_of=plan.edit.undo_of,
             folder_covers=json.dumps(covers),
+            file_moves=json.dumps([[str(m.src), str(m.dst)] for m in plan.edit.moves]),
+            prune_folders=plan.edit.prune_folders,
         )
         session.add(entry)
         await session.flush()
@@ -707,7 +790,19 @@ async def _undo_edit(entry_id: int) -> Edit:
         if any(not p.is_file() for p, _ in restore):
             raise EditRefused(AUDIO_PURGED.replace("audio", "cover"))
         covers.append(FolderCoverChange(Path(record["folder"]), None, restore))
-    return Edit(f"Undo: {entry.label}", tuple(changes), tuple(covers), undo_of=entry.id)
+    back = []
+    for src, dst in reversed(json.loads(entry.file_moves)):
+        if not Path(dst).exists():
+            raise EditRefused(CHANGED_OUTSIDE.format(name=Path(dst).name))
+        back.append(FileMove(Path(dst), Path(src)))
+    return Edit(
+        f"Undo: {entry.label}",
+        tuple(changes),
+        tuple(covers),
+        undo_of=entry.id,
+        moves=tuple(back),
+        prune_folders=entry.prune_folders,
+    )
 
 
 async def preview_undo(entry_id: int) -> EditPreview:
