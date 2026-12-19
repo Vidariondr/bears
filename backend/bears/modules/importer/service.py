@@ -27,6 +27,7 @@ from bears.core.covers import (
 )
 from bears.core.files import atomic_move
 from bears.core.jobs import JobQueue
+from bears.core.library import register_file
 from bears.core.library_layout import UnusableLayoutError, render_library_path
 from bears.core.navidrome_client import NavidromeClient
 from bears.core.replaygain import LoudnessMeasurementError, measure_track_gain, write_track_gain
@@ -40,7 +41,11 @@ from bears.core.tags import (
 )
 from bears.modules.importer import chosen_cover
 from bears.modules.importer.candidate_sources import get_candidate_sources
-from bears.modules.importer.existing_album import annotate_existing_album, layout_tags
+from bears.modules.importer.existing_album import (
+    annotate_existing_album,
+    existing_album,
+    layout_tags,
+)
 from bears.modules.importer.matcher import dedupe_merge, read_existing_tags
 from bears.modules.importer.models import PendingImport
 from bears.modules.importer.rejected_area import RETENTION, mark_rejected_now, rejected_location
@@ -85,7 +90,7 @@ async def _layout_template(session: AsyncSession) -> str:
     return await get_setting(session, "library.layout_template")
 
 
-def _to_out(pending: PendingImport, layout_template: str) -> PendingImportOut:
+async def _to_out(session: AsyncSession, pending: PendingImport) -> PendingImportOut:
     candidates = [TrackCandidate(**c) for c in json.loads(pending.candidates_json)]
     # Existing album details and existing_tags only matter while a row awaits review; skip the
     # blocking library-folder and file reads for every other row, whose source_path may not even
@@ -95,7 +100,7 @@ def _to_out(pending: PendingImport, layout_template: str) -> PendingImportOut:
     has_embedded_pictures = False
     if pending.status == IncomingStatus.NEEDS_REVIEW:
         source_path = Path(pending.source_path)
-        annotate_existing_album(candidates, settings.library_dir, layout_template, source_path)
+        await annotate_existing_album(session, candidates)
         existing_tags = read_existing_tags(source_path).as_dict()
         embedded = find_front_cover(source_path)
         has_embedded_pictures = has_pictures(source_path)
@@ -137,9 +142,9 @@ def _is_jpeg_or_png(image: CoverImage) -> bool:
 async def folder_cover(
     session: AsyncSession, pending_id: str, body: LibraryTargetRequest
 ) -> Path | None:
-    """The Folder cover of the album folder Accept would put the Incoming track in (the selected
-    Candidate plus any manual-edit tags), or None when that folder doesn't exist yet or has none.
-    Raises LookupError for an unknown track, UnknownCandidateError for an unknown Candidate."""
+    """The Folder cover of the album the Incoming track would join (the selected Candidate plus
+    any manual-edit tags, `_album_folder_cover`), or None when there is none. Raises LookupError
+    for an unknown track, UnknownCandidateError for an unknown Candidate."""
     pending = await session.get(PendingImport, pending_id)
     if pending is None:
         raise LookupError("Incoming track not found")
@@ -148,7 +153,15 @@ async def folder_cover(
     except UnusableLayoutError:
         # A layout template that can't render has no album folder; Accept reports it.
         return None
-    return find_folder_cover(target.path.parent)
+    return await _album_folder_cover(session, target)
+
+
+async def _album_folder_cover(session: AsyncSession, target: "_LibraryTarget") -> Path | None:
+    """The Folder cover of the Existing album these tags join (its folder in the Library, the
+    first one of a Scattered album), else of the folder Accept would put the track in; None when
+    that folder doesn't exist yet or has none. Matches the Candidate's `folder_cover`."""
+    album = await existing_album(session, target.tags)
+    return find_folder_cover(album.folder if album is not None else target.path.parent)
 
 
 class ChooseCoverError(Exception):
@@ -174,7 +187,7 @@ async def choose_cover(
     pending.chosen_cover_source = source
     pending.chosen_cover_url = url
     await session.commit()
-    return _to_out(pending, await _layout_template(session))
+    return await _to_out(session, pending)
 
 
 async def choose_uploaded_cover(
@@ -191,7 +204,7 @@ async def choose_uploaded_cover(
     pending.chosen_cover_source = "upload"
     pending.chosen_cover_url = None
     await session.commit()
-    return _to_out(pending, await _layout_template(session))
+    return await _to_out(session, pending)
 
 
 async def clear_chosen_cover(session: AsyncSession, pending_id: str) -> PendingImportOut | None:
@@ -203,7 +216,7 @@ async def clear_chosen_cover(session: AsyncSession, pending_id: str) -> PendingI
     pending.chosen_cover_source = None
     pending.chosen_cover_url = None
     await session.commit()
-    return _to_out(pending, await _layout_template(session))
+    return await _to_out(session, pending)
 
 
 async def _reviewable(session: AsyncSession, pending_id: str) -> PendingImport | None:
@@ -275,8 +288,7 @@ async def list_pending(session: AsyncSession, status: str | None = None) -> list
     if status is not None:
         query = query.where(PendingImport.status == status)
     result = await session.execute(query)
-    layout_template = await _layout_template(session)
-    return [_to_out(row, layout_template) for row in result.scalars()]
+    return [await _to_out(session, row) for row in result.scalars().all()]
 
 
 async def list_recently_handled(session: AsyncSession) -> list[PendingImportOut]:
@@ -298,13 +310,12 @@ async def list_recently_handled(session: AsyncSession) -> list[PendingImportOut]
         .order_by(handled_at.desc())
     )
     result = await session.execute(query)
-    layout_template = await _layout_template(session)
-    return [_to_out(row, layout_template) for row in result.scalars()]
+    return [await _to_out(session, row) for row in result.scalars().all()]
 
 
 async def get_pending(session: AsyncSession, pending_id: str) -> PendingImportOut | None:
     pending = await session.get(PendingImport, pending_id)
-    return _to_out(pending, await _layout_template(session)) if pending is not None else None
+    return await _to_out(session, pending) if pending is not None else None
 
 
 async def reject_pending(session: AsyncSession, pending_id: str) -> PendingImportOut | None:
@@ -325,7 +336,7 @@ async def reject_pending(session: AsyncSession, pending_id: str) -> PendingImpor
     pending.status = IncomingStatus.REJECTED
     pending.handled_at = datetime.now(UTC)
     await session.commit()
-    return _to_out(pending, await _layout_template(session))
+    return await _to_out(session, pending)
 
 
 class UndoRejectError(Exception):
@@ -362,7 +373,7 @@ async def undo_reject(session: AsyncSession, pending_id: str) -> PendingImportOu
     pending.rejected_path = None
     pending.handled_at = None
     await session.commit()
-    return _to_out(pending, await _layout_template(session))
+    return await _to_out(session, pending)
 
 
 async def retry_pending(
@@ -383,7 +394,7 @@ async def retry_pending(
     await job_queue.enqueue(
         "importer.match", {"pending_import_id": pending.id, "source_path": pending.source_path}
     )
-    return _to_out(pending, await _layout_template(session))
+    return await _to_out(session, pending)
 
 
 async def search_candidates(
@@ -405,7 +416,7 @@ async def search_candidates(
     merged = dedupe_merge(existing, new_candidates)
     pending.candidates_json = json.dumps([c.model_dump() for c in merged])
     await session.commit()
-    return _to_out(pending, await _layout_template(session))
+    return await _to_out(session, pending)
 
 
 @dataclass(frozen=True)
@@ -543,7 +554,7 @@ async def check_library_target(
     if pending is None:
         return None
     target, collision = await _resolve_library_target(session, pending, body)
-    folder = find_folder_cover(target.path.parent)
+    folder = await _album_folder_cover(session, target)
     return LibraryTargetOut(
         target_path=str(target.path),
         exists=collision is not None,
@@ -587,15 +598,26 @@ async def accept_pending(
     pending.chosen_cover_url = None
     await session.commit()
     chosen_cover.remove(pending.id)
+    await _register_in_library(target.path)
 
     try:
         await NavidromeClient().start_scan()
     except Exception as exc:
         logger.warning("Navidrome rescan trigger failed (non-fatal): %s", exc)
 
-    out = _to_out(pending, await _layout_template(session))
+    out = await _to_out(session, pending)
     out.warning = " ".join(w for w in (replaygain_warning, cover_warning) if w) or None
     return out
+
+
+async def _register_in_library(path: Path) -> None:
+    """Put the accepted track (after its cover step, which may have changed the file) in the
+    Library tables now rather than at the next scan; a Replace updates the existing row, keeping
+    its id. A failure is only logged: the next Library scan catches it up."""
+    try:
+        await register_file(path)
+    except Exception:
+        logger.warning("accepted track %s not registered in the Library", path, exc_info=True)
 
 
 async def _apply_replaygain(session: AsyncSession, path: Path) -> str | None:

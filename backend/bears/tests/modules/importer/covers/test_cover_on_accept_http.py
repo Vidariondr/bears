@@ -11,6 +11,9 @@ import json
 import pytest
 
 from bears.core.covers import CoverImage, read_front_cover, write_front_cover
+from bears.core.library import register_file
+from bears.core.library import scan as library_scan
+from bears.core.tags import TrackTags, write_tags
 from bears.tests.core.picture_helpers import add_back_cover, back_covers
 from bears.tests.modules.importer.covers.scene import (
     ALBUM,
@@ -250,12 +253,16 @@ async def test_embedded_mode_never_touches_a_folder_cover(client, incoming, libr
 
 
 async def test_a_candidates_album_folder_cover_is_listed_and_served(
-    client, incoming, library_dir, covers
+    client, incoming, library_dir, covers, maker, monkeypatch, audio_file
 ):
-    album = library_dir.joinpath(*ALBUM)
-    album.mkdir(parents=True)
+    # The Library's Doolittle sits in a folder the layout template wouldn't give; its cover
+    # is still the one the Candidate's Existing album shows.
+    monkeypatch.setattr(library_scan, "async_session", maker)
+    album = library_dir / "Pixies" / "Doolittle (1989)"
+    debaser = audio_file("mp3", album / "01 - Debaser.mp3")
+    write_tags(debaser, TrackTags(title="Debaser", artist="Pixies", album="Doolittle"))
+    await register_file(debaser)
     (album / "Front.jpg").write_bytes(FOLDER)
-    (album / "01 - Debaser.mp3").write_bytes(b"audio")
     await incoming()
 
     listed = (await client.get("/api/importer/pending")).json()

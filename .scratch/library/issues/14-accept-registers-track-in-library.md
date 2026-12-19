@@ -7,7 +7,7 @@ tables at once (and a replaced library file is updated), instead of waiting for 
 
 **Category:** enhancement
 
-**Status:** ready-for-agent
+**Status:** resolved (implemented 2026-12-19)
 
 See spec: `.scratch/library/spec.md`. Decision: ticket 10 point 6.
 
@@ -28,9 +28,9 @@ commits the row, then triggers a Navidrome scan. Nothing tells the Library.
 - Module boundary: the importer imports only `bears.core.library`.
 
 **Acceptance criteria:**
-- [ ] HTTP-seam test: Accept an Incoming track → the Library tables contain it immediately, in the
+- [x] HTTP-seam test: Accept an Incoming track → the Library tables contain it immediately, in the
       right album; a following scan reports 0 added, 0 changed
-- [ ] Replace keeps the track id
-- [ ] The full pre-commit hook passes
+- [x] Replace keeps the track id
+- [x] The full pre-commit hook passes
 
 **Out of scope:** Library Candidates (29); Accept updating Download requests (31).

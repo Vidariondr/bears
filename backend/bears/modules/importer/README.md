@@ -12,9 +12,9 @@ that:
    and an artist tag, a hit that disagrees with them ranks below the tags-only candidate.
 4. Falls back to a low-confidence "tags-only" candidate if every external lookup fails or
    returns nothing, so there's always something to review.
-5. When a row is served, each candidate is checked against the library for an Existing album
-   (`existing_album.py`): the album folder is the directory part of the path the layout
-   template would render, so it follows a customised template.
+5. When a row is served, each candidate is checked against the Library tables for an Existing
+   album (`existing_album.py`): a Library album with the album key the Candidate would get
+   (`bears.core.library.album_key`), whatever folder it is in.
 
 Every outside lookup goes through a Candidate source (`candidate_sources.py`): one interface
 (`search(query, limit)` / `identify(path)`) that never raises, so a failing or unconfigured
