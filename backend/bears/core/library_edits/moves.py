@@ -18,12 +18,13 @@ from pathlib import Path
 import httpx
 from sqlalchemy import select
 
+from bears.config import settings
 from bears.core.db import async_session
 from bears.core.files import atomic_move
 from bears.core.library import mark_in_use, register_file, unmark_in_use
-from bears.core.library.models import LibraryEditFile
+from bears.core.library.models import LibraryEdit, LibraryEditFile
 from bears.core.navidrome_client import NavidromeClient, NavidromeError, navidrome_configured
-from bears.core.tags import TrackTags, UnsupportedTagFormatError, read_tags
+from bears.core.tags import AUDIO_EXTENSIONS, TrackTags, UnsupportedTagFormatError, read_tags
 
 logger = logging.getLogger(__name__)
 
@@ -43,6 +44,62 @@ _waiting = False
 def tags_from_json(text: str) -> TrackTags:
     values = json.loads(text)
     return TrackTags(**{k: tuple(v) if isinstance(v, list) else v for k, v in values.items()})
+
+
+# --- Companions: the files that go where a track goes -------------------------------------------
+
+SIDECAR = "sidecar"  # `Title.lrc` beside `Title.flac`: always goes with its track
+COVER = "cover"  # a Folder cover: goes only once no audio is left in its folder
+
+
+def sidecars(track: Path) -> list[Path]:
+    """Files next to the track with its file name and another extension, audio aside."""
+    if not track.parent.is_dir():
+        return []
+    return sorted(
+        p
+        for p in track.parent.iterdir()
+        if p != track
+        and p.stem == track.stem
+        and p.suffix.lower() not in AUDIO_EXTENSIONS
+        and p.is_file()
+    )
+
+
+def audio_files(folder: Path) -> list[Path]:
+    if not folder.is_dir():
+        return []
+    return [p for p in folder.iterdir() if p.suffix.lower() in AUDIO_EXTENSIONS and p.is_file()]
+
+
+def carry(companions: list[tuple[Path, Path, str]]) -> list[tuple[Path, Path]]:
+    """Move each companion that can go now: one whose file is gone, whose target is taken, or (a
+    Folder cover) whose folder still holds audio stays where it is. Returns the moves made; a
+    failed move raises, after the ones before it."""
+    moved = []
+    for src, dst, kind in companions:
+        if not src.is_file() or dst.exists() or (kind == COVER and audio_files(src.parent)):
+            continue
+        atomic_move(src, dst)
+        moved.append((src, dst))
+    return moved
+
+
+def prune(folders: set[Path]) -> list[Path]:
+    """Delete each of these folders that is completely empty, then each parent that becomes
+    empty, never the music folder itself or anything outside it. Returns the deleted ones."""
+    root = settings.library_dir.resolve()
+    removed: list[Path] = []
+    for start in sorted(folders, key=lambda p: len(p.parts), reverse=True):
+        folder = start
+        while folder != root and folder.is_relative_to(root) and folder.is_dir():
+            try:
+                folder.rmdir()
+            except OSError:
+                break  # not empty
+            removed.append(folder)
+            folder = folder.parent
+    return removed
 
 
 def waiting_for_navidrome() -> bool:
@@ -160,5 +217,22 @@ async def _move(ids: list[int]) -> None:
                 else:
                     await register_file(dst, moved_from=src)
                     row.outcome, row.after_path, row.move_to = DONE, str(dst), None
+                    stat = dst.stat()
+                    row.after_size, row.after_mtime_ns = stat.st_size, stat.st_mtime_ns
+                    await _carry_companions(session, row, src)
             await session.commit()
         unmark_in_use([src, dst])
+
+
+async def _carry_companions(session, row: LibraryEditFile, src: Path) -> None:
+    """After a Pending move: its sidecars (and Folder cover) follow, and the folder it left is
+    deleted when the edit prunes and nothing is left in it. Never fails the move."""
+    companions = [(Path(a), Path(b), kind) for a, b, kind in json.loads(row.companions or "[]")]
+    row.companions = None
+    try:
+        await asyncio.to_thread(carry, companions)
+        edit = await session.get(LibraryEdit, row.edit_id)
+        if edit is not None and edit.prune_folders:
+            await asyncio.to_thread(prune, {src.parent})
+    except OSError:
+        logger.exception("files beside %s didn't follow its Pending move", src)

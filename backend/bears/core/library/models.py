@@ -116,6 +116,9 @@ class LibraryEdit(Base):
     file_moves: Mapped[str] = mapped_column(Text, default="[]", server_default="[]")
     # Whether the edit deleted folders its moves left empty (its Undo does the same).
     prune_folders: Mapped[bool] = mapped_column(Boolean, default=False, server_default="0")
+    # Whether each moving track took its sidecars (and a whole folder its Folder cover) along;
+    # its Undo does the same.
+    carry_companions: Mapped[bool] = mapped_column(Boolean, default=False, server_default="0")
 
 
 class LibraryEditFile(Base):
@@ -137,6 +140,12 @@ class LibraryEditFile(Base):
     move_to: Mapped[str | None] = mapped_column(String, nullable=True)
     before_size: Mapped[int] = mapped_column(Integer)
     before_mtime_ns: Mapped[int] = mapped_column(Integer)
+    # The file as Bears left it (after its Pending move, once done): Undo refuses when the file
+    # no longer is. NULL for edits recorded before these were kept.
+    after_size: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    after_mtime_ns: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    # A Pending move's companions, moved with it: JSON [[src, dst, "sidecar" | "cover"], ...].
+    companions: Mapped[str | None] = mapped_column(Text, nullable=True)
     # The old audio, set aside when the edit swapped in other audio.
     set_aside_audio: Mapped[str | None] = mapped_column(String, nullable=True)
     # Whether the edit changed the Embedded cover, and the old one set aside (NULL: it had none).

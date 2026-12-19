@@ -147,7 +147,12 @@ async def plan_rename(session: AsyncSession, old: str, new: str) -> RenamePlan:
             if change not in album:
                 album.append(change)
 
-    edit = Edit(f"Rename artist “{old}” to “{new}”", tuple(changes))
+    edit = Edit(
+        f"Rename artist “{old}” to “{new}”",
+        tuple(changes),
+        carry_companions=True,
+        prune_folders=True,
+    )
     shown = await preview(edit)
 
     albums = {

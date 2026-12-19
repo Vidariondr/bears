@@ -83,7 +83,7 @@ async def album_edit(session: AsyncSession, album_id: int, values: dict[str, Any
         relayout = _layout_path(template, result, path) != _layout_path(template, current, path)
         changes.append(FileChange(row.id, tags=tags, clear=frozenset(blank), relayout=relayout))
     name = rows[0].album or "Unknown album"
-    return Edit(f"Edit album “{name}”", tuple(changes))
+    return Edit(f"Edit album “{name}”", tuple(changes), carry_companions=True, prune_folders=True)
 
 
 async def album_of(session: AsyncSession, track_id: int) -> int | None:
@@ -171,5 +171,13 @@ async def write_release(session: AsyncSession, album_id: int) -> ReleaseWrite:
         )
     name = rows[0].album or "Unknown album"
     return ReleaseWrite(
-        Edit(f"Write Release to “{name}”", tuple(changes)), matched, unmatched, notes
+        Edit(
+            f"Write Release to “{name}”",
+            tuple(changes),
+            carry_companions=True,
+            prune_folders=True,
+        ),
+        matched,
+        unmatched,
+        notes,
     )

@@ -83,6 +83,33 @@ async def test_renaming_an_album_retags_every_track_prompts_once_and_waits_to_mo
     assert saved.json()["album_id"] == await _album_id(client)
 
 
+async def test_a_renamed_album_takes_its_lyrics_and_folder_cover_and_leaves_no_empty_folder(
+    client, album, music
+):
+    await album("Debaser", "Tame")
+    old = music / "Pixies/Doolittle"
+    (old / "01 - Debaser.lrc").write_text("[00:01] lyrics")
+    (old / "cover.jpg").write_bytes(b"jpeg")
+    album_id = await _album_id(client)
+    change = {"tags": {"album": "Doolittle (Remaster)"}}
+    shown = (
+        await client.patch(f"/api/library/albums/{album_id}", json={**change, "dry_run": True})
+    ).json()
+
+    saved = await client.patch(
+        f"/api/library/albums/{album_id}", json={**change, "confirm": shown["confirm"]}
+    )
+
+    assert saved.status_code == 200
+    assert sorted(p.name for p in (music / "Pixies/Doolittle (Remaster)").iterdir()) == [
+        "01 - Debaser.lrc",
+        "01 - Debaser.mp3",
+        "02 - Tame.mp3",
+        "cover.jpg",
+    ]
+    assert not old.exists()
+
+
 async def test_a_failed_write_leaves_no_track_changed(client, album):
     tracks = await album("Debaser", "Tame", "Wave of Mutilation")
     album_id = await _album_id(client)

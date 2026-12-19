@@ -526,3 +526,140 @@ async def test_a_track_removed_outside_bears_takes_its_history_with_it(album):
     history = await list_history()
     assert [e.files[0].before_path for e in history] == [paths["Debaser"]]
     assert await list_history(track_id=tame) == []
+
+
+# --- Sidecars, Folder covers and emptied folders follow the tracks -----------------------------
+
+
+def _rename_album(ids, album_name: str = "Doolittle (Remaster)") -> Edit:
+    return Edit(
+        "Edit album",
+        tuple(FileChange(i, TrackTags(album=album_name), relayout=True) for i in ids),
+        carry_companions=True,
+        prune_folders=True,
+    )
+
+
+async def test_renaming_a_whole_album_takes_its_sidecars_and_folder_cover_along(album, music):
+    paths = await album(2)
+    old = music / "Pixies/Doolittle"
+    (old / "01 - Debaser.lrc").write_text("[00:01] lyrics")
+    (old / "cover.jpg").write_bytes(b"jpeg")
+
+    entry_id = (await _apply_confirmed(_rename_album(await _ids(paths.values())))).entry_id
+
+    new = music / "Pixies/Doolittle (Remaster)"
+    assert sorted(p.name for p in new.iterdir()) == [
+        "01 - Debaser.lrc",
+        "01 - Debaser.mp3",
+        "02 - Tame.mp3",
+        "cover.jpg",
+    ]
+    assert not old.exists()
+
+    await undo(entry_id, confirm=(await library_edits.preview_undo(entry_id)).confirm)
+
+    assert sorted(p.name for p in old.iterdir()) == [
+        "01 - Debaser.lrc",
+        "01 - Debaser.mp3",
+        "02 - Tame.mp3",
+        "cover.jpg",
+    ]
+    assert not new.exists()
+
+
+async def test_sidecars_and_folder_cover_wait_with_a_pending_move(album, navidrome, music):
+    paths = await album(2)
+    old = music / "Pixies/Doolittle"
+    (old / "02 - Tame.lrc").write_text("[00:01] lyrics")
+    (old / "folder.jpg").write_bytes(b"jpeg")
+    navidrome.scanning = True
+
+    await _apply_confirmed(_rename_album(await _ids(paths.values())))
+    await asyncio.sleep(0.05)
+
+    assert (old / "02 - Tame.lrc").exists()  # still beside its track
+    assert (old / "folder.jpg").exists()
+
+    navidrome.scanning = False
+    await moves.settled()
+
+    new = music / "Pixies/Doolittle (Remaster)"
+    assert sorted(p.name for p in new.iterdir()) == [
+        "01 - Debaser.mp3",
+        "02 - Tame.lrc",
+        "02 - Tame.mp3",
+        "folder.jpg",
+    ]
+    assert not old.exists()
+
+
+async def test_one_track_leaving_its_folder_takes_its_sidecar_but_not_the_folder_cover(
+    album, music
+):
+    paths = await album(2, musicbrainz_releasetrackid="rt-1")
+    old = music / "Pixies/Doolittle"
+    (old / "02 - Tame.lrc").write_text("[00:01] lyrics")
+    (old / "cover.jpg").write_bytes(b"jpeg")
+    edit = Edit(
+        "Edit track",
+        (FileChange(await _track_id(paths["Tame"]), TrackTags(album="Tame"), relayout=True),),
+        carry_companions=True,
+        prune_folders=True,
+    )
+
+    await _apply_confirmed(edit)
+
+    assert sorted(p.name for p in (music / "Pixies/Tame").iterdir()) == [
+        "02 - Tame.lrc",
+        "02 - Tame.mp3",
+    ]
+    assert sorted(p.name for p in old.iterdir()) == ["01 - Debaser.mp3", "cover.jpg"]
+
+
+# --- A failed edit, and Undo after an outside change ---------------------------------------------
+
+
+async def test_a_failed_edit_has_navidrome_rescan_the_files_it_put_back(album, navidrome):
+    paths = await album(3)
+    files = list(paths.values())
+    files[2].chmod(0o444)
+    edit = Edit(
+        "Edit album",
+        tuple(FileChange(i, TrackTags(album="Doolittle (Remaster)")) for i in await _ids(files)),
+    )
+    shown = await preview(edit)
+    scans = navidrome.calls.count("startScan")
+
+    with pytest.raises(EditFailed):
+        await apply(edit, confirm=shown.confirm)
+
+    assert navidrome.calls.count("startScan") == scans + 1
+
+
+async def test_undo_is_refused_once_the_file_changed_outside_bears_under_the_same_tags(album):
+    paths = await album(1, musicbrainz_releasetrackid="rt-1")
+    path = paths["Debaser"]
+    change = FileChange(await _track_id(path), TrackTags(title="Debaser (Live)"))
+    entry_id = (await apply(Edit("Edit track", (change,)))).entry_id
+
+    later = path.stat().st_mtime_ns + 5_000_000_000
+    os.utime(path, ns=(later, later))  # e.g. another program rewrote the audio
+
+    with pytest.raises(EditRefused, match="changed outside Bears since this edit"):
+        await undo(entry_id)
+
+
+async def test_an_earlier_edit_can_still_be_undone_after_bears_own_later_edits(album):
+    paths = await album(1, musicbrainz_releasetrackid="rt-1")
+    path = paths["Debaser"]
+    track_id = await _track_id(path)
+    retitle = FileChange(track_id, TrackTags(title="Debaser (Live)"))
+    first = (await apply(Edit("Edit track", (retitle,)))).entry_id
+    second = await apply(Edit("Edit track", (FileChange(track_id, TrackTags(year=2001)),)))
+    second = second.entry_id
+
+    await undo(second)
+    await undo(first)
+
+    assert (read_tags(path).title, read_tags(path).year) == ("Debaser", 1989)

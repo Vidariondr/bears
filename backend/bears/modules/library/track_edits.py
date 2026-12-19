@@ -135,6 +135,8 @@ async def track_edit(session: AsyncSession, track_id: int, values: dict[str, Any
     return Edit(
         f"Edit “{name}”",
         (FileChange(track_id, tags=tags, clear=frozenset(blank), relayout=relayout),),
+        carry_companions=True,
+        prune_folders=True,
     )
 
 

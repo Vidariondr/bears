@@ -23,9 +23,9 @@ from bears.core.library_edits import (
     FileChange,
     FileMove,
     apply,
+    moves,
     preview,
 )
-from bears.core.tags import AUDIO_EXTENSIONS
 
 LABEL = "Gather into one folder"
 NOT_SCATTERED = "This album is already in one folder."
@@ -71,18 +71,6 @@ class GatherPlan:
     edit: Edit
 
 
-def _sidecars(track: Path) -> list[Path]:
-    """Files next to the track with its file name and another extension, audio aside."""
-    return sorted(
-        p
-        for p in track.parent.iterdir()
-        if p != track
-        and p.stem == track.stem
-        and p.suffix.lower() not in AUDIO_EXTENSIONS
-        and p.is_file()
-    )
-
-
 def _contents(folder: Path, leaving: set[Path]) -> list[str]:
     if not folder.is_dir():
         return []
@@ -115,7 +103,7 @@ async def plan_gather(session: AsyncSession, album_id: int) -> GatherPlan | None
 
     others: list[FileMove] = []
     for f in moving:
-        others += [FileMove(s, f.new_path.with_suffix(s.suffix)) for s in _sidecars(f.path)]
+        others += [FileMove(s, f.new_path.with_suffix(s.suffix)) for s in moves.sidecars(f.path)]
     targets = list(dict.fromkeys(f.new_path.parent for f in moving))
     sources = list(dict.fromkeys(f.path.parent for f in moving if f.path.parent not in targets))
     used: set[Path] = set()
