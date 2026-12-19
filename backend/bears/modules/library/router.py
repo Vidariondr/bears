@@ -17,7 +17,7 @@ from bears.core.db import get_session
 from bears.core.library import TagsLinked, TracklistUnavailable, request_scan, scan_status
 from bears.core.library_edits import EditFailed, EditRefused
 from bears.core.tags import audio_media_type
-from bears.modules.library import covers, gather, release_search, service, track_edits
+from bears.modules.library import covers, gather, link_all, release_search, service, track_edits
 
 ALBUM_GONE = "This album is no longer in your library."
 
@@ -89,6 +89,21 @@ def _utc(moment: datetime | None) -> datetime | None:
 # --- The album table --------------------------------------------------------------------------
 
 
+class ProposalOut(BaseModel):
+    """What Link all proposes for an unlinked album."""
+
+    model_config = ConfigDict(from_attributes=True)
+
+    kind: str  # "confident": one Release; "ambiguous": choose by hand from its search results
+    source: str | None
+    release_id: str | None
+    url: str | None
+    title: str | None
+    date: str | None
+    editions: int | None  # the Release stands for this many identical editions
+    missing_count: int | None  # the Missing tracks linking it would add
+
+
 class AlbumOut(BaseModel):
     id: int
     album: str | None
@@ -102,6 +117,7 @@ class AlbumOut(BaseModel):
     # Against the cached tracklist; None while none is cached (show a plain count then).
     release_track_count: int | None
     missing_count: int | None
+    proposal: ProposalOut | None  # Link all's Proposed Release; None when linked or none
 
 
 class ArtistStripOut(BaseModel):
@@ -172,7 +188,7 @@ class AlbumReleaseOut(ReleasePreviewOut):
     origin: str  # "tags": named by the files' tags; "hand": picked in Bears
 
 
-Filter = Literal["missing", "scattered", "unlinked", "pending_move"]
+Filter = Literal["missing", "scattered", "unlinked", "pending_move", "proposed"]
 
 
 @router.get("/albums")
@@ -391,6 +407,107 @@ async def unlink_album_release(
     if not removed:
         raise HTTPException(status_code=404, detail="This album has no Release linked.")
     return Response(status_code=204)
+
+
+# --- Link all albums --------------------------------------------------------------------------
+
+
+class LinkAllRequest(BaseModel):
+    retry_skipped: bool = False  # also try albums an earlier run found nothing confident for
+
+
+class LinkAllStarted(BaseModel):
+    job_id: str
+    started: bool  # False: a run was already queued or running, and this is that one
+
+
+class LinkAllState(BaseModel):
+    running: bool
+    progress: ScanProgress | None  # albums done / total
+    proposed: int  # albums with a Proposed Release waiting for review
+    skipped: int  # albums tried without a confident result ("Retry skipped" tries them)
+
+
+@router.post("/link-all")
+async def start_link_all(body: LinkAllRequest, request: Request) -> LinkAllStarted:
+    """Start "Link all albums": propose a Release for every unlinked album it is confident
+    about. Nothing is linked until the user confirms (POST /proposals/link)."""
+    job_id, started = await link_all.start(
+        request.app.state.job_queue, retry_skipped=body.retry_skipped
+    )
+    return LinkAllStarted(job_id=job_id, started=started)
+
+
+@router.get("/link-all")
+async def get_link_all(
+    request: Request, session: AsyncSession = Depends(get_session)
+) -> LinkAllState:
+    state = await link_all.status(session, request.app.state.job_queue)
+    progress = state.progress
+    return LinkAllState(
+        **{**vars(state), "progress": ScanProgress(**vars(progress)) if progress else None}
+    )
+
+
+@router.post("/link-all/cancel", status_code=204)
+async def cancel_link_all(request: Request) -> Response:
+    """Stop Link all after the album it is on; what it proposed so far stays. 404: not
+    running."""
+    if not await link_all.cancel(request.app.state.job_queue):
+        raise HTTPException(status_code=404, detail="Link all albums isn't running.")
+    return Response(status_code=204)
+
+
+class AlbumProposalOut(BaseModel):
+    proposal: ProposalOut
+    preview: ReleasePreviewOut | None  # a confident one's Release next to the album's tracks
+    results: list[ReleaseResultOut]  # an ambiguous one's search results, best fit first
+
+
+@router.get("/albums/{album_id}/proposal")
+async def get_album_proposal(
+    album_id: int, session: AsyncSession = Depends(get_session)
+) -> AlbumProposalOut:
+    """What Link all proposes for the album, with the Release's tracklist next to its files
+    (stored with the proposal: no network). 404 when there is no proposal."""
+    found = await service.album_proposal(session, album_id)
+    if found is None:
+        raise HTTPException(status_code=404, detail="Nothing is proposed for this album.")
+    preview = found.preview
+    return AlbumProposalOut(
+        proposal=ProposalOut.model_validate(found.summary),
+        preview=ReleasePreviewOut(
+            **{**vars(preview), "tracks": [ReleaseTrackOut(**vars(t)) for t in preview.tracks]}
+        )
+        if preview
+        else None,
+        results=[ReleaseResultOut(**vars(r)) for r in found.results],
+    )
+
+
+class LinkProposalsRequest(BaseModel):
+    album_ids: list[int]
+
+
+class ProposalLinkedOut(BaseModel):
+    album_id: int
+    release_source: str
+    release_track_count: int | None
+    missing_count: int | None
+
+
+class LinkProposalsOut(BaseModel):
+    linked: list[ProposalLinkedOut]  # the albums now linked (others were gone or changed)
+
+
+@router.post("/proposals/link")
+async def link_proposals(
+    body: LinkProposalsRequest, session: AsyncSession = Depends(get_session)
+) -> LinkProposalsOut:
+    """ "Link checked": link each album to its confident Proposed Release (by hand, its
+    tracklist cached). Not an edit: no Undo, Unlink per album."""
+    linked = await service.link_proposals(session, body.album_ids)
+    return LinkProposalsOut(linked=[ProposalLinkedOut(**vars(x)) for x in linked])
 
 
 @router.get("/albums/{album_id}/cover")

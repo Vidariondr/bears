@@ -87,15 +87,16 @@ _RULES: list[Callable[[MatchableTrack, ReleaseTrack], bool]] = [
 
 
 def match_tracks[T: MatchableTrack](
-    library_tracks: Sequence[T], release_tracks: Sequence[ReleaseTrack]
+    library_tracks: Sequence[T], release_tracks: Sequence[ReleaseTrack], *, strict: bool = False
 ) -> TrackMatch[T]:
     """Pair each release track with at most one Library track and the other way round, trying
     every pair against the strongest rule before any weaker one: release track id, recording id,
     ISRC, then same disc (no disc tag: disc 1) and track number, same title (ignoring case and
-    spacing) and a length within `LENGTH_TOLERANCE`."""
+    spacing) and a length within `LENGTH_TOLERANCE`. `strict`: by that last rule alone (Link
+    all's test of whether the files fit a Release they don't name)."""
     paired: dict[int, int] = {}  # release index -> library index
     taken: set[int] = set()
-    for rule in _RULES:
+    for rule in [_by_position] if strict else _RULES:
         for r, release in enumerate(release_tracks):
             if r in paired:
                 continue

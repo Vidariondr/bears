@@ -39,6 +39,7 @@ from bears.core.library.models import (
     LibraryScanState,
     LibraryTrack,
 )
+from bears.core.library.proposals import drop_stale_proposals
 from bears.core.library.releases import settle_links, sync_links
 from bears.core.tags import AUDIO_EXTENSIONS, TrackTags, tags_of
 
@@ -188,6 +189,7 @@ async def _refresh_albums(session: AsyncSession, keys: Iterable[str]) -> None:
             )
         await session.flush()
         await sync_links(session, chunk)
+        await drop_stale_proposals(session, chunk)
 
 
 # --- Bears' own writes ------------------------------------------------------------------------

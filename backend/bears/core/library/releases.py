@@ -26,6 +26,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from bears.core.library.matching import ReleaseTrack, match_tracks
 from bears.core.library.models import (
     LibraryAlbum,
+    LibraryProposedRelease,
     LibraryReleaseLink,
     LibraryReleaseTracklist,
     LibraryTrack,
@@ -249,6 +250,10 @@ async def set_hand_link(
     if row is not None:
         await _drop_link(session, row)
         await session.flush()
+    # Linked: what Link all proposed for it is done with.
+    await session.execute(
+        delete(LibraryProposedRelease).where(LibraryProposedRelease.album_key == key)
+    )
     row = LibraryReleaseLink(album_key=key, source=source, release_id=release_id, origin="hand")
     session.add(row)
     await session.flush()

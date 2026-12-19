@@ -15,8 +15,10 @@ from bears.core import http
 from bears.core.covers import CoverImage, find_folder_cover, find_front_cover
 from bears.core.library import (
     LibraryAlbum,
+    LibraryProposedRelease,
     LibraryReleaseLink,
     LibraryTrack,
+    ProposedRelease,
     ReleaseLink,
     TagsLinked,
     Tracklist,
@@ -24,6 +26,8 @@ from bears.core.library import (
     fetch_tracklist,
     load_tracklist,
     match_tracks,
+    proposal,
+    proposals,
     release_link,
     release_links,
     set_hand_link,
@@ -34,7 +38,7 @@ from bears.core.library_edits import moves
 from bears.modules.library import release_search
 from bears.modules.library.release_search import RELEASE_PAGES
 
-FILTERS = ("missing", "scattered", "unlinked", "pending_move")
+FILTERS = ("missing", "scattered", "unlinked", "pending_move", "proposed")
 
 
 class BadCursorError(ValueError):
@@ -63,6 +67,34 @@ def _relative(folder: str) -> str:
 
 
 @dataclass(frozen=True)
+class ProposalSummary:
+    kind: str  # "confident" | "ambiguous"
+    source: str | None  # the Proposed Release; None when ambiguous
+    release_id: str | None
+    url: str | None
+    title: str | None
+    date: str | None
+    editions: int | None  # the Release stands for this many identical editions
+    missing_count: int | None  # the Missing tracks linking it would add
+
+
+def _summary(found: ProposedRelease | None) -> ProposalSummary | None:
+    if found is None or found.kind == "none":
+        return None
+    tracklist = found.tracklist
+    return ProposalSummary(
+        kind=found.kind,
+        source=found.source,
+        release_id=found.release_id,
+        url=RELEASE_PAGES[found.source].format(found.release_id) if found.source else None,
+        title=tracklist.title if tracklist else None,
+        date=tracklist.date if tracklist else None,
+        editions=found.editions,
+        missing_count=found.missing_count,
+    )
+
+
+@dataclass(frozen=True)
 class AlbumRow:
     id: int
     album: str | None
@@ -77,6 +109,7 @@ class AlbumRow:
     # tracks the album lacks.
     release_track_count: int | None
     missing_count: int | None
+    proposal: ProposalSummary | None  # what Link all proposes for it (not linked yet)
 
 
 @dataclass(frozen=True)
@@ -113,7 +146,12 @@ async def _pending_album_keys(session: AsyncSession) -> set[str]:
     )
 
 
-def _album_row(album: LibraryAlbum, link: ReleaseLink | None, pending_keys: set[str]) -> AlbumRow:
+def _album_row(
+    album: LibraryAlbum,
+    link: ReleaseLink | None,
+    pending_keys: set[str],
+    proposed: ProposedRelease | None,
+) -> AlbumRow:
     return AlbumRow(
         id=album.id,
         album=album.album,
@@ -126,6 +164,7 @@ def _album_row(album: LibraryAlbum, link: ReleaseLink | None, pending_keys: set[
         release_source=link.source if link else None,
         release_track_count=album.release_track_count,
         missing_count=album.missing_count,
+        proposal=None if link else _summary(proposed),
     )
 
 
@@ -228,6 +267,11 @@ async def list_albums(
         "missing": LibraryAlbum.missing_count > 0,
         "scattered": LibraryAlbum.scattered.is_(True),
         "unlinked": ~exists().where(LibraryReleaseLink.album_key == LibraryAlbum.key),
+        "proposed": ~exists().where(LibraryReleaseLink.album_key == LibraryAlbum.key)
+        & exists().where(
+            LibraryProposedRelease.album_key == LibraryAlbum.key,
+            LibraryProposedRelease.kind != "none",
+        ),
         "pending_move": _has_pending_move(),
     }
     counts = {}
@@ -246,8 +290,9 @@ async def list_albums(
     found = found[:limit]
     links = await release_links(session, [a.key for a in found])
     pending_keys = await _pending_album_keys(session)
+    proposed = await proposals(session, [a.key for a in found])
     return AlbumPage(
-        albums=[_album_row(a, links.get(a.key), pending_keys) for a in found],
+        albums=[_album_row(a, links.get(a.key), pending_keys, proposed.get(a.key)) for a in found],
         next_cursor=_encode_cursor(found[-1]) if more else None,
         total=total or 0,
         counts=counts,
@@ -309,7 +354,11 @@ async def get_album(session: AsyncSession, album_id: int) -> AlbumDetail | None:
     )
     link = await release_link(session, album.key)
     return AlbumDetail(
-        **vars(_album_row(album, link, {album.key} if pending else set())),
+        **vars(
+            _album_row(
+                album, link, {album.key} if pending else set(), await proposal(session, album.key)
+            )
+        ),
         scattered_folders=[_relative(f) for f in folders] if folders else None,
         has_folder_cover=bool(tracks)
         and find_folder_cover(Path(tracks[0].path).parent) is not None,
@@ -496,6 +545,71 @@ async def unlink_release(session: AsyncSession, album_id: int) -> bool:
     if album is None:
         return False
     return await unlink(session, album.key)
+
+
+# --- Link all's proposals ---------------------------------------------------------------------
+
+
+@dataclass(frozen=True)
+class AlbumProposal:
+    summary: ProposalSummary
+    # A confident proposal's Release next to the album's tracks (from the stored tracklist).
+    preview: PairedRelease | None
+    results: list[release_search.ReleaseResult]  # an ambiguous album's search results
+
+
+async def album_proposal(session: AsyncSession, album_id: int) -> AlbumProposal | None:
+    """What Link all proposes for the album, with what review needs: no network. None when the
+    album doesn't exist, is linked, or has no proposal."""
+    album = await session.get(LibraryAlbum, album_id)
+    if album is None or await release_link(session, album.key) is not None:
+        return None
+    found = await proposal(session, album.key)
+    summary = _summary(found)
+    if found is None or summary is None:
+        return None
+    preview = None
+    if found.source and found.release_id and found.tracklist:
+        tracks = await _album_tracks(session, album.key)
+        preview = _paired(found.source, found.release_id, found.tracklist, tracks)
+    return AlbumProposal(
+        summary=summary,
+        preview=preview,
+        results=[release_search.ReleaseResult(**r) for r in found.results],
+    )
+
+
+@dataclass(frozen=True)
+class ProposalLinked:
+    album_id: int
+    release_source: str
+    release_track_count: int | None
+    missing_count: int | None
+
+
+async def link_proposals(session: AsyncSession, album_ids: list[int]) -> list[ProposalLinked]:
+    """ "Link checked": link each of these albums by hand to its confident Proposed Release,
+    caching the tracklist stored with it (no network). Albums gone, already linked, or without a
+    confident proposal are left out of the result."""
+    linked = []
+    for album_id in dict.fromkeys(album_ids):
+        album = await session.get(LibraryAlbum, album_id)
+        if album is None or await release_link(session, album.key) is not None:
+            continue
+        found = await proposal(session, album.key)
+        if found is None or found.kind != "confident" or not (found.source and found.release_id):
+            continue
+        await set_hand_link(session, album.key, found.source, found.release_id, found.tracklist)
+        await session.refresh(album)
+        linked.append(
+            ProposalLinked(
+                album_id=album.id,
+                release_source=found.source,
+                release_track_count=album.release_track_count,
+                missing_count=album.missing_count,
+            )
+        )
+    return linked
 
 
 # --- Cover ------------------------------------------------------------------------------------

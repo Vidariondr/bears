@@ -162,9 +162,9 @@ def failure_text(source: str, exc: BaseException) -> str:
     return f"Couldn't search {name}."
 
 
-async def search(artist: str, album: str, file_count: int, year: int | None) -> SearchOutcome:
-    """Both sources' Releases for album artist + album, ranked against the album's files. Runs
-    as calls the user is waiting on."""
+async def search_source(source: str, artist: str, album: str) -> list[ReleaseResult]:
+    """One source's Releases for album artist + album, in its own order. Raises when the
+    source fails or answers with something unexpected."""
     searches: dict[str, tuple[Callable[[], Awaitable[dict]], Callable[[dict], list]]] = {
         "musicbrainz": (
             lambda: musicbrainz.search_releases(musicbrainz_query(artist, album), _MB_LIMIT),
@@ -172,24 +172,28 @@ async def search(artist: str, album: str, file_count: int, year: int | None) -> 
         ),
         "deezer": (lambda: deezer.search_album(deezer_query(artist, album)), _deezer_results),
     }
+    fetch, parse = searches[source]
+    return parse(await fetch())
+
+
+async def search(artist: str, album: str, file_count: int, year: int | None) -> SearchOutcome:
+    """Both sources' Releases for album artist + album, ranked against the album's files. Runs
+    as calls the user is waiting on."""
     outcome = SearchOutcome()
     if not (artist or album):
         return outcome
     with http.user_waiting():
         replies = await asyncio.gather(
-            *(fetch() for fetch, _ in searches.values()), return_exceptions=True
+            *(search_source(source, artist, album) for source in SOURCE_NAMES),
+            return_exceptions=True,
         )
     found: list[ReleaseResult] = []
-    for (source, (_, parse)), reply in zip(searches.items(), replies, strict=True):
+    for source, reply in zip(SOURCE_NAMES, replies, strict=True):
         if isinstance(reply, BaseException):
             logger.warning("release search at %s failed: %s", source, http.describe_error(reply))
             outcome.failed.append(failure_text(source, reply))
             continue
-        try:
-            found += parse(reply)
-        except Exception as exc:
-            logger.warning("release search at %s: unexpected reply: %s", source, exc)
-            outcome.failed.append(failure_text(source, exc))
+        found += reply
     outcome.results = rank(found, file_count, year)
     return outcome
 
