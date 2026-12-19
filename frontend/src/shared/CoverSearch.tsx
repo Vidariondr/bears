@@ -1,28 +1,29 @@
 import { useState } from 'react'
-import { searchCovers, type CoverPick, type CoverSearchResult } from './api'
-import { coverSourceLabel } from './CoverPreview'
+import { coverSourceLabel, type CoverSearchAnswer, type LinkPick } from './covers'
 import { CoverTile } from './CoverTile'
-import { errorDetail } from './ReviewPanel'
-import { BUTTON_PRIMARY, INPUT } from './tagFields'
+import { errorDetail } from './errorDetail'
+import { BUTTON_PRIMARY, INPUT } from './controls'
 
 type Props = {
-  /** Album artist + album of the selected Candidate; the user can edit it before searching. */
+  /** The starting query (e.g. album artist and album); the user can edit it before searching. */
   initialQuery: string
-  /** The link the Chosen cover was downloaded from, so its tile shows as chosen; null without one. */
+  /** The module's cover search endpoint. */
+  search: (query: string) => Promise<CoverSearchAnswer>
+  /** The link of the cover in use, so its tile shows as chosen; null without one. */
   chosenUrl: string | null
   /** The tile whose pick is in flight, if any (every tile waits while one is checked). */
   busyKey: string | null
-  onPick: (key: string, pick: CoverPick) => void
+  onPick: (key: string, pick: LinkPick) => void
 }
 
-type Found = { query: string; results: CoverSearchResult[]; failed: string[] }
+type Found = CoverSearchAnswer & { query: string }
 
 /**
- * The Change cover modal's cover search: album covers from iTunes, Deezer and the Cover Art
+ * A Change cover modal's cover search: album covers from iTunes, Deezer and the Cover Art
  * Archive, one tile each. A source that couldn't be searched is named under the results, which
  * still show the others'.
  */
-export function CoverSearch({ initialQuery, chosenUrl, busyKey, onPick }: Props) {
+export function CoverSearch({ initialQuery, search, chosenUrl, busyKey, onPick }: Props) {
   const [query, setQuery] = useState(initialQuery)
   const [searching, setSearching] = useState(false)
   const [found, setFound] = useState<Found | null>(null)
@@ -34,7 +35,7 @@ export function CoverSearch({ initialQuery, chosenUrl, busyKey, onPick }: Props)
     setSearching(true)
     setError(null)
     try {
-      setFound({ query: q, ...(await searchCovers(q)) })
+      setFound({ query: q, ...(await search(q)) })
     } catch (err) {
       setError(errorDetail(err))
     } finally {
@@ -79,7 +80,7 @@ export function CoverSearch({ initialQuery, chosenUrl, busyKey, onPick }: Props)
                 const key = `search-${i}`
                 return (
                   <li key={`${found.query}:${result.url}`}>
-                    <CoverTile
+                    <CoverTile<LinkPick>
                       tile={{
                         key,
                         label: coverSourceLabel(result.source),

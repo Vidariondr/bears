@@ -142,7 +142,7 @@ steps, endpoints, the 409 / `force` collision rule, the Reject area and its 7-da
   the album.
 - **Cover search** sits under the modal's tiles: a search box pre-filled with the selected
   Candidate's album artist and album, editable, searched on demand (never on open). `GET
-  /api/importer/cover-search?q=` asks every cover search source at once (`cover_search.py`):
+  /api/importer/cover-search?q=` asks every cover search source at once (`bears.core.cover_search`, shared with the Library):
   iTunes album search (artwork rewritten to `1200x1200bb`), Deezer album search (`cover_xl`),
   and a MusicBrainz release search pointing at the Cover Art Archive's 1200px front cover, one
   per release group (`/release-group/{id}/front-1200`, so every edition collapses into one

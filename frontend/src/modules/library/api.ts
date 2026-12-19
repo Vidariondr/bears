@@ -1,4 +1,5 @@
-import { apiGet, apiPost } from '../../shared/api'
+import { apiGet, apiPost, apiPut, apiPutForm } from '../../shared/api'
+import type { CoverSearchAnswer, LinkPick } from '../../shared/covers'
 
 export type LibraryAlbum = {
   id: number
@@ -42,6 +43,8 @@ export type LibraryTrack = {
 export type AlbumDetail = LibraryAlbum & {
   /** Relative to the music folder; null when the album isn't Scattered. */
   scattered_folders: string[] | null
+  /** The first track's folder has a Folder cover, which Navidrome shows before Embedded ones. */
+  has_folder_cover: boolean
   tracks: LibraryTrack[]
 }
 
@@ -74,8 +77,35 @@ export function getAlbum(id: number): Promise<AlbumDetail> {
   return apiGet<AlbumDetail>(`/library/albums/${id}`)
 }
 
-export function albumCoverUrl(id: number): string {
-  return `/api/library/albums/${id}/cover`
+/** `version` changes after a Change cover, so the browser fetches the new image. */
+export function albumCoverUrl(id: number, version = 0): string {
+  return `/api/library/albums/${id}/cover${version ? `?v=${version}` : ''}`
+}
+
+/** A finished Library edit: `edit_id` is its history entry, which `undoEdit` undoes. */
+export type EditDone = { edit_id: number }
+
+/** Album covers from iTunes, Deezer and the Cover Art Archive. */
+export function searchCovers(query: string): Promise<CoverSearchAnswer> {
+  return apiGet(`/library/cover-search?q=${encodeURIComponent(query)}`)
+}
+
+/** Make the image at a link the album's cover, following the Cover art mode. The server
+ * downloads and checks it; a bad image is a 422 whose detail is meant for the user. */
+export function changeAlbumCover(id: number, pick: LinkPick): Promise<EditDone> {
+  return apiPut<EditDone>(`/library/albums/${id}/cover`, { url: pick.url, source: pick.source })
+}
+
+/** Make an uploaded image the album's cover (JPEG or PNG within the size cap, else a 422). */
+export function uploadAlbumCover(id: number, file: File): Promise<EditDone> {
+  const form = new FormData()
+  form.append('file', file)
+  return apiPutForm<EditDone>(`/library/albums/${id}/cover/upload`, form)
+}
+
+/** Undo an edit; a 409 whose detail says why it can't be (e.g. changed outside Bears since). */
+export function undoEdit(editId: number): Promise<EditDone> {
+  return apiPost<EditDone>(`/library/edits/${editId}/undo`, {})
 }
 
 export function getScan(): Promise<ScanState> {

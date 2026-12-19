@@ -31,14 +31,14 @@ import struct
 import zlib
 from pathlib import Path
 
+from bears.core.cover_search import CoverSearchResult, CoverSearchSource
 from bears.core.tags import TrackTags, UnsupportedTagFormatError, read_tags
 from bears.modules.importer.candidate_sources import (
     CandidateSource,
     CandidateSources,
     StepCallback,
 )
-from bears.modules.importer.cover_search import CoverSearchSource
-from bears.modules.importer.schemas import CoverSearchResult, TrackCandidate
+from bears.modules.importer.schemas import TrackCandidate
 
 
 def solid_png(rgb: tuple[int, int, int], size: int) -> bytes:

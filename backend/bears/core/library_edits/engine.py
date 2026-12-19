@@ -28,8 +28,9 @@ from bears.core.covers import (
     CoverImage,
     UnsupportedImageError,
     clear_pictures,
-    find_front_cover,
     folder_cover_files,
+    pictures_snapshot,
+    restore_pictures,
     write_folder_cover,
     write_front_cover,
 )
@@ -67,9 +68,12 @@ _WRITABLE = frozenset(f.name for f in fields(TrackTags)) - {"isrc"}
 
 @dataclass(frozen=True)
 class EmbeddedCover:
-    """A new Embedded cover for the file, or None to clear its embedded pictures."""
+    """A new Embedded cover for the file (its front cover; other pictures stay), or None to clear
+    its embedded pictures. `pictures` (Undo only): put back exactly these pictures instead (a
+    `covers.pictures_snapshot`)."""
 
     image: CoverImage | None
+    pictures: bytes | None = None
 
 
 @dataclass(frozen=True)
@@ -453,41 +457,54 @@ def _write_file(written: _Written, folder: Callable[[], Path]) -> None:
         if plan.current is not None and change.audio is None:
             written.undo.append(lambda: write_tags(plan.here, plan.current, exact=True))
     if change.cover is not None:
-        before = find_front_cover(plan.here)
-        if before is not None:
-            written.set_aside_cover = set_aside.keep_bytes(
-                folder(), f"{plan.row.id}-cover.{before.ext}", before.data
-            )
-        if change.cover.image is not None:
+        # Every picture, back covers and booklets too, so Undo puts back exactly what was there.
+        before = pictures_snapshot(plan.here)
+        written.set_aside_cover = set_aside.keep_bytes(
+            folder(), f"{plan.row.id}-pictures.json", before
+        )
+        if change.cover.pictures is not None:
+            restore_pictures(plan.here, change.cover.pictures)
+        elif change.cover.image is not None:
             write_front_cover(plan.here, change.cover.image)
         else:
             clear_pictures(plan.here)
-        written.undo.append(
-            lambda: (
-                write_front_cover(plan.here, before)
-                if before is not None
-                else clear_pictures(plan.here)
-            )
-        )
+        written.undo.append(lambda: restore_pictures(plan.here, before))
     written.after = _read(plan.here) or plan.result
 
 
-def _write_folder_cover(change: FolderCoverChange, folder: Callable[[], Path]) -> dict:
-    before = [
-        (set_aside.move_aside(folder(), f), f.name) for f in folder_cover_files(change.folder)
-    ]
+def _write_folder_cover(
+    change: FolderCoverChange, folder: Callable[[], Path], undo: list[Callable[[], None]]
+) -> dict:
+    """Change one folder's Folder cover. Each step done adds its reverse to `undo`, so a failure
+    here or in a later folder can put every folder back."""
+    before: list[tuple[Path, str]] = []
+    for old in folder_cover_files(change.folder):
+        aside = set_aside.move_aside(folder(), old)
+        before.append((aside, old.name))
+        undo.append(lambda aside=aside, old=old: atomic_move(aside, old))
     after: str | None = None
     if change.restore:
         for src, name in change.restore:
             atomic_move(src, change.folder / name)
+            undo.append(lambda src=src, dest=change.folder / name: atomic_move(dest, src))
         after = change.restore[0][1]
     elif change.image is not None:
-        after = write_folder_cover(change.folder, change.image).name
+        written = write_folder_cover(change.folder, change.image)
+        undo.append(written.unlink)
+        after = written.name
     return {
         "folder": str(change.folder),
         "before": [[str(p), name] for p, name in before],
         "after": after,
     }
+
+
+def _put_back_folder_covers(undo: list[Callable[[], None]]) -> None:
+    for step in reversed(undo):
+        try:
+            step()
+        except Exception:
+            logger.exception("couldn't put a Folder cover back after a failed edit")
 
 
 def _put_back(written: list[_Written]) -> None:
@@ -523,24 +540,29 @@ async def _apply(plan: _Plan) -> EditResult:
     touched = [p for f in plan.files for p in (f.path, f.here, f.new_path)]
     written: list[_Written] = []
     pending: list[_Written] = []
+    covers_undo: list[Callable[[], None]] = []
+    failing = "a file"
     with files_in_use(touched):
         try:
             for file_plan in plan.files:
+                failing = f"“{file_plan.path.name}”"
                 stat = file_plan.path.stat()
                 w = _Written(file_plan, stat.st_size, stat.st_mtime_ns)
                 written.append(w)
                 await asyncio.to_thread(_write_file, w, folder)
-            covers = [
-                await asyncio.to_thread(_write_folder_cover, change, folder)
-                for change in plan.edit.folder_covers
-            ]
+            covers = []
+            for change in plan.edit.folder_covers:
+                failing = f"the cover in “{change.folder.name}”"
+                covers.append(
+                    await asyncio.to_thread(_write_folder_cover, change, folder, covers_undo)
+                )
         except Exception as exc:
             logger.exception("Library edit %r failed; putting the files back", plan.edit.label)
+            await asyncio.to_thread(_put_back_folder_covers, covers_undo)
             await asyncio.to_thread(_put_back, written)
             for w in written:
                 await register_file(w.plan.path, moved_from=w.plan.here)
-            name = written[-1].plan.path.name if written else "a file"
-            raise EditFailed(f"Couldn't change “{name}”, so no file was changed.") from exc
+            raise EditFailed(f"Couldn't change {failing}, so no file was changed.") from exc
 
         for w in written:
             await register_file(w.plan.here, moved_from=w.plan.path)
@@ -627,10 +649,15 @@ ENTRY_GONE = "This edit is no longer in the history."
 
 
 def _cover_from(path: str | None) -> EmbeddedCover:
+    """The embedded pictures an edit set aside: every picture (`<id>-pictures.json`), or from
+    entries recorded before that, the front cover alone (None: it had none)."""
     if path is None:
         return EmbeddedCover(None)
     try:
-        return EmbeddedCover(CoverImage.from_bytes(Path(path).read_bytes()))
+        data = Path(path).read_bytes()
+        if path.endswith(".json"):
+            return EmbeddedCover(None, pictures=data)
+        return EmbeddedCover(CoverImage.from_bytes(data))
     except (OSError, UnsupportedImageError) as exc:
         raise EditRefused(AUDIO_PURGED.replace("audio", "cover")) from exc
 

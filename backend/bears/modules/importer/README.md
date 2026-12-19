@@ -21,7 +21,8 @@ Every outside lookup goes through a Candidate source (`candidate_sources.py`): o
 source just contributes nothing. Which sources automatic matching and manual search ask is set
 in one place, `CandidateSources`; tests swap in `FakeCandidateSource` (in the tests package) via
 `set_candidate_sources`, never by monkeypatching HTTP clients. The Change cover modal's cover
-search works the same way (`cover_search.py`, swapped with `set_cover_search_sources`).
+search works the same way (`bears.core.cover_search`, shared with the Library; swapped with
+`set_cover_search_sources`).
 
 The result is a ranked list of candidates on a `PendingImport` row. The user reviews them via
 `GET /api/importer/pending`, optionally switches to an alternate candidate, then

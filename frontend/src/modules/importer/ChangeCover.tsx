@@ -1,19 +1,16 @@
-import { useRef, useState } from 'react'
-import { createPortal } from 'react-dom'
+import { ChangeCover as ChangeCoverModal } from '../../shared/ChangeCover'
+import { coverSourceLabel, IN_THE_ALBUM_FOLDER, INSIDE_THE_FILE } from '../../shared/covers'
+import { TILE, type Tile } from '../../shared/CoverTile'
 import {
   chooseCover,
   clearChosenCover,
   pendingCoverUrl,
+  searchCovers,
+  uploadChosenCover,
+  type CoverPick,
   type PendingImport,
   type TagsOverride,
 } from './api'
-import { coverSourceLabel, IN_THE_ALBUM_FOLDER, INSIDE_THE_FILE } from './CoverPreview'
-import { CoverSearch } from './CoverSearch'
-import { CoverTile, TILE, type Tile } from './CoverTile'
-import { CoverUploadOrLink } from './CoverUploadOrLink'
-import { DIALOG_CLASS, useBackdropClose } from './dialog'
-import { errorDetail } from './ReviewPanel'
-import { BUTTON_SECONDARY } from './tagFields'
 
 type Props = {
   track: PendingImport
@@ -32,10 +29,10 @@ function tilesFor(
   candidateId: string | null,
   folderCover: string | null,
   tagsOverride: TagsOverride | null,
-): Tile[] {
+): Tile<CoverPick>[] {
   const selected = track.candidates.find((c) => c.id === candidateId)
   const chosen = track.chosen_cover
-  const tiles: Tile[] = [
+  const tiles: Tile<CoverPick>[] = [
     {
       key: 'embedded',
       label: INSIDE_THE_FILE,
@@ -80,95 +77,36 @@ function coverSearchQuery(track: PendingImport, candidateId: string | null): str
 }
 
 /**
- * "Change cover" button and its modal: one tile per cover the user can pick (the file's Embedded
- * cover, the album's Folder cover, every Candidate's cover), "Use default", an upload drop zone
- * and an image link box, and a cover search whose results are tiles too. Picking one makes
- * it the Chosen cover; the server downloads and checks it there and then, so a bad image fails
- * here rather than at Accept.
+ * The importer's Change cover: one tile per cover the user can pick (the file's Embedded cover,
+ * the album's Folder cover, every Candidate's cover), "Use default", and the shared upload, link
+ * and cover search. Picking one makes it the Chosen cover; the server downloads and checks it
+ * there and then, so a bad image fails here rather than at Accept.
  */
 export function ChangeCover({ track, candidateId, folderCover, tagsOverride, onTrackUpdated }: Props) {
-  const dialogRef = useRef<HTMLDialogElement>(null)
-  const backdropClose = useBackdropClose()
-  const [busyKey, setBusyKey] = useState<string | null>(null)
-  const [error, setError] = useState<string | null>(null)
-
-  async function run(key: string, action: () => Promise<PendingImport>) {
-    setBusyKey(key)
-    setError(null)
-    try {
-      onTrackUpdated(await action())
-      dialogRef.current?.close()
-    } catch (err) {
-      setError(errorDetail(err))
-    } finally {
-      setBusyKey(null)
-    }
-  }
-
-  function show() {
-    setError(null)
-    dialogRef.current?.showModal()
-  }
-
-  const tiles = tilesFor(track, candidateId, folderCover, tagsOverride)
-  const busy = busyKey !== null
+  const query = coverSearchQuery(track, candidateId)
   return (
-    <>
-      <button type="button" aria-haspopup="dialog" onClick={show} className={BUTTON_SECONDARY}>
-        Change cover
-      </button>
-      {createPortal(
-        <dialog ref={dialogRef} aria-labelledby="change-cover-title" {...backdropClose} className={DIALOG_CLASS}>
-          <div className="space-y-3 p-4">
-            <div className="flex items-center justify-between gap-2">
-              <h2 id="change-cover-title" className="font-semibold">
-                Change cover
-              </h2>
-              <button type="button" onClick={() => dialogRef.current?.close()} className={BUTTON_SECONDARY}>
-                Close
-              </button>
-            </div>
-            {error && (
-              <p role="alert" className="text-sm text-danger">
-                {error}
-              </p>
-            )}
-            <ul className="grid grid-cols-2 gap-2 sm:grid-cols-4">
-              {tiles.map((tile) => (
-                <li key={tile.key}>
-                  <CoverTile
-                    tile={tile}
-                    busy={busyKey === tile.key}
-                    disabled={busy}
-                    onPick={(pick) => run(tile.key, () => chooseCover(track.id, pick))}
-                  />
-                </li>
-              ))}
-              <li>
-                <button
-                  type="button"
-                  disabled={busy}
-                  aria-pressed={!track.chosen_cover}
-                  onClick={() => run('default', () => clearChosenCover(track.id))}
-                  className={`${TILE} items-center justify-center text-center`}
-                >
-                  <span className="text-sm font-semibold">{busyKey === 'default' ? 'Resetting…' : 'Use default'}</span>
-                  <span className="text-xs text-muted">Keep the current cover, or fill in a missing one</span>
-                </button>
-              </li>
-            </ul>
-            <CoverUploadOrLink trackId={track.id} busyKey={busyKey} disabled={busy} run={run} />
-            <CoverSearch
-              key={`${track.id}:${coverSearchQuery(track, candidateId)}`}
-              initialQuery={coverSearchQuery(track, candidateId)}
-              chosenUrl={track.chosen_cover?.url ?? null}
-              busyKey={busyKey}
-              onPick={(key, pick) => run(key, () => chooseCover(track.id, pick))}
-            />
-          </div>
-        </dialog>,
-        document.body,
+    <ChangeCoverModal<CoverPick>
+      tiles={tilesFor(track, candidateId, folderCover, tagsOverride)}
+      extraTiles={(run, busyKey) => (
+        <li>
+          <button
+            type="button"
+            disabled={busyKey !== null}
+            aria-pressed={!track.chosen_cover}
+            onClick={() => run('default', async () => onTrackUpdated(await clearChosenCover(track.id)))}
+            className={`${TILE} items-center justify-center text-center`}
+          >
+            <span className="text-sm font-semibold">{busyKey === 'default' ? 'Resetting…' : 'Use default'}</span>
+            <span className="text-xs text-muted">Keep the current cover, or fill in a missing one</span>
+          </button>
+        </li>
       )}
-    </>
+      searchQuery={query}
+      searchKey={`${track.id}:${query}`}
+      search={searchCovers}
+      chosenUrl={track.chosen_cover?.url ?? null}
+      apply={async (pick) => onTrackUpdated(await chooseCover(track.id, pick))}
+      upload={async (file) => onTrackUpdated(await uploadChosenCover(track.id, file))}
+    />
   )
 }

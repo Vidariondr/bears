@@ -3,15 +3,21 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Annotated, Literal
 
-from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response
+from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response, UploadFile
 from fastapi.responses import FileResponse
 from pydantic import BaseModel
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from bears.config import settings
+from bears.core import cover_search, http
+from bears.core.cover_search import CoverSearchOut
+from bears.core.covers import MAX_COVER_BYTES, CoverImage
 from bears.core.db import get_session
 from bears.core.library import request_scan, scan_status
-from bears.modules.library import service
+from bears.core.library_edits import EditFailed, EditRefused, undo
+from bears.modules.library import covers, service
+
+ALBUM_GONE = "This album is no longer in your library."
 
 router = APIRouter(prefix="/api/library", tags=["library"])
 
@@ -119,6 +125,7 @@ class TrackOut(BaseModel):
 
 class AlbumDetailOut(AlbumOut):
     scattered_folders: list[str] | None
+    has_folder_cover: bool  # Navidrome shows it before any Embedded cover
     tracks: list[TrackOut]
 
 
@@ -158,7 +165,7 @@ async def get_album(album_id: int, session: AsyncSession = Depends(get_session))
     """One album with its tracks in disc and track order."""
     album = await service.get_album(session, album_id)
     if album is None:
-        raise HTTPException(status_code=404, detail="This album is no longer in your library.")
+        raise HTTPException(status_code=404, detail=ALBUM_GONE)
     return AlbumDetailOut(**{**vars(album), "tracks": [TrackOut(**vars(t)) for t in album.tracks]})
 
 
@@ -173,3 +180,84 @@ async def get_album_cover(album_id: int, session: AsyncSession = Depends(get_ses
         media_type = mimetypes.guess_type(cover.name)[0] or "application/octet-stream"
         return FileResponse(cover, media_type=media_type)
     return Response(content=cover.data, media_type=cover.mime)
+
+
+# --- Change cover -----------------------------------------------------------------------------
+
+
+@router.get("/cover-search")
+async def search_covers(q: str) -> CoverSearchOut:
+    """Album covers from every cover search source; the ones that failed are named in `failed`
+    rather than failing the search."""
+    with http.user_waiting():
+        return await cover_search.cover_search(q)
+
+
+class CoverLinkRequest(BaseModel):
+    url: str
+    source: str = "url"  # where it came from ("itunes", ... or "url" for a pasted link)
+
+
+class EditDone(BaseModel):
+    edit_id: int  # the edit history entry: POST /edits/{edit_id}/undo undoes it
+
+
+async def _change_cover(session: AsyncSession, album_id: int, image: CoverImage) -> EditDone:
+    try:
+        edit_id = await covers.change_album_cover(session, album_id, image)
+    except EditRefused as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
+    except EditFailed as exc:
+        raise HTTPException(status_code=500, detail=str(exc)) from exc
+    if edit_id is None:
+        raise HTTPException(status_code=404, detail=ALBUM_GONE)
+    return EditDone(edit_id=edit_id)
+
+
+@router.put("/albums/{album_id}/cover")
+async def change_cover_to_link(
+    album_id: int, body: CoverLinkRequest, session: AsyncSession = Depends(get_session)
+) -> EditDone:
+    """Make the image at `url` the album's cover, following the Cover art mode (`covers.py`).
+    422 with a message for the user when it can't be downloaded or isn't a JPEG or PNG."""
+    try:
+        with http.user_waiting():
+            image = await covers.image_from_link(body.url)
+    except covers.CoverPickError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    return await _change_cover(session, album_id, image)
+
+
+@router.put("/albums/{album_id}/cover/upload")
+async def change_cover_to_upload(
+    album_id: int, file: UploadFile, session: AsyncSession = Depends(get_session)
+) -> EditDone:
+    """Make an uploaded image (multipart field `file`) the album's cover; 422 with a message for
+    the user when it isn't a JPEG or PNG or is over the size cap."""
+    # One byte past the cap is enough to know it's too large, without reading all of it.
+    data = await file.read(MAX_COVER_BYTES + 1)
+    try:
+        image = covers.image_from_upload(data)
+    except covers.CoverPickError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    return await _change_cover(session, album_id, image)
+
+
+# --- Edit history -----------------------------------------------------------------------------
+
+
+class UndoRequest(BaseModel):
+    confirm: str | None = None  # the preview's confirmation, when Undo changes a PID
+
+
+@router.post("/edits/{edit_id}/undo")
+async def undo_edit(edit_id: int, body: UndoRequest) -> EditDone:
+    """Undo an edit; 409 with the reason when it can't be (changed outside Bears since, already
+    undone, a Pending move, or it needs confirming)."""
+    try:
+        result = await undo(edit_id, body.confirm)
+    except EditRefused as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
+    except EditFailed as exc:
+        raise HTTPException(status_code=500, detail=str(exc)) from exc
+    return EditDone(edit_id=result.entry_id)

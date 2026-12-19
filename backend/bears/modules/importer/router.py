@@ -8,17 +8,17 @@ from fastapi.responses import FileResponse, Response
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from bears.config import settings
-from bears.core import http
+from bears.core import cover_search, http
+from bears.core.cover_search import CoverSearchOut
 from bears.core.covers import MAX_COVER_BYTES, find_front_cover
 from bears.core.db import get_session
 from bears.core.library_layout import UnusableLayoutError
 from bears.core.tags import UnsupportedTagFormatError
-from bears.modules.importer import chosen_cover, cover_search, service
+from bears.modules.importer import chosen_cover, service
 from bears.modules.importer.models import PendingImport
 from bears.modules.importer.schemas import (
     AcceptRequest,
     ChooseCoverRequest,
-    CoverSearchOut,
     LibraryTargetOut,
     LibraryTargetRequest,
     PendingImportOut,

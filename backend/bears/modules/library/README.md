@@ -20,6 +20,15 @@ artist or track artist after Navidrome's split rules), `GET /api/library/albums/
 tracks in disc/track order) and `GET /api/library/albums/{id}/cover` (Folder cover, else Embedded
 cover, of the first track; 204 when none).
 
+Change cover (`covers.py`): `PUT /api/library/albums/{id}/cover` (`{"url", "source"}`, a cover
+search result or pasted link) and `PUT .../cover/upload` (multipart `file`) check the image
+(422 with the user's message otherwise), then write it as one Library edit following the Cover
+art mode: embedded mode embeds it as every track's front cover; file mode makes it the only
+Folder cover of each folder holding the album's tracks and clears their embedded pictures. No
+PID check (pictures aren't in any PID). Answers `{"edit_id"}`; `POST /api/library/edits/{id}/undo`
+undoes it (409 with the reason when it can't). `GET /api/library/cover-search?q=` is the
+shared `bears.core.cover_search`.
+
 Router prefix: `/api/library`. Enable flag: `BEARS_MODULE_LIBRARY_ENABLED`.
 
 ## Running standalone

@@ -1,20 +1,7 @@
 import { useState } from 'react'
 import { chosenCoverUrl, pendingCoverUrl, type CoverArtMode, type PendingImport, type TrackCandidate } from './api'
 import { CoverArt } from '../../shared/CoverArt'
-
-// Candidate source -> where its cover comes from, as the caption names it. Cover tiles and
-// captions name the service on purpose (CODING_STANDARDS.md).
-const COVER_SOURCE_LABELS: Record<string, string> = {
-  itunes: 'iTunes',
-  deezer: 'Deezer',
-  musicbrainz: 'Cover Art Archive',
-  'acoustid+musicbrainz': 'Cover Art Archive',
-  coverartarchive: 'Cover Art Archive',
-}
-
-// Plain words for where a cover sits; the glossary's Embedded cover and Folder cover.
-export const INSIDE_THE_FILE = 'Inside the file'
-export const IN_THE_ALBUM_FOLDER = 'In the album folder'
+import { coverSourceLabel, IN_THE_ALBUM_FOLDER, INSIDE_THE_FILE } from '../../shared/covers'
 
 type CoverOutcome = {
   /** The image Accept will leave the track with, if any. */
@@ -23,16 +10,6 @@ type CoverOutcome = {
   source: string
   /** What Accept does, e.g. ["kept"] or ["will be the folder cover", "embedded will be cleared"]. */
   actions: string[]
-}
-
-/** How a caption or a Change cover tile names where a cover comes from: a Candidate source
- * ("From iTunes"), or a Chosen cover's "embedded" / "folder" / link source. */
-export function coverSourceLabel(source: string): string {
-  if (source === 'embedded') return INSIDE_THE_FILE
-  if (source === 'folder') return IN_THE_ALBUM_FOLDER
-  if (source === 'url') return 'From a link'
-  if (source === 'upload') return 'Uploaded'
-  return `From ${COVER_SOURCE_LABELS[source] ?? source}`
 }
 
 function candidateCover(candidate: TrackCandidate | undefined) {

@@ -1,4 +1,5 @@
 import { apiDelete, apiGet, apiPost, apiPut, apiPutForm } from '../../shared/api'
+import type { CoverSearchAnswer, LinkPick } from '../../shared/covers'
 
 export type TrackCandidate = {
   /** Opaque and stable for the Incoming track's life: requests name a Candidate by it. */
@@ -172,17 +173,13 @@ export type CoverPick =
   | { kind: 'embedded' }
   | { kind: 'folder'; candidate_id: string; tags_override?: TagsOverride | null }
   | { kind: 'candidate'; candidate_id: string }
-  | { kind: 'url'; url: string; source: string }
+  | LinkPick
 
 /** Pick the Chosen cover. The server downloads and checks it at once; a bad image is a 422 whose
  * detail is meant for the user. */
 export function chooseCover(id: string, pick: CoverPick): Promise<PendingImport> {
   return apiPut<PendingImport>(`/importer/pending/${encodeURIComponent(id)}/chosen-cover`, pick)
 }
-
-/** The size cap on a cover image; the server (bears.core.covers.MAX_COVER_MB) enforces it and its
- * 422 says so. */
-export const MAX_COVER_MB = 20
 
 /** Upload an image file as the Chosen cover. The server checks it's a JPEG or PNG within the size
  * cap; otherwise a 422 whose detail is meant for the user. */
@@ -192,18 +189,8 @@ export function uploadChosenCover(id: string, file: File): Promise<PendingImport
   return apiPutForm<PendingImport>(`/importer/pending/${encodeURIComponent(id)}/chosen-cover/upload`, form)
 }
 
-/** An album cover a cover search found; pick it as `{ kind: 'url', url, source }`. */
-export type CoverSearchResult = {
-  /** "itunes" | "deezer" | "coverartarchive" */
-  source: string
-  url: string
-  artist?: string | null
-  album?: string | null
-}
-
-/** Album covers from iTunes, Deezer and the Cover Art Archive. `failed` names the sources that
- * couldn't be searched; the others' results are still there. */
-export function searchCovers(query: string): Promise<{ results: CoverSearchResult[]; failed: string[] }> {
+/** Album covers from iTunes, Deezer and the Cover Art Archive. */
+export function searchCovers(query: string): Promise<CoverSearchAnswer> {
   return apiGet(`/importer/cover-search?q=${encodeURIComponent(query)}`)
 }
 
@@ -213,12 +200,7 @@ export function clearChosenCover(id: string): Promise<PendingImport> {
 }
 
 /** Cover art mode (GLOSSARY.md): where Accept keeps cover art. */
-export type CoverArtMode = 'embedded' | 'file'
-
-export async function getCoverArtMode(): Promise<CoverArtMode> {
-  const all = await apiGet<Record<string, string>>('/settings')
-  return all['library.cover_art_mode'] === 'file' ? 'file' : 'embedded'
-}
+export { getCoverArtMode, type CoverArtMode } from '../../shared/covers'
 
 /** Where Accept would put an Incoming track, and whether that replaces a library track. */
 export type LibraryTarget = {

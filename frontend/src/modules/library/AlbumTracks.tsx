@@ -1,17 +1,67 @@
 import { useEffect, useState } from 'react'
-import { getAlbum, type AlbumDetail } from './api'
+import { ChangeCover } from '../../shared/ChangeCover'
+import { BUTTON_SECONDARY } from '../../shared/controls'
+import { getCoverArtMode, type CoverArtMode, type LinkPick } from '../../shared/covers'
+import { errorDetail } from '../../shared/errorDetail'
+import {
+  changeAlbumCover,
+  getAlbum,
+  searchCovers,
+  undoEdit,
+  uploadAlbumCover,
+  type AlbumDetail,
+  type EditDone,
+} from './api'
 import { ArtistNames } from './ArtistNames'
+import { coverChangeNote } from './coverNote'
 import { trackLength } from './scanText'
 
 type Props = {
   albumId: number
   onArtist: (name: string) => void
+  /** The album's cover changed (or a change was undone): the table reloads its image. */
+  onCoverChanged: () => void
 }
 
-/** An album row expanded in place: the Scattered note and the tracklist. */
-export function AlbumTracks({ albumId, onArtist }: Props) {
+/** The last Change cover on this album, offering its Undo until that's done. */
+type CoverEdit = { editId: number; undone: boolean; error: string | null }
+
+/** An album row expanded in place: its actions (Change cover), the Scattered note and the
+ * tracklist. */
+export function AlbumTracks({ albumId, onArtist, onCoverChanged }: Props) {
   const [album, setAlbum] = useState<AlbumDetail | null>(null)
   const [error, setError] = useState<string | null>(null)
+  const [mode, setMode] = useState<CoverArtMode>('embedded')
+  const [coverEdit, setCoverEdit] = useState<CoverEdit | null>(null)
+
+  useEffect(() => {
+    let live = true
+    getCoverArtMode()
+      .then((loaded) => {
+        if (live) setMode(loaded)
+      })
+      .catch(() => {}) // the note then describes the default mode
+    return () => {
+      live = false
+    }
+  }, [])
+
+  async function coverChanged(done: EditDone) {
+    setCoverEdit({ editId: done.edit_id, undone: false, error: null })
+    onCoverChanged()
+    setAlbum(await getAlbum(albumId))
+  }
+
+  async function undoCover(editId: number) {
+    try {
+      await undoEdit(editId)
+      setCoverEdit({ editId, undone: true, error: null })
+      onCoverChanged()
+      setAlbum(await getAlbum(albumId))
+    } catch (err) {
+      setCoverEdit({ editId, undone: false, error: errorDetail(err) })
+    }
+  }
 
   useEffect(() => {
     let live = true
@@ -34,6 +84,27 @@ export function AlbumTracks({ albumId, onArtist }: Props) {
   const multiDisc = album.tracks.some((t) => t.disc != null && t.disc > 1)
   return (
     <div className="space-y-2">
+      <div className="flex flex-wrap items-center gap-2 text-sm">
+        <ChangeCover<LinkPick>
+          note={coverChangeNote(mode, album.has_folder_cover, folders !== null)}
+          searchQuery={[album.album_artist, album.album].filter(Boolean).join(' ')}
+          search={searchCovers}
+          chosenUrl={null}
+          apply={async (pick) => coverChanged(await changeAlbumCover(album.id, pick))}
+          upload={async (file) => coverChanged(await uploadAlbumCover(album.id, file))}
+        />
+        {coverEdit && (
+          <span role="status" className="flex flex-wrap items-center gap-2 text-muted">
+            {coverEdit.undone ? 'Cover change undone.' : 'Cover changed.'}
+            {!coverEdit.undone && (
+              <button type="button" onClick={() => undoCover(coverEdit.editId)} className={BUTTON_SECONDARY}>
+                Undo
+              </button>
+            )}
+            {coverEdit.error && <span className="text-danger">{coverEdit.error}</span>}
+          </span>
+        )}
+      </div>
       {folders && (
         <div className="text-sm text-warning">
           <p>This album's files are in {folders.length} folders:</p>

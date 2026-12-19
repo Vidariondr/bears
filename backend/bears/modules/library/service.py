@@ -1,5 +1,6 @@
 """Reading the Library for the album table: the album list (search, artist filter, flag
-filters, keyset paging), one album with its tracks, and an album's cover. Read-only."""
+filters, keyset paging), one album with its tracks, and an album's cover. Read-only (Change
+cover is `covers.py`)."""
 
 import base64
 import json
@@ -218,6 +219,8 @@ class TrackRow:
 @dataclass(frozen=True)
 class AlbumDetail(AlbumRow):
     scattered_folders: list[str] | None  # relative to the music folder; None: not Scattered
+    # The first track's folder has a Folder cover, which Navidrome shows before Embedded ones.
+    has_folder_cover: bool
     tracks: list[TrackRow]
 
 
@@ -233,13 +236,19 @@ async def get_album(session: AsyncSession, album_id: int) -> AlbumDetail | None:
     album = await session.get(LibraryAlbum, album_id)
     if album is None:
         return None
-    tracks = await session.scalars(
-        select(LibraryTrack).where(LibraryTrack.album_key == album.key).order_by(*_track_order())
+    tracks = list(
+        await session.scalars(
+            select(LibraryTrack)
+            .where(LibraryTrack.album_key == album.key)
+            .order_by(*_track_order())
+        )
     )
     folders = json.loads(album.scattered_folders) if album.scattered_folders else None
     return AlbumDetail(
         **vars(_album_row(album)),
         scattered_folders=[_relative(f) for f in folders] if folders else None,
+        has_folder_cover=bool(tracks)
+        and find_folder_cover(Path(tracks[0].path).parent) is not None,
         tracks=[
             TrackRow(
                 id=t.id,
