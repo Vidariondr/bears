@@ -134,7 +134,9 @@ async def test_scattered_filter_and_the_folders_of_a_scattered_album(client, tra
     everything = await _albums(client)
     scattered = await _albums(client, filter="scattered")
 
-    assert everything["counts"] == {"scattered": 1, "pending_move": 0}
+    assert everything["counts"] == {
+        "missing": 0, "scattered": 1, "unlinked": 2, "pending_move": 0
+    }  # fmt: skip
     assert _titles(scattered) == ["Moon Safari"]
     assert scattered["total"] == 1
     album = scattered["albums"][0]

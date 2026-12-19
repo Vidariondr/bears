@@ -118,6 +118,20 @@ async def test_musicbrainz_recording_lookup(http_wire, contact):
     assert request.headers["User-Agent"] == "Bears/0.1 (bears@example.test)"
 
 
+async def test_musicbrainz_release_lookup_asks_for_the_whole_tracklist(http_wire, contact):
+    http_wire.respond({"id": "rel-1"})
+
+    assert await musicbrainz.lookup_release("rel-1") == {"id": "rel-1"}
+
+    request = http_wire.request
+    assert _endpoint(request) == "GET https://musicbrainz.org/ws/2/release/rel-1"
+    assert _query(request) == {
+        "fmt": ["json"],
+        "inc": ["recordings+isrcs+artist-credits+media+release-groups"],
+    }
+    assert request.headers["User-Agent"] == "Bears/0.1 (bears@example.test)"
+
+
 @pytest.mark.parametrize(
     ("call", "path"),
     [
@@ -192,6 +206,43 @@ async def test_deezer_playlist(http_wire):
     request = http_wire.request
     assert _endpoint(request) == "GET https://api.deezer.com/playlist/908622995"
     assert request.url.query == b""
+
+
+async def test_deezer_album(http_wire):
+    http_wire.respond({"id": 14879699, "title": "OK Computer"})
+
+    assert (await deezer.get_album("14879699"))["title"] == "OK Computer"
+
+    assert _endpoint(http_wire.request) == "GET https://api.deezer.com/album/14879699"
+
+
+async def test_deezer_album_tracks_follow_the_next_page_past_the_first(http_wire):
+    # Deezer pages an album's tracks (25 by default); Bears asks for 200 and follows `next`.
+    def reply(request: httpx.Request) -> httpx.Response:
+        index = int(_query(request).get("index", ["0"])[0])
+        if index == 0:
+            data = [{"id": n, "track_position": n} for n in range(1, 201)]
+            nxt = "https://api.deezer.com/album/7/tracks?limit=200&index=200"
+            return httpx.Response(200, json={"data": data, "total": 230, "next": nxt})
+        data = [{"id": n, "track_position": n} for n in range(201, 231)]
+        return httpx.Response(200, json={"data": data, "total": 230})
+
+    http_wire.respond(reply)
+
+    tracks = await deezer.get_album_tracks("7")
+
+    assert [t["id"] for t in tracks] == list(range(1, 231))
+    first, second = http_wire.requests
+    assert _endpoint(first) == "GET https://api.deezer.com/album/7/tracks"
+    assert _query(first) == {"limit": ["200"]}
+    assert _query(second) == {"limit": ["200"], "index": ["200"]}
+
+
+async def test_deezer_errors_arrive_as_200_and_raise(http_wire):
+    http_wire.respond({"error": {"type": "DataException", "message": "no data", "code": 800}})
+
+    with pytest.raises(deezer.DeezerError, match="no data"):
+        await deezer.get_album_tracks("0")
 
 
 # --- Cover downloads ------------------------------------------------------------------------
