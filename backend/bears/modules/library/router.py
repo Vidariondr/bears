@@ -17,7 +17,14 @@ from bears.core.db import get_session
 from bears.core.library import TagsLinked, TracklistUnavailable, request_scan, scan_status
 from bears.core.library_edits import EditFailed, EditRefused
 from bears.core.tags import audio_media_type
-from bears.modules.library import covers, gather, release_search, service, track_edits
+from bears.modules.library import (
+    album_edits,
+    covers,
+    gather,
+    release_search,
+    service,
+    track_edits,
+)
 
 ALBUM_GONE = "This album is no longer in your library."
 
@@ -790,3 +797,82 @@ async def undo_edit(
     except _EDIT_ERRORS as exc:
         return _refused(exc)
     return UndoneOut(entry_id=result.entry_id)
+
+
+# --- Edit album: the album-level fields of every track ------------------------------------------
+
+
+class AlbumFieldOut(BaseModel):
+    value: str | int | list[str] | None  # the tracks' common value; None when unset or mixed
+    mixed: bool  # the tracks differ: the form shows "(mixed)" and leaves it alone
+
+
+class AlbumTagsOut(BaseModel):
+    fields: dict[str, AlbumFieldOut]  # album, album_artist, album_artists, year
+
+
+class AlbumTagChanges(BaseModel):
+    """The album fields to change on every track; one sent blank (null, "", []) is removed."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    album: str | None = None
+    album_artist: str | None = None
+    album_artists: list[str] | None = None
+    year: int | None = None
+
+
+class AlbumPatch(BaseModel):
+    tags: AlbumTagChanges
+    dry_run: bool = False
+    confirm: str | None = None
+
+
+class AlbumEditPreviewOut(EditPreviewOut):
+    moving: int  # how many of the album's files move
+
+
+class AlbumEditedOut(BaseModel):
+    entry_id: int  # the edit history entry, for Undo
+    album_id: int | None  # the album's id now (a renamed album gets a new one)
+
+
+@router.get("/albums/{album_id}/tags")
+async def get_album_tags(
+    album_id: int, session: AsyncSession = Depends(get_session)
+) -> AlbumTagsOut:
+    """The Edit album form: each album-level field, or "mixed" when the tracks differ."""
+    try:
+        fields = await album_edits.album_fields(session, album_id)
+    except album_edits.AlbumGoneError as exc:
+        raise HTTPException(status_code=404, detail=ALBUM_GONE) from exc
+    return AlbumTagsOut(fields={k: AlbumFieldOut(**vars(f)) for k, f in fields.items()})
+
+
+@router.patch("/albums/{album_id}", response_model=None)
+async def edit_album(
+    album_id: int, body: AlbumPatch, session: AsyncSession = Depends(get_session)
+) -> AlbumEditedOut | AlbumEditPreviewOut | JSONResponse:
+    """Change album fields on every track of the album, all or none: with `dry_run`, the
+    preview; otherwise save, which needs the preview's `confirm` back unless its verdict is
+    "unchanged" (409 `confirmation_needed`). Errors as for PATCH /tracks/{id}."""
+    try:
+        edit = await album_edits.album_edit(
+            session, album_id, body.tags.model_dump(exclude_unset=True)
+        )
+    except album_edits.AlbumGoneError as exc:
+        raise HTTPException(status_code=404, detail=ALBUM_GONE) from exc
+    try:
+        if body.dry_run:
+            preview = await library_edits.preview(edit)
+            return AlbumEditPreviewOut(
+                **_preview_out(preview).model_dump(),
+                moving=sum(f.new_path != f.path for f in preview.files),
+            )
+        result = await library_edits.apply(edit, confirm=body.confirm)
+    except _EDIT_ERRORS as exc:
+        return _refused(exc)
+    return AlbumEditedOut(
+        entry_id=result.entry_id,
+        album_id=await album_edits.album_of(session, edit.files[0].track_id),
+    )

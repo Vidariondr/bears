@@ -33,6 +33,8 @@ type Props = {
   onPlay: (track: PlayableTrack) => void
   /** Open the track modal. */
   onOpen: (trackId: number) => void
+  /** Open Edit album. */
+  onEditAlbum: (albumId: number, name: string | null) => void
   /** Bumped when an edit elsewhere on the page may have changed this album. */
   reloadKey: number
   /** The album's cover changed (or a change was undone): the table reloads its image. */
@@ -70,6 +72,7 @@ export function AlbumTracks({
   playingId,
   onPlay,
   onOpen,
+  onEditAlbum,
   reloadKey,
   onRelease,
   onCoverChanged,
@@ -235,6 +238,9 @@ export function AlbumTracks({
       </div>
       {unlinkError && <p className="text-sm text-danger">{unlinkError}</p>}
       <div className="flex flex-wrap items-center gap-2 text-sm">
+        <button type="button" onClick={() => onEditAlbum(album.id, album.album)} className={BUTTON_SECONDARY}>
+          Edit album
+        </button>
         <ChangeCover<LinkPick>
           note={coverChangeNote(mode, album.has_folder_cover, folders !== null)}
           searchQuery={[album.album_artist, album.album].filter(Boolean).join(' ')}

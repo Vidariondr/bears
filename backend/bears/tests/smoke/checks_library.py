@@ -209,6 +209,39 @@ def check_track_modal(run: SmokeRun, browser: Browser) -> None:
         pg.context.close()
 
 
+def check_edit_album(run: SmokeRun, browser: Browser) -> None:
+    with run.group("library edit album"):
+        pg = run.new_page(browser, 1440, 900, "light")
+        tags = scenario.COVERLESS_LIBRARY_TRACK.tags
+        renamed = f"{tags.album} (Remaster)"
+
+        run.step("Edit album opens a form with the album's fields")
+        pg.goto(f"{run.base_url}/library")
+        pg.get_by_role("button", name=tags.album, exact=True).click()
+        pg.get_by_role("button", name="Edit album").click()
+        modal = pg.get_by_role("dialog", name=f"Edit album “{tags.album}”")
+        album = modal.get_by_label("Album", exact=True)
+        expect(album).to_have_value(tags.album)
+
+        run.step("renaming the album asks first, then saves and keeps it open")
+        album.fill(renamed)
+        modal.get_by_role("button", name="Save 1 change").click()
+        expect(modal).to_contain_text("The album's star and rating move to the new album")
+        modal.get_by_role("button", name="Save anyway").click()
+        expect(modal).to_be_hidden()
+        expect(pg.get_by_role("table", name=f"Tracks of {renamed}")).to_be_visible()
+
+        run.step("one Recent edits entry, and Undo puts the album name back")
+        pg.get_by_text("Recent edits").click()
+        recent = pg.get_by_role("list", name="Recent edits")
+        expect(recent).to_contain_text(f"Edit album “{tags.album}”")
+        recent.get_by_role("button", name="Undo").first.click()
+        recent.get_by_role("button", name="Undo anyway").click()
+        expect(recent).to_contain_text("Undone")
+        expect(pg.get_by_role("button", name=tags.album, exact=True)).to_be_visible()
+        pg.context.close()
+
+
 def check_change_cover(run: SmokeRun, browser: Browser) -> None:
     with run.group("library change cover"):
         pg = run.new_page(browser, 1440, 900, "light")
