@@ -12,9 +12,19 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from bears.config import settings
 from bears.core.covers import CoverImage, find_folder_cover, find_front_cover
-from bears.core.library import LibraryAlbum, LibraryTrack, artist_names
+from bears.core.library import (
+    LibraryAlbum,
+    LibraryReleaseLink,
+    LibraryTrack,
+    ReleaseLink,
+    artist_names,
+    load_tracklist,
+    match_tracks,
+    release_link,
+    release_links,
+)
 
-FILTERS = ("scattered",)
+FILTERS = ("missing", "scattered", "unlinked")
 
 
 class BadCursorError(ValueError):
@@ -51,6 +61,11 @@ class AlbumRow:
     year: int | None
     track_count: int
     scattered: bool
+    release_source: str | None  # the linked Release's source; None: no Release linked
+    # Against the cached tracklist (None while nothing is cached): its size, and how many of its
+    # tracks the album lacks.
+    release_track_count: int | None
+    missing_count: int | None
 
 
 @dataclass(frozen=True)
@@ -69,7 +84,7 @@ class AlbumPage:
     artist: ArtistStrip | None
 
 
-def _album_row(album: LibraryAlbum) -> AlbumRow:
+def _album_row(album: LibraryAlbum, link: ReleaseLink | None) -> AlbumRow:
     return AlbumRow(
         id=album.id,
         album=album.album,
@@ -78,6 +93,9 @@ def _album_row(album: LibraryAlbum) -> AlbumRow:
         year=album.year,
         track_count=album.track_count,
         scattered=album.scattered,
+        release_source=link.source if link else None,
+        release_track_count=album.release_track_count,
+        missing_count=album.missing_count,
     )
 
 
@@ -176,7 +194,11 @@ async def list_albums(
         conditions.append(LibraryAlbum.key.in_(keys))
         strip = ArtistStrip(name=artist, albums=len(keys), tracks=tracks)
 
-    flag = {"scattered": LibraryAlbum.scattered.is_(True)}
+    flag = {
+        "missing": LibraryAlbum.missing_count > 0,
+        "scattered": LibraryAlbum.scattered.is_(True),
+        "unlinked": ~exists().where(LibraryReleaseLink.album_key == LibraryAlbum.key),
+    }
     counts = {}
     for name in FILTERS:
         counts[name] = await session.scalar(
@@ -191,8 +213,9 @@ async def list_albums(
     found = list(await session.scalars(query.order_by(*_sort_key()).limit(limit + 1)))
     more = len(found) > limit
     found = found[:limit]
+    links = await release_links(session, [a.key for a in found])
     return AlbumPage(
-        albums=[_album_row(a) for a in found],
+        albums=[_album_row(a, links.get(a.key)) for a in found],
         next_cursor=_encode_cursor(found[-1]) if more else None,
         total=total or 0,
         counts=counts,
@@ -221,6 +244,7 @@ class AlbumDetail(AlbumRow):
     scattered_folders: list[str] | None  # relative to the music folder; None: not Scattered
     # The first track's folder has a Folder cover, which Navidrome shows before Embedded ones.
     has_folder_cover: bool
+    release: ReleaseLink | None
     tracks: list[TrackRow]
 
 
@@ -244,11 +268,13 @@ async def get_album(session: AsyncSession, album_id: int) -> AlbumDetail | None:
         )
     )
     folders = json.loads(album.scattered_folders) if album.scattered_folders else None
+    link = await release_link(session, album.key)
     return AlbumDetail(
-        **vars(_album_row(album)),
+        **vars(_album_row(album, link)),
         scattered_folders=[_relative(f) for f in folders] if folders else None,
         has_folder_cover=bool(tracks)
         and find_folder_cover(Path(tracks[0].path).parent) is not None,
+        release=link,
         tracks=[
             TrackRow(
                 id=t.id,
@@ -263,6 +289,77 @@ async def get_album(session: AsyncSession, album_id: int) -> AlbumDetail | None:
             )
             for t in tracks
         ],
+    )
+
+
+# --- The album's Release ----------------------------------------------------------------------
+
+RELEASE_PAGES = {
+    "musicbrainz": "https://musicbrainz.org/release/{}",
+    "deezer": "https://www.deezer.com/album/{}",
+}
+
+
+@dataclass(frozen=True)
+class ReleaseTrackRow:
+    disc: int
+    position: int
+    title: str | None
+    artist: str | None
+    length: float | None
+    track_id: int | None  # the album's track that is this one; None: a Missing track
+
+
+@dataclass(frozen=True)
+class AlbumRelease(ReleaseLink):
+    url: str
+    title: str | None
+    date: str | None
+    status: str | None
+    type: str | None
+    tracks: list[ReleaseTrackRow]
+    matched: int
+    total: int
+
+
+async def album_release(
+    session: AsyncSession, album_id: int, refresh: bool = False
+) -> AlbumRelease | None:
+    """The album's linked Release with its tracklist (fetched and cached the first time, or
+    again when `refresh`), each release track paired with the album's track that is it. None
+    when the album doesn't exist or has no Release linked; raises `TracklistUnavailable`."""
+    album = await session.get(LibraryAlbum, album_id)
+    if album is None:
+        return None
+    link = await release_link(session, album.key)
+    if link is None:
+        return None
+    tracklist = await load_tracklist(session, album.key, refresh=refresh)
+    tracks = list(
+        await session.scalars(select(LibraryTrack).where(LibraryTrack.album_key == album.key))
+    )
+    result = match_tracks(tracks, tracklist.tracks)
+    matched = {id(release): track.id for release, track in result.matches}
+    return AlbumRelease(
+        **vars(link),
+        url=RELEASE_PAGES[link.source].format(link.release_id),
+        title=tracklist.title,
+        date=tracklist.date,
+        status=tracklist.status,
+        type=tracklist.type,
+        tracks=[
+            ReleaseTrackRow(
+                disc=t.disc,
+                position=t.position,
+                title=t.title,
+                artist=t.artist,
+                length=t.length,
+                track_id=matched.get(id(t)),
+            )
+            for t in tracklist.tracks
+        ],
+        matched=len(result.matches),
+        total=len(tracklist.tracks),
     )
 
 

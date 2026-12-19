@@ -14,6 +14,18 @@ async def lookup_recording(mbid: str) -> dict:
         return response.json()
 
 
+async def lookup_release(mbid: str) -> dict:
+    """A Release with its whole tracklist: `media[].tracks[]` (track id, position, title,
+    length in ms, artist credit, recording with its ISRCs) and the release group's type."""
+    async with http.client("musicbrainz") as client:
+        response = await client.get(
+            f"{MUSICBRAINZ_BASE_URL}/release/{mbid}",
+            params={"fmt": "json", "inc": "recordings+isrcs+artist-credits+media+release-groups"},
+        )
+        response.raise_for_status()
+        return response.json()
+
+
 async def search_releases(query: str, limit: int = 10) -> dict:
     async with http.client("musicbrainz") as client:
         response = await client.get(

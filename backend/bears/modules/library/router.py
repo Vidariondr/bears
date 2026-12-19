@@ -1,3 +1,4 @@
+import logging
 import mimetypes
 from datetime import UTC, datetime
 from pathlib import Path
@@ -13,13 +14,14 @@ from bears.core import cover_search, http
 from bears.core.cover_search import CoverSearchOut
 from bears.core.covers import MAX_COVER_BYTES, CoverImage
 from bears.core.db import get_session
-from bears.core.library import request_scan, scan_status
+from bears.core.library import TracklistUnavailable, request_scan, scan_status
 from bears.core.library_edits import EditFailed, EditRefused, undo
 from bears.core.tags import audio_media_type
 from bears.modules.library import covers, gather, service
 
 ALBUM_GONE = "This album is no longer in your library."
 
+logger = logging.getLogger(__name__)
 router = APIRouter(prefix="/api/library", tags=["library"])
 
 
@@ -95,6 +97,10 @@ class AlbumOut(BaseModel):
     year: int | None
     track_count: int
     scattered: bool
+    release_source: str | None  # "musicbrainz" | "deezer"; None: no Release linked
+    # Against the cached tracklist; None while none is cached (show a plain count then).
+    release_track_count: int | None
+    missing_count: int | None
 
 
 class ArtistStripOut(BaseModel):
@@ -124,13 +130,40 @@ class TrackOut(BaseModel):
     folder: str
 
 
+class ReleaseLinkOut(BaseModel):
+    source: str
+    release_id: str
+    origin: str  # "tags": named by the files' tags; "hand": picked in Bears
+
+
 class AlbumDetailOut(AlbumOut):
     scattered_folders: list[str] | None
     has_folder_cover: bool  # Navidrome shows it before any Embedded cover
+    release: ReleaseLinkOut | None
     tracks: list[TrackOut]
 
 
-Filter = Literal["scattered"]
+class ReleaseTrackOut(BaseModel):
+    disc: int
+    position: int
+    title: str | None
+    artist: str | None
+    length: float | None
+    track_id: int | None  # the album's track that is this one; None: a Missing track
+
+
+class AlbumReleaseOut(ReleaseLinkOut):
+    url: str  # the Release's page at its source
+    title: str | None
+    date: str | None
+    status: str | None
+    type: str | None
+    tracks: list[ReleaseTrackOut]
+    matched: int
+    total: int
+
+
+Filter = Literal["missing", "scattered", "unlinked"]
 
 
 @router.get("/albums")
@@ -167,7 +200,44 @@ async def get_album(album_id: int, session: AsyncSession = Depends(get_session))
     album = await service.get_album(session, album_id)
     if album is None:
         raise HTTPException(status_code=404, detail=ALBUM_GONE)
-    return AlbumDetailOut(**{**vars(album), "tracks": [TrackOut(**vars(t)) for t in album.tracks]})
+    return AlbumDetailOut(
+        **{
+            **vars(album),
+            "release": ReleaseLinkOut(**vars(album.release)) if album.release else None,
+            "tracks": [TrackOut(**vars(t)) for t in album.tracks],
+        }
+    )
+
+
+async def _album_release(session: AsyncSession, album_id: int, refresh: bool) -> AlbumReleaseOut:
+    try:
+        release = await service.album_release(session, album_id, refresh=refresh)
+    except TracklistUnavailable as exc:
+        logger.warning("could not load the Release of album %s: %s", album_id, exc)
+        raise HTTPException(status_code=502, detail="Couldn't load the Release.") from exc
+    if release is None:
+        raise HTTPException(status_code=404, detail="This album has no Release linked.")
+    return AlbumReleaseOut(
+        **{**vars(release), "tracks": [ReleaseTrackOut(**vars(t)) for t in release.tracks]}
+    )
+
+
+@router.get("/albums/{album_id}/release")
+async def get_album_release(
+    album_id: int, session: AsyncSession = Depends(get_session)
+) -> AlbumReleaseOut:
+    """The album's linked Release and its tracklist, each release track paired with the album's
+    track that is it (none: a Missing track). Fetched from the source the first time, then
+    cached. 404: no Release linked; 502: the source couldn't be reached."""
+    return await _album_release(session, album_id, refresh=False)
+
+
+@router.post("/albums/{album_id}/release/refresh")
+async def refresh_album_release(
+    album_id: int, session: AsyncSession = Depends(get_session)
+) -> AlbumReleaseOut:
+    """Fetch the linked Release's tracklist again ("Refresh Release")."""
+    return await _album_release(session, album_id, refresh=True)
 
 
 @router.get("/albums/{album_id}/cover")

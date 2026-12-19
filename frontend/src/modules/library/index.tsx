@@ -16,6 +16,7 @@ import {
   type ScanState,
 } from './api'
 import { ArtistNames } from './ArtistNames'
+import { RELEASE_SOURCE_NAMES, trackCount } from './releaseRows'
 import { ScanControl } from './ScanControl'
 import { readingProgress } from './scanText'
 
@@ -23,7 +24,11 @@ const SCAN_POLL_RUNNING_MS = 1500
 const SCAN_POLL_IDLE_MS = 15000
 const SEARCH_DELAY_MS = 250
 
-const FILTERS: { key: AlbumFilter; label: string }[] = [{ key: 'scattered', label: 'Scattered' }]
+const FILTERS: { key: AlbumFilter; label: string }[] = [
+  { key: 'missing', label: 'Has Missing tracks' },
+  { key: 'scattered', label: 'Scattered' },
+  { key: 'unlinked', label: 'No Release linked' },
+]
 
 export default function LibraryPage() {
   const [search, setSearch] = useState('')
@@ -112,6 +117,16 @@ export default function LibraryPage() {
       setStarting(false)
     }
   }
+
+  // An opened album's tracklist arrived (or was refreshed): its row shows `have/total` at once.
+  const showReleaseCounts = useCallback(
+    (albumId: number, counts: { release_track_count: number; missing_count: number }) => {
+      setPage((prev) =>
+        prev ? { ...prev, albums: prev.albums.map((a) => (a.id === albumId ? { ...a, ...counts } : a)) } : prev,
+      )
+    },
+    [],
+  )
 
   function filterByArtist(name: string) {
     setExpanded(null)
@@ -227,6 +242,7 @@ export default function LibraryPage() {
             <tbody>
               {page.albums.map((album) => {
                 const open = expanded === album.id
+                const count = trackCount(album)
                 const artist = (
                   <ArtistNames display={album.album_artist} names={album.album_artist_names} onArtist={filterByArtist} />
                 )
@@ -263,8 +279,14 @@ export default function LibraryPage() {
                       </td>
                       <td className="hidden p-2 break-words md:table-cell">{artist}</td>
                       <td className="hidden p-2 tabular-nums md:table-cell">{album.year ?? ''}</td>
-                      <td className="p-2 tabular-nums">{album.track_count}</td>
-                      <td className="hidden p-2 md:table-cell" />
+                      <td className={`p-2 tabular-nums ${count.missing ? 'text-warning' : ''}`}>
+                        <span title={count.missing ? plural(album.missing_count ?? 0, 'Missing track') : undefined}>
+                          {count.text}
+                        </span>
+                      </td>
+                      <td className="hidden p-2 text-xs text-muted md:table-cell">
+                        {album.release_source ? RELEASE_SOURCE_NAMES[album.release_source] : ''}
+                      </td>
                       <td className="hidden p-2 md:table-cell">{album.scattered && <ScatteredBadge />}</td>
                     </tr>
                     {open && (
@@ -275,6 +297,7 @@ export default function LibraryPage() {
                             onArtist={filterByArtist}
                             playingId={preview?.id ?? null}
                             onPlay={setPreview}
+                            onRelease={showReleaseCounts}
                             onCoverChanged={() =>
                               setCoverVersions((v) => ({ ...v, [album.id]: (v[album.id] ?? 0) + 1 }))
                             }
