@@ -127,7 +127,7 @@ async def test_reject_on_unknown_incoming_track_is_not_found(client):
     resp = await client.post("/api/importer/pending/nope/reject")
 
     assert resp.status_code == 404
-    assert resp.json()["detail"] == "Incoming track not found"
+    assert resp.json()["detail"] == "This track is no longer waiting for review. Reload the page."
 
 
 async def test_undo_is_refused_for_an_incoming_track_that_was_not_rejected(client):
@@ -138,9 +138,9 @@ async def test_undo_is_refused_for_an_incoming_track_that_was_not_rejected(clien
 
 
 def _assert_plain(detail: str) -> None:
-    """A refusal the user reads: no status value or GLOSSARY term (CODING_STANDARDS.md)."""
+    """A refusal the user reads: no internal status wording (CODING_STANDARDS.md; GLOSSARY terms
+    are scripts/check-glossary-copy's job)."""
     assert "status" not in detail
-    assert "Incoming" not in detail
     assert detail.endswith(".")
 
 

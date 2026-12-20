@@ -9,13 +9,13 @@ string literals that are user copy.
 
 **Blocked by:** None
 
-**Status:** ready-for-agent
+**Status:** resolved
 
-- [ ] Decide which literals count as user copy: `HTTPException(detail=...)`, Accept `warning`
+- [x] Decide which literals count as user copy: `HTTPException(detail=...)`, Accept `warning`
   returns, and messages of exceptions whose docstring says the message is for the user
-- [ ] Decide the 404 copy: "Incoming track not found" appears in 13 `detail=` sites. Is it ever
+- [x] Decide the 404 copy: "Incoming track not found" appears in 13 `detail=` sites. Is it ever
   shown in the UI (a stale page?), or only to API callers?
-- [ ] `.githooks/pre-commit` runs the check, with the same inline `# exc-text-ok`-style marker
+- [x] `.githooks/pre-commit` runs the check, with the same inline `# exc-text-ok`-style marker
   for allowed sites (the industry-term and cover-source exceptions in CODING_STANDARDS.md)
 
 ## Comments
@@ -83,13 +83,13 @@ with `detail="Incoming track not found"` at 12 sites, and the frontend shows it 
 - `.githooks/pre-commit` (also run by `pre-merge-commit`).
 
 **Acceptance criteria:**
-- [ ] On a scratch copy, `detail="No Candidate found"` makes the check fail and names the line;
+- [x] On a scratch copy, `detail="No Candidate found"` makes the check fail and names the line;
       `# copy-ok: …` on that line makes it pass; `detail="No Release linked"` passes because
       Release is marked
-- [ ] A status value (e.g. `needs_review`) in a user message fails the check
-- [ ] A string outside user copy (a log call, a `ValueError` for programmers) is not checked
-- [ ] Acting on a gone Incoming track returns the new 404 text (HTTP-seam test)
-- [ ] The full pre-commit hook passes on the result
+- [x] A status value (e.g. `needs_review`) in a user message fails the check
+- [x] A string outside user copy (a log call, a `ValueError` for programmers) is not checked
+- [x] Acting on a gone Incoming track returns the new 404 text (HTTP-seam test)
+- [x] The full pre-commit hook passes on the result
 
 **Out of scope:**
 - Frontend copy (JSX and TS strings)

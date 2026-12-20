@@ -1,0 +1,176 @@
+#!/usr/bin/env python3
+"""Fail on a backend message meant for the user that contains a GLOSSARY.md term the app doesn't
+show as a UI label, or an Incoming track status value (CODING_STANDARDS.md "User-facing copy").
+Internal names belong in a tooltip, a log line or a field of the API response, not in the words.
+
+Terms are the `**Term**:` entries of GLOSSARY.md without a `_UI label_: yes` line, matched as a
+whole phrase, case-sensitive, as GLOSSARY writes them. Status values are `IncomingStatus` in
+the importer's `status.py`, matched as whole words. User copy is the string literals and f-string
+text (also a module-level string constant named there) in:
+- `HTTPException(detail=...)` (or its second positional argument)
+- the arguments of `raise X(...)` where class X's docstring says its message is "for the user"
+- the `return` values of a function whose docstring says it "returns a warning for the user"
+  (the importer's Accept warnings)
+
+A site that's fine (an industry term, a cover's source, ...) is allowed by a
+`# copy-ok: <why>` comment on any of the expression's lines."""
+
+import ast
+import re
+import subprocess
+import sys
+from pathlib import Path
+
+MARKER = "# copy-ok"
+ROOT = Path(__file__).resolve().parents[1]
+GLOSSARY = ROOT / "GLOSSARY.md"
+STATUS = ROOT / "backend" / "bears" / "modules" / "importer" / "status.py"
+UI_LABEL = "_UI label_: yes"
+USER_EXCEPTION = re.compile(r"\bfor the user\b")
+WARNING_FUNCTION = re.compile(r"\breturns a warning for the user\b", re.IGNORECASE)
+
+
+def glossary_terms() -> list[str]:
+    """The GLOSSARY.md terms that aren't UI labels."""
+    terms = []
+    for entry in re.split(r"\n\s*\n", GLOSSARY.read_text()):
+        match = re.match(r"\*\*(.+?)\*\*:\s*$", entry.strip(), re.MULTILINE)
+        if match and UI_LABEL not in entry:
+            terms.append(match.group(1))
+    return terms
+
+
+def status_values() -> list[str]:
+    """The values of `IncomingStatus`."""
+    tree = ast.parse(STATUS.read_text())
+    cls = next(n for n in tree.body if isinstance(n, ast.ClassDef) and n.name == "IncomingStatus")
+    return [
+        n.value.value
+        for n in cls.body
+        if isinstance(n, ast.Assign) and isinstance(n.value, ast.Constant)
+    ]
+
+
+def _words(text: str | None) -> str:
+    return " ".join((text or "").split())
+
+
+def user_copy_exceptions(trees: list[ast.Module]) -> set[str]:
+    """Names of the exception classes whose docstring says their message is for the user."""
+    return {
+        node.name
+        for tree in trees
+        for node in ast.walk(tree)
+        if isinstance(node, ast.ClassDef) and USER_EXCEPTION.search(_words(ast.get_docstring(node)))
+    }
+
+
+def _name(func: ast.expr) -> str | None:
+    if isinstance(func, ast.Name):
+        return func.id
+    if isinstance(func, ast.Attribute):
+        return func.attr
+    return None
+
+
+def _copy_nodes(tree: ast.Module, exceptions: set[str]) -> list[tuple[ast.AST, ast.expr]]:
+    """The expressions in `tree` that are user copy, each with the call, `raise` or `return`
+    it's in (whose lines the marker may be on)."""
+    nodes: list[tuple[ast.AST, ast.expr]] = []
+
+    def visit(node: ast.AST, in_warning_function: bool) -> None:
+        if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
+            in_warning_function = bool(WARNING_FUNCTION.search(_words(ast.get_docstring(node))))
+        if isinstance(node, ast.Call) and _name(node.func) == "HTTPException":
+            nodes.extend((node, k.value) for k in node.keywords if k.arg == "detail")
+            nodes.extend((node, arg) for arg in node.args[1:2])
+        if (
+            isinstance(node, ast.Raise)
+            and isinstance(node.exc, ast.Call)
+            and _name(node.exc.func) in exceptions
+        ):
+            nodes.extend((node, arg) for arg in node.exc.args)
+            nodes.extend((node, k.value) for k in node.exc.keywords)
+        if in_warning_function and isinstance(node, ast.Return) and node.value is not None:
+            nodes.append((node, node.value))
+        for child in ast.iter_child_nodes(node):
+            visit(child, in_warning_function)
+
+    visit(tree, False)
+    return nodes
+
+
+def _constants(tree: ast.Module) -> dict[str, ast.Assign]:
+    """Module-level `NAME = "text"` assignments."""
+    return {
+        target.id: node
+        for node in tree.body
+        if isinstance(node, ast.Assign)
+        and isinstance(node.value, ast.Constant)
+        and isinstance(node.value.value, str)
+        for target in node.targets
+        if isinstance(target, ast.Name)
+    }
+
+
+def _marked(node: ast.AST, lines: list[str]) -> bool:
+    return any(MARKER in line for line in lines[node.lineno - 1 : node.end_lineno])
+
+
+def _texts(node: ast.expr, constants: dict[str, ast.Assign], lines: list[str]) -> list[str]:
+    """The text in `node`, and in the unmarked constants it names."""
+    texts = []
+    for n in ast.walk(node):
+        if isinstance(n, ast.Constant) and isinstance(n.value, str):
+            texts.append(n.value)
+        elif isinstance(n, ast.Name) and n.id in constants and not _marked(constants[n.id], lines):
+            texts.append(constants[n.id].value.value)
+    return texts
+
+
+def offences(path: Path, tree: ast.Module, exceptions: set[str], patterns) -> list[str]:
+    lines = path.read_text().splitlines()
+    constants = _constants(tree)
+    found = []
+    for site, node in _copy_nodes(tree, exceptions):
+        if _marked(site, lines):
+            continue
+        for text in _texts(node, constants, lines):
+            hit = next((word for word, pattern in patterns if pattern.search(text)), None)
+            if hit:
+                found.append(f"{path}:{node.lineno}: “{hit}” in {text!r}")
+                break
+    return found
+
+
+def main(args: list[str]) -> int:
+    """Checks the files named in `args`, else all non-test backend code."""
+    if args:
+        files = [Path(a) for a in args]
+    else:
+        root = Path(
+            subprocess.check_output(["git", "rev-parse", "--show-toplevel"], text=True).strip()
+        )
+        files = [
+            p for p in sorted((root / "backend" / "bears").rglob("*.py")) if "tests" not in p.parts
+        ]
+    trees = {p: ast.parse(p.read_text(), str(p)) for p in files}
+    exceptions = user_copy_exceptions(list(trees.values()))
+    patterns = [
+        (term, re.compile(rf"(?<!\w){re.escape(term)}(?!\w)")) for term in glossary_terms()
+    ] + [(value, re.compile(rf"\b{re.escape(value)}\b")) for value in status_values()]
+    found = [o for p, tree in trees.items() for o in offences(p, tree, exceptions, patterns)]
+    if found:
+        print("\n".join(found))
+        print(
+            "An internal name in a message for the user: say it in plain words (the name can go "
+            "in a log line or an API field), or add "
+            f"`{MARKER}: <why>` to the line if it's fine there, or mark the GLOSSARY.md entry "
+            f"`{UI_LABEL}` if the app shows it as a label (CODING_STANDARDS.md, User-facing copy)."
+        )
+        return 1
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))

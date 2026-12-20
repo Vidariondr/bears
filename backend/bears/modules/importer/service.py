@@ -149,7 +149,7 @@ async def folder_cover(
     for an unknown track, UnknownCandidateError for an unknown Candidate."""
     pending = await session.get(PendingImport, pending_id)
     if pending is None:
-        raise LookupError("Incoming track not found")
+        raise LookupError(pending_id)
     try:
         target = await _library_target(session, pending, body)
     except UnusableLayoutError:
@@ -328,7 +328,7 @@ async def reject_pending(session: AsyncSession, pending_id: str) -> PendingImpor
         return None
     if pending.status not in REJECTABLE_STATUSES:
         logger.info("reject refused for %s: status is %s", pending_id, pending.status)
-        raise RejectNotAllowedError(
+        raise RejectNotAllowedError(  # copy-ok: "error" is a plain word here
             "Only tracks waiting for review or with an error can be rejected."
         )
     source = Path(pending.source_path)
@@ -357,9 +357,9 @@ async def undo_reject(session: AsyncSession, pending_id: str) -> PendingImportOu
         return None
     if pending.status != IncomingStatus.REJECTED:
         logger.info("undo reject refused for %s: status is %s", pending_id, pending.status)
-        raise UndoRejectError("Only a rejected track can be restored.")
+        raise UndoRejectError("Only a rejected track can be restored.")  # copy-ok: plain word
     if pending.rejected_path is None or not Path(pending.rejected_path).is_file():
-        raise UndoRejectError(
+        raise UndoRejectError(  # copy-ok: "rejected" is a plain word here
             "The rejected file is gone: it was deleted, or cleaned up after 7 days."
         )
     rejected = Path(pending.rejected_path)
@@ -392,7 +392,9 @@ async def retry_pending(
         return None
     if pending.status != IncomingStatus.ERROR:
         logger.info("retry refused for %s: status is %s", pending_id, pending.status)
-        raise RetryNotAllowedError("Only a track whose matching hit an error can be retried.")
+        raise RetryNotAllowedError(
+            "Only a track whose matching hit an error can be retried."  # copy-ok: plain word
+        )
     pending.status = IncomingStatus.SCANNING
     pending.error = None
     pending.matching_step = None
@@ -804,6 +806,8 @@ async def _apply_replaygain(session: AsyncSession, path: Path) -> str | None:
 
 
 async def _measure_replaygain(path: Path) -> str | None:
+    """Measure and write the track's ReplayGain. Returns a warning for the user when that didn't
+    work out."""
     try:
         gain = await asyncio.to_thread(measure_track_gain, path)
     except LoudnessMeasurementError as exc:
@@ -846,7 +850,8 @@ async def _apply_embedded_cover(
 ) -> str | None:
     """Embedded mode: a Chosen cover replaces the front cover (other pictures stay). Without
     one, an existing Embedded cover is kept and a missing one is filled from the selected
-    Candidate's cover. A Folder cover is never touched."""
+    Candidate's cover. A Folder cover is never touched. Returns a warning for the user when that
+    didn't work out."""
     if chosen is not None:
         try:
             write_front_cover(path, chosen)
@@ -876,7 +881,8 @@ async def _apply_folder_cover(
     Without one, an existing Folder cover is kept; otherwise `cover.<ext>` is written from the
     selected Candidate's cover, else from the file's Embedded cover. Then every embedded picture
     is cleared, but only once the album has a Folder cover or the file has no picture at all (a
-    lone back cover counts), so art is never lost."""
+    lone back cover counts), so art is never lost. Returns a warning for the user when that
+    didn't work out."""
     album_dir = path.parent
     if chosen is not None:
         try:
@@ -919,6 +925,7 @@ async def _write_default_folder_cover(path: Path, candidate_cover_url: str | Non
 
 
 def _write_folder_cover(path: Path, image: CoverImage) -> str | None:
+    """Returns a warning for the user when the Folder cover couldn't be written."""
     try:
         write_folder_cover(path.parent, image)
     except OSError:
@@ -929,7 +936,8 @@ def _write_folder_cover(path: Path, image: CoverImage) -> str | None:
 
 
 def _clear_embedded(path: Path) -> str | None:
-    """File mode's last step: clear every embedded picture. Returns a warning if that failed."""
+    """File mode's last step: clear every embedded picture. Returns a warning for the user if
+    that failed."""
     try:
         clear_pictures(path)
     except UnsupportedTagFormatError:

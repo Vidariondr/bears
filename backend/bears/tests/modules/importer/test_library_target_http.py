@@ -206,7 +206,9 @@ async def test_unknown_incoming_track_is_not_found(client):
     response = await _check(client, candidate_id="surfer-rosa")
 
     assert response.status_code == 404
-    assert response.json()["detail"] == "Incoming track not found"
+    assert (
+        response.json()["detail"] == "This track is no longer waiting for review. Reload the page."
+    )
 
 
 async def test_accept_on_a_pid_safe_collision_still_needs_confirmation(

@@ -1017,7 +1017,8 @@ async def find_download(
         )
     except download_requests.NotRequestable as exc:
         raise HTTPException(
-            status_code=409, detail="This track isn't missing from the album any more."
+            status_code=409,
+            detail="This track isn't missing from the album any more.",  # copy-ok: plain word
         ) from exc
     return [_request_out(r) for r in rows]
 

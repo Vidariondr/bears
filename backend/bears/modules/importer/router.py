@@ -40,7 +40,10 @@ logger = logging.getLogger(__name__)
 
 router = APIRouter(prefix="/api/importer", tags=["importer"])
 
-_UNTAGGABLE = "Bears can't write tags to this file, so it can't be accepted."
+_UNTAGGABLE = "Bears can't write tags to this file, so it can't be accepted."  # copy-ok: plain word
+# The 404 for an Incoming track that's gone: the page acted on one that's been accepted,
+# rejected or removed since it loaded.
+TRACK_GONE = "This track is no longer waiting for review. Reload the page."
 
 
 def _unusable_layout(pending_id: str, exc: UnusableLayoutError) -> HTTPException:
@@ -91,7 +94,7 @@ async def get_pending(
 ) -> PendingImportOut:
     result = await service.get_pending(session, pending_id)
     if result is None:
-        raise HTTPException(status_code=404, detail="Incoming track not found")
+        raise HTTPException(status_code=404, detail=TRACK_GONE)
     return result
 
 
@@ -107,7 +110,7 @@ async def check_library_target(
     except UnknownCandidateError as exc:
         raise _candidate_gone(exc) from exc
     if result is None:
-        raise HTTPException(status_code=404, detail="Incoming track not found")
+        raise HTTPException(status_code=404, detail=TRACK_GONE)
     return result
 
 
@@ -133,7 +136,7 @@ async def accept_pending(
     except UnknownCandidateError as exc:
         raise _candidate_gone(exc) from exc
     if result is None:
-        raise HTTPException(status_code=404, detail="Incoming track not found")
+        raise HTTPException(status_code=404, detail=TRACK_GONE)
     return result
 
 
@@ -144,7 +147,7 @@ async def search_pending(
     with http.user_waiting():
         result = await service.search_candidates(session, pending_id, body.query)
     if result is None:
-        raise HTTPException(status_code=404, detail="Incoming track not found")
+        raise HTTPException(status_code=404, detail=TRACK_GONE)
     return result
 
 
@@ -157,7 +160,7 @@ async def reject_pending(
     except RejectNotAllowedError as exc:
         raise HTTPException(status_code=409, detail=str(exc)) from exc
     if result is None:
-        raise HTTPException(status_code=404, detail="Incoming track not found")
+        raise HTTPException(status_code=404, detail=TRACK_GONE)
     return result
 
 
@@ -170,7 +173,7 @@ async def retry_pending(
     except RetryNotAllowedError as exc:
         raise HTTPException(status_code=409, detail=str(exc)) from exc
     if result is None:
-        raise HTTPException(status_code=404, detail="Incoming track not found")
+        raise HTTPException(status_code=404, detail=TRACK_GONE)
     return result
 
 
@@ -183,7 +186,7 @@ async def undo_reject(
     except UndoRejectError as exc:
         raise HTTPException(status_code=409, detail=str(exc)) from exc
     if result is None:
-        raise HTTPException(status_code=404, detail="Incoming track not found")
+        raise HTTPException(status_code=404, detail=TRACK_GONE)
     return result
 
 
@@ -200,7 +203,7 @@ async def _incoming_file(session: AsyncSession, pending_id: str) -> Path:
     still sit inside the import folder."""
     pending = await session.get(PendingImport, pending_id)
     if pending is None:
-        raise HTTPException(status_code=404, detail="Incoming track not found")
+        raise HTTPException(status_code=404, detail=TRACK_GONE)
     path = Path(pending.source_path).resolve()
     if not path.is_relative_to(settings.import_dir.resolve()) or not path.is_file():
         raise HTTPException(status_code=404, detail="audio file not found")
@@ -248,7 +251,7 @@ async def get_folder_cover(
     try:
         path = await service.folder_cover(session, pending_id, body)
     except LookupError as exc:
-        raise HTTPException(status_code=404, detail=str(exc)) from exc
+        raise HTTPException(status_code=404, detail=TRACK_GONE) from exc
     except UnknownCandidateError as exc:
         raise _candidate_gone(exc) from exc
     if path is None:
@@ -280,7 +283,7 @@ async def choose_cover(
     except UnknownCandidateError as exc:
         raise _candidate_gone(exc) from exc
     if result is None:
-        raise HTTPException(status_code=404, detail="Incoming track not found")
+        raise HTTPException(status_code=404, detail=TRACK_GONE)
     return result
 
 
@@ -300,7 +303,7 @@ async def upload_chosen_cover(
     except NotAwaitingReviewError as exc:
         raise HTTPException(status_code=409, detail=str(exc)) from exc
     if result is None:
-        raise HTTPException(status_code=404, detail="Incoming track not found")
+        raise HTTPException(status_code=404, detail=TRACK_GONE)
     return result
 
 
@@ -314,7 +317,7 @@ async def clear_chosen_cover(
     except NotAwaitingReviewError as exc:
         raise HTTPException(status_code=409, detail=str(exc)) from exc
     if result is None:
-        raise HTTPException(status_code=404, detail="Incoming track not found")
+        raise HTTPException(status_code=404, detail=TRACK_GONE)
     return result
 
 
@@ -326,7 +329,7 @@ async def get_chosen_cover(
     id, never by the raw request path."""
     pending = await session.get(PendingImport, pending_id)
     if pending is None:
-        raise HTTPException(status_code=404, detail="Incoming track not found")
+        raise HTTPException(status_code=404, detail=TRACK_GONE)
     image = chosen_cover.load(pending.id)
     if image is None:
         raise HTTPException(status_code=404, detail="no chosen cover")

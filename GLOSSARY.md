@@ -4,6 +4,11 @@ Self-hosted music discovery, download, and library management that sits alongsid
 server. Files arrive in an import folder, get matched to metadata, reviewed, and moved into the
 library.
 
+A capitalised term is an internal name: it stays out of what the user reads
+(CODING_STANDARDS.md "User-facing copy"), unless its entry ends with `_UI label_: yes`, which
+means the app shows it as a control, heading or field label. `scripts/check-glossary-copy`
+reads these lines.
+
 ## Language
 
 ### Library
@@ -14,10 +19,12 @@ for browsing and editing them: hand-editing tags, Separate artists, cover art, m
 another album. It can play a track to preview it, but it is not a music player; listening is
 Navidrome's job.
 _Avoid_: tag editor, collection, catalogue
+_UI label_: yes
 
 **Missing track**:
 A track on an album's Release that isn't in the Library.
 _Avoid_: gap, absent track, hole
+_UI label_: yes
 
 **Release link**:
 Which Release a Library album is, as Bears knows it: read from the album's tags when they name
@@ -39,6 +46,7 @@ A Library track that has been retagged and is waiting for Navidrome to rescan be
 its file to the path the new tags call for. Retagging and moving before a rescan would lose the
 track's favorites and playlist entries.
 _Avoid_: queued move, deferred move
+_UI label_: yes
 
 **Scattered album**:
 A Library album whose tracks don't share one album folder. Disc subfolders under one parent,
@@ -50,23 +58,27 @@ _Avoid_: split album, spread album
 Moving every track of a Scattered album to the path the layout template gives it, so the album
 ends up in one album folder. A move only: no tags change.
 _Avoid_: consolidate, merge folders, tidy
+_UI label_: yes
 
 **Rename artist**:
 Changing an artist's name everywhere the Library credits it: as album artist, as artist (also
 inside "X feat. Y"), and in Separate artists. Renaming onto a name that already exists merges
 the two spellings into one artist. Navidrome sees the new name as a new artist.
 _Avoid_: merge artists, find and replace, artist edit
+_UI label_: yes
 
 **Undo**:
 Putting back the tags, path and (after a trim or Redownload) audio a Library track had before an
 edit. An undo is itself an edit and gets the same warnings, but it can't be undone in turn
 (there is no Redo).
 _Avoid_: revert, rollback
+_UI label_: yes
 
 **Redownload**:
 Asking for a new copy of a Library track's audio, to replace a bad rip. The new file is reviewed
 like any Incoming track; the Library track keeps its tags and its place.
 _Avoid_: re-fetch, replace download, upgrade
+_UI label_: yes
 
 **Download request**:
 The Library asking for one track to be downloaded: a Redownload of a Library track, or a
@@ -84,11 +96,13 @@ _Avoid_: import, pending import, file, row
 Tagging an Incoming track with a chosen Candidate (or hand-entered tags) and moving it into the
 library.
 _Avoid_: import, approve
+_UI label_: yes
 
 **Reject**:
 Declaring an Incoming track the wrong file (not the right song, or a bad rip) and setting it
 aside; it can be brought back within 7 days.
 _Avoid_: discard, delete, skip
+_UI label_: yes
 
 **Candidate**:
 A complete proposed set of tags for one file, from one source, with a confidence.
@@ -105,6 +119,7 @@ The individual artists a track (or album) is credited to, each its own artist in
 its own page: "Calvin Harris" and "Rihanna" for a track whose Artist reads "Calvin Harris feat.
 Rihanna". Without them, Navidrome splits the Artist string by its own rules.
 _Avoid_: artists list, multi-artist, ARTISTS tag
+_UI label_: yes
 
 **Leftover tag**:
 A tag an Incoming track arrived with that Bears neither writes nor keeps (a download site's
@@ -117,6 +132,7 @@ One published edition of an album: the original, a remaster, a regional edition,
 compilation. The same recording is usually on several. An identified track gets one Candidate
 per Release, and everything a Candidate proposes about the album comes from its Release.
 _Avoid_: edition, version, pressing
+_UI label_: yes
 
 **Existing album**:
 An album already in the Library that a Candidate's own album is: accepting the Candidate adds
@@ -144,6 +160,7 @@ Loudness tags (a gain and a peak) that players use to level volume. **Track gain
 track on its own; **album gain** levels an album as a whole, keeping the loudness differences
 between its tracks. On Accept, Bears measures and writes track gain only.
 _Avoid_: normalization, volume tags, loudness
+_UI label_: yes
 
 ### Cover art
 

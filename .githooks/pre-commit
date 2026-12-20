@@ -22,6 +22,9 @@ uv run pytest -q
 echo "pre-commit: no raw exception text in messages"
 scripts/check-exception-text
 
+echo "pre-commit: no GLOSSARY terms or status values in messages"
+scripts/check-glossary-copy
+
 echo "pre-commit: color tokens only"
 frontend/scripts/check-color-tokens.sh
 
