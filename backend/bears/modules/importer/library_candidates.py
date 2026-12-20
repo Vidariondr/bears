@@ -17,7 +17,7 @@ from typing import Any
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from bears.core.library import Fit, LibraryTrack, Recording, fits
+from bears.core.library import Fit, LibraryTrack, Recording, album_artist_name, fits
 from bears.core.tags import TrackTags, UnsupportedTagFormatError, open_audio, tags_of
 from bears.modules.importer.existing_album import album_key_of
 from bears.modules.importer.schemas import LibraryFit, TrackCandidate
@@ -42,15 +42,28 @@ def _most_common(values: Iterable[Any]) -> Any:
     return counts.most_common(1)[0][0] if counts else None
 
 
+def _artist_tags(track: LibraryTrack) -> TrackTags:
+    def listed(value: str | None) -> tuple[str, ...] | None:
+        return tuple(json.loads(value)) if value else None
+
+    return TrackTags(
+        album_artist=track.album_artist,
+        album_artists=listed(track.album_artists),
+        artist=track.artist,
+        artists=listed(track.artists),
+    )
+
+
 def _album_fields(tracks: list[LibraryTrack]) -> dict[str, Any]:
     """The album-level tags the album's own files carry (the most common value of each), so the
-    new file gets the same album key. Files without an album artist are grouped by their artist,
-    so that stands in for it."""
+    new file gets the same album key. Files without an album artist are grouped by the album
+    artist Navidrome gives them (`album_artist_name`: their first artist, say), so that stands
+    in for it."""
     album_artists = _most_common(t.album_artists for t in tracks)
     return {
         "album": _most_common(t.album for t in tracks),
         "album_artist": _most_common(t.album_artist for t in tracks)
-        or _most_common(t.artist for t in tracks),
+        or _most_common(album_artist_name(_artist_tags(t)) for t in tracks),
         "album_artists": json.loads(album_artists) if album_artists else [],
         "year": _most_common(t.year for t in tracks),
         "musicbrainz_albumid": _most_common(t.musicbrainz_albumid for t in tracks),

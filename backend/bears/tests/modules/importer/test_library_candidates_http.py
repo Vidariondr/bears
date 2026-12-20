@@ -474,3 +474,16 @@ async def test_a_duplicate_of_another_format_takes_the_library_file_s_place(
     async with maker() as s:
         row = await s.scalar(select(LibraryTrack).where(LibraryTrack.path == str(new)))
     assert row.id == track_id  # the same Library track, its history kept
+
+
+async def test_an_album_without_album_artist_gives_the_fill_navidrome_s_album_artist(
+    client, linked_album, incoming
+):
+    # Navidrome names such an album after its first artist, and so does the fill's album artist.
+    await linked_album(album_artist=None, album_artists=None, artist="Daft Punk feat. Romanthony")
+    await incoming([SINGLE])
+
+    fit = (await _candidates(client))[0]
+
+    assert fit["source"] == "library"
+    assert (fit["album_artist"], fit["album_artists"]) == ("Daft Punk", [])
