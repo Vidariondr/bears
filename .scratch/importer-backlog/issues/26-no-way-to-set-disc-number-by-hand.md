@@ -10,7 +10,7 @@ set it. The standing regression case "PID-impact warning protects the seeded fav
 
 **Category:** bug
 
-**Status:** ready-for-agent
+**Status:** resolved
 
 Found by hand at `fa8dc51` (issue 22's manual test, cases 3 and 4).
 
@@ -30,7 +30,7 @@ Questions for triage:
   library path, so they don't land on the existing file.
 - Once there is a way, re-run issue 22's manual cases 3–5.
 
-- [ ] The disc number can be set by hand before Accept, and Accept writes it
+- [x] The disc number can be set by hand before Accept, and Accept writes it
 - [ ] The PID-impact regression case can be followed as written
 
 > *From manual testing (issue 15, commit `76bccac`), regression cases "PID-impact warning
@@ -96,9 +96,9 @@ before Accept, and the regression cases "PID-impact warning protects the seeded 
   fixing that is in scope.
 
 **Acceptance criteria:**
-- [ ] Vitest: `formFromCandidate` fills Disc from a Candidate with a disc, and leaves it blank for one without
-- [ ] Vitest: `buildOverride` sends `disc` as a number, and `null` when blank or not a number
-- [ ] Backend test at the HTTP seam: Accept with `tags_override: {"disc": 2}` writes disc 2 to the
+- [x] Vitest: `formFromCandidate` fills Disc from a Candidate with a disc, and leaves it blank for one without
+- [x] Vitest: `buildOverride` sends `disc` as a number, and `null` when blank or not a number
+- [x] Backend test at the HTTP seam: Accept with `tags_override: {"disc": 2}` writes disc 2 to the
       library file (add it only if no existing test already covers a disc override)
 - [ ] By hand (the two regression cases in `docs/manual-test-cases.md`): Pure Tone's form shows
       Disc next to Track, and setting it to 2 then Replace shows the PID-impact warning before

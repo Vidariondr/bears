@@ -110,6 +110,18 @@ async def test_accept_records_the_edited_tags_and_the_library_path(client, incom
     assert body["handled_at"] is not None
 
 
+async def test_accept_writes_a_disc_number_set_by_hand(client, incoming):
+    response = await client.post(
+        "/api/importer/pending/p1/accept",
+        json={"candidate_id": "c1", "tags_override": {"disc": 2}},
+    )
+
+    assert response.status_code == 200
+    body = response.json()
+    assert body["final_tags"]["disc"] == 2
+    assert read_tags(body["library_path"]).disc == 2
+
+
 async def test_accept_records_the_path_rendered_from_a_custom_layout_template(
     client, maker, incoming, library_dir
 ):
