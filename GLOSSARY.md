@@ -59,7 +59,8 @@ _Avoid_: merge artists, find and replace, artist edit
 
 **Undo**:
 Putting back the tags, path and (after a trim or Redownload) audio a Library track had before an
-edit. An undo is itself an edit and gets the same warnings.
+edit. An undo is itself an edit and gets the same warnings, but it can't be undone in turn
+(there is no Redo).
 _Avoid_: revert, rollback
 
 **Redownload**:
