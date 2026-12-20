@@ -17,7 +17,7 @@ from bears.core.db import get_session
 from bears.core.library import LibraryAlbum, LibraryTrack, load_tracklist, register_file
 from bears.core.library import scan as library_scan
 from bears.core.models import Base
-from bears.core.tags import TrackTags, write_tags
+from bears.core.tags import TrackTags, read_tags, write_tags
 from bears.modules.importer import service
 from bears.modules.importer.models import PendingImport
 from bears.modules.importer.router import router as importer_router
@@ -230,6 +230,7 @@ async def test_a_single_whose_recording_is_on_a_linked_album_fills_its_missing_t
         "requested": False,
         "length_differs": False,
         "present_track_id": None,
+        "track_album": None,
     }
 
     response = await client.post(
@@ -487,3 +488,169 @@ async def test_an_album_without_album_artist_gives_the_fill_navidrome_s_album_ar
 
     assert fit["source"] == "library"
     assert (fit["album_artist"], fit["album_artists"]) == ("Daft Punk", [])
+
+
+# A Library Candidate by album name: a Library album by the same album artist whose name is the
+# track's album without its edition suffix, or the same name on another Release (issues 01, 29).
+
+DOOLITTLE_TRACK = {"album": "Doolittle", "album_artist": "Pixies", "artist": "Pixies", "year": 1989}
+
+
+def _edition(album: str, **fields) -> dict:
+    """A MusicBrainz Candidate for "Here Comes Your Man" on another edition of Doolittle."""
+    return {
+        "id": "edition",
+        "source": "musicbrainz",
+        "confidence": 0.9,
+        "title": "Here Comes Your Man",
+        "artist": "Pixies",
+        "album": album,
+        "album_artist": "Pixies",
+        "track": 7,
+        "disc": 1,
+        "year": 2014,
+        "musicbrainz_trackid": "rec-hcym",
+        "musicbrainz_albumid": "5b6c7d8e-0000-4000-8000-000000000001",
+        **fields,
+    }
+
+
+OTHER = {"id": "other", "source": "itunes", "confidence": 0.5, "title": "Here Comes Your Man",
+         "artist": "Pixies", "album": "Wave of Mutilation", "album_artist": "Pixies"}  # fmt: skip
+
+
+@pytest.fixture
+async def doolittle(library_track):
+    """Doolittle by Pixies in the Library, unlinked, in a folder the layout wouldn't pick."""
+    await library_track("Pixies/1989 Doolittle/01 - Debaser.flac", **DOOLITTLE_TRACK,
+                        title="Debaser", track=1)  # fmt: skip
+
+
+async def test_a_suffixed_edition_is_offered_the_library_album_of_that_name_second(
+    client, doolittle, incoming, library_dir
+):
+    await incoming([_edition("Doolittle (Remastered)"), OTHER])
+
+    candidates = await _candidates(client)
+
+    assert [c["id"] for c in candidates][::2] == ["edition", "other"]
+    near = candidates[1]
+    assert near["source"] == "library"
+    assert (near["album"], near["album_artist"], near["year"]) == ("Doolittle", "Pixies", 1989)
+    assert (near["title"], near["track"], near["disc"]) == ("Here Comes Your Man", 7, 1)
+    assert near["musicbrainz_albumid"] is None
+    assert near["fits_existing_album"] is True
+    assert near["library_fit"]["kind"] == "joins"
+    assert near["library_fit"]["track_album"] == "Doolittle (Remastered)"
+    assert near["confidence"] < 0.5
+    assert near["id"] == (await _candidates(client))[1]["id"]
+
+    response = await client.post(
+        "/api/importer/pending/p1/accept", json={"candidate_id": near["id"]}
+    )
+
+    assert response.status_code == 200, response.text
+    assert response.json()["library_path"] == str(
+        library_dir / "Pixies/1989 Doolittle/07 - Here Comes Your Man.flac"
+    )
+    tags = response.json()["final_tags"]
+    assert (tags["album"], tags["album_artist"], tags["year"]) == ("Doolittle", "Pixies", 1989)
+    assert tags.get("musicbrainz_albumid") is None
+
+
+@pytest.mark.parametrize("album", ["Doolittle - 2009 Remaster", "doolittle [Deluxe Edition]"])
+async def test_dashed_and_other_edition_suffixes_match_too(client, doolittle, incoming, album):
+    await incoming([_edition(album), OTHER])
+
+    near = (await _candidates(client))[1]
+
+    assert (near["source"], near["album"]) == ("library", "Doolittle")
+    assert near["library_fit"]["track_album"] == album
+
+
+@pytest.mark.parametrize(
+    "edition",
+    [
+        _edition("Doolittle (Remastered)", album_artist="Frank Black", artist="Frank Black"),
+        _edition("Doolittle Live"),
+        _edition("Doolittle", musicbrainz_albumid=None),  # already joins it: an Existing album
+    ],
+    ids=["another album artist", "no bracket or dash", "same album key"],
+)
+async def test_no_offer_for_an_album_that_isn_t_the_same_by_name(
+    client, doolittle, incoming, edition
+):
+    await incoming([edition, OTHER])
+
+    assert [c["id"] for c in await _candidates(client)] == ["edition", "other"]
+
+
+async def test_no_second_offer_for_an_album_a_recording_already_fits(
+    client, linked_album, incoming
+):
+    await linked_album()
+    await incoming([{**SINGLE, "album": "Discovery (Deluxe)"}])
+
+    candidates = await _candidates(client)
+
+    assert [(c["source"], c["album"]) for c in candidates] == [
+        ("library", "Discovery"),
+        ("musicbrainz", "Discovery (Deluxe)"),
+    ]
+    assert candidates[0]["library_fit"]["kind"] == "fills"
+
+
+SLIP_TRACK = {"album": "The Slip", "album_artist": "Nine Inch Nails",
+              "artist": "Nine Inch Nails", "year": 2008}  # fmt: skip
+
+
+def _slip_release(album_id: str, **fields) -> dict:
+    return {
+        "id": album_id[:8],
+        "source": "musicbrainz",
+        "confidence": 0.9,
+        "title": "Discipline",
+        "artist": "Nine Inch Nails",
+        "album": "The Slip",
+        "album_artist": "Nine Inch Nails",
+        "track": 2,
+        "disc": 1,
+        "year": 2008,
+        "musicbrainz_albumid": album_id,
+        **fields,
+    }
+
+
+async def test_another_release_of_an_equally_named_album_is_offered_once_and_joins_it(
+    client, library_track, incoming, library_dir
+):
+    # Issue 29: The Slip in the Library without a Release id; the track's only Candidates are
+    # two Releases of it, each with its own MusicBrainz Album Id.
+    await library_track("Nine Inch Nails/The Slip/01 - 999,999.flac", **SLIP_TRACK,
+                        title="999,999", track=1)  # fmt: skip
+    releases = [
+        _slip_release("12b57d46-0000-4000-8000-000000000001"),
+        _slip_release("d3252f73-0000-4000-8000-000000000002", year=2009),
+    ]
+    await incoming(releases, musicbrainz_albumid=releases[0]["musicbrainz_albumid"])
+
+    candidates = await _candidates(client)
+
+    assert [c["source"] for c in candidates] == ["musicbrainz", "library", "musicbrainz"]
+    assert not any(c["fits_existing_album"] for c in candidates if c["source"] != "library")
+    near = candidates[1]
+    assert near["album"] == "The Slip"
+    assert near["library_fit"]["kind"] == "joins"
+    assert near["library_fit"]["track_album"] == "The Slip"
+
+    response = await client.post(
+        "/api/importer/pending/p1/accept", json={"candidate_id": near["id"]}
+    )
+
+    assert response.status_code == 200, response.text
+    assert response.json()["library_path"] == str(
+        library_dir / "Nine Inch Nails/The Slip/02 - Discipline.flac"
+    )
+    assert response.json()["final_tags"].get("musicbrainz_albumid") is None
+    path = library_dir / "Nine Inch Nails/The Slip/02 - Discipline.flac"
+    assert read_tags(path).musicbrainz_albumid is None  # so its album key is the Library album's

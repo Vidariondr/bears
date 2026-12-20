@@ -39,16 +39,19 @@ export type TrackCandidate = {
   folder_cover?: string | null
 }
 
-/** What a Library Candidate does to its linked album: fills one of its Missing tracks, or
- * duplicates a track the album already has (Accept still allowed). `probable` when only the title
- * and length matched. `disc` / `track` are the Release's position; `discs` its disc count. */
+/** What a Library Candidate does to its album: fills one of its Missing tracks, duplicates a track
+ * the album already has (Accept still allowed), or (`joins`) joins an album by the same album
+ * artist and name but another edition or Release. `probable` when only the title and length
+ * matched. `disc` / `track` are the Release's position; `discs` its disc count (none for `joins`). */
 export type LibraryFit = {
-  kind: 'fills' | 'duplicate'
+  kind: 'fills' | 'duplicate' | 'joins'
   probable: boolean
   album?: string | null
-  disc: number
-  track: number
-  discs: number
+  disc?: number | null
+  track?: number | null
+  discs?: number | null
+  /** `joins` only: the album name the track came with ("Doolittle (Remastered)"). */
+  track_album?: string | null
   /** Pinned: the file was downloaded to fill this Missing track (a Download request). */
   requested?: boolean
   /** Requested only: the file's length is over 3 s off the tracklist's (likely another version). */

@@ -47,7 +47,7 @@ from bears.modules.importer.existing_album import (
     existing_album,
 )
 from bears.modules.importer.library_candidates import SOURCE as LIBRARY_SOURCE
-from bears.modules.importer.library_candidates import library_candidates
+from bears.modules.importer.library_candidates import album_name_candidates, library_candidates
 from bears.modules.importer.matcher import dedupe_merge, read_existing_tags
 from bears.modules.importer.models import PendingImport
 from bears.modules.importer.rejected_area import RETENTION, mark_rejected_now, rejected_location
@@ -487,18 +487,25 @@ _UNKNOWN_CANDIDATE = "This result is gone. Reload the track and pick again."
 async def _candidates(session: AsyncSession, pending: PendingImport) -> list[TrackCandidate]:
     """The Incoming track's Candidates as served: while it awaits review, what its Download
     request asks for (a Replacement Candidate or a pinned Library Candidate, `requested_files`)
-    on top, then its Library Candidates (computed now), then the stored ones in their order."""
+    on top, then its Library Candidates (computed now), then the stored ones in their order,
+    with the Library Candidates found by album name right below the best stored one (never
+    first, so never the default pick)."""
     stored = [TrackCandidate(**c) for c in json.loads(pending.candidates_json)]
     if pending.status != IncomingStatus.NEEDS_REVIEW:
         return stored
+    source_path = Path(pending.source_path)
     requested = await requested_files.requested_candidate(session, pending)
     top = [requested] if requested is not None else []
     library = [
         c
-        for c in await library_candidates(session, stored, Path(pending.source_path))
+        for c in await library_candidates(session, stored, source_path)
         if all(c.id != t.id for t in top)
     ]
-    return top + library + stored
+    first = top + library + stored[:1]
+    if not first:
+        return []
+    by_name = await album_name_candidates(session, stored, source_path, top + library)
+    return first + by_name + stored[1:]
 
 
 async def _candidate_by_id(
@@ -652,6 +659,9 @@ async def check_library_target(
     )
 
 
+_RELEASE_ID_FIELDS = ("musicbrainz_albumid", "musicbrainz_releasetrackid")
+
+
 async def accept_pending(
     session: AsyncSession, pending_id: str, body: AcceptRequest
 ) -> PendingImportOut | None:
@@ -671,7 +681,10 @@ async def accept_pending(
 
     # Leftover tags go first, so a field the Candidate leaves blank keeps the file's value.
     remove_leftover_tags(source_path)
-    write_tags(source_path, target.tags)
+    # A Library Candidate takes the album's Release ids, so where the album has none, neither
+    # may the file keep its own (it would put the track on another Navidrome album).
+    library = target.candidate.get("source") == LIBRARY_SOURCE
+    write_tags(source_path, target.tags, clear=_RELEASE_ID_FIELDS if library else ())
     # Before the move, so the Navidrome scan Accept triggers sees the ReplayGain tags too.
     replaygain_warning = await _apply_replaygain(session, source_path)
     atomic_move(source_path, target.path)

@@ -83,13 +83,20 @@ def _filename_candidate(artist: str | None, title: str | None) -> TrackCandidate
 _TRAILING_FEATURING = re.compile(r"\s+(?:feat\.|ft\.|feat\s|ft\s).*$", re.IGNORECASE)
 
 
-def _normalise(text: str | None, *, artist: bool = False) -> str:
+# An album's dashed edition suffix: "Doolittle - 2009 Remaster".
+_DASHED_SUFFIX = re.compile(r"(?<=\S)\s+[-–—]\s+.*$")
+
+
+def _normalise(text: str | None, *, artist: bool = False, album: bool = False) -> str:
     """For comparing a search hit with the file's tags: bracketed suffixes ("(Remastered)",
-    "[Live]", "(feat. X)") and, on an artist, a trailing " feat. X" dropped; case, accents,
-    punctuation and repeated whitespace ignored."""
+    "[Live]", "(feat. X)") and, on an artist, a trailing " feat. X" dropped, on an album a
+    trailing " - …" edition suffix; case, accents, punctuation and repeated whitespace
+    ignored."""
     text = _BRACKETED_JUNK.sub(" ", text or "")
     if artist:
         text = _TRAILING_FEATURING.sub("", text)
+    if album:
+        text = _DASHED_SUFFIX.sub("", text.strip())
     text = unicodedata.normalize("NFKD", text)
     text = "".join(ch for ch in text if not unicodedata.combining(ch))
     text = re.sub(r"[^\w\s]|_", "", text.casefold())

@@ -32,10 +32,14 @@ function ExistingAlbumBadge({ candidate }: { candidate: TrackCandidate }) {
   )
 }
 
-/** What a Library Candidate does to its album: fills a Missing track, or duplicates one. */
+/** What a Library Candidate does to its album: fills a Missing track, or duplicates one; one
+ * joining an album by name says what name the track came with instead. */
 function LibraryFitBadge({ candidate }: { candidate: TrackCandidate }) {
   const fit = candidate.library_fit
   if (!fit) return null
+  if (fit.kind === 'joins') {
+    return <span className="mt-1 block truncate text-xs text-muted">{libraryFitText(fit)}</span>
+  }
   const duplicate = fit.kind === 'duplicate'
   return (
     <span

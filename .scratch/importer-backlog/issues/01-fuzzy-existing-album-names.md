@@ -2,9 +2,9 @@
 
 **What to build:** Existing album detection only matches the exact album name. Albums like "Doolittle (Special Edition)" or "Doolittle [Remastered]" should be recognised as the same Existing album (or at least suggested as likely).
 
-**Blocked by:** None — not yet triaged; came out of the importer UI rework grilling (`.scratch/importer-ui-rework/spec.md`, Out of Scope).
+**Blocked by:** None. Triaged; came out of the importer UI rework grilling (`.scratch/importer-ui-rework/spec.md`, Out of Scope).
 
-**Status:** ready-for-agent
+**Status:** resolved
 
 **Category:** enhancement
 
@@ -87,25 +87,25 @@ join it, and Accept starts a second album.
   lookup by album artist may be new; keep it in `bears.core.library`.
 
 **Acceptance criteria:**
-- [ ] HTTP-seam test: Library has "Doolittle" by Pixies (unlinked). An Incoming track tagged
+- [x] HTTP-seam test: Library has "Doolittle" by Pixies (unlinked). An Incoming track tagged
       "Doolittle (Remastered)" by Pixies gets a Library Candidate for it, in second place, with
       album "Doolittle" and the Candidate's own title, track and disc. Accepting it puts the
       file in that album's folder with that album's album tags
-- [ ] "Doolittle - 2009 Remaster" and "doolittle [Deluxe Edition]" match too
-- [ ] HTTP-seam test (issue 29): Library has "The Slip" by Nine Inch Nails with no MusicBrainz
+- [x] "Doolittle - 2009 Remaster" and "doolittle [Deluxe Edition]" match too
+- [x] HTTP-seam test (issue 29): Library has "The Slip" by Nine Inch Nails with no MusicBrainz
       Album Id. An Incoming track whose only Candidates are Releases of "The Slip" carrying
       Album Ids `12b57d46…` and `d3252f73…` gets one Library Candidate "Into *The Slip*", in
       second place; accepting it writes no MusicBrainz Album Id, so the track's album key is
       the Library album's
-- [ ] No offer for: a different album artist; "Doolittle Live" (no bracket or dash); a
+- [x] No offer for: a different album artist; "Doolittle Live" (no bracket or dash); a
       Candidate that already joins the album (same album key, an Existing album); an album
       already offered by a recording-based Library Candidate
-- [ ] The line under the label names both album names, or says the Release differs when the
+- [x] The line under the label names both album names, or says the Release differs when the
       names are equal
-- [ ] `docs/manual-test-cases.md`'s "Existing album" case expects what Bears now does: B's
+- [x] `docs/manual-test-cases.md`'s "Existing album" case expects what Bears now does: B's
       Release Candidates aren't badged as joining *The Slip*; an "Into *The Slip* (your
       Library)" Candidate is offered; taking it gives one album with two tracks in Navidrome
-- [ ] The full pre-commit hook passes
+- [x] The full pre-commit hook passes
 
 **Out of scope:**
 - Typos and spelling variants (no similarity score)

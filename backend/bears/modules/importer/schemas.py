@@ -19,17 +19,21 @@ class ExistingAlbumTrack(BaseModel):
 
 
 class LibraryFit(BaseModel):
-    """What a Library Candidate does to its album: fills one of its Missing tracks, or is a
-    duplicate of a track the album already has (which never blocks Accept). `probable` when only
-    the title and length matched. `disc` / `track` are the Release's position, `discs` its disc
-    count (a one-disc Release names no disc)."""
+    """What a Library Candidate does to its album: fills one of its Missing tracks, is a
+    duplicate of a track the album already has (which never blocks Accept), or ("joins") just
+    joins an album by the same album artist whose name matches the track's album but not its
+    album key (another edition or Release). `probable` when only the title and length matched.
+    `disc` / `track` are the Release's position, `discs` its disc count (a one-disc Release names
+    no disc); None for "joins", which has no tracklist to place it by."""
 
-    kind: Literal["fills", "duplicate"]
+    kind: Literal["fills", "duplicate", "joins"]
     probable: bool
     album: str | None
-    disc: int
-    track: int
-    discs: int
+    disc: int | None = None
+    track: int | None = None
+    discs: int | None = None
+    # "joins" only: the album name the track itself came with ("Doolittle (Remastered)").
+    track_album: str | None = None
     # A pinned Library Candidate: the file was downloaded to fill this Missing track (a Download
     # request), so it is offered even when ordinary fit wouldn't find it.
     requested: bool = False
