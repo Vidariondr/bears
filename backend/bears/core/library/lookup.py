@@ -60,16 +60,24 @@ async def albums_by_key(session: AsyncSession, keys: Iterable[str]) -> dict[str,
 
 async def albums_by_album_artist(
     session: AsyncSession, album_artists: Iterable[str | None]
-) -> list[AlbumInLibrary]:
-    """The Library albums whose album artist (`album_artist_name`'s) is one of these, compared
-    as the album key compares it (case and spacing ignored), with their tracks."""
-    wanted = {_normalised(name) for name in album_artists if name and name.strip()}
+) -> dict[str, list[AlbumInLibrary]]:
+    """For each of these album artists, the Library albums whose album artist
+    (`album_artist_name`'s) is it, compared as the album key compares it (case and spacing
+    ignored), with their tracks; a name with none is left out. One lookup for all of them."""
+    wanted: dict[str, list[str]] = defaultdict(list)
+    for name in {n for n in album_artists if n and n.strip()}:
+        wanted[_normalised(name)].append(name)
     if not wanted:
-        return []
+        return {}
+    # Only two columns of every album: the comparison (NFKC case folding) isn't SQLite's.
     rows = await session.execute(
         select(LibraryAlbum.key, LibraryAlbum.album_artist).where(
             LibraryAlbum.album_artist.is_not(None)
         )
     )
-    keys = [key for key, album_artist in rows if _normalised(album_artist) in wanted]
-    return list((await albums_by_key(session, keys)).values())
+    artist_of = {key: _normalised(a) for key, a in rows if _normalised(a) in wanted}
+    found: dict[str, list[AlbumInLibrary]] = defaultdict(list)
+    for key, album in (await albums_by_key(session, artist_of)).items():
+        for name in wanted[artist_of[key]]:
+            found[name].append(album)
+    return dict(found)

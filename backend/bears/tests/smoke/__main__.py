@@ -53,6 +53,9 @@ def _start_server(work: Path, port: int) -> subprocess.Popen:
         "BEARS_NAVIDROME_USERNAME": "",
         "BEARS_NAVIDROME_PASSWORD": "",
         "BEARS_ACOUSTID_API_KEY": "",
+        # The BEARS_ name wins over an exported unprefixed one (DISCOGS_TOKEN, APP_CONTACT).
+        "BEARS_APP_CONTACT": "",
+        "BEARS_DISCOGS_TOKEN": "",
     }
     log = (work / "server.log").open("w")
     return subprocess.Popen(

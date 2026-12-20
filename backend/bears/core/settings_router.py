@@ -24,6 +24,8 @@ def _unusable_layout_detail(kind: str, field: str | None) -> str:
         return f"Unknown field {{{field}}} in the layout template. Usable fields: {usable}."
     if kind == UnusableLayoutError.OUTSIDE_LIBRARY:
         return "The layout template must stay inside your music library folder."
+    if kind == UnusableLayoutError.NO_FILE_NAME:
+        return "The layout template must end in a file name, such as {title}.{ext}."
     return "The layout template has a formatting mistake. Check its braces."
 
 

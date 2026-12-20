@@ -5,7 +5,7 @@ developer's real `.env`."""
 
 import pytest
 
-from bears.config import Settings
+from bears.config import Settings, settings
 
 # Field -> its unprefixed `.env.example` name.
 UNPREFIXED = {
@@ -89,3 +89,9 @@ def test_prefixed_name_still_reads_every_other_setting(tmp_path, clean_env):
     s = settings_from(tmp_path, "BEARS_NAVIDROME_URL=http://localhost:4533\n")
 
     assert s.navidrome_url == "http://localhost:4533"
+
+
+def test_the_suite_s_settings_never_come_from_the_developer_s_env_file():
+    # The repo's `.env` (NAVIDROME_USERNAME=admin, a DISCOGS_TOKEN...) is for local runs and
+    # live tests only (`-m live`): the app's `settings` in every other test ignore it.
+    assert settings.model_dump() == Settings(_env_file=None).model_dump()

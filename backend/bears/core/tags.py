@@ -584,12 +584,14 @@ def replacement_pid_impact(
     proposed: TrackTags,
     track_expr: str | None = None,
     album_expr: str | None = None,
+    clear: Collection[str] = (),
 ) -> ReplacementPidImpact:
     """Would retagging `source` with `proposed` and moving it over the library file at `target`
     change that track's Navidrome PID, and its album's?
 
     Unlike `pid_impact`, a field `proposed` leaves as None isn't untouched: it ends up with
     whatever `source` holds, or absent, since `target`'s own tags don't survive the move.
+    `clear`: as `write_tags`'s, the fields `proposed` leaves None that end up absent instead.
     `remove_leftover_tags` keeps every field read here, so Accept clearing `source` first
     doesn't change the verdict. A `source` whose tags can't be read counts as untagged
     (writing to it will fail anyway).
@@ -600,5 +602,6 @@ def replacement_pid_impact(
         source_tags = read_tags(source)
     except UnsupportedTagFormatError:
         source_tags = TrackTags()
+    source_tags = replace(source_tags, **{f: None for f in clear})
     result = source_tags.merged_with(proposed)
     return _pid_verdict(current, _changed_pid_fields(current, result), track_expr, album_expr)

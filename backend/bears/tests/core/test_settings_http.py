@@ -101,6 +101,10 @@ async def test_a_layout_template_with_an_unknown_field_is_refused_and_names_it(c
     + [
         (t, "The layout template must stay inside your music library folder.")
         for t in ["../x/{title}.{ext}", "/abs/{title}.{ext}"]
+    ]
+    + [
+        (t, "The layout template must end in a file name, such as {title}.{ext}.")
+        for t in ["", ".", "{album_artist}/{album}/", "{album}/.."]
     ],
 )
 async def test_an_unusable_layout_template_is_refused_in_plain_words(client, template, detail):

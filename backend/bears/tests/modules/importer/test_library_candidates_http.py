@@ -585,6 +585,43 @@ async def test_no_offer_for_an_album_that_isn_t_the_same_by_name(
     assert [c["id"] for c in await _candidates(client)] == ["edition", "other"]
 
 
+@pytest.mark.parametrize(
+    ("library_album", "track_album"),
+    [
+        ("Greatest Hits - Vol. 1", "Greatest Hits - Vol. 2"),
+        ("Greatest Hits (Part 1)", "Greatest Hits (Part 2)"),
+        ("Greatest Hits", "Greatest Hits (Disc 2)"),
+    ],
+)
+async def test_no_offer_for_another_volume_or_part_of_the_album(
+    client, library_track, incoming, library_album, track_album
+):
+    # The dropped suffix numbers another album, not an edition (a 4-digit year is an edition).
+    await library_track("Pixies/Greatest Hits/01 - Debaser.flac",
+                        **{**DOOLITTLE_TRACK, "album": library_album}, title="Debaser",
+                        track=1)  # fmt: skip
+    await incoming([_edition(track_album), OTHER])
+
+    assert [c["id"] for c in await _candidates(client)] == ["edition", "other"]
+
+
+async def test_a_joining_track_whose_number_is_taken_is_warned_about(client, doolittle, incoming):
+    await incoming([_edition("Doolittle (Remastered)", title="Debaser", track=1), OTHER])
+
+    near = (await _candidates(client))[1]
+
+    assert near["library_fit"]["kind"] == "joins"
+    assert [t["title"] for t in near["existing_album_tracks"]] == ["Debaser"]
+    assert near["track_number_taken"] is True
+
+
+async def test_no_offer_for_the_album_the_file_s_own_tags_already_join(client, doolittle, incoming):
+    await incoming([_edition("Doolittle (Remastered)"), OTHER], **DOOLITTLE_TRACK,
+                   title="Here Comes Your Man")  # fmt: skip
+
+    assert [c["id"] for c in await _candidates(client)] == ["edition", "other"]
+
+
 async def test_no_second_offer_for_an_album_a_recording_already_fits(
     client, linked_album, incoming
 ):

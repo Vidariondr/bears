@@ -534,6 +534,14 @@ class _LibraryTarget:
     path: Path
     replaces: Path | None = None
 
+    @property
+    def clear(self) -> tuple[str, ...]:
+        """The fields Accept removes from the file where `tags` leaves them blank: a Library
+        Candidate takes the album's Release ids, so where the album has none, neither may the
+        file keep its own (it would put the track on another Navidrome album). The PID check
+        uses the same, so its verdict describes the file Accept writes."""
+        return _RELEASE_ID_FIELDS if self.candidate.get("source") == LIBRARY_SOURCE else ()
+
 
 async def _library_target(
     session: AsyncSession, pending: PendingImport, body: LibraryTargetRequest
@@ -606,7 +614,9 @@ async def _resolve_library_target(
     # have a Persistent ID for (Navidrome PID rule, CLAUDE.md). Accept retags the Incoming file
     # and moves it over the library file, so compare against what that file will hold.
     try:
-        impact = replacement_pid_impact(target_path, Path(pending.source_path), target.tags)
+        impact = replacement_pid_impact(
+            target_path, Path(pending.source_path), target.tags, clear=target.clear
+        )
         collision = LibraryCollision(
             target_path,
             impact.track.changes,
@@ -683,10 +693,7 @@ async def accept_pending(
 
     # Leftover tags go first, so a field the Candidate leaves blank keeps the file's value.
     remove_leftover_tags(source_path)
-    # A Library Candidate takes the album's Release ids, so where the album has none, neither
-    # may the file keep its own (it would put the track on another Navidrome album).
-    library = target.candidate.get("source") == LIBRARY_SOURCE
-    write_tags(source_path, target.tags, clear=_RELEASE_ID_FIELDS if library else ())
+    write_tags(source_path, target.tags, clear=target.clear)
     # Before the move, so the Navidrome scan Accept triggers sees the ReplayGain tags too.
     replaygain_warning = await _apply_replaygain(session, source_path)
     # Read back rather than `target.tags`, so a value kept from the file is recorded too.

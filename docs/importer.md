@@ -75,8 +75,9 @@ steps, endpoints, the 409 / `force` collision rule, the Reject area and its 7-da
   **By album name** (`album_name_candidates`, linked or not): when a Candidate (or the file's
   own tags, as above) names a Library album's album artist (as the album key compares it) and
   its name once edition suffixes are dropped ("(Remastered)", "[Deluxe Edition]", " - 2009
-  Remaster"; case, accents and punctuation ignored, the matcher's `_normalise(album=True)`),
-  but not its album key (another edition, or a MusicBrainz Album Id the album lacks: issue 29),
+  Remaster"; case, accents and punctuation ignored, the matcher's `_normalise(album=True)`;
+  a number in what was dropped, other than a 4-digit year, must agree too, so "Vol. 1" and
+  "(Part 2)" name other albums), but not its album key (another edition, or a MusicBrainz Album Id the album lacks: issue 29),
   the row gets "Into *Doolittle* (your Library)" too, `library_fit.kind` "joins", directly
   below the best stored Candidate (never first, so never the default pick; none when there is
   no stored Candidate to go below). Not for an album a stored Candidate already joins or a

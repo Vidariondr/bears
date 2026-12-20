@@ -4,10 +4,22 @@ from pathlib import Path
 
 import pytest
 
+from bears.config import Settings, settings
 from bears.core import http
 from bears.tests.http_wire import Wire
 
 AUDIO_FIXTURES = Path(__file__).parent / "fixtures" / "audio"
+
+
+@pytest.fixture(autouse=True)
+def _no_env_file(request, monkeypatch):
+    """The app's `settings` as if there were no `.env`: the developer's (NAVIDROME_USERNAME,
+    DISCOGS_TOKEN...) would otherwise change what tests see. Live tests (`-m live`) keep it:
+    that's where they get the real keys."""
+    if request.node.get_closest_marker("live"):
+        return
+    for name, value in Settings(_env_file=None):
+        monkeypatch.setattr(settings, name, value)
 
 
 @pytest.fixture

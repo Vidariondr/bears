@@ -258,6 +258,8 @@ async def _move_low_hum(client) -> dict:
         (None, (1, 1), 1),  # no disc tag: takes the album's
         (2, (1, 1), 1),  # a different disc: replaced
         (2, (None, None), None),  # an album with no disc tags at all: cleared
+        (2, (None, 1), 1),  # blank and disc 1 are one disc: the numbered one
+        (None, (1, None), 1),
     ],
 )
 async def test_into_a_single_disc_album_the_track_takes_its_disc(

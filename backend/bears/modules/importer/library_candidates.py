@@ -12,8 +12,10 @@ Also offered by album name (`album_name_candidates`): for a Library album by the
 whose name is the track's album without an edition suffix, or the same name on another Release.
 Those take their position from the Candidate, and their ids derive from album + Candidate."""
 
+import asyncio
 import hashlib
 import json
+import re
 from collections import Counter
 from collections.abc import Iterable
 from pathlib import Path
@@ -32,7 +34,7 @@ from bears.core.library import (
 )
 from bears.core.tags import TrackTags, UnsupportedTagFormatError, open_audio, tags_of
 from bears.modules.importer.existing_album import album_key_of
-from bears.modules.importer.matcher import _normalise
+from bears.modules.importer.matcher import _BRACKETED_JUNK, _DASHED_SUFFIX, _normalise
 from bears.modules.importer.schemas import LibraryFit, TrackCandidate
 
 SOURCE = "library"
@@ -145,7 +147,7 @@ async def library_candidates(
     """One Library Candidate per linked album the Incoming track fits, in the order they go on
     top of the list. Each of `candidates` is tried (a tags-only one is the file's own tags; with
     none, the file's tags are tried too)."""
-    file_tags, length = _read(source_path)
+    file_tags, length = await asyncio.to_thread(_read, source_path)
     recordings: list[dict[str, Any]] = [c.model_dump() for c in candidates]
     if not any(c.source in _FILE_SOURCES for c in candidates):
         recordings.append({**file_tags.as_dict(), "artists": []})
@@ -166,8 +168,20 @@ async def library_candidates(
     return [candidate for candidate, _ in sorted(made, key=_sort_key)]
 
 
-def _album_name(text: str | None) -> str:
-    return _normalise(text, album=True)
+_NUMBER = re.compile(r"\d+")
+
+
+def _album_name(text: str | None) -> tuple[str, list[int]]:
+    """The album name as compared: without its edition suffixes, plus the numbers in what was
+    dropped other than a 4-digit year ("Vol. 2", "(Part 1)", "(Disc 2)" name another album, not
+    an edition of it), so two names agree only when those numbers do too."""
+    text = text or ""
+    dropped = _BRACKETED_JUNK.findall(text)
+    dashed = _DASHED_SUFFIX.search(_BRACKETED_JUNK.sub(" ", text).strip())
+    if dashed is not None:
+        dropped.append(dashed.group())
+    numbers = [int(n) for n in _NUMBER.findall(" ".join(dropped)) if len(n) != 4]
+    return _normalise(text, album=True), sorted(numbers)
 
 
 def _joining_candidate(
@@ -207,20 +221,24 @@ async def album_name_candidates(
     suffixes ("(Remastered)", " - 2009 Remaster") are dropped and case, accents and punctuation
     ignored, but another album key (another edition, or a Release id the album lacks). Tried
     for each of `candidates` in order (and the file's own tags, as `library_candidates` does);
-    left out for an album one of them already joins, or one of `offered` is for."""
+    left out for an album one of them (or the file's own tags) already joins, or one of
+    `offered` is for."""
     recordings: list[tuple[str, dict[str, Any]]] = [(c.id, c.model_dump()) for c in candidates]
+    taken = {album_key_of(c) for c in [*candidates, *offered]}
     if not any(c.source in _FILE_SOURCES for c in candidates):
-        recordings.append(("file", {**_read(source_path)[0].as_dict(), "artists": []}))
+        file_tags = (await asyncio.to_thread(_read, source_path))[0]
+        recordings.append(("file", {**file_tags.as_dict(), "artists": []}))
+        taken.add(album_key_of(file_tags))
     named = [
         (seed, r, album_artist_name(TrackTags.from_mapping(r)), _album_name(r.get("album")))
         for seed, r in recordings
     ]
-    taken = {album_key_of(c) for c in [*candidates, *offered]}
+    by_artist = await albums_by_album_artist(session, [artist for _, _, artist, _ in named])
     made: dict[str, TrackCandidate] = {}
     for seed, recording, artist, name in named:
-        if not (artist and name):
+        if not (artist and name[0]):
             continue
-        for album in await albums_by_album_artist(session, [artist]):
+        for album in by_artist.get(artist, []):
             if album.key in taken or album.key in made or _album_name(album.album) != name:
                 continue
             made[album.key] = _joining_candidate(album, recording, seed)

@@ -171,8 +171,8 @@ async def move_to_album(session: AsyncSession, track_id: int, album_id: int) -> 
     target's cached Release tracklist when the track is one of its Missing tracks (and then its
     release track id too, from a MusicBrainz Release). Otherwise the track number stays and the
     release track id is cleared; the disc becomes the album's when all its other tracks share
-    one (blank included), or else stays, with a warning when it is blank. A warning also says
-    when the track number is already taken on the disc the track will have."""
+    one (a blank counting as disc 1), or else stays, with a warning when it is blank. A warning
+    also says when the track number is already taken on the disc the track will have."""
     row = await session.get(LibraryTrack, track_id)
     if row is None:
         raise TrackGoneError(track_id)
@@ -200,11 +200,12 @@ async def move_to_album(session: AsyncSession, track_id: int, album_id: int) -> 
     if fit is not None:
         values["disc"], values["track"], values["musicbrainz_releasetrackid"] = fit
     else:
-        discs = {t.disc for t in others}
+        # A blank disc counts as disc 1, as the taken-check below counts it.
+        discs = {t.disc or 1 for t in others}
         if len(discs) == 1:
-            # A single-disc album: the track joins its disc (blank included), so Navidrome shows
-            # no stray "Disc 0" or "Disc 2" beside it.
-            (values["disc"],) = discs
+            # A single-disc album: the track joins its disc (blank only when all are blank), so
+            # Navidrome shows no stray "Disc 0" or "Disc 2" beside it.
+            values["disc"] = max((t.disc for t in others if t.disc is not None), default=None)
         elif len(discs) > 1 and row.disc is None:
             warnings.append(
                 f"“{title}” has no disc number, so Navidrome will show it as Disc 0 in “{where}”. "

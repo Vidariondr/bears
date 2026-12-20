@@ -34,13 +34,15 @@ def sanitize_component(value: str) -> str:
 class UnusableLayoutError(ValueError):
     """The layout template can't place a track: it names a field `layout_tags` doesn't provide,
     it doesn't parse (stray brace, positional field, bad conversion or format spec), or the
-    rendered path would land outside `library_dir` (a template like `../x`). `kind` says which
-    (`UNKNOWN_FIELD` with the field's name in `field`, `DOESNT_PARSE`, `OUTSIDE_LIBRARY`), so
+    rendered path would land outside `library_dir` (a template like `../x`), or it names a
+    folder, not a file (empty, `{album}/`, `{album}/..`). `kind` says which (`UNKNOWN_FIELD`
+    with the field's name in `field`, `DOESNT_PARSE`, `OUTSIDE_LIBRARY`, `NO_FILE_NAME`), so
     callers build a plain message from it. The message is technical, for the log."""
 
     UNKNOWN_FIELD = "unknown_field"
     DOESNT_PARSE = "doesnt_parse"
     OUTSIDE_LIBRARY = "outside_library"
+    NO_FILE_NAME = "no_file_name"
 
     def __init__(self, reason: str, kind: str, field: str | None = None):
         super().__init__(reason)
@@ -69,6 +71,11 @@ def render_library_path(library_dir: Path, template: str, tags: dict[str, Any]) 
         raise UnusableLayoutError(
             f"rendered library path {resolved} escapes library_dir {library_dir_resolved}",
             UnusableLayoutError.OUTSIDE_LIBRARY,
+        )
+    if resolved == library_dir_resolved or rendered.split("/")[-1].strip() in ("", ".", ".."):
+        raise UnusableLayoutError(
+            f"rendered library path {rendered!r} names a folder, not a file",
+            UnusableLayoutError.NO_FILE_NAME,
         )
     return resolved
 

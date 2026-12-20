@@ -270,6 +270,25 @@ def test_pid_sees_no_change_when_a_kept_date_is_trimmed_to_its_year(audio_file, 
     assert not impact.album.changes
 
 
+def test_replacement_pid_sees_a_release_id_that_accept_clears(audio_file, tmp_path):
+    # A Library Candidate's Accept clears the file's Release ids it leaves blank (issue 01): the
+    # verdict must describe that file, not one that kept the download's album id.
+    album_id = "9a2a7e8c-0000-4000-8000-000000000002"
+    target = audio_file("flac", tmp_path / "library.flac")
+    write_tags(target, TrackTags(title="Debaser", album="Doolittle", musicbrainz_albumid=album_id))
+    source = audio_file("flac", tmp_path / "incoming.flac")
+    write_tags(source, TrackTags(title="Debaser", album="Doolittle", musicbrainz_albumid=album_id))
+    proposed = TrackTags(title="Debaser", album="Doolittle")
+
+    kept = replacement_pid_impact(target, source, proposed, album_expr="musicbrainz_albumid")
+    cleared = replacement_pid_impact(
+        target, source, proposed, album_expr="musicbrainz_albumid", clear={"musicbrainz_albumid"}
+    )
+
+    assert not kept.album.changes
+    assert cleared.album.changes
+
+
 def _write_raw_isrc(path, isrc: str) -> None:
     """Under the names other taggers write (ID3 TSRC, Vorbis ISRC, MP4 freeform ISRC), via raw
     mutagen, since Bears itself never writes one."""
