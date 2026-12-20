@@ -93,8 +93,9 @@ still stubs.**
 - Tried by hand against real downloads/Navidrome: the importer, except cover art. The Library
   in one `/manual-test` run (its backlog: issues 34–35).
 
-**Next step**: the Library manual test's backlog issues 34–35 in
-`.scratch/importer-backlog/issues/`. The Library build's retro tickets
+**Next step**: every `ready-for-agent` backlog issue is built on branch `backlog` (importer
+backlog 01, 12, 23, 24, 26, 30, 31, 34, 35, 36; housekeeping 04, 05), not yet `/manual-test`ed.
+Open: importer backlog 37 and 38 (`needs-triage`), 02 (`ready-for-human`). The Library build's retro tickets
 (`.scratch/library-retro/`) are done; their seed (every album starred, a Scattered and a linked
 album) and `scripts/manual-env star`/`edits` make the Library's star-landing checks (Edit album,
 Write Release to files, Rename artist) quick to `/manual-test` again.
