@@ -44,7 +44,7 @@ export function ManualEditForm({ seed, busy, onSaveAndAccept, onCancel, onChange
             >
               {label}
               <input
-                type={key === 'track' || key === 'year' ? 'number' : 'text'}
+                type={key === 'track' || key === 'disc' || key === 'year' ? 'number' : 'text'}
                 value={form[key]}
                 placeholder={isList ? `Name${NAME_SEPARATOR}Name` : undefined}
                 aria-describedby={isList ? 'separate-artists-hint' : undefined}

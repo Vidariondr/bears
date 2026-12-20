@@ -128,6 +128,7 @@ export type TagsOverride = {
   album?: string | null
   album_artist?: string | null
   track?: number | null
+  disc?: number | null
   year?: number | null
   /** Empty: Accept writes no list. */
   artists?: string[]

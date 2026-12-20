@@ -6,6 +6,7 @@ export type ManualFormState = {
   album: string
   album_artist: string
   track: string
+  disc: string
   year: string
   /** Separate artists, names separated by "; ". */
   artists: string
@@ -18,6 +19,7 @@ export const EMPTY_FORM: ManualFormState = {
   album: '',
   album_artist: '',
   track: '',
+  disc: '',
   year: '',
   artists: '',
   album_artists: '',
@@ -29,6 +31,7 @@ export const FORM_FIELDS = [
   ['album', 'Album'],
   ['album_artist', 'Album artist'],
   ['track', 'Track'],
+  ['disc', 'Disc'],
   ['year', 'Year'],
   ['artists', 'Separate artists'],
   ['album_artists', 'Separate album artists'],
@@ -40,7 +43,7 @@ export const NAME_SEPARATOR = '; '
 // `existing_tags` uses the Candidate field names (core.tags vocabulary), so the tag
 // comparison can show "what's in the file now" next to "what accepting will write".
 // Only scalar tag fields: a Candidate's other keys (e.g. existing_album_tracks) aren't tags.
-type TagKey = 'title' | 'artist' | 'album' | 'album_artist' | 'track' | 'year'
+type TagKey = 'title' | 'artist' | 'album' | 'album_artist' | 'track' | 'disc' | 'year'
 
 export const FIELD_MAP: { label: string; candidateKey: TagKey & keyof TrackCandidate }[] = [
   { label: 'Title', candidateKey: 'title' },
@@ -48,6 +51,7 @@ export const FIELD_MAP: { label: string; candidateKey: TagKey & keyof TrackCandi
   { label: 'Album', candidateKey: 'album' },
   { label: 'Album artist', candidateKey: 'album_artist' },
   { label: 'Track', candidateKey: 'track' },
+  { label: 'Disc', candidateKey: 'disc' },
   { label: 'Year', candidateKey: 'year' },
 ]
 
@@ -59,6 +63,7 @@ export function formFromCandidate(candidate: TrackCandidate | undefined): Manual
     album: candidate.album ?? '',
     album_artist: candidate.album_artist ?? '',
     track: candidate.track != null ? String(candidate.track) : '',
+    disc: candidate.disc != null ? String(candidate.disc) : '',
     year: candidate.year != null ? String(candidate.year) : '',
     artists: (candidate.artists ?? []).join(NAME_SEPARATOR),
     album_artists: (candidate.album_artists ?? []).join(NAME_SEPARATOR),
@@ -75,6 +80,7 @@ export function buildOverride(form: ManualFormState): TagsOverride {
     album: form.album.trim() || null,
     album_artist: form.album_artist.trim() || null,
     track: form.track.trim() && !Number.isNaN(Number(form.track)) ? Number(form.track) : null,
+    disc: form.disc.trim() && !Number.isNaN(Number(form.disc)) ? Number(form.disc) : null,
     year: form.year.trim() && !Number.isNaN(Number(form.year)) ? Number(form.year) : null,
     artists: names(form.artists),
     album_artists: names(form.album_artists),
