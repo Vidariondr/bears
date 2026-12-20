@@ -13,7 +13,7 @@ import pytest
 
 from bears.core import http
 from bears.core.covers import CoverImage, download_cover
-from bears.core.metadata_apis import acoustid, deezer, itunes, musicbrainz
+from bears.core.metadata_apis import acoustid, deezer, discogs, itunes, musicbrainz
 from bears.core.navidrome_client import NavidromeClient, NavidromeError
 
 JPEG = b"\xff\xd8\xff\xe0" + b"jpeg body" * 10
@@ -243,6 +243,24 @@ async def test_deezer_errors_arrive_as_200_and_raise(http_wire):
 
     with pytest.raises(deezer.DeezerError, match="no data"):
         await deezer.get_album_tracks("0")
+
+
+# --- Discogs --------------------------------------------------------------------------------
+
+
+async def test_discogs_release_search_carries_the_token_and_a_descriptive_user_agent(
+    http_wire, contact, monkeypatch
+):
+    monkeypatch.setattr(discogs.settings, "discogs_token", "tok-123")
+    http_wire.respond({"results": []})
+
+    await discogs.search_releases("Pixies Doolittle", 16)
+
+    request = http_wire.request
+    assert _endpoint(request) == "GET https://api.discogs.com/database/search"
+    assert _query(request) == {"q": ["Pixies Doolittle"], "type": ["release"], "per_page": ["16"]}
+    assert request.headers["Authorization"] == "Discogs token=tok-123"
+    assert request.headers["User-Agent"] == "Bears/0.1 (bears@example.test)"
 
 
 # --- Cover downloads ------------------------------------------------------------------------

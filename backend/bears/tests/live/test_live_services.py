@@ -11,7 +11,14 @@ import pytest
 
 from bears.config import settings
 from bears.core.covers import download_cover
-from bears.core.metadata_apis import acoustid, coverartarchive, deezer, itunes, musicbrainz
+from bears.core.metadata_apis import (
+    acoustid,
+    coverartarchive,
+    deezer,
+    discogs,
+    itunes,
+    musicbrainz,
+)
 from bears.tests.http_wire import recorded
 from bears.tests.service_shapes import SHAPES, missing_fields
 
@@ -23,6 +30,12 @@ def _acoustid_lookup() -> Awaitable[dict]:
         pytest.skip("no AcoustID key (ACOUSTID_API_KEY in .env)")
     request = recorded("acoustid/lookup_request")
     return acoustid.lookup_fingerprint(request["fingerprint"], request["duration"])
+
+
+def _discogs_search() -> Awaitable[dict]:
+    if not settings.discogs_token:
+        pytest.skip("no Discogs token (DISCOGS_TOKEN in .env)")
+    return discogs.search_releases("Defiance Demo 1987", 16)
 
 
 CALLS: dict[str, Callable[[], Awaitable[dict]]] = {
@@ -44,6 +57,7 @@ CALLS: dict[str, Callable[[], Awaitable[dict]]] = {
         "5b9b9d94-82df-44c7-bfa9-9e02ee0905ca"
     ),
     "acoustid/lookup": _acoustid_lookup,
+    "discogs/search_releases": _discogs_search,
 }
 
 
@@ -83,6 +97,20 @@ async def test_cover_art_archive_still_serves_a_front_cover():
         # Busy, as for the other services: not a sign the archive changed.
         if isinstance(cause, httpx.HTTPStatusError) and cause.response.status_code in (429, 503):
             pytest.skip(f"coverartarchive.org busy: {cause.response.status_code}")
+        raise
+
+    assert image.mime in ("image/jpeg", "image/png")
+
+
+async def test_the_covers_service_downloads_a_discogs_cover():
+    # Cover search hands the bare image URL (no token) to the browser and to the covers service.
+    reply = await _online(_discogs_search)
+    url = next(r["cover_image"] for r in reply["results"] if "spacer.gif" not in r["cover_image"])
+    try:
+        image = await download_cover(url)
+    except Exception as exc:
+        if isinstance(exc.__cause__, httpx.TransportError):
+            pytest.skip(f"no network: {type(exc.__cause__).__name__}")
         raise
 
     assert image.mime in ("image/jpeg", "image/png")

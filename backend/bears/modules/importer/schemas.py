@@ -171,7 +171,7 @@ class AcceptRequest(LibraryTargetRequest):
 
 
 # Where a `url` pick may say it came from: the image link box, or a cover search source.
-UrlCoverSource = Literal["url", "itunes", "deezer", "coverartarchive"]
+UrlCoverSource = Literal["url", "itunes", "deezer", "coverartarchive", "discogs"]
 
 
 class ChooseCoverRequest(LibraryTargetRequest):

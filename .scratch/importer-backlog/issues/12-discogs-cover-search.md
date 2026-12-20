@@ -4,10 +4,10 @@
 
 **Blocked by:** 24 (`.env` names); 07, specifically `.scratch/cover-art/issues/06-cover-search.md` (resolved)
 
-**Status:** ready-for-agent
+**Status:** resolved
 
-- [ ] With a Discogs token configured, cover search results include Discogs images, labelled with source and resolution
-- [ ] Without a token, cover search works as before and doesn't mention Discogs
+- [x] With a Discogs token configured, cover search results include Discogs images, labelled with source and resolution
+- [x] Without a token, cover search works as before and doesn't mention Discogs
 
 ## Comments
 
@@ -97,17 +97,17 @@ and ask the user for one; don't hand-write responses. With it:
 - Settings: `discogs_token: str = ""`
 
 **Acceptance criteria:**
-- [ ] With a token configured, a cover search's results include Discogs covers with source
+- [x] With a token configured, a cover search's results include Discogs covers with source
       `"discogs"`, labelled "Discogs" in the modal, showing their resolution like other tiles
-- [ ] Without a token, no request goes to Discogs and neither the answer (`results`, `failed`)
+- [x] Without a token, no request goes to Discogs and neither the answer (`results`, `failed`)
       nor the modal mentions Discogs
-- [ ] A Discogs 401 or 429 puts "Discogs" in `failed` and leaves the other sources' results
-- [ ] Results without an image, or with a placeholder image, give no tile
-- [ ] A Discogs tile picked in the importer's and in the Library's Change cover modal is applied
+- [x] A Discogs 401 or 429 puts "Discogs" in `failed` and leaves the other sources' results
+- [x] Results without an image, or with a placeholder image, give no tile
+- [x] A Discogs tile picked in the importer's and in the Library's Change cover modal is applied
       like a tile from any other source
-- [ ] Tests use a recorded real Discogs response through the recorded-responses fixtures; the
+- [x] Tests use a recorded real Discogs response through the recorded-responses fixtures; the
       live test covers the fields Bears reads
-- [ ] `.env.example` and the docs naming the cover search sources mention Discogs and its token
+- [x] `.env.example` and the docs naming the cover search sources mention Discogs and its token
 
 **Out of scope:**
 - Discogs as a Release source or Candidate source (issue 37)

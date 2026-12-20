@@ -1,18 +1,19 @@
 """Outbound HTTP: the one place Bears makes an httpx client for a service it calls (MusicBrainz,
-AcoustID, iTunes, Deezer, cover image downloads, Navidrome).
+AcoustID, iTunes, Deezer, Discogs, cover image downloads, Navidrome).
 
-Each service's settings live here (timeout, redirects, the MusicBrainz User-Agent), so a client
-function only says which service it's calling: `async with http.client("deezer") as c: ...`.
+Each service's settings live here (timeout, redirects, the Bears User-Agent MusicBrainz and
+Discogs ask for), so a client function only says which service it's calling:
+`async with http.client("deezer") as c: ...`.
 
 Tests replace the transport with `set_transport` (an `httpx.MockTransport`), which every client
 made afterwards uses; that's how the suite sees the exact request a client sends and how it stays
 offline.
 
-Calls to the rate-limited metadata services (MusicBrainz, AcoustID, iTunes, Deezer) are paced
-here, process-wide, at or under each one's published limit (`DEFAULT_PACING`), and retried once
-on a timeout or a busy answer. Calls made inside `user_waiting()` (the review page's searches) go
-ahead of background matching and give up after a few seconds rather than hang. Cover image
-downloads and Navidrome aren't limited."""
+Calls to the rate-limited metadata services (MusicBrainz, AcoustID, iTunes, Deezer, Discogs) are
+paced here, process-wide, at or under each one's published limit (`DEFAULT_PACING`), and retried
+once on a timeout or a busy answer. Calls made inside `user_waiting()` (the review page's
+searches) go ahead of background matching and give up after a few seconds rather than hang.
+Cover image downloads and Navidrome aren't limited."""
 
 import asyncio
 import heapq
@@ -28,7 +29,7 @@ import httpx
 
 from bears.config import settings
 
-Service = Literal["musicbrainz", "acoustid", "itunes", "deezer", "covers", "navidrome"]
+Service = Literal["musicbrainz", "acoustid", "itunes", "deezer", "discogs", "covers", "navidrome"]
 
 
 @dataclass(frozen=True)
@@ -36,7 +37,8 @@ class _ServiceConfig:
     timeout_s: float = 10
     # Cover URLs (the Cover Art Archive's especially) redirect to where the image lives.
     follow_redirects: bool = False
-    # MusicBrainz's API etiquette asks for a descriptive User-Agent with contact info.
+    # MusicBrainz's API etiquette and Discogs' API terms ask for a descriptive User-Agent with
+    # contact info.
     bears_user_agent: bool = False
 
 
@@ -46,6 +48,7 @@ _SERVICES: dict[Service, _ServiceConfig] = {
     "acoustid": _ServiceConfig(),
     "itunes": _ServiceConfig(),
     "deezer": _ServiceConfig(),
+    "discogs": _ServiceConfig(bears_user_agent=True),
     # Cover images are the only downloads of any size.
     "covers": _ServiceConfig(timeout_s=15, follow_redirects=True),
     "navidrome": _ServiceConfig(),
@@ -81,6 +84,9 @@ DEFAULT_PACING = Pacing(
         "itunes": 3.0,
         # 50 requests per 5 seconds; Bears keeps to 10/second.
         "deezer": 0.1,
+        # 60 requests per minute with a token (Discogs answered x-discogs-ratelimit: 60,
+        # 2026-12-20): https://www.discogs.com/developers#page:home,header:home-rate-limiting
+        "discogs": 1.0,
     },
 )
 

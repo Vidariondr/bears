@@ -84,6 +84,23 @@ async def test_a_pasted_link_to_a_jpeg_or_png_becomes_the_chosen_cover(client, i
     assert (await client.get(CHOSEN)).content == BACK
 
 
+async def test_a_discogs_cover_search_tile_becomes_the_chosen_cover(client, incoming, covers):
+    served, _ = covers
+    served["https://i.discogs.com/abc/cover.jpeg"] = FROM_ITUNES
+    await incoming()
+
+    response = await _choose(
+        client, kind="url", url="https://i.discogs.com/abc/cover.jpeg", source="discogs"
+    )
+
+    assert response.status_code == 200
+    assert response.json()["chosen_cover"] == {
+        "source": "discogs",
+        "url": "https://i.discogs.com/abc/cover.jpeg",
+    }
+    assert (await client.get(CHOSEN)).content == FROM_ITUNES
+
+
 async def test_an_oversized_cover_link_fails_when_picked(client, incoming, covers):
     served, _ = covers
     served["https://elsewhere.test/huge.jpg"] = FROM_ITUNES + b"x" * MAX_COVER_BYTES

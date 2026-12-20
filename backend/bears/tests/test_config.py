@@ -13,6 +13,7 @@ UNPREFIXED = {
     "app_contact": "APP_CONTACT",
     "navidrome_username": "NAVIDROME_USERNAME",
     "navidrome_password": "NAVIDROME_PASSWORD",
+    "discogs_token": "DISCOGS_TOKEN",
 }
 
 

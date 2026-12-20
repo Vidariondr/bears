@@ -177,10 +177,13 @@ steps, endpoints, the 409 / `force` collision rule, the Reject area and its 7-da
   iTunes album search (artwork rewritten to `1200x1200bb`), Deezer album search (`cover_xl`),
   and a MusicBrainz release search pointing at the Cover Art Archive's 1200px front cover, one
   per release group (`/release-group/{id}/front-1200`, so every edition collapses into one
-  tile; a release without a group falls back to its own release cover). Up to 8 covers per
-  source; no API keys. A source that fails is named in the answer's `failed` list and the modal
+  tile; a release without a group falls back to its own release cover), and, only when a
+  Discogs personal access token is set (`DISCOGS_TOKEN` in `.env`), a Discogs release search
+  (`cover_image`, up to 600px; results with no image or Discogs' `spacer.gif` placeholder give
+  no tile; one request per search). Up to 8 covers per source. Only Discogs needs a key;
+  without the token it isn't asked and nothing names it. A source that fails is named in the answer's `failed` list and the modal
   says "Couldn't search X just now" under the others' results. Picking a result is a `url`
-  pick whose `source` is `itunes`, `deezer` or `coverartarchive`. A Cover Art Archive tile may
+  pick whose `source` is `itunes`, `deezer`, `coverartarchive` or `discogs`. A Cover Art Archive tile may
   show the no-cover placeholder when that release group has no art. Tests and the smoke check
   swap the sources with `set_cover_search_sources`.
 - The stored Chosen cover is deleted on Accept. Reject keeps it, since Undo can bring the track

@@ -14,11 +14,11 @@ def also_unprefixed(name: str, default: str = ""):
 class Settings(BaseSettings):
     """App configuration. Every field is read from its BEARS_* name, in the environment or a
     `.env` in the working directory. The credentials `.env.example` names without the prefix
-    (NAVIDROME_USERNAME, NAVIDROME_PASSWORD, ACOUSTID_API_KEY, APP_CONTACT) are also read under
-    that unprefixed name, so a local run picks up the same `.env` Compose uses. When both names
-    are set in the same place, the BEARS_ one wins; as for every setting, the environment
-    overrides `.env`. Compose's and slskd's own names (PUID, PGID, DATA_DIR, SOULSEEK_*) are never
-    read."""
+    (NAVIDROME_USERNAME, NAVIDROME_PASSWORD, ACOUSTID_API_KEY, APP_CONTACT, DISCOGS_TOKEN) are
+    also read under that unprefixed name, so a local run picks up the same `.env` Compose uses.
+    When both names are set in the same place, the BEARS_ one wins; as for every setting, the
+    environment overrides `.env`. Compose's and slskd's own names (PUID, PGID, DATA_DIR,
+    SOULSEEK_*) are never read."""
 
     model_config = SettingsConfigDict(
         env_prefix="BEARS_", env_file=".env", extra="ignore", populate_by_name=True
@@ -45,6 +45,9 @@ class Settings(BaseSettings):
     acoustid_api_key: str = also_unprefixed("ACOUSTID_API_KEY")
     # Used in the MusicBrainz User-Agent header per their API etiquette.
     app_contact: str = also_unprefixed("APP_CONTACT")
+    # A Discogs personal access token (Discogs → Settings → Developers); without one, cover
+    # search leaves Discogs out.
+    discogs_token: str = also_unprefixed("DISCOGS_TOKEN")
 
     # Navidrome's PID.Track / PID.Album expressions, mirrored here so core/pid.py can tell
     # whether an edit is about to change a track's/album's persistent ID. Defaults match
