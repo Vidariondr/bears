@@ -19,9 +19,9 @@ type Props = {
 type Found = CoverSearchAnswer & { query: string }
 
 /**
- * A Change cover modal's cover search: album covers from iTunes, Deezer and the Cover Art
- * Archive, one tile each. A source that couldn't be searched is named under the results, which
- * still show the others'.
+ * A Change cover modal's cover search: album covers from iTunes, Deezer, the Cover Art Archive
+ * and Discogs (only with a Discogs token), one tile each. A source that couldn't be searched is
+ * named under the results, which still show the others'.
  */
 export function CoverSearch({ initialQuery, search, chosenUrl, busyKey, onPick }: Props) {
   const [query, setQuery] = useState(initialQuery)

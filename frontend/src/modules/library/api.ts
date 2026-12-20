@@ -229,7 +229,7 @@ export function albumCoverUrl(id: number, version = 0): string {
 /** A finished Library edit: `entry_id` is its history entry, which `undoEdit` undoes. */
 export type EditDone = { entry_id: number }
 
-/** Album covers from iTunes, Deezer and the Cover Art Archive. */
+/** Album covers from iTunes, Deezer, the Cover Art Archive and Discogs (with a token). */
 export function searchCovers(query: string): Promise<CoverSearchAnswer> {
   return apiGet(`/library/cover-search?q=${encodeURIComponent(query)}`)
 }

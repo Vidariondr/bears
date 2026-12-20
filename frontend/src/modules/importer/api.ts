@@ -227,7 +227,7 @@ export function uploadChosenCover(id: string, file: File): Promise<PendingImport
   return apiPutForm<PendingImport>(`/importer/pending/${encodeURIComponent(id)}/chosen-cover/upload`, form)
 }
 
-/** Album covers from iTunes, Deezer and the Cover Art Archive. */
+/** Album covers from iTunes, Deezer, the Cover Art Archive and Discogs (with a token). */
 export function searchCovers(query: string): Promise<CoverSearchAnswer> {
   return apiGet(`/importer/cover-search?q=${encodeURIComponent(query)}`)
 }

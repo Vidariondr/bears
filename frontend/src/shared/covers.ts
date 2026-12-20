@@ -5,7 +5,7 @@ import { apiGet } from './api'
 
 /** An album cover a cover search found; picking it is a `LinkPick`. */
 export type CoverSearchResult = {
-  /** "itunes" | "deezer" | "coverartarchive" */
+  /** "itunes" | "deezer" | "coverartarchive" | "discogs" (only with a Discogs token) */
   source: string
   url: string
   artist?: string | null
@@ -32,6 +32,7 @@ const COVER_SOURCE_LABELS: Record<string, string> = {
   musicbrainz: 'Cover Art Archive',
   'acoustid+musicbrainz': 'Cover Art Archive',
   coverartarchive: 'Cover Art Archive',
+  discogs: 'Discogs',
 }
 
 // Plain words for where a cover sits; the glossary's Embedded cover and Folder cover.

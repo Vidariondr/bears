@@ -1,0 +1,168 @@
+{
+  "pagination": {
+    "page": 1,
+    "pages": 1,
+    "per_page": 16,
+    "items": 13,
+    "urls": {}
+  },
+  "results": [
+    {
+      "country": "Netherlands",
+      "year": "2020",
+      "format": [
+        "CD",
+        "Compilation",
+        "Remastered"
+      ],
+      "label": [
+        "VIC Records",
+        "Vic Records And Music Publishing B.V."
+      ],
+      "type": "release",
+      "genre": [
+        "Rock"
+      ],
+      "style": [
+        "Thrash"
+      ],
+      "id": 16228828,
+      "barcode": [
+        "8 717853 802508",
+        "8717853802508",
+        "8 717853 802508 >",
+        "2410203509 DEFIANCE CD1",
+        "IFPI LT57",
+        "IFPI Z953",
+        "2910214109 DEFIANCE CD2",
+        "IFPI LT57",
+        "IFPI Z953"
+      ],
+      "user_data": {
+        "in_wantlist": false,
+        "in_collection": false
+      },
+      "master_id": 0,
+      "master_url": null,
+      "uri": "/release/16228828-Defiance-Checkmate-The-Demo-Collection",
+      "catno": "VIC232DCD",
+      "title": "Defiance (10) - Checkmate: The Demo Collection",
+      "thumb": "https://i.discogs.com/HXh_VSuoAtxq0nNzuF_QQ2o5_yyQfGG0b986G0MHkcI/rs:fit/g:sm/q:40/h:150/w:150/czM6Ly9kaXNjb2dz/LWRhdGFiYXNlLWlt/YWdlcy9SLTE2MjI4/ODI4LTE2ODA4Njc5/MDYtMjM0OC5qcGVn.jpeg",
+      "cover_image": "https://i.discogs.com/7iKTbvff8oQFUqpiwU-0lidk7pte5ekF1EkQuNzlZsk/rs:fit/g:sm/q:90/h:617/w:600/czM6Ly9kaXNjb2dz/LWRhdGFiYXNlLWlt/YWdlcy9SLTE2MjI4/ODI4LTE2ODA4Njc5/MDYtMjM0OC5qcGVn.jpeg",
+      "resource_url": "https://api.discogs.com/releases/16228828",
+      "community": {
+        "want": 73,
+        "have": 159
+      },
+      "format_quantity": 2,
+      "formats": [
+        {
+          "name": "CD",
+          "qty": "2",
+          "text": " ",
+          "descriptions": [
+            "Compilation",
+            "Remastered"
+          ]
+        }
+      ]
+    },
+    {
+      "country": "US",
+      "year": "1987",
+      "format": [
+        "Cassette",
+        "Single Sided"
+      ],
+      "label": [
+        "Not On Label (Defiance (10) Self-released)"
+      ],
+      "type": "release",
+      "genre": [
+        "Rock"
+      ],
+      "style": [
+        "Thrash"
+      ],
+      "id": 26669456,
+      "barcode": [],
+      "user_data": {
+        "in_wantlist": false,
+        "in_collection": false
+      },
+      "master_id": 0,
+      "master_url": null,
+      "uri": "/release/26669456-Defiance-Demo-1987",
+      "catno": "none",
+      "title": "Defiance (10) - Demo 1987",
+      "thumb": "",
+      "cover_image": "https://st.discogs.com/6e1723e9e10961e0d30cf8cc812abf9f3f3c1f43/images/spacer.gif",
+      "resource_url": "https://api.discogs.com/releases/26669456",
+      "community": {
+        "want": 17,
+        "have": 2
+      },
+      "format_quantity": 1,
+      "formats": [
+        {
+          "name": "Cassette",
+          "qty": "1",
+          "descriptions": [
+            "Single Sided"
+          ]
+        }
+      ]
+    },
+    {
+      "country": "Brazil",
+      "year": "2013",
+      "format": [
+        "CD",
+        "Compilation"
+      ],
+      "label": [
+        "Marquee Records"
+      ],
+      "type": "release",
+      "genre": [
+        "Rock"
+      ],
+      "style": [
+        "Speed Metal",
+        "Thrash"
+      ],
+      "id": 5277656,
+      "barcode": [
+        "7 898335 602067",
+        "GOL-150 SACRIFICE - FORWARD - CD 1",
+        "GOL-151 SACRIFICE - FORWARD - CD 2 - BONUS"
+      ],
+      "user_data": {
+        "in_wantlist": false,
+        "in_collection": false
+      },
+      "master_id": 74655,
+      "master_url": "https://api.discogs.com/masters/74655",
+      "uri": "/release/5277656-Sacrifice-Forward-To-Termination",
+      "catno": "MR020",
+      "title": "Sacrifice (3) - Forward To Termination",
+      "thumb": "https://i.discogs.com/I8_G2oGrdxdJMbPptpIjgcKa9_FtVNX5inb9BoJOkFU/rs:fit/g:sm/q:40/h:150/w:150/czM6Ly9kaXNjb2dz/LWRhdGFiYXNlLWlt/YWdlcy9SLTUyNzc2/NTYtMTYwNzAyMjk0/MC04MDQwLmpwZWc.jpeg",
+      "cover_image": "https://i.discogs.com/tQczGJ8kTboCrDVDvkbyL3Lv-ZWDxHZaOpZqktdnkPs/rs:fit/g:sm/q:90/h:540/w:600/czM6Ly9kaXNjb2dz/LWRhdGFiYXNlLWlt/YWdlcy9SLTUyNzc2/NTYtMTYwNzAyMjk0/MC04MDQwLmpwZWc.jpeg",
+      "resource_url": "https://api.discogs.com/releases/5277656",
+      "community": {
+        "want": 119,
+        "have": 176
+      },
+      "format_quantity": 2,
+      "formats": [
+        {
+          "name": "CD",
+          "qty": "2",
+          "descriptions": [
+            "Compilation"
+          ]
+        }
+      ]
+    }
+  ]
+}

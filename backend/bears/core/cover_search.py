@@ -1,6 +1,8 @@
 """Cover search: album covers found by searching iTunes, Deezer and the Cover Art Archive (through
-a MusicBrainz release search), for the Change cover modal (the importer's and the Library's).
-None of them needs an API key.
+a MusicBrainz release search), for the Change cover modal (the importer's and the Library's),
+and Discogs when a Discogs personal access token is set (`settings.discogs_token`, DISCOGS_TOKEN
+in `.env`). The others need no key; without the token Discogs isn't asked at all, so nothing in
+an answer names it.
 
 Each source asks its own service; `cover_search` asks them all at once. A source that fails is
 named in the answer's `failed` list instead of failing the search, so one service being down
@@ -17,9 +19,11 @@ from collections.abc import Awaitable, Callable, Sequence
 
 from pydantic import BaseModel
 
+from bears.config import settings
 from bears.core import http
 from bears.core.metadata_apis import coverartarchive
 from bears.core.metadata_apis import deezer as deezer_api
+from bears.core.metadata_apis import discogs as discogs_api
 from bears.core.metadata_apis import itunes as itunes_api
 from bears.core.metadata_apis import musicbrainz as musicbrainz_api
 
@@ -28,7 +32,7 @@ logger = logging.getLogger(__name__)
 
 class CoverSearchResult(BaseModel):
     """One album cover a cover search found. `source` names where it came from ("itunes",
-    "deezer", "coverartarchive") and becomes the picked cover's source."""
+    "deezer", "coverartarchive", "discogs") and becomes the picked cover's source."""
 
     source: str
     url: str
@@ -141,6 +145,32 @@ class CoverArtArchiveCoverSearch(CoverSearchSource):
         return results
 
 
+class DiscogsCoverSearch(CoverSearchSource):
+    """Searches Discogs releases (needs `settings.discogs_token`; `default_cover_search_sources`
+    leaves this source out without one). One request per search: the result's `cover_image` is
+    the full-size image, so no per-release lookup is needed. A release with no image has an empty
+    `cover_image` or Discogs' placeholder (`spacer.gif`) and gives no cover."""
+
+    name = "Discogs"
+
+    def __init__(
+        self, fetch: Callable[[str, int], Awaitable[dict]] = discogs_api.search_releases
+    ) -> None:
+        self._fetch = fetch
+
+    async def _search(self, query: str, limit: int) -> list[CoverSearchResult]:
+        # Ask for extra results: some have no image.
+        response = await self._fetch(query, limit * 2)
+        results = []
+        for item in response.get("results") or []:
+            url = item.get("cover_image")
+            if not url or discogs_api.is_placeholder_image(url):
+                continue
+            artist, album = discogs_api.split_title(item.get("title") or "")
+            results.append(CoverSearchResult(source="discogs", url=url, artist=artist, album=album))
+        return results
+
+
 async def cover_search(query: str, limit: int = RESULTS_PER_SOURCE) -> CoverSearchOut:
     """Every source's results, in source order; the sources that failed are named in `failed`."""
     query = query.strip()
@@ -165,7 +195,15 @@ _active: Sequence[CoverSearchSource] | None = None
 
 
 def default_cover_search_sources() -> Sequence[CoverSearchSource]:
-    return (ItunesCoverSearch(), DeezerCoverSearch(), CoverArtArchiveCoverSearch())
+    sources: list[CoverSearchSource] = [
+        ItunesCoverSearch(),
+        DeezerCoverSearch(),
+        CoverArtArchiveCoverSearch(),
+    ]
+    # Discogs answers nothing without a token, so without one it isn't asked at all.
+    if settings.discogs_token:
+        sources.append(DiscogsCoverSearch())
+    return sources
 
 
 def get_cover_search_sources() -> Sequence[CoverSearchSource]:

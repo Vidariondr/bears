@@ -6,12 +6,16 @@ The mapping tests answer through the real client functions with recorded real re
 don't show, and say so."""
 
 import httpx
+import pytest
 
+from bears.config import settings
 from bears.core.cover_search import (
     CoverArtArchiveCoverSearch,
     DeezerCoverSearch,
+    DiscogsCoverSearch,
     ItunesCoverSearch,
     cover_search,
+    default_cover_search_sources,
     set_cover_search_sources,
 )
 from bears.tests.http_wire import recorded
@@ -128,3 +132,71 @@ async def test_a_timed_out_source_is_logged_by_its_error_type(http_wire, caplog)
 
     assert answer.failed == ["Cover Art Archive"]
     assert "Cover Art Archive cover search failed: ReadTimeout" in caplog.text
+
+
+# --- Discogs (only with a token) ------------------------------------------------------------
+
+
+@pytest.fixture
+def discogs_token(monkeypatch):
+    monkeypatch.setattr(settings, "discogs_token", "tok-123")
+
+
+async def test_discogs_gives_a_cover_per_result_with_an_image(http_wire, discogs_token):
+    http_wire.respond(recorded("discogs/search_releases"))
+
+    results = await DiscogsCoverSearch().search("Defiance Demo 1987", 8)
+
+    # One request, for twice the limit: results without an image are skipped.
+    assert http_wire.request.url.params["per_page"] == "16"
+    # The second recorded result has only the placeholder image; the artist's "(10)" is
+    # Discogs' disambiguation number, not part of the name.
+    assert [(r.source, r.artist, r.album) for r in results] == [
+        ("discogs", "Defiance", "Checkmate: The Demo Collection"),
+        ("discogs", "Sacrifice", "Forward To Termination"),
+    ]
+    assert results[0].url == (
+        "https://i.discogs.com/7iKTbvff8oQFUqpiwU-0lidk7pte5ekF1EkQuNzlZsk/rs:fit/g:sm/q:90/"
+        "h:617/w:600/czM6Ly9kaXNjb2dz/LWRhdGFiYXNlLWlt/YWdlcy9SLTE2MjI4/ODI4LTE2ODA4Njc5/"
+        "MDYtMjM0OC5qcGVn.jpeg"
+    )
+
+
+async def test_discogs_skips_a_result_without_any_image():
+    # Hand-built: in the recording an image-less result carries the placeholder instead.
+    async def _reply(query: str, per_page: int) -> dict:
+        return {"results": [{"title": "Pixies - Doolittle", "cover_image": "", "thumb": ""}]}
+
+    assert await DiscogsCoverSearch(fetch=_reply).search("Pixies", 8) == []
+
+
+def test_without_a_token_discogs_is_not_a_source(monkeypatch):
+    monkeypatch.setattr(settings, "discogs_token", "")
+
+    assert [s.name for s in default_cover_search_sources()] == [
+        "iTunes",
+        "Deezer",
+        "Cover Art Archive",
+    ]
+
+
+def test_with_a_token_discogs_is_a_source(discogs_token):
+    assert "Discogs" in [s.name for s in default_cover_search_sources()]
+
+
+@pytest.mark.parametrize("status", [401, 429])
+async def test_a_discogs_error_names_discogs_as_failed_and_keeps_the_others(
+    http_wire, discogs_token, status
+):
+    def _reply(request: httpx.Request) -> httpx.Response:
+        if request.url.host == "api.discogs.com":
+            return httpx.Response(status, json={"message": "nope"})
+        return httpx.Response(200, json=recorded("deezer/search_album"))
+
+    http_wire.respond(_reply)
+    set_cover_search_sources((DeezerCoverSearch(), DiscogsCoverSearch()))
+
+    answer = await cover_search("Pixies Doolittle")
+
+    assert answer.failed == ["Discogs"]
+    assert {r.source for r in answer.results} == {"deezer"}

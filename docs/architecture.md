@@ -50,14 +50,14 @@ only applies to the 5 content modules themselves.
 | `jobs.py` | Persistent, in-process async job queue (no Redis/Celery): lanes (one job at a time each, side by side; `library.scan` has its own), interrupted jobs re-queued at start, progress and cancel via `current_job()` |
 | `library/` | The Library tables (tracks, albums grouped like Navidrome's album PID, Scattered flag, scan state), the incremental Library scan job, `register_file`/`forget_file` for Bears' own writes, and the "in use" registry the scan skips. In core so the importer can read it |
 | `library_edits/` | The Library edit engine: every tag write, move, cover or audio swap of a Library track (preview with the PID verdict, all-or-nothing apply, Pending moves that wait for a Navidrome rescan, sidecars and Folder covers moving along, the set-aside area, Undo). In core so the importer (Redownload) and the audio editor hand over through it |
-| `cover_search.py` | Cover search (iTunes, Deezer, Cover Art Archive) for the importer's and the Library's Change cover; tests swap its sources |
+| `cover_search.py` | Cover search (iTunes, Deezer, Cover Art Archive, and Discogs when `DISCOGS_TOKEN` is set) for the importer's and the Library's Change cover; tests swap its sources |
 | `pid.py` | Navidrome PID expression parser + impact checker — see `navidrome-pid.md` |
 | `tags.py` | `TrackTags` + reading/writing a file's tags via mutagen (incl. MusicBrainz IDs) and `pid_impact` — the Navidrome PID verdict for writing new tags onto an existing file |
 | `navidrome_client.py` | Subsonic API client (ping, trigger scan, ...) |
 | `files.py` | Atomic file write/move helpers, `cover.jpg` writer |
 | `library_layout.py` | Renders a library file path from a user-configurable template + tags, with path-escape sanitization |
 | `settings_store.py` / `settings_router.py` | Generic DB-backed settings get/set + `/api/settings` |
-| `metadata_apis/` | Thin clients for AcoustID, MusicBrainz, iTunes, Deezer |
+| `metadata_apis/` | Thin clients for AcoustID, MusicBrainz, iTunes, Deezer, Discogs (token-only) |
 | `http.py` | The one place outbound httpx clients are made (per-service timeout, redirects, MusicBrainz User-Agent); tests swap its transport |
 
 ## Why no Redis/Celery
