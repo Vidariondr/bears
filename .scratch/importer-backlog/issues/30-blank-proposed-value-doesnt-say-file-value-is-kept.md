@@ -9,7 +9,7 @@ survives, but the table reads as if it would be blank. The user couldn't tell.
 
 **Category:** enhancement
 
-**Status:** ready-for-agent
+**Status:** resolved
 
 Found by hand at `76bccac` (issue 15's manual test), regression cases "Identified track gets year
 and track number" and "Mis-tagged title is corrected on Accept".
@@ -31,7 +31,7 @@ The blank year and track themselves are issue 18 (AcoustID Candidates don't carr
 this issue is the display: "—" doesn't distinguish "kept as it is" from "will be empty". Check
 against issue 19, which changes what Accept clears.
 
-- [ ] A Proposed cell the Candidate leaves unset says the file's current value is kept
+- [x] A Proposed cell the Candidate leaves unset says the file's current value is kept
 
 ## Comments
 
@@ -87,13 +87,13 @@ Accept set, so a kept year or track number isn't shown either.
 - The accepted row's `final_tags` in the importer's API: the file's tags after Accept
 
 **Acceptance criteria:**
-- [ ] With a file tagged year 2008, track 7 and a Candidate with neither, Proposed shows
+- [x] With a file tagged year 2008, track 7 and a Candidate with neither, Proposed shows
       "2008 · kept" and "7 · kept", muted
-- [ ] A Manual edit that clears the year shows the file's year as kept
-- [ ] A field the file and the Candidate both lack shows "—"
-- [ ] A changed value is bold as before; an equal value is muted without "kept"
-- [ ] After Accept, the file still has year 2008 and track 7, and Recently handled lists them
-- [ ] The manual case "A blank Proposed value says the file's value is kept" matches what Bears
+- [x] A Manual edit that clears the year shows the file's year as kept
+- [x] A field the file and the Candidate both lack shows "—"
+- [x] A changed value is bold as before; an equal value is muted without "kept"
+- [x] After Accept, the file still has year 2008 and track 7, and Recently handled lists them
+- [x] The manual case "A blank Proposed value says the file's value is kept" matches what Bears
       now shows (adjust its wording if needed)
 
 **Out of scope:**

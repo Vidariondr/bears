@@ -1,6 +1,6 @@
 import type { TagsOverride, TrackCandidate } from './api'
 import { splitArtists, useArtistSplitRules, type ArtistPart } from './artistSplit'
-import { FIELD_MAP } from './tagFields'
+import { FIELD_MAP, proposedCell } from './tagFields'
 
 /** Which Separate artists go with each artist field. */
 const SEPARATE_ARTISTS = { artist: 'artists', album_artist: 'album_artists' } as const
@@ -42,14 +42,16 @@ export function TagComparison({
           const currentRaw = existingTags[candidateKey]
           const current = currentRaw != null ? String(currentRaw) : '—'
           const proposedRaw = proposedTags?.[candidateKey]
-          const proposed = proposedRaw != null && proposedRaw !== '' ? String(proposedRaw) : '—'
-          const willChange = proposed !== '—' && proposed !== current
+          const written = proposedRaw != null && proposedRaw !== '' ? String(proposedRaw) : null
+          const { text: proposed, style } = proposedCell(existingTags, proposedTags, candidateKey)
+          const willChange = style === 'changed'
           const listKey = candidateKey in SEPARATE_ARTISTS ? SEPARATE_ARTISTS[candidateKey as keyof typeof SEPARATE_ARTISTS] : null
           const separate = listKey ? (proposedTags?.[listKey] ?? []) : []
-          // A list needs no split rules, so its pills show even before they've loaded.
+          // A list needs no split rules, so its pills show even before they've loaded. A value
+          // kept from the file shows as it is, marked "kept", without pills.
           const split =
-            listKey && (rules || separate.length > 0)
-              ? splitArtists(proposed === '—' ? '' : proposed, separate, rules ?? [])
+            listKey && (rules || separate.length > 0) && (written !== null || proposed === '—')
+              ? splitArtists(written ?? '', separate, rules ?? [])
               : null
           return (
             <tr key={label} className="align-top max-sm:block max-sm:py-1.5">

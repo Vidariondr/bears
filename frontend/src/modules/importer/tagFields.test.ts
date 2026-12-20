@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { TrackCandidate } from './api'
-import { buildOverride, formFromCandidate } from './tagFields'
+import { buildOverride, formFromCandidate, proposedCell } from './tagFields'
 
 const FEATURED: TrackCandidate = {
   id: 'c1',
@@ -56,5 +56,36 @@ describe('Edit manually: Disc', () => {
     const candidate = { ...FEATURED, disc: 1 }
     expect(buildOverride({ ...formFromCandidate(candidate), disc: '' }).disc).toBeNull()
     expect(buildOverride({ ...formFromCandidate(candidate), disc: 'two' }).disc).toBeNull()
+  })
+})
+
+describe('Tag comparison: Proposed cell', () => {
+  const FILE = { year: 2008, track: 7, title: 'Un désert' }
+  const BARE: TrackCandidate = {
+    id: 'c2',
+    source: 'acoustid',
+    confidence: 0.9,
+    fits_existing_album: false,
+    title: 'Un désert',
+  }
+
+  it("shows the file's value as kept when the Candidate leaves it unset", () => {
+    expect(proposedCell(FILE, BARE, 'year')).toEqual({ text: '2008 · kept', style: 'unchanged' })
+    expect(proposedCell(FILE, BARE, 'track')).toEqual({ text: '7 · kept', style: 'unchanged' })
+  })
+
+  it("shows the file's year as kept when the Manual edit clears it", () => {
+    const candidate = { ...BARE, year: 1999 }
+    const override = buildOverride({ ...formFromCandidate(candidate), year: '' })
+    expect(proposedCell(FILE, { ...candidate, ...override }, 'year').text).toBe('2008 · kept')
+  })
+
+  it('shows "—" for a field neither the file nor the Candidate has', () => {
+    expect(proposedCell(FILE, BARE, 'album')).toEqual({ text: '—', style: 'unchanged' })
+  })
+
+  it('shows a different value as a change and an equal one as unchanged, without "kept"', () => {
+    expect(proposedCell(FILE, { ...BARE, year: 2010 }, 'year')).toEqual({ text: '2010', style: 'changed' })
+    expect(proposedCell(FILE, BARE, 'title')).toEqual({ text: 'Un désert', style: 'unchanged' })
   })
 })

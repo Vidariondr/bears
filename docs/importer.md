@@ -105,14 +105,16 @@ steps, endpoints, the 409 / `force` collision rule, the Reject area and its 7-da
 - **Before Accept**, the UI calls `POST /pending/{id}/library-target`. If the target path
   already holds a library track, it shows an inline "already in your library" warning with the
   PID verdict (changes / doesn't change / unknown), and Accept becomes **Replace anyway**.
-- On Accept, Bears asks Navidrome to rescan (best effort). It records the final tags and the
+- On Accept, Bears asks Navidrome to rescan (best effort). It records the final tags (read back
+  from the file, so a value kept from the file is in them) and the
   library path, which **Recently handled** then shows.
 - **Leftover tags** (GLOSSARY.md): Accept first removes every tag the file arrived with except
   the fields Bears writes, genre, lyrics (plain and synced), composer, ReplayGain and embedded
   pictures (`bears.core.tags.remove_leftover_tags`), then writes the final tags. So download
   comments and URLs, encoder names, BPM/key, copyright and other taggers' ids go, in every
   format, including an MP3's ID3v1 tag and APEv2 leftovers and a FLAC's
-  ID3 tag. A field the final tags leave blank keeps the file's value, except the Separate
+  ID3 tag. A field the final tags leave blank keeps the file's value (the tag comparison shows
+  it as "2008 · kept"), except the Separate
   artists: Accept always writes both lists, so a download's own `ARTISTS` never outlives
   it. A kept date keeps only its year (`2016-07-21 12:35:21` becomes `2016`, like the year Bears
   writes itself); a date without a readable year stays as it is. Always on, and the review
