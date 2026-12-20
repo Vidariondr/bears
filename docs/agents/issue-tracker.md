@@ -20,7 +20,8 @@ Issues and specs for this repo live as markdown files in `.scratch/`.
   replaces it, also say what it is used for now. Issue 28 said a regression case used `ffprobe`;
   that was a different case, caught only at triage. Issue 27 asked for a command to replace the
   `/manual-test` skill's native-API steps, which were also used for years and dates the command
-  doesn't print
+  doesn't print. Issue 20 listed genre among the track modal's fields, "every tag Bears writes";
+  `TrackTags` had no genre field, so the modal had nothing to show until review added it (P8)
 - A breakpoint is named by its Tailwind prefix and width, with what the app changes there (`md`,
   768px: the side rail becomes the top bar). Issue 17 said "the app's existing small breakpoint";
   `sm` (640px) and `md` both fit, and the choice came back as a review question

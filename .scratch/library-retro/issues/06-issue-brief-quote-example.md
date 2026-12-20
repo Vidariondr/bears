@@ -1,6 +1,6 @@
 # 06: Another example for "open the repo material an issue names"
 
-**Status:** ready-for-agent
+**Status:** resolved (2026-12-20)
 
 **Blocked by:** None
 

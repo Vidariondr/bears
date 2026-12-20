@@ -64,7 +64,8 @@ scripts/smoke-check         # headless browser check of the built frontend/dist 
 ```
 
 All of these run on commit via `.githooks/pre-commit` (the smoke check only when something
-under `frontend/` or `backend/` is staged); enable it per clone with
+under `frontend/` or `backend/` is staged), and on a merge commit via `.githooks/pre-merge-commit`,
+which runs the same script; enable both per clone with
 `git config core.hooksPath .githooks`. To check finished work, commit it rather than running
 the suite first: the hook is the check, and a failing hook leaves nothing committed. The smoke check starts the real app offline with
 generated audio and fake Candidate sources, and fails on any console error or a second audio
@@ -116,3 +117,7 @@ Default vocabulary: `needs-triage`, `needs-info`, `ready-for-agent`, `ready-for-
 ### Domain docs
 
 Single-context: one `GLOSSARY.md` and `docs/adr/` at the repo root, created lazily. See `docs/agents/domain.md`.
+
+### Parallel builds
+
+Before an `/implement-spec` run (orchestrator and each implementer): `docs/agents/implement-spec.md`.

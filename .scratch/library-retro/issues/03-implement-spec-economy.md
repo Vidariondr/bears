@@ -1,6 +1,6 @@
 # 03: Cheaper parallel builds with /implement-spec
 
-**Status:** ready-for-agent
+**Status:** resolved (2026-12-20)
 
 **Blocked by:** None
 

@@ -1,6 +1,6 @@
 # 02: Run the pre-commit checks on merge commits
 
-**Status:** ready-for-agent
+**Status:** resolved (2026-12-20)
 
 **Blocked by:** None
 

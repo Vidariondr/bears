@@ -1,0 +1,6 @@
+#!/usr/bin/env bash
+# A merge that commits on its own (not a fast-forward, no conflicts) skips pre-commit, so run the
+# same checks here. A merge that stops on conflicts is finished by `git commit`, which runs
+# pre-commit itself. The index holds the merge result, so pre-commit's `git diff --cached` sees
+# everything the merge brings in (the smoke check's "staged under frontend/ or backend/" test too).
+exec "$(dirname "$0")/pre-commit" "$@"
