@@ -11,7 +11,7 @@ whether this should be a proper Redo, or no button at all on an Undo entry, is o
 
 **Category:** bug
 
-**Status:** ready-for-agent
+**Status:** resolved
 
 ## Found by hand
 
@@ -83,11 +83,11 @@ which redoes the edit, and that entry undone again, with no end: the labels grow
 - The Recent edits panel: the condition for showing **Undo** becomes "not undone and not an Undo".
 
 **Acceptance criteria:**
-- [ ] Edit a track, undo it: the Undo entry in Recent edits has no **Undo** button; the original
+- [x] Edit a track, undo it: the Undo entry in Recent edits has no **Undo** button; the original
       entry shows Undone, also with no button
-- [ ] `POST /library/edits/{id}/undo` on an Undo entry, with and without `dry_run`, answers 409
+- [x] `POST /library/edits/{id}/undo` on an Undo entry, with and without `dry_run`, answers 409
       `edit_refused` with the new message, and the track's files and the edit history are unchanged
-- [ ] Undoing an ordinary edit still works and is still refused in every case it was before
+- [x] Undoing an ordinary edit still works and is still refused in every case it was before
       (the existing engine tests pass unchanged)
 
 **Out of scope:**
