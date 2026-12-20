@@ -674,6 +674,8 @@ async def accept_pending(
     write_tags(source_path, target.tags)
     # Before the move, so the Navidrome scan Accept triggers sees the ReplayGain tags too.
     replaygain_warning = await _apply_replaygain(session, source_path)
+    # Read back rather than `target.tags`, so a value kept from the file is recorded too.
+    final_tags = read_existing_tags(source_path)
     atomic_move(source_path, target.path)
     if target.replaces is not None:
         # The file of another format it replaces: kept a while in the set-aside area, not lost.
@@ -687,7 +689,7 @@ async def accept_pending(
         pending.candidates_json = json.dumps([target.candidate, *stored])
     pending.status = IncomingStatus.ACCEPTED
     pending.chosen_candidate_id = target.candidate.get("id")
-    pending.final_tags_json = json.dumps(target.tags.as_dict())
+    pending.final_tags_json = json.dumps(final_tags.as_dict())
     pending.library_path = str(target.path)
     pending.handled_at = datetime.now(UTC)
     pending.chosen_cover_source = None

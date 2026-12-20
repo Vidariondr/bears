@@ -122,6 +122,23 @@ async def test_accept_writes_a_disc_number_set_by_hand(client, incoming):
     assert read_tags(body["library_path"]).disc == 2
 
 
+async def test_accept_records_the_year_and_track_it_kept_from_the_file(client, maker, incoming):
+    write_tags(incoming, TrackTags(year=2008, track=7))
+    without_year_or_track = {k: v for k, v in CANDIDATE.items() if k not in ("year", "track")}
+    async with maker() as s:
+        pending = await s.get(PendingImport, "p1")
+        pending.candidates_json = json.dumps([without_year_or_track])
+        await s.commit()
+
+    response = await client.post("/api/importer/pending/p1/accept", json={"candidate_id": "c1"})
+
+    assert response.status_code == 200
+    body = response.json()
+    written = read_tags(body["library_path"])
+    assert (written.year, written.track) == (2008, 7)
+    assert (body["final_tags"]["year"], body["final_tags"]["track"]) == (2008, 7)
+
+
 async def test_accept_records_the_path_rendered_from_a_custom_layout_template(
     client, maker, incoming, library_dir
 ):

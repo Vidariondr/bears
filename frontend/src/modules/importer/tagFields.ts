@@ -55,6 +55,26 @@ export const FIELD_MAP: { label: string; candidateKey: TagKey & keyof TrackCandi
   { label: 'Year', candidateKey: 'year' },
 ]
 
+/** What the tag comparison's Proposed cell says for one field: what Accept will leave in the
+ * file. A field `proposed` leaves blank keeps the file's value (Accept only writes the fields it
+ * is given), so it shows that value marked "kept"; only a field neither side has is "—". */
+export function proposedCell(
+  existingTags: Record<string, string | number | string[]>,
+  proposed: Partial<Record<TagKey, string | number | null | undefined>> | undefined,
+  key: TagKey,
+): { text: string; style: 'changed' | 'unchanged' } {
+  const current = present(existingTags[key])
+  const value = present(proposed?.[key])
+  if (value === null) {
+    return { text: current === null ? '—' : `${current} · kept`, style: 'unchanged' }
+  }
+  return { text: value, style: value === current ? 'unchanged' : 'changed' }
+}
+
+function present(value: string | number | string[] | null | undefined): string | null {
+  return value == null || value === '' ? null : String(value)
+}
+
 export function formFromCandidate(candidate: TrackCandidate | undefined): ManualFormState {
   if (!candidate) return EMPTY_FORM
   return {
