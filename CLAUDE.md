@@ -91,12 +91,13 @@ still stubs.**
   Library Candidates and Download requests (nothing fulfils those yet: no downloader). The
   frontend has its final look.
 - Tried by hand against real downloads/Navidrome: the importer, except cover art. The Library
-  only through the test suite and the smoke check, never against a real Navidrome.
+  in one `/manual-test` run (its backlog: issues 34–35).
 
-**Next step**: `/manual-test` the Library against a real Navidrome, first the star-landing checks
-(Edit album, Write Release to files, Rename artist: does the album's star land on its new id?).
-Then the Library build's retro tickets, `.scratch/library-retro/issues/01`–`06`, approved by the
-user, and the Library manual test's backlog issues 34–35 in `.scratch/importer-backlog/issues/`.
+**Next step**: the Library manual test's backlog issues 34–35 in
+`.scratch/importer-backlog/issues/`. The Library build's retro tickets
+(`.scratch/library-retro/`) are done; their seed (every album starred, a Scattered and a linked
+album) and `scripts/manual-env star`/`edits` make the Library's star-landing checks (Edit album,
+Write Release to files, Rename artist) quick to `/manual-test` again.
 Importer feedback from real-world testing (`/manual-test`, or the user's own Navidrome) still
 lands in `.scratch/importer-backlog/` and takes priority when the user reports it.
 
