@@ -169,8 +169,10 @@ async def move_to_album(session: AsyncSession, track_id: int, album_id: int) -> 
     """The edit "Move to album" makes: the track takes the target album's album-level tags (as
     its files carry them) and moves to its layout path. Its track and disc number come from the
     target's cached Release tracklist when the track is one of its Missing tracks (and then its
-    release track id too, from a MusicBrainz Release); otherwise the numbers stay, with a warning
-    when that number is taken there, and the release track id is cleared."""
+    release track id too, from a MusicBrainz Release). Otherwise the track number stays and the
+    release track id is cleared; the disc becomes the album's when all its other tracks share
+    one (blank included), or else stays, with a warning when it is blank. A warning also says
+    when the track number is already taken on the disc the track will have."""
     row = await session.get(LibraryTrack, track_id)
     if row is None:
         raise TrackGoneError(track_id)
@@ -191,18 +193,31 @@ async def move_to_album(session: AsyncSession, track_id: int, album_id: int) -> 
         values["album_artist"] = _most_common(t.artist for t in others)
 
     values["musicbrainz_releasetrackid"] = None
+    title = row.title or Path(row.path).stem
+    where = album.album or "this album"
     warnings: list[str] = []
     fit = await _missing_track_fit(session, album.key, others, row)
     if fit is not None:
         values["disc"], values["track"], values["musicbrainz_releasetrackid"] = fit
-    elif row.track is not None and any(
-        (t.disc or 1, t.track) == (row.disc or 1, row.track) for t in others
-    ):
-        warnings.append(f"Track {row.track} is already taken in “{album.album or 'this album'}”.")
+    else:
+        discs = {t.disc for t in others}
+        if len(discs) == 1:
+            # A single-disc album: the track joins its disc (blank included), so Navidrome shows
+            # no stray "Disc 0" or "Disc 2" beside it.
+            (values["disc"],) = discs
+        elif len(discs) > 1 and row.disc is None:
+            warnings.append(
+                f"“{title}” has no disc number, so Navidrome will show it as Disc 0 in “{where}”. "
+                "Set one in the track's Disc field after the move."
+            )
+        disc = values.get("disc", row.disc)
+        if row.track is not None and any(
+            (t.disc or 1, t.track) == (disc or 1, row.track) for t in others
+        ):
+            warnings.append(f"Track {row.track} is already taken in “{where}”.")
 
     edit = await track_edit(session, track_id, values)
-    name = row.title or Path(row.path).stem
-    label = f"Move “{name}” to “{album.album or 'Unknown album'}”"
+    label = f"Move “{title}” to “{album.album or 'Unknown album'}”"
     return AlbumMove(replace(edit, label=label), warnings)
 
 

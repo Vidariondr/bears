@@ -15,14 +15,14 @@ the page shows the API's detail. The backend never sends one.
 
 **Category:** bug
 
-**Status:** ready-for-agent
+**Status:** resolved
 
-- [ ] Saving `library.layout_template` renders it against sample tags (every field
+- [x] Saving `library.layout_template` renders it against sample tags (every field
   `layout_tags` provides) with `render_library_path`; an `UnusableLayoutError` refuses the save
   with a plain message naming what's wrong (an unknown field by name, an unclosed brace, a
   folder outside the library), and the template is unchanged
-- [ ] Fields `layout_tags` provides but the template doesn't use stay allowed
-- [ ] The Accept-time 400 stays, for a template saved before this check existed
+- [x] Fields `layout_tags` provides but the template doesn't use stay allowed
+- [x] The Accept-time 400 stays, for a template saved before this check existed
 
 ## Comments
 
@@ -94,16 +94,16 @@ the layout template".
 - Settings API: `PUT /api/settings/{key}` answers 422 with a plain `detail` for this
 
 **Acceptance criteria:**
-- [ ] Saving `{albm}/{title}.{ext}` answers 422, the detail names `{albm}` and lists the usable
+- [x] Saving `{albm}/{title}.{ext}` answers 422, the detail names `{albm}` and lists the usable
       fields, and `GET /api/settings` still returns the previous template
-- [ ] Saving `{album}/{title.{ext}`, `{0}` and `{title!z}` answers 422 with the formatting
+- [x] Saving `{album}/{title.{ext}`, `{0}` and `{title!z}` answers 422 with the formatting
       message; the template is unchanged
-- [ ] Saving `../x/{title}.{ext}` and `/abs/{title}.{ext}` answers 422 with the outside-the-library
+- [x] Saving `../x/{title}.{ext}` and `/abs/{title}.{ext}` answers 422 with the outside-the-library
       message; the template is unchanged
-- [ ] Saving the default template, and `{title}.{ext}` (most fields unused), succeeds
-- [ ] Saving a bad value for a choices-type setting still answers 400
-- [ ] No 422 detail contains exception text (`KeyError`, `ValueError`, a resolved path)
-- [ ] An unusable template already stored (written straight to the settings table) still makes
+- [x] Saving the default template, and `{title}.{ext}` (most fields unused), succeeds
+- [x] Saving a bad value for a choices-type setting still answers 400
+- [x] No 422 detail contains exception text (`KeyError`, `ValueError`, a resolved path)
+- [x] An unusable template already stored (written straight to the settings table) still makes
       Accept answer the existing plain 400
 
 **Out of scope:**

@@ -37,3 +37,24 @@ describe('Edit manually', () => {
     expect(buildOverride(form).title).toBeNull()
   })
 })
+
+describe('Edit manually: Disc', () => {
+  it('starts from the Candidate disc', () => {
+    expect(formFromCandidate({ ...FEATURED, disc: 2 }).disc).toBe('2')
+  })
+
+  it('is blank for a Candidate with no disc', () => {
+    expect(formFromCandidate(FEATURED).disc).toBe('')
+  })
+
+  it('sends a whole number as disc', () => {
+    const form = { ...formFromCandidate(FEATURED), disc: ' 2 ' }
+    expect(buildOverride(form).disc).toBe(2)
+  })
+
+  it('sends null when blank or not a number, so the Candidate disc goes too', () => {
+    const candidate = { ...FEATURED, disc: 1 }
+    expect(buildOverride({ ...formFromCandidate(candidate), disc: '' }).disc).toBeNull()
+    expect(buildOverride({ ...formFromCandidate(candidate), disc: 'two' }).disc).toBeNull()
+  })
+})
