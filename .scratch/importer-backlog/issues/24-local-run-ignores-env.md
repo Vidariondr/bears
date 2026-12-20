@@ -12,7 +12,7 @@ Navidrome credentials, and says nothing about it.
 
 **Category:** bug
 
-**Status:** ready-for-agent
+**Status:** resolved
 
 Checked 2026-12-18 at `6f5c63b`, with a filled-in `.env`:
 
@@ -28,9 +28,9 @@ Possible fix, for triage to decide: let each of these settings accept both names
 (pydantic `validation_alias=AliasChoices("BEARS_ACOUSTID_API_KEY", "ACOUSTID_API_KEY")`). The
 compose mappings and the live tests' own `.env` loader could then go.
 
-- [ ] A local `uv run` with a filled-in `.env` has the AcoustID key, contact and Navidrome
+- [x] A local `uv run` with a filled-in `.env` has the AcoustID key, contact and Navidrome
       credentials loaded
-- [ ] The Docker stack still gets them as before
+- [x] The Docker stack still gets them as before
 
 ## Comments
 
@@ -91,17 +91,17 @@ MusicBrainz contact and no Navidrome credentials. The live tests work around it 
 - The live tests' settings fixture: goes
 
 **Acceptance criteria:**
-- [ ] With `ACOUSTID_API_KEY`, `APP_CONTACT`, `NAVIDROME_USERNAME` and `NAVIDROME_PASSWORD` set
+- [x] With `ACOUSTID_API_KEY`, `APP_CONTACT`, `NAVIDROME_USERNAME` and `NAVIDROME_PASSWORD` set
       in a `.env` (or the environment) and no `BEARS_` names, `Settings()` has all four
-- [ ] With both `BEARS_ACOUSTID_API_KEY` and `ACOUSTID_API_KEY` set to different values, the
+- [x] With both `BEARS_ACOUSTID_API_KEY` and `ACOUSTID_API_KEY` set to different values, the
       `BEARS_` one wins (same for the other three)
-- [ ] A setting not in `.env.example` (e.g. `navidrome_url`, `library_dir`) is not read from an
+- [x] A setting not in `.env.example` (e.g. `navidrome_url`, `library_dir`) is not read from an
       unprefixed name
-- [ ] Tests build `Settings` against a temporary `.env` / environment, never the developer's
+- [x] Tests build `Settings` against a temporary `.env` / environment, never the developer's
       real `.env`
-- [ ] `uv run pytest -m live` with a filled-in `.env` and no `BEARS_` names still gets the
+- [x] `uv run pytest -m live` with a filled-in `.env` and no `BEARS_` names still gets the
       AcoustID key and contact, without its own `.env` loader
-- [ ] The Compose files are unchanged, and `scripts/manual-env check` still passes (the real
+- [x] The Compose files are unchanged, and `scripts/manual-env check` still passes (the real
       stack gets the keys as before)
 
 **Out of scope:**

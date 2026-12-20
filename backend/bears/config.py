@@ -1,12 +1,28 @@
 from pathlib import Path
 
+from pydantic import AliasChoices, Field
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
-class Settings(BaseSettings):
-    """App configuration. All fields are overridable via BEARS_* env vars or a .env file."""
+def also_unprefixed(name: str, default: str = ""):
+    """A setting `.env.example` names without the BEARS_ prefix: read under BEARS_<name> or,
+    failing that, <name>, from the environment or `.env`. Use it only for a name that is in
+    `.env.example`."""
+    return Field(default, validation_alias=AliasChoices(f"BEARS_{name}", name))
 
-    model_config = SettingsConfigDict(env_prefix="BEARS_", env_file=".env", extra="ignore")
+
+class Settings(BaseSettings):
+    """App configuration. Every field is read from its BEARS_* name, in the environment or a
+    `.env` in the working directory. The credentials `.env.example` names without the prefix
+    (NAVIDROME_USERNAME, NAVIDROME_PASSWORD, ACOUSTID_API_KEY, APP_CONTACT) are also read under
+    that unprefixed name, so a local run picks up the same `.env` Compose uses. When both names
+    are set in the same place, the BEARS_ one wins; as for every setting, the environment
+    overrides `.env`. Compose's and slskd's own names (PUID, PGID, DATA_DIR, SOULSEEK_*) are never
+    read."""
+
+    model_config = SettingsConfigDict(
+        env_prefix="BEARS_", env_file=".env", extra="ignore", populate_by_name=True
+    )
 
     # The two Docker mounts.
     import_dir: Path = Path("/data/import")
@@ -23,11 +39,12 @@ class Settings(BaseSettings):
         return self.db_path.parent
 
     navidrome_url: str = "http://navidrome:4533"
-    navidrome_username: str = ""
-    navidrome_password: str = ""
+    navidrome_username: str = also_unprefixed("NAVIDROME_USERNAME")
+    navidrome_password: str = also_unprefixed("NAVIDROME_PASSWORD")
 
-    acoustid_api_key: str = ""
-    app_contact: str = ""  # used in the MusicBrainz User-Agent header per their API etiquette
+    acoustid_api_key: str = also_unprefixed("ACOUSTID_API_KEY")
+    # Used in the MusicBrainz User-Agent header per their API etiquette.
+    app_contact: str = also_unprefixed("APP_CONTACT")
 
     # Navidrome's PID.Track / PID.Album expressions, mirrored here so core/pid.py can tell
     # whether an edit is about to change a track's/album's persistent ID. Defaults match

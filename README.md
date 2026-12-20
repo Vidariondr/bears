@@ -46,6 +46,11 @@ pnpm dev
 
 The frontend dev server proxies `/api/*` to `localhost:8000`.
 
+The backend reads `.env` from the repo root (copy it from `.env.example`), so a local run gets the
+same Navidrome credentials, AcoustID key and MusicBrainz contact as the Docker stack. To reach a
+Navidrome running outside Compose, also set `BEARS_NAVIDROME_URL` (e.g.
+`BEARS_NAVIDROME_URL=http://localhost:4533` in `.env`); its default is Compose's `navidrome` host.
+
 To run the whole stack the way it ships in production (single container, alongside Navidrome
 and slskd):
 
