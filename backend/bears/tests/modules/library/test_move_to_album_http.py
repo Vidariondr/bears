@@ -215,3 +215,95 @@ async def test_moving_into_an_unknown_album_is_404(client, track):
     )
 
     assert response.status_code == 404
+
+
+async def _move(client, track_id: int, album_id: int) -> dict:
+    """Preview then save a move; returns the preview."""
+    move = {"album_id": album_id}
+    shown = await client.post(
+        f"/api/library/tracks/{track_id}/move-to-album", json={**move, "dry_run": True}
+    )
+    assert shown.status_code == 200, shown.text
+    saved = await client.post(
+        f"/api/library/tracks/{track_id}/move-to-album",
+        json={**move, "confirm": shown.json()["confirm"]},
+    )
+    assert saved.status_code == 200, saved.text
+    return shown.json()
+
+
+def _slip(track, *discs):
+    """The Slip, one track per given disc value (None = no disc tag), numbered from 1."""
+    for n, disc in enumerate(discs, start=1):
+        track(f"NIN/The Slip/{n:02} - Song {n}.mp3", title=f"Song {n}", artist="NIN", track=n,
+              disc=disc, album="The Slip", album_artist="NIN", year=2008)  # fmt: skip
+
+
+def _low_hum(make, **tags):
+    tags = {"track": 7, **tags}
+    make("Quiet Room/Hum Sessions/01 - Low Hum.mp3", title="Low Hum", artist="Quiet Room",
+          album="Hum Sessions", album_artist="Quiet Room", **tags)  # fmt: skip
+
+
+async def _move_low_hum(client) -> dict:
+    await scan_library()
+    slip = await _album_id(client, "The Slip")
+    track_id = await _track_id(client, await _album_id(client, "Hum Sessions"))
+    return await _move(client, track_id, slip)
+
+
+@pytest.mark.parametrize(
+    ("own", "target", "written"),
+    [
+        (None, (1, 1), 1),  # no disc tag: takes the album's
+        (2, (1, 1), 1),  # a different disc: replaced
+        (2, (None, None), None),  # an album with no disc tags at all: cleared
+    ],
+)
+async def test_into_a_single_disc_album_the_track_takes_its_disc(
+    client, track, music, own, target, written
+):
+    _slip(track, *target)
+    _low_hum(track, disc=own)
+
+    preview = await _move_low_hum(client)
+
+    assert preview["warnings"] == []
+    assert read_tags(music / "NIN/The Slip/07 - Low Hum.mp3").disc == written
+
+
+@pytest.mark.parametrize("own", [None, 2])
+async def test_the_taken_warning_compares_the_disc_the_track_will_have(client, track, own):
+    # Low Hum, track 1, joins The Slip's disc 1, where track 1 is taken.
+    _slip(track, 1)
+    _low_hum(track, track=1, disc=own)
+
+    preview = await _move_low_hum(client)
+
+    assert preview["warnings"] == ["Track 1 is already taken in “The Slip”."]
+
+
+async def test_into_a_multi_disc_album_a_track_without_a_disc_keeps_none_and_warns(
+    client, track, music
+):
+    _slip(track, 1, 2)
+    _low_hum(track)
+
+    preview = await _move_low_hum(client)
+
+    assert preview["warnings"] == [
+        "“Low Hum” has no disc number, so Navidrome will show it as Disc 0 in “The Slip”. "
+        "Set one in the track's Disc field after the move."
+    ]
+    assert read_tags(music / "NIN/The Slip/07 - Low Hum.mp3").disc is None
+
+
+async def test_into_a_multi_disc_album_a_track_keeps_its_own_disc(client, track, music):
+    # The Slip: track 1 on disc 1, track 2 on disc 2, so disc 2 has no track 1 to clash with.
+    _slip(track, 1, 2)
+    _low_hum(track, track=1, disc=2)
+
+    preview = await _move_low_hum(client)
+
+    assert preview["warnings"] == []
+    assert read_tags(music / "NIN/The Slip/01 - Low Hum.mp3").disc == 2
