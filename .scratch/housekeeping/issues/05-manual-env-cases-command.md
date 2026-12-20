@@ -10,16 +10,16 @@ step 2 would then run it instead of copying by hand.
 
 **Blocked by:** None
 
-**Status:** ready-for-agent
+**Status:** resolved (implemented 2026-12-20)
 
-- [ ] `scripts/manual-env cases` prints every case from `docs/manual-test-cases.md` in the
+- [x] `scripts/manual-env cases` prints every case from `docs/manual-test-cases.md` in the
   `TEST-CASES.md` shape (`##` title, steps, expected, `Result:` and `Notes:`), leaving out each
   case whose issue file's `Status:` isn't `resolved`
-- [ ] It prints one line naming the cases it left out, and their issues
-- [ ] A case that depends on an issue without being about it says so in a form the command can
+- [x] It prints one line naming the cases it left out, and their issues
+- [x] A case that depends on an issue without being about it says so in a form the command can
   read. Today, "PID-impact warning protects the seeded favorite" needs issue 26's Disc field but
   doesn't name issue 26. Decide the form (e.g. `(needs issue 26)`) and add it to that case
-- [ ] `.claude/skills/manual-test/SKILL.md` step 2 runs the command for the regression list
+- [x] `.claude/skills/manual-test/SKILL.md` step 2 runs the command for the regression list
 
 ## Comments
 
@@ -74,13 +74,13 @@ blank-line fixes). The PID-impact case depends on issue 26 but doesn't name it.
   them).
 
 **Acceptance criteria:**
-- [ ] Unit test on a small fixture of cases and issue files: a case naming a resolved issue is
+- [x] Unit test on a small fixture of cases and issue files: a case naming a resolved issue is
       printed with `Result:`/`Notes:`; one naming an open issue is left out and named in the
       first line; one naming two issues, one open, is left out; one naming no issue is printed
-- [ ] On today's repo, the output leaves out exactly the cases naming open issues (e.g.
+- [x] On today's repo, the output leaves out exactly the cases naming open issues (e.g.
       "Existing album", issue 29) and prints "Already in library → Replace" (issue 32, resolved)
-- [ ] The PID-impact case names issue 26, and is left out until 26 is resolved
-- [ ] The manual-test skill's step 2 uses the command
+- [x] The PID-impact case names issue 26, and is left out until 26 is resolved
+- [x] The manual-test skill's step 2 uses the command
 
 **Out of scope:**
 - The targeted cases (still written per issue)
