@@ -36,7 +36,7 @@ from bears.core.covers import (
 )
 from bears.core.db import async_session
 from bears.core.files import atomic_move
-from bears.core.library import album_key, files_in_use, mark_in_use, register_files
+from bears.core.library import album_key_of, files_in_use, mark_in_use, register_files
 from bears.core.library.models import (
     LibraryEdit,
     LibraryEditFile,
@@ -441,11 +441,7 @@ async def _messages(session: AsyncSession, plans: list[_FilePlan]) -> list[str]:
     for old_key, group in leaving.items():
         total = await session.scalar(select(func.count()).where(LibraryTrack.album_key == old_key))
         old_name = group[0].row.album
-        new_keys = {
-            album_key(p.result.musicbrainz_albumid, p.result.album_artist, p.result.artist,
-                      p.result.album)
-            for p in group
-        }  # fmt: skip
+        new_keys = {album_key_of(p.result) for p in group}
         if len(group) >= (total or 0):
             new_name = group[0].result.album
             messages.append(

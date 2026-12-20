@@ -103,7 +103,7 @@ async def test_an_album_whose_files_name_a_release_is_linked_from_its_tags(track
 
     link = await _link(session_maker, f"mbid:{MBID}")
     assert (link.source, link.release_id, link.origin) == ("musicbrainz", MBID, "tags")
-    assert await _link(session_maker, album_key(None, None, "Slowdive", "Souvlaki")) is None
+    assert await _link(session_maker, album_key(None, "Slowdive", "Souvlaki")) is None
 
 
 async def test_a_tracklist_is_fetched_once_and_then_served_from_the_cache(
@@ -142,7 +142,7 @@ async def test_a_deezer_tracklist_comes_from_the_album_and_its_tracks(
 ):
     track("s/01.mp3", title="Alison", album="Souvlaki", artist="Slowdive")
     await scan_library()
-    key = album_key(None, None, "Slowdive", "Souvlaki")
+    key = album_key(None, "Slowdive", "Souvlaki")
     async with session_maker() as session:
         await set_hand_link(session, key, "deezer", "302127")
 
@@ -207,7 +207,7 @@ async def test_a_hand_link_follows_an_outside_album_rename(track, session_maker,
     track("p/01.mp3", title="Debaser", album="Dolittle", artist="Pixies")
     track("p/02.mp3", title="Tame", album="Dolittle", artist="Pixies")
     await scan_library()
-    old_key = album_key(None, None, "Pixies", "Dolittle")
+    old_key = album_key(None, "Pixies", "Dolittle")
     async with session_maker() as session:
         await set_hand_link(session, old_key, "musicbrainz", MBID)
     http_wire.respond(mb_release(MBID, ["Debaser", "Tame"]))
@@ -217,7 +217,7 @@ async def test_a_hand_link_follows_an_outside_album_rename(track, session_maker,
     track("p/02.mp3", title="Tame", album="Doolittle", artist="Pixies")
     await scan_library()
 
-    new_key = album_key(None, None, "Pixies", "Doolittle")
+    new_key = album_key(None, "Pixies", "Doolittle")
     link = await _link(session_maker, new_key)
     assert (link.source, link.release_id, link.origin) == ("musicbrainz", MBID, "hand")
     assert (await _cached(session_maker, new_key)).title == "Doolittle"
@@ -228,7 +228,7 @@ async def test_a_hand_link_is_dropped_when_the_album_splits(track, session_maker
     track("p/01.mp3", title="Debaser", album="Dolittle", artist="Pixies")
     track("p/02.mp3", title="Tame", album="Dolittle", artist="Pixies")
     await scan_library()
-    old_key = album_key(None, None, "Pixies", "Dolittle")
+    old_key = album_key(None, "Pixies", "Dolittle")
     async with session_maker() as session:
         await set_hand_link(session, old_key, "musicbrainz", MBID)
 
@@ -236,24 +236,22 @@ async def test_a_hand_link_is_dropped_when_the_album_splits(track, session_maker
     track("p/02.mp3", title="Tame", album="Doolittle (Remaster)", artist="Pixies")
     await scan_library()
 
-    assert await _link(session_maker, album_key(None, None, "Pixies", "Doolittle")) is None
-    assert (
-        await _link(session_maker, album_key(None, None, "Pixies", "Doolittle (Remaster)")) is None
-    )
+    assert await _link(session_maker, album_key(None, "Pixies", "Doolittle")) is None
+    assert await _link(session_maker, album_key(None, "Pixies", "Doolittle (Remaster)")) is None
 
 
 async def test_a_hand_link_is_dropped_when_the_album_merges_into_another(track, session_maker):
     track("p/01.mp3", title="Debaser", album="Dolittle", artist="Pixies")
     track("q/01.mp3", title="Tame", album="Doolittle", artist="Pixies")
     await scan_library()
-    old_key = album_key(None, None, "Pixies", "Dolittle")
+    old_key = album_key(None, "Pixies", "Dolittle")
     async with session_maker() as session:
         await set_hand_link(session, old_key, "musicbrainz", MBID)
 
     track("p/01.mp3", title="Debaser", album="Doolittle", artist="Pixies")
     await scan_library()
 
-    assert await _link(session_maker, album_key(None, None, "Pixies", "Doolittle")) is None
+    assert await _link(session_maker, album_key(None, "Pixies", "Doolittle")) is None
 
 
 async def test_an_album_removed_outside_takes_its_link_and_tracklist_with_it(
@@ -261,7 +259,7 @@ async def test_an_album_removed_outside_takes_its_link_and_tracklist_with_it(
 ):
     path = track("s/01.mp3", title="Alison", album="Souvlaki", artist="Slowdive")
     await scan_library()
-    key = album_key(None, None, "Slowdive", "Souvlaki")
+    key = album_key(None, "Slowdive", "Souvlaki")
     async with session_maker() as session:
         await set_hand_link(session, key, "musicbrainz", MBID)
     http_wire.respond(mb_release(MBID, ["Alison"]))

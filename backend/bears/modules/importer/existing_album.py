@@ -8,13 +8,15 @@ or after other tracks are accepted into the album.
 """
 
 import re
+from collections.abc import Sequence
 from pathlib import Path
 from typing import Protocol
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from bears.core.covers import find_folder_cover
-from bears.core.library import AlbumInLibrary, album_key, albums_by_key
+from bears.core.library import AlbumInLibrary, album_artist_name, albums_by_key
+from bears.core.library import album_key_of as library_album_key
 from bears.modules.importer.schemas import ExistingAlbumTrack, TrackCandidate
 
 _LEADING_NUMBER = re.compile(r"^\s*(\d+)")
@@ -23,7 +25,9 @@ _LEADING_NUMBER = re.compile(r"^\s*(\d+)")
 class _AlbumTags(Protocol):
     musicbrainz_albumid: str | None
     album_artist: str | None
+    album_artists: Sequence[str] | None
     artist: str | None
+    artists: Sequence[str] | None
     album: str | None
 
 
@@ -32,9 +36,9 @@ def album_key_of(tags: _AlbumTags) -> str | None:
     (no Release id and no album, or no artist at all), which never join an Existing album: the
     Library's untagged files share that empty key."""
     has_release_id = bool(tags.musicbrainz_albumid and tags.musicbrainz_albumid.strip())
-    if not has_release_id and not (tags.album and (tags.album_artist or tags.artist)):
+    if not has_release_id and not (tags.album and album_artist_name(tags)):
         return None
-    return album_key(tags.musicbrainz_albumid, tags.album_artist, tags.artist, tags.album)
+    return library_album_key(tags)
 
 
 async def existing_album(session: AsyncSession, tags: _AlbumTags) -> AlbumInLibrary | None:

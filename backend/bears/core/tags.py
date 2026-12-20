@@ -459,17 +459,18 @@ _ALBUM_PID_FIELD = "albumid"
 
 
 def _album_artist_view(tags: TrackTags) -> str | None:
-    """What Navidrome makes a file's album artist of: its Separate album artists, else its album
-    artist, else (no album artist tag at all) its track artist(s). So on a file without an album
-    artist, an artist edit re-keys the album. Every tag that can feed it is in the value, so a
-    change to any of them counts (a needless prompt beats a lost star)."""
-    if tags.album_artists or tags.album_artist:
-        sources: tuple = (tags.album_artists or None, tags.album_artist)
-    elif tags.artists or tags.artist:
-        sources = (tags.artists or None, tags.artist)
-    else:
-        return None
-    return repr(sources)
+    """The album artist Navidrome hashes into `albumartistid` (`album_artist_name`: the album
+    artist tag, else the Separate album artists, else the first track artist), so on a file
+    without an album artist an artist edit re-keys the album. One exception: when the first
+    track artist has to be cut out of the artist tag, the whole tag stands in, since the split
+    rules Bears knows may not be Navidrome's (a needless prompt beats a lost star)."""
+    from bears.core.library.grouping import album_artist_name  # core.library imports this module
+
+    if not (tags.album_artist and tags.album_artist.strip()) and not (
+        tags.album_artists or tags.artists
+    ):
+        return tags.artist or None
+    return album_artist_name(tags)
 
 
 def _pid_view(tags: TrackTags) -> dict[str, str | None]:

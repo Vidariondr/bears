@@ -3,28 +3,67 @@
 import re
 import unicodedata
 from collections import Counter, defaultdict
-from collections.abc import Iterable
+from collections.abc import Iterable, Sequence
 from dataclasses import dataclass
 from pathlib import Path
+from typing import Protocol
+
+from bears.config import settings
 
 
 def _normalised(value: str | None) -> str:
     return " ".join(unicodedata.normalize("NFKC", value or "").casefold().split())
 
 
-def album_key(
-    musicbrainz_albumid: str | None,
-    album_artist: str | None,
-    artist: str | None,
-    album: str | None,
-) -> str:
+# Navidrome's default `Scanner.ArtistJoiner`: how it joins Separate album artists into the album
+# artist it shows when the file has no album artist tag.
+_NAVIDROME_ARTIST_JOINER = " • "
+
+
+class _ArtistTags(Protocol):
+    album_artist: str | None
+    album_artists: Sequence[str] | None
+    artist: str | None
+    artists: Sequence[str] | None
+
+
+class _AlbumTags(_ArtistTags, Protocol):
+    musicbrainz_albumid: str | None
+    album: str | None
+
+
+def album_artist_name(tags: _ArtistTags, rules: Iterable[str] | None = None) -> str | None:
+    """The album artist Navidrome shows for a file, and hashes into the album PID's
+    `albumartistid` (docs/navidrome-pid.md, "Album artist"): the album artist tag, else the
+    Separate album artists joined, else the first track artist (its Separate artists, else the
+    artist tag cut by the split `rules`, default `settings.navidrome_artist_split`); None when
+    the file names no artist. The grouping, the folder layout and the PID check all follow this
+    order (`tests/core/test_album_artist_rule.py`)."""
+    if tags.album_artist and tags.album_artist.strip():
+        return tags.album_artist
+    if tags.album_artists:
+        return _NAVIDROME_ARTIST_JOINER.join(tags.album_artists)
+    names = artist_names(
+        tags.artist,
+        tags.artists,
+        settings.navidrome_artist_split if rules is None else rules,
+    )
+    return names[0] if names else None
+
+
+def album_key(musicbrainz_albumid: str | None, album_artist: str | None, album: str | None) -> str:
     """Which album a track belongs to, grouped like Navidrome's default album PID
     (`musicbrainz_albumid|albumartistid,album,albumversion`): the release id when the file has
-    one, else the album artist (the artist standing in when there is none) and album, normalised
-    so case and spacing don't split an album."""
+    one, else the album artist (`album_artist_name`'s) and album, normalised so case and spacing
+    don't split an album."""
     if musicbrainz_albumid and musicbrainz_albumid.strip():
         return f"mbid:{musicbrainz_albumid.strip().lower()}"
-    return f"tags:{_normalised(album_artist or artist)}\x1f{_normalised(album)}"
+    return f"tags:{_normalised(album_artist)}\x1f{_normalised(album)}"
+
+
+def album_key_of(tags: _AlbumTags) -> str:
+    """`album_key` for a file tagged `tags`."""
+    return album_key(tags.musicbrainz_albumid, album_artist_name(tags), tags.album)
 
 
 @dataclass(frozen=True)

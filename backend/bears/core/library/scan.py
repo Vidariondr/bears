@@ -32,7 +32,7 @@ from bears.config import settings
 from bears.core.db import async_session
 from bears.core.jobs import JobCancelled, JobProgress, JobQueue, current_job
 from bears.core.library.download_requests import cancel_for_track
-from bears.core.library.grouping import AlbumTrack, album_key, summarise_album
+from bears.core.library.grouping import AlbumTrack, album_artist_name, album_key_of, summarise_album
 from bears.core.library.models import (
     LibraryAlbum,
     LibraryEdit,
@@ -113,11 +113,15 @@ def _read_file(path: Path) -> _FileRead | None:
     )
 
 
+def _listed(value: str | None) -> tuple[str, ...] | None:
+    """A list column (JSON array) as `TrackTags` holds it."""
+    return tuple(json.loads(value)) if value is not None else None
+
+
 def _tags_of_row(row: LibraryTrack) -> TrackTags:
     values = {name: getattr(row, name) for name in _TAG_FIELDS}
     for name in _LIST_FIELDS:
-        if values[name] is not None:
-            values[name] = tuple(json.loads(values[name]))
+        values[name] = _listed(values[name])
     return TrackTags(**values)
 
 
@@ -134,9 +138,7 @@ def _apply(row: LibraryTrack, path: Path, read: _FileRead) -> None:
             value = json.dumps(list(value))
         setattr(row, name, value)
     row.format, row.bitrate, row.length = read.format, read.bitrate, read.length
-    row.album_key = album_key(
-        read.tags.musicbrainz_albumid, read.tags.album_artist, read.tags.artist, read.tags.album
-    )
+    row.album_key = album_key_of(read.tags)
     row.scanned_at = datetime.now(UTC)
 
 
@@ -156,12 +158,20 @@ async def _refresh_albums(session: AsyncSession, keys: Iterable[str]) -> None:
                 LibraryTrack.disc,
                 LibraryTrack.album,
                 LibraryTrack.album_artist,
+                LibraryTrack.album_artists,
                 LibraryTrack.artist,
+                LibraryTrack.artists,
                 LibraryTrack.year,
             ).where(LibraryTrack.album_key.in_(chunk))
         )
-        for key, path, disc, album, album_artist, artist, year in rows:
-            tracks[key].append(AlbumTrack(path, disc, album, album_artist or artist, year))
+        for key, path, disc, album, album_artist, album_artists, artist, artists, year in rows:
+            names = TrackTags(
+                album_artist=album_artist,
+                album_artists=_listed(album_artists),
+                artist=artist,
+                artists=_listed(artists),
+            )
+            tracks[key].append(AlbumTrack(path, disc, album, album_artist_name(names), year))
         albums = {
             album.key: album
             for album in (

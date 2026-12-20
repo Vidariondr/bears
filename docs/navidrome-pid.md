@@ -26,7 +26,7 @@ names; the evidence is Navidrome's own tag mappings in `navidrome-tags.md`):
 | `musicbrainz_trackid` | the MusicBrainz **release track** id: `TXXX:MusicBrainz Release Track Id` / `musicbrainz_releasetrackid` / `----:com.apple.iTunes:MusicBrainz Release Track Id` | `musicbrainz_releasetrackid` |
 | `musicbrainz_albumid` | the MusicBrainz release id: `TXXX:MusicBrainz Album Id` / `musicbrainz_albumid` / `----:com.apple.iTunes:MusicBrainz Album Id` | `musicbrainz_albumid` |
 | `title`, `tracknumber`, `discnumber` | the standard title, track and disc tags | `title`, `track`, `disc` |
-| `albumartistid`, `album` | the album artist and album tags (Bears stands in the album artist name for its id) | `album_artist`, `album` |
+| `albumartistid`, `album` | the album artist (from the album artist, Separate album artists or artist tags: "Album artist" below) and the album tag | `album_artist`, `album_artists`, `artist`, `artists`, `album` |
 
 The tag Picard calls "MusicBrainz Track Id" (`TXXX:MusicBrainz Track Id` / `musicbrainz_trackid`)
 is the **recording** id, Bears' `TrackTags.musicbrainz_trackid`. Navidrome reads it as
@@ -45,12 +45,35 @@ A PID changes only when a tag referenced in its expression changes:
 - If the priority field is **present** and untouched, editing fallback fields (even `title`)
   does **not** change the PID.
 
-Separate artists (`ARTISTS`/`ALBUMARTISTS`, `TrackTags.artists`/`album_artists`) feed no PID
-expression: they only decide which artists Navidrome creates, and an artist's id is a hash of its
-name. `albumartistid` is a hash of the **display** album artist string (`ALBUMARTIST`), so
-changing that string changes the album PID's fallback, which the check already treats as an edit
-of `albumartist`/`albumartistid`; the lists never do (Navidrome source, `model/metadata/
-persistent_ids.go` and `map_participants.go`, read 2026-12-18).
+### Album artist
+
+`albumartistid` is a hash of the album artist Navidrome **displays** (`mf.AlbumArtist`,
+lowercased), not of an artist id. Navidrome picks that string in this order:
+
+1. the album artist tag (`ALBUMARTIST`, its values joined), when the file has one;
+2. else the Separate album artists (`ALBUMARTISTS`), joined by the artist joiner (`" • "` by
+   default);
+3. else the first album-artist participant, which with no album artist tag at all is the
+   **first track artist**: the first Separate artist (`ARTISTS`), else the artist tag cut by
+   Navidrome's split rules (Bears' copy: `settings.navidrome_artist_split`);
+4. a file flagged as a compilation with no album artist tag gets "Various Artists" in step 3
+   instead. Bears doesn't read the compilation flag, so it keys such a file by its first track
+   artist.
+
+So Separate album artists count only on a file without an album artist tag, and on a file with
+neither, an artist edit can re-key the album. Bears follows the same order everywhere it names
+an album artist: `bears.core.library.album_artist_name`, used by the album grouping
+(`album_key_of`), the folder layout (`layout_tags`) and the PID check (`_album_artist_view` in
+`core/tags.py`, which uses the whole artist tag in step 3 when it has to be split, since the split
+rules may differ from Navidrome's). `tests/core/test_album_artist_rule.py` fails if they drift
+apart.
+
+Source: Navidrome `model/metadata/map_participants.go` (`mapParticipants`, `getArtistValues`,
+`mapDisplayAlbumArtist`), `map_mediafile.go` (`ToMediaFile`, which sets `mf.AlbumArtist` before
+computing the PIDs) and `persistent_ids.go` (`getPIDAttr`, case `"albumartistid"`), master branch,
+read 2026-12-20.
+
+### What a PID change costs
 
 A PID change on its own loses nothing for a track: a file that changes at the same path keeps
 its id, and its favorites, ratings and playlist entries point at the id (next section). The track

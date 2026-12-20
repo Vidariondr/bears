@@ -7,7 +7,10 @@ interpolated directly into a filesystem path, so a crafted value must not be abl
 import re
 import unicodedata
 from pathlib import Path
+from types import SimpleNamespace
 from typing import Any
+
+from bears.core.library.grouping import album_artist_name
 
 _UNSAFE_CHARS = re.compile(r"[\\/\x00]")
 
@@ -57,10 +60,19 @@ def render_library_path(library_dir: Path, template: str, tags: dict[str, Any]) 
 def layout_tags(tags: dict[str, Any], source_path: Path) -> dict[str, Any]:
     """The tag dict handed to the layout template for a track tagged `tags` whose audio is the
     file at `source_path` (its stem stands in for a missing title, its extension is `ext`), so
-    the importer's Accept and the Library's edits always agree on where a track goes. A track
-    without an album artist goes under its artist, the name its album is grouped by."""
+    the importer's Accept and the Library's edits always agree on where a track goes. The album
+    artist is the one its album is grouped by (`album_artist_name`: a track without an album
+    artist tag goes under its Separate album artists, else its first artist)."""
+    album_artist = album_artist_name(
+        SimpleNamespace(
+            album_artist=tags.get("album_artist"),
+            album_artists=tags.get("album_artists"),
+            artist=tags.get("artist"),
+            artists=tags.get("artists"),
+        )
+    )
     return {
-        "album_artist": tags.get("album_artist") or tags.get("artist") or "Unknown Artist",
+        "album_artist": album_artist or "Unknown Artist",
         "artist": tags.get("artist") or tags.get("album_artist") or "Unknown Artist",
         "album": tags.get("album") or "Unknown Album",
         "track": tags.get("track") or 0,
