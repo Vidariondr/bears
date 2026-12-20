@@ -12,7 +12,7 @@ offers it).
 
 **Category:** bug
 
-**Status:** ready-for-agent
+**Status:** resolved
 
 ## Found by hand
 
@@ -85,16 +85,16 @@ When no Missing track matches (a match still sets disc, track and release track 
 - The target's other tracks are the `LibraryTrack` rows sharing the album's `album_key` (as now).
 
 **Acceptance criteria:**
-- [ ] HTTP-seam test: a track without a disc tag, moved into an unlinked album whose tracks are
+- [x] HTTP-seam test: a track without a disc tag, moved into an unlinked album whose tracks are
       all disc 1, is written with disc 1
-- [ ] A track tagged disc 2 moved into such an album is written with disc 1. Moved into an album
+- [x] A track tagged disc 2 moved into such an album is written with disc 1. Moved into an album
       whose tracks all have no disc, its disc is cleared
-- [ ] Moved into an album with discs 1 and 2, a track with no disc keeps none and the response's
+- [x] Moved into an album with discs 1 and 2, a track with no disc keeps none and the response's
       warnings say so; a track with disc 2 keeps disc 2 and gets no disc warning
-- [ ] The "already taken" warning fires for a blank-disc track 1 moved into a disc-1 album that
+- [x] The "already taken" warning fires for a blank-disc track 1 moved into a disc-1 album that
       has a track 1, and not for a disc-2 track 1 moved into a multi-disc album whose disc 2 has
       no track 1
-- [ ] Matching a Missing track in a linked album still takes disc and track from the tracklist
+- [x] Matching a Missing track in a linked album still takes disc and track from the tracklist
       (the existing test passes unchanged)
 
 **Out of scope:**
