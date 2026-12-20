@@ -16,7 +16,8 @@
 > the importer's Existing album lookup onto it (`existing_album` reads `albums_by_key`), and
 > Library Candidates read `LibraryTrack` rows. The importer no longer walks the library folder:
 > its only folder walks are the import folder (watcher) and its own rejected area. The question
-> the body left open, Bears' own index or Navidrome's via the Subsonic API, was settled by the
-> Library spec: Bears keeps its own, so it knows files before Navidrome rescans. The uses the body
+> the body left open, Bears' own index or Navidrome's via the Subsonic API, was answered in
+> practice by the Library spec, which builds Bears' own (`.scratch/library/spec.md`, the Library
+> scan). The spec doesn't record why, and Navidrome's index wasn't weighed there. The uses the body
 > listed that are still open have their own issues: fuzzy Existing album names (01) and
 > replacing a library track (03).
