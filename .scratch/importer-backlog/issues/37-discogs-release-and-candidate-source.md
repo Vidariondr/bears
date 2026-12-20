@@ -6,7 +6,7 @@ Candidates) when MusicBrainz and Deezer don't have the release: obscure, vinyl-o
 and regional editions. As a **Candidate source**, a text search ("artist title") could propose
 Candidates from Discogs releases. Which of the two (or both) is still open.
 
-**Blocked by:** 12 (it adds the Discogs client, the `DISCOGS_TOKEN` setting and pacing)
+**Blocked by:** None
 
 **Status:** needs-triage
 
@@ -33,3 +33,7 @@ Open questions:
 - Should Link all try Discogs, or only a hand-picked link?
 - Write a Discogs id tag on Accept or Write Release to files, or never?
 - Masters (Discogs' grouping of editions) vs releases: what does a Release link point at?
+
+## Comments
+
+- 2026-12-20: Blocked by line cleared; issue 12 (Discogs client, `DISCOGS_TOKEN`, pacing) is resolved.

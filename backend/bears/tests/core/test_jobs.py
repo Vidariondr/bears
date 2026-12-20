@@ -28,7 +28,12 @@ async def _status(session_maker, job_id: str) -> str:
         return (await session.get(Job, job_id)).status
 
 
-async def _wait_for(condition, timeout: float = 5.0) -> None:
+# Generous: waits return as soon as the condition holds, so only a real hang pays the full
+# limit, and parallel pre-commit hooks can slow a passing job well past a few seconds.
+WAIT_LIMIT = 30.0
+
+
+async def _wait_for(condition, timeout: float = WAIT_LIMIT) -> None:
     async with asyncio.timeout(timeout):
         while not await condition():
             await asyncio.sleep(0.01)
@@ -101,7 +106,7 @@ async def test_a_running_job_reports_progress_and_can_be_cancelled(session_maker
     job_id = await queue.enqueue("library.scan", {})
     await queue.start(poll_interval=0.01)
     try:
-        async with asyncio.timeout(5):
+        async with asyncio.timeout(WAIT_LIMIT):
             await reported.wait()
         progress = queue.progress(job_id)
         assert (progress.done, progress.total, progress.text) == (3, 10, "3 / 10 files")

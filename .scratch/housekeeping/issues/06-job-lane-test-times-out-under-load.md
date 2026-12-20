@@ -10,7 +10,7 @@ hooks (pytest + smoke check) running in parallel worktrees the queued match job 
 
 **Category:** bug
 
-**Status:** ready-for-agent
+**Status:** resolved
 
 Seen three times in the backlog `/implement-spec` run (2026-12-20): issue 34's commit, the
 merge of issue 36 into `backlog` (`1 failed, 801 passed`), and issue 30's commit. Each passed on
