@@ -4,6 +4,7 @@ import httpx
 import mutagen
 import pytest
 from fastapi import FastAPI
+from mutagen.id3 import TDRC
 from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 
 from bears.core.db import get_session
@@ -474,3 +475,123 @@ async def test_accepting_a_wave_file_fails_explicitly_and_leaves_it_in_the_impor
     assert str(source_path) not in detail  # the tag library's error text stays in the log
     assert source_path.exists()
     assert not (tmp_path / "library").exists()
+
+
+# The date tag Bears writes a year to, under each container's raw key (issue 31).
+_RAW_DATE_KEYS = {"mp3": "TDRC", "flac": "date", "m4a": "©day"}
+
+
+def _plant_date(path, value: str) -> None:
+    audio = mutagen.File(path)
+    if path.suffix == ".mp3":
+        audio.tags.add(TDRC(encoding=3, text=[value]))
+    else:
+        audio.tags[_RAW_DATE_KEYS[path.suffix[1:]]] = [value]
+    audio.save()
+
+
+def _raw_dates(path) -> list[str]:
+    audio = mutagen.File(path)
+    if path.suffix == ".mp3":
+        return [str(t) for f in audio.tags.getall("TDRC") for t in f.text]
+    return [str(v) for v in audio.tags.get(_RAW_DATE_KEYS[path.suffix[1:]], [])]
+
+
+async def _accept_with_date(session, tmp_path, monkeypatch, audio_file, ext, date, **accept):
+    """Accept an Incoming file whose own date tag is `date` (None: no date) with a Candidate
+    without a year (unless `candidate` adds one). Returns the raw date values the accepted file
+    ends up with."""
+    monkeypatch.setattr(service.settings, "library_dir", tmp_path / "library")
+    source_path = audio_file(ext, tmp_path / "import" / f"track.{ext}")
+    write_tags(source_path, TrackTags(title="08 Un desert"))
+    if date is not None:
+        _plant_date(source_path, date)
+    candidate = {
+        "id": "c1",
+        "source": "itunes",
+        "confidence": 0.8,
+        "title": "Un désert",
+        "artist": "Komiku",
+        "album": "It's time for adventure",
+        "track": 8,
+        "cover_url": None,
+        **accept.pop("candidate", {}),
+    }
+    session.add(
+        PendingImport(
+            id="p31",
+            source_path=str(source_path),
+            status="needs_review",
+            candidates_json=json.dumps([candidate]),
+        )
+    )
+    await session.commit()
+
+    result = await service.accept_pending(
+        session, "p31", AcceptRequest(candidate_id="c1", **accept)
+    )
+    return _raw_dates(tmp_path / "library" / result.library_path)
+
+
+@pytest.mark.parametrize(
+    ("ext", "date"),
+    [
+        ("mp3", "2016-07-21 12:35:21"),
+        ("flac", "2016-07-21"),
+        ("m4a", "2016-07-21T07:00:00Z"),
+        ("mp3", "2016-07"),
+    ],
+)
+async def test_a_kept_date_keeps_only_its_year(
+    monkeypatch, tmp_path, session, audio_file, ext, date
+):
+    dates = await _accept_with_date(session, tmp_path, monkeypatch, audio_file, ext, date)
+
+    assert dates == ["2016"]
+
+
+async def test_a_manual_edit_that_empties_year_keeps_only_the_files_year(
+    monkeypatch, tmp_path, session, audio_file
+):
+    dates = await _accept_with_date(
+        session,
+        tmp_path,
+        monkeypatch,
+        audio_file,
+        "mp3",
+        "2016-07-21 12:35:21",
+        candidate={"year": 2017},
+        tags_override={"year": None},
+    )
+
+    assert dates == ["2016"]
+
+
+@pytest.mark.parametrize(
+    ("ext", "date"),
+    [
+        *((ext, date) for ext in ("mp3", "flac", "m4a") for date in ("2016", None)),
+        # ID3 can't hold a date without a year: mutagen drops it.
+        *((ext, "sometime in summer") for ext in ("flac", "m4a")),
+    ],
+)
+async def test_a_kept_date_without_more_than_a_readable_year_is_left_as_is(
+    monkeypatch, tmp_path, session, audio_file, ext, date
+):
+    dates = await _accept_with_date(session, tmp_path, monkeypatch, audio_file, ext, date)
+
+    assert dates == ([date] if date is not None else [])
+
+
+async def test_a_candidates_year_is_still_written(monkeypatch, tmp_path, session, audio_file):
+    dates = await _accept_with_date(
+        session,
+        tmp_path,
+        monkeypatch,
+        audio_file,
+        "mp3",
+        "2016-07-21 12:35:21",
+        candidate={"year": 2017},
+    )
+
+    assert dates == ["2017"]

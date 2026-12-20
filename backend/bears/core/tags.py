@@ -10,7 +10,8 @@ docs/navidrome-pid.md): call it before `write_tags` on any file that is, or is a
 a library track.
 """
 
-from collections.abc import Mapping
+import re
+from collections.abc import Iterable, Mapping
 from dataclasses import asdict, dataclass, fields, replace
 from pathlib import Path
 from typing import Any
@@ -21,7 +22,7 @@ from mutagen.apev2 import APENoHeaderError, APEv2
 from mutagen.easyid3 import EasyID3
 from mutagen.easymp4 import EasyMP4Tags
 from mutagen.flac import FLAC
-from mutagen.id3 import ID3, TCOM, TCON, TSRC, USLT
+from mutagen.id3 import ID3, TCOM, TCON, TDRC, TSRC, USLT
 from mutagen.mp3 import MP3
 from mutagen.mp4 import MP4, MP4FreeForm, MP4Tags
 from mutagen.wave import WAVE
@@ -304,15 +305,31 @@ def _keeps_mp4(key: str) -> bool:
     return key in _KEPT_MP4_EASY_KEYS or key in _KEPT_MP4_KEYS or is_replaygain_mp4_key(key)
 
 
+# A date that says more than its year: `2016-07`, `2016-07-21`, `2016-07-21 12:35:21`, ...
+_DATE_WITH_MORE_THAN_A_YEAR = re.compile(r"(\d{4})-\d")
+
+
+def _years_of(dates: Iterable[str]) -> list[str]:
+    """Each date as just its year; a date that's already a year, or has no year Bears can read,
+    stays as it is."""
+    years = []
+    for date in dates:
+        match = _DATE_WITH_MORE_THAN_A_YEAR.match(date.strip())
+        years.append(match.group(1) if match else date)
+    return years
+
+
 def remove_leftover_tags(path: Path) -> None:
     """Remove every Leftover tag (GLOSSARY.md): keep only the fields Bears writes (`TrackTags`,
     with whatever values the file holds now), genre, lyrics, composer, ReplayGain and embedded
     pictures. Tag blocks Bears never writes go too: an MP3's ID3v1 tag and the leftovers in its
-    APEv2 tag, a FLAC's ID3 tag.
+    APEv2 tag, a FLAC's ID3 tag. A kept date keeps only its year (`2016-07-21 12:35:21` ->
+    `2016`), like the year Bears writes itself (issue 31).
 
     Call it before `write_tags`, so a field the written `TrackTags` leaves as None keeps the
     file's value. Every tag it removes is outside the fields `pid_impact` and
-    `replacement_pid_impact` model, so their verdicts already describe the cleared file.
+    `replacement_pid_impact` model, and they read the date as its year, so their verdicts
+    already describe the cleared file.
     Raises UnsupportedTagFormatError like `open_audio`."""
     audio = open_audio(path, easy=False)
     tags = audio.tags
@@ -320,16 +337,23 @@ def remove_leftover_tags(path: Path) -> None:
         for key, frame in list(tags.items()):
             if not _keeps_id3(key, frame):
                 del tags[key]
+        if "TDRC" in tags:
+            date = tags["TDRC"]
+            tags.add(TDRC(encoding=date.encoding, text=_years_of(str(t) for t in date.text)))
     elif isinstance(audio, MP4):
         for key in list(tags or {}):
             if not _keeps_mp4(key):
                 del tags[key]
+        if tags and "©day" in tags:
+            tags["©day"] = _years_of(tags["©day"])
     elif tags is not None:
         # Vorbis comments (FLAC, Ogg Vorbis, Opus): keys are case-insensitive. Iterating the
         # comments themselves yields (key, value) pairs, hence keys().
         for key in {key.lower() for key in tags.keys()}:  # noqa: SIM118
             if key not in _KEPT_VORBIS_KEYS:
                 del tags[key]
+        if "date" in tags:
+            tags["date"] = _years_of(tags["date"])
     if isinstance(audio, MP3):
         if tags is not None:
             audio.save(v1=0)  # v1=0 removes the ID3v1 tag

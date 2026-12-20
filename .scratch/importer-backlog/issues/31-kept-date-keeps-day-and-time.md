@@ -10,7 +10,7 @@ Bears writes itself is just `2016`).
 
 **Category:** enhancement
 
-**Status:** ready-for-agent
+**Status:** resolved
 
 Found by hand at `3805847` (issue 19's manual test), targeted case "A field left blank keeps the
 file's value".
@@ -100,15 +100,15 @@ writes itself is just `2016`.
 - `bears.core.pid`'s view of `date`/`year` (compared as the year)
 
 **Acceptance criteria:**
-- [ ] Accepting an MP3 with `TDRC '2016-07-21 12:35:21'`, with a Candidate without a year,
+- [x] Accepting an MP3 with `TDRC '2016-07-21 12:35:21'`, with a Candidate without a year,
       leaves `TDRC '2016'`
-- [ ] The same for a FLAC with `DATE '2016-07-21'` and an M4A with a full `©day`
-- [ ] A Manual edit that empties Year gives the same result
-- [ ] A file whose date is `2016` keeps `2016`; a file without a date gets none; a date with no
+- [x] The same for a FLAC with `DATE '2016-07-21'` and an M4A with a full `©day`
+- [x] A Manual edit that empties Year gives the same result
+- [x] A file whose date is `2016` keeps `2016`; a file without a date gets none; a date with no
       readable year is unchanged
-- [ ] A Candidate with a year still writes its year, as today
-- [ ] Trimming alone produces no PID warning
-- [ ] The manual case "A kept date is just the year" matches the result (adjust its wording if
+- [x] A Candidate with a year still writes its year, as today
+- [x] Trimming alone produces no PID warning
+- [x] The manual case "A kept date is just the year" matches the result (adjust its wording if
       needed)
 
 **Out of scope:**
