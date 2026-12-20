@@ -57,6 +57,37 @@ COVERLESS_LIBRARY_TRACK = Track(
     TrackTags(title="Low Hum", artist="Quiet Room", album="Hum", track=1),
 )
 
+# A Scattered album: its two tracks sit in two sibling folders, so the Library offers Gather.
+SCATTERED_TRACKS = (
+    Track(
+        "Drift Unit/Two Rooms/01 - First Room.mp3",
+        370,
+        TrackTags(title="First Room", artist="Drift Unit", album="Two Rooms", track=1),
+    ),
+    Track(
+        "Drift Unit/Two Rooms (Extras)/02 - Second Room.mp3",
+        392,
+        TrackTags(title="Second Room", artist="Drift Unit", album="Two Rooms", track=2),
+    ),
+)
+
+# An album whose file names its Release (`fake_releases.py` answers LINKED_MBID): linked from its
+# tags, with one Missing track, LINKED_MISSING, which the Incoming LIBRARY_CANDIDATE fills.
+LINKED_MBID = "00000000-0000-4000-8000-00000000beef"
+LINKED_MISSING = "Carrier Two"
+LINKED_MISSING_RECORDING = "smoke-linked-recording-2"
+LINKED_TRACK = Track(
+    "Signal Path/Carrier Waves/01 - Carrier One.mp3",
+    415,
+    TrackTags(
+        title="Carrier One",
+        artist="Signal Path",
+        album="Carrier Waves",
+        track=1,
+        musicbrainz_albumid=LINKED_MBID,
+    ),
+)
+
 # LIBRARY_TRACK's album has a Folder cover, which Navidrome shows before any Embedded cover.
 FOLDER_COVER = "The Oscillators/Waveforms/folder.png"
 FOLDER_COVER_SIZE = 500
@@ -99,6 +130,16 @@ JUNK_FILENAME = Track(
 NO_MATCH = Track("voice memo 0042.mp3", 740)
 # WAV can't hold tags: Accept is hidden.
 WAV = Track("Rain - Field Recording.wav", 784)
+# The linked album's Missing track (same recording id): a Library Candidate on top of its list.
+LIBRARY_CANDIDATE = Track(
+    "Signal Path - Carrier Two.mp3",
+    466,
+    TrackTags(
+        title=LINKED_MISSING,
+        artist="Signal Path",
+        musicbrainz_trackid=LINKED_MISSING_RECORDING,
+    ),
+)
 
 INCOMING = (
     ALREADY_IN_LIBRARY,
@@ -109,7 +150,11 @@ INCOMING = (
     JUNK_FILENAME,
     NO_MATCH,
     WAV,
+    LIBRARY_CANDIDATE,
 )
+
+# Every track seeded into the library.
+LIBRARY = (LIBRARY_TRACK, COVERLESS_LIBRARY_TRACK, *SCATTERED_TRACKS, LINKED_TRACK)
 
 SECONDS = 6
 
@@ -137,10 +182,10 @@ def make_track(track: Track, dest: Path) -> None:
 
 
 def generate(import_dir: Path, library_dir: Path) -> None:
-    """Fill both (empty) folders: two one-track albums in the library, every Incoming track in
+    """Fill both (empty) folders: every LIBRARY track in the library, every Incoming track in
     the import folder."""
-    make_track(LIBRARY_TRACK, library_dir / LIBRARY_TRACK.filename)
-    make_track(COVERLESS_LIBRARY_TRACK, library_dir / COVERLESS_LIBRARY_TRACK.filename)
+    for track in LIBRARY:
+        make_track(track, library_dir / track.filename)
     (library_dir / FOLDER_COVER).write_bytes(FOLDER_COVER_PNG)
     for track in INCOMING:
         dest = import_dir / track.filename

@@ -4,6 +4,8 @@ ranking and matching run. Test-only; `server.py` installs it.
 
 Whatever is searched, each source finds one Release of COVERLESS_LIBRARY_TRACK's album "Hum":
 its own track plus one more, so linking either adds exactly one Missing track (RELEASE_MISSING).
+MusicBrainz also answers a lookup of `scenario.LINKED_MBID`, the Release LINKED_TRACK's file
+names: its track plus LINKED_MISSING, whose recording LIBRARY_CANDIDATE carries.
 Every other request goes out as before (the smoke run's Navidrome is unreachable; the manual
 environment's `--offline` Bears still talks to its real Navidrome).
 """
@@ -66,6 +68,37 @@ def _mb_lookup() -> dict:
     }
 
 
+def _mb_linked_lookup() -> dict:
+    tags = scenario.LINKED_TRACK.tags
+    tracks = [
+        (tags.title, "smoke-linked-recording-1"),
+        (scenario.LINKED_MISSING, scenario.LINKED_MISSING_RECORDING),
+    ]
+    return {
+        "id": scenario.LINKED_MBID,
+        "title": tags.album,
+        "status": "Official",
+        "date": "2022-02-02",
+        "release-group": {"primary-type": "Album"},
+        "media": [
+            {
+                "position": 1,
+                "tracks": [
+                    {
+                        "id": f"smoke-linked-track-{n}",
+                        "position": n,
+                        "title": title,
+                        "length": scenario.SECONDS * 1000,
+                        "artist-credit": [{"name": tags.artist}],
+                        "recording": {"id": recording},
+                    }
+                    for n, (title, recording) in enumerate(tracks, start=1)
+                ],
+            }
+        ],
+    }
+
+
 def _deezer_album() -> dict:
     return {
         "id": int(DEEZER_ID),
@@ -100,6 +133,8 @@ def _reply(request: httpx.Request) -> httpx.Response | None:
             return httpx.Response(200, json=_mb_search())
         if path == f"/ws/2/release/{MBID}":
             return httpx.Response(200, json=_mb_lookup())
+        if path == f"/ws/2/release/{scenario.LINKED_MBID}":
+            return httpx.Response(200, json=_mb_linked_lookup())
         return httpx.Response(404, json={"error": "Not Found"})
     if host == "api.deezer.com":
         if path == "/search/album":

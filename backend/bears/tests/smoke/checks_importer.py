@@ -25,6 +25,7 @@ EXPECTED_ROW_STATUS = (
     (scenario.JUNK_FILENAME, "awaiting_review"),
     (scenario.NO_MATCH, "no_match"),
     (scenario.WAV, "awaiting_review"),
+    (scenario.LIBRARY_CANDIDATE, "awaiting_review"),
 )
 
 
@@ -412,3 +413,28 @@ def _set_cover_art_mode(run: SmokeRun, pg: Page, mode: str) -> None:
     )
     run.check(response.ok, f"Cover art mode switched to {mode}", pg)
     pg.reload()
+
+
+def check_library_candidate(run: SmokeRun, browser: Browser) -> None:
+    """The album linked from its files' tags shows its Missing track; the Incoming track that is
+    that recording gets a Library Candidate, on top, saying it fills the track."""
+    with run.group("importer library candidate"):
+        pg = run.new_page(browser, 1440, 900, "light")
+        album = scenario.LINKED_TRACK.tags.album
+
+        run.step("the linked album shows its Missing track (its tracklist is now cached)")
+        pg.goto(f"{run.base_url}/library")
+        pg.get_by_role("button", name=album, exact=True).click()
+        expect(pg.get_by_label("Release", exact=True)).to_contain_text("from the files' tags")
+        expect(
+            pg.get_by_role("row", name=f"Missing track: {scenario.LINKED_MISSING}")
+        ).to_be_visible()
+
+        run.step("the Incoming track gets the Library Candidate first")
+        pg.goto(f"{run.base_url}/importer")
+        importer = ImporterPage(pg)
+        importer.select(scenario.LIBRARY_CANDIDATE)
+        first = importer.candidates.first
+        expect(first).to_contain_text(f"Into {album} (your Library)")
+        expect(first).to_contain_text(f"Fills track 2 of {album}")
+        pg.context.close()

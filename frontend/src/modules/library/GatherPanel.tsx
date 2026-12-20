@@ -72,7 +72,7 @@ export function GatherPanel({ albumId, onMoved, onClose }: Props) {
       {!preview && !error && <p className="text-muted">Working out the moves…</p>}
       {result ? (
         <div className="space-y-2">
-          <p>{undone ? 'Undone: every file is back where it was.' : `Gathered ${result.moved} tracks into one folder.`}</p>
+          <p>{undone ? 'Undone: every file is back where it was.' : `Gathered ${result.moved === 1 ? '1 track' : `${result.moved} tracks`} into one folder.`}</p>
           {!undone && <LeftBehindList left={result.left_behind} title="Left behind" />}
           <div className="flex gap-2">
             {!undone && (

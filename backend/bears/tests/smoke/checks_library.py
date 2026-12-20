@@ -1,8 +1,9 @@
 """Library smoke checks: the album table shows the seeded library, an album expands to its
 tracks, and search and the artist filter narrow the table; then a track edit in the track modal
 and Change cover on the coverless album, each undone again, Find Release links an album and
-Unlink takes it back, and Link all albums proposes a Release that Link checked links and Unlink
-takes back, so the library ends as seeded.
+Unlink takes it back, Link all albums proposes a Release that Link checked links and Unlink
+takes back, and Gather gathers the Scattered album and Undo scatters it again, so the library
+ends as seeded.
 """
 
 import re
@@ -428,4 +429,33 @@ def check_change_cover(run: SmokeRun, browser: Browser) -> None:
         note.get_by_role("button", name="Undo").click()
         expect(note).to_contain_text("Cover change undone.")
         expect(row.get_by_role("img", name="No cover art")).to_be_visible()
+        pg.context.close()
+
+
+def check_gather(run: SmokeRun, browser: Browser) -> None:
+    """Gather on the Scattered album: the preview names both folders, Gather moves the files
+    into one, and its Undo puts them back, Scattered again."""
+    with run.group("library gather"):
+        pg = run.new_page(browser, 1440, 900, "light")
+        album = scenario.SCATTERED_TRACKS[0].tags.album
+        scattered_note = pg.get_by_text("This album's files are in 2 folders:")
+
+        run.step("the Scattered album lists its folders and offers Gather")
+        pg.goto(f"{run.base_url}/library")
+        pg.get_by_role("button", name=album, exact=True).click()
+        expect(scattered_note).to_be_visible()
+        pg.get_by_role("button", name="Gather into one folder…").click()
+        panel = pg.get_by_role("region", name="Gather into one folder")
+        # Track 1 already sits where the layout puts it: only track 2 moves.
+        expect(panel).to_contain_text("Move 1 track from 1 folder into")
+
+        run.step("Gather moves the files into one folder")
+        panel.get_by_role("button", name="Gather", exact=True).click()
+        expect(panel).to_contain_text("Gathered 1 track into one folder.")
+        expect(scattered_note).to_be_hidden()
+
+        run.step("Undo puts every file back: Scattered again")
+        panel.get_by_role("button", name="Undo").click()
+        expect(panel).to_contain_text("Undone: every file is back where it was.")
+        expect(scattered_note).to_be_visible()
         pg.context.close()

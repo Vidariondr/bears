@@ -1,6 +1,6 @@
 # 04: Seed a Scattered album, a linked album and album stars
 
-**Status:** ready-for-agent
+**Status:** resolved (2026-12-20)
 
 **Blocked by:** None
 
@@ -16,3 +16,20 @@ need, and `/manual-test` had to star albums by hand through the Subsonic API.
 
 The user offers part of their real music library for automated or manual testing: ask them
 for it if real files would make the seed more representative.
+
+## Comments
+
+**2026-12-20, done.** `scenario.py` seeds Drift Unit's *Two Rooms* (Scattered: two sibling
+folders) and Signal Path's *Carrier Waves*, whose file carries its own `LINKED_MBID`, not
+`fake_releases.MBID`: Find Release's Write Release to files puts `MBID` on *Hum*'s files, which
+would have merged the two albums. `fake_releases.py` answers its lookup with one Missing track,
+*Carrier Two*, and the Incoming `Signal Path - Carrier Two.mp3` carries that recording id. New
+smoke checks: `library gather` (preview, Gather, Undo) and `importer library candidate` (the
+tags link shows the Missing track; the Incoming track's first Candidate is "Into Carrier Waves
+(your Library)", "Fills track 2"). A Release's tracklist is only fetched when its album is
+opened, so that check opens it first. `seed-navidrome` now also stars every seeded album. The
+manual-env seed is the smoke scenario's, so it has both albums too; the linked album's Release
+only answers with `--offline`. Didn't use real music: the Gather and the link need exact
+folders and ids, which generated tones give.
+
+Also fixed: the Gather result said "Gathered 1 tracks".
