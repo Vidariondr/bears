@@ -28,3 +28,11 @@ Raw exception text is technical detail too: log it, and give the user a plain me
 - Exception: industry terms the user already knows from other music software (ReplayGain, FLAC, Opus) are fine in visible text, even when they are also `GLOSSARY.md` terms.
 - Exception: a `GLOSSARY.md` term marked `_UI label_: yes` (decided with the maintainer, e.g. "Separate artists") is the label to use.
 - Exception: cover tiles and cover captions name the service a cover comes from ("From iTunes", "Cover Art Archive") on purpose; the user asked to see each cover's source.
+
+## The PID check sees what gets written
+
+A Navidrome PID verdict (`bears.core.pid`, `replacement_pid_impact`, the Library's PID prompt) is
+computed from the same tags the edit then writes, cleared fields included. A change to what an
+edit or Accept writes changes what its PID check is given, in the same diff. Issue 01: Accept
+began clearing a Library Candidate's Release ids while the check still assumed the file kept
+them, so the warning described tags that were never written.

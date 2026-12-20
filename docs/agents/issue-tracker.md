@@ -34,6 +34,12 @@ Issues and specs for this repo live as markdown files in `.scratch/`.
   cites as evidence gets its cause confirmed one by one. Issue 25's two outcomes for the album
   ("keeps its id" / "new id, stars lost") both missed: the album got a new id and its star
   moved with it. And issue 18's sighting, filed as the same bug, had another cause (issue 32)
+- A brief that defines a matching or normalising rule lists near-misses that must *not* match,
+  next to the cases that must. Issue 01's "drop bracketed or dashed suffixes" named "Doolittle
+  Live" but not "Vol. 1" against "Vol. 2"; its rule matched those, caught only in review. A brief
+  that constrains tests says whether it means its own tests or the whole suite: issue 24's "tests
+  never read the developer's real `.env`" was kept for its new tests, while the rest of the suite
+  started reading it
 - A brief names the behaviour to test, not the test's place. Issue 25 asked for frontend tests
   of the warning text, which meant a second copy of backend strings; review undid it by
   having the backend send the text
