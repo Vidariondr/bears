@@ -76,3 +76,28 @@ def test_expression_without_priority_field_changes_on_any_fallback_edit() -> Non
     expr = parse_pid_expression("folder")
     impact = check_pid_impact(expr, current_tags={}, edited_fields={"folder"})
     assert impact.changes is True
+
+
+def test_mb_id_absent_and_no_fallback_field_edited_says_the_field_is_absent() -> None:
+    expr = parse_pid_expression(DEFAULT_ALBUM_EXPR)
+    impact = check_pid_impact(
+        expr,
+        current_tags={"album": "Old Album"},
+        edited_fields={"albumartist"},
+    )
+    assert impact.changes is False
+    assert impact.reason == (
+        "priority field 'musicbrainz_albumid' is absent, so the PID falls back to "
+        "['album', 'albumartistid', 'albumversion'], which this edit doesn't change"
+    )
+
+
+def test_mb_id_present_and_untouched_keeps_its_reason() -> None:
+    expr = parse_pid_expression(DEFAULT_TRACK_EXPR)
+    impact = check_pid_impact(
+        expr,
+        current_tags={"musicbrainz_trackid": "abc-123", "title": "Old Title"},
+        edited_fields={"title"},
+    )
+    assert impact.changes is False
+    assert impact.reason == "priority field present and untouched"

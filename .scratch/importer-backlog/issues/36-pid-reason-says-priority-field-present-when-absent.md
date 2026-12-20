@@ -10,7 +10,7 @@ ends up in the Library edit preview's `pid_reason` and the log.
 
 **Category:** bug
 
-**Status:** ready-for-agent
+**Status:** resolved
 
 Found during triage of issue 32 (2026-12-20). Issue 32's tags (artist The Oscillators, no album
 artist, no MusicBrainz ids), with the Candidate filling in album artist The Oscillators, run
@@ -58,11 +58,11 @@ third covers "absent, no fallback field touched" too, so the reason claims the f
   logs. No user-facing warning copy changes.
 
 **Acceptance criteria:**
-- [ ] Unit test: an expression with a priority field, current tags without it, and an edit that
+- [x] Unit test: an expression with a priority field, current tags without it, and an edit that
       touches no fallback field gives `changes=False` and a reason that says the field is absent
       (and doesn't say "present")
-- [ ] Unit test: with the priority field present and untouched, the reason is unchanged
-- [ ] Existing PID tests pass unchanged (any that assert the old string for the absent case are
+- [x] Unit test: with the priority field present and untouched, the reason is unchanged
+- [x] Existing PID tests pass unchanged (any that assert the old string for the absent case are
       updated to the new one)
 
 **Out of scope:**

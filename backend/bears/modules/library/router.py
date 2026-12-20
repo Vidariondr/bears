@@ -930,8 +930,9 @@ async def undo_edit(
     entry_id: int, body: UndoRequest | None = None
 ) -> UndoneOut | EditPreviewOut | JSONResponse:
     """Undo an edit (a new edit back to its "before"); with `dry_run`, its preview. 409 when it
-    can't be (changed outside Bears, already undone, a Pending move; code `edit_refused`) or
-    wants the preview's `confirm` back (code `confirmation_needed`); 500 when a write failed."""
+    can't be (changed outside Bears, already undone, itself an Undo, a Pending move; code
+    `edit_refused`) or wants the preview's `confirm` back (code `confirmation_needed`); 500 when
+    a write failed."""
     body = body or UndoRequest()
     try:
         if body.dry_run:

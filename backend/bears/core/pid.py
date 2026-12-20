@@ -62,6 +62,13 @@ def check_pid_impact(
                         f"back to {sorted(touched)}, which this edit changes"
                     ),
                 )
+            return PidImpact(
+                changes=False,
+                reason=(
+                    f"priority field '{expr.priority_field}' is absent, so the PID falls "
+                    f"back to {sorted(expr.fallback_fields)}, which this edit doesn't change"
+                ),
+            )
         return PidImpact(changes=False, reason="priority field present and untouched")
 
     touched = edited_fields & set(expr.fallback_fields)
