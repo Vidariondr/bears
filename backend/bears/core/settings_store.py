@@ -5,6 +5,8 @@ fixed at boot via env vars."""
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from bears.config import settings
+from bears.core.library_layout import check_layout_template
 from bears.core.models import Setting
 
 # key -> default value, for settings that are DB-overridable but need a sane out-of-the-box value.
@@ -40,9 +42,14 @@ async def get_setting(session: AsyncSession, key: str, default: str | None = Non
 
 
 async def set_setting(session: AsyncSession, key: str, value: str) -> None:
+    """Store `value` for `key`. Raises `InvalidSettingError` for a value outside the key's
+    `CHOICES`, and `UnusableLayoutError` (its `kind` says what's wrong) for a layout template
+    that can't place a track; either way nothing is stored."""
     allowed = CHOICES.get(key)
     if allowed is not None and value not in allowed:
         raise InvalidSettingError(f"{key} must be one of: {', '.join(allowed)}")
+    if key == "library.layout_template":
+        check_layout_template(settings.library_dir, value)
     result = await session.execute(select(Setting).where(Setting.key == key))
     setting = result.scalar_one_or_none()
     if setting is None:

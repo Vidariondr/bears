@@ -70,3 +70,53 @@ async def test_replaygain_refuses_anything_else(client):
 
     assert response.status_code == 400
     assert (await client.get("/api/settings")).json()["library.replaygain"] == "on"
+
+
+DEFAULT_TEMPLATE = "{album_artist}/{album}/{track:02d} - {title}.{ext}"
+
+
+async def _saved_template(client) -> str:
+    return (await client.get("/api/settings")).json()["library.layout_template"]
+
+
+async def test_a_layout_template_with_an_unknown_field_is_refused_and_names_it(client):
+    response = await client.put(
+        "/api/settings/library.layout_template", json={"value": "{albm}/{title}.{ext}"}
+    )
+
+    assert response.status_code == 422
+    assert response.json()["detail"] == (
+        "Unknown field {albm} in the layout template. Usable fields: {album_artist}, {artist}, "
+        "{album}, {track}, {disc}, {year}, {title}, {ext}."
+    )
+    assert await _saved_template(client) == DEFAULT_TEMPLATE
+
+
+@pytest.mark.parametrize(
+    ("template", "detail"),
+    [
+        (t, "The layout template has a formatting mistake. Check its braces.")
+        for t in ["{album}/{title.{ext}", "{0}", "{title!z}", "{}", "{track:q}", "{track[0]}"]
+    ]
+    + [
+        (t, "The layout template must stay inside your music library folder.")
+        for t in ["../x/{title}.{ext}", "/abs/{title}.{ext}"]
+    ],
+)
+async def test_an_unusable_layout_template_is_refused_in_plain_words(client, template, detail):
+    response = await client.put("/api/settings/library.layout_template", json={"value": template})
+
+    assert response.status_code == 422
+    assert response.json()["detail"] == detail
+    assert await _saved_template(client) == DEFAULT_TEMPLATE
+
+
+@pytest.mark.parametrize("template", [DEFAULT_TEMPLATE, "{title}.{ext}", "{disc}-{year:04d}"])
+async def test_a_usable_layout_template_is_saved(client, template):
+    # Saved over something else first, so saving the default is a real change.
+    await client.put("/api/settings/library.layout_template", json={"value": "{title}"})
+
+    response = await client.put("/api/settings/library.layout_template", json={"value": template})
+
+    assert response.status_code == 200
+    assert await _saved_template(client) == template

@@ -32,9 +32,20 @@ def sanitize_component(value: str) -> str:
 
 
 class UnusableLayoutError(ValueError):
-    """The layout template can't place a track: it doesn't render (unknown field, stray brace)
-    or the rendered path would land outside `library_dir` (a template like `../x`). The message
-    is technical, for the log."""
+    """The layout template can't place a track: it names a field `layout_tags` doesn't provide,
+    it doesn't parse (stray brace, positional field, bad conversion or format spec), or the
+    rendered path would land outside `library_dir` (a template like `../x`). `kind` says which
+    (`UNKNOWN_FIELD` with the field's name in `field`, `DOESNT_PARSE`, `OUTSIDE_LIBRARY`), so
+    callers build a plain message from it. The message is technical, for the log."""
+
+    UNKNOWN_FIELD = "unknown_field"
+    DOESNT_PARSE = "doesnt_parse"
+    OUTSIDE_LIBRARY = "outside_library"
+
+    def __init__(self, reason: str, kind: str, field: str | None = None):
+        super().__init__(reason)
+        self.kind = kind
+        self.field = field
 
 
 def render_library_path(library_dir: Path, template: str, tags: dict[str, Any]) -> Path:
@@ -44,17 +55,33 @@ def render_library_path(library_dir: Path, template: str, tags: dict[str, Any]) 
     }
     try:
         rendered = template.format(**safe_tags)
-    except (KeyError, IndexError, ValueError, AttributeError) as exc:
+    except (KeyError, IndexError, ValueError, AttributeError, TypeError) as exc:
         reason = f"layout template {template!r} doesn't render: {exc!r}"  # exc-text-ok: for logs
-        raise UnusableLayoutError(reason) from exc
+        if isinstance(exc, KeyError):
+            raise UnusableLayoutError(
+                reason, UnusableLayoutError.UNKNOWN_FIELD, field=str(exc.args[0])
+            ) from exc
+        raise UnusableLayoutError(reason, UnusableLayoutError.DOESNT_PARSE) from exc
 
     library_dir_resolved = library_dir.resolve()
     resolved = (library_dir_resolved / rendered).resolve()
     if not resolved.is_relative_to(library_dir_resolved):
         raise UnusableLayoutError(
-            f"rendered library path {resolved} escapes library_dir {library_dir_resolved}"
+            f"rendered library path {resolved} escapes library_dir {library_dir_resolved}",
+            UnusableLayoutError.OUTSIDE_LIBRARY,
         )
     return resolved
+
+
+def check_layout_template(library_dir: Path, template: str) -> None:
+    """Raise `UnusableLayoutError` if `template` can't place a track: renders it against sample
+    tags with every field `layout_tags` gives, of the types it gives them."""
+    render_library_path(library_dir, template, layout_fields())
+
+
+def layout_fields() -> dict[str, Any]:
+    """Sample tags with every field the layout template may use, in `layout_tags`' order."""
+    return layout_tags({}, Path("track.flac"))
 
 
 def layout_tags(tags: dict[str, Any], source_path: Path) -> dict[str, Any]:
