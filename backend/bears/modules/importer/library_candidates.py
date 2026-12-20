@@ -6,7 +6,11 @@ file's own tags).
 
 Computed each time a row is served (never stored), from cached tracklists only, so a Library scan,
 a new link or another Accept shows up at once. Their ids are derived from album + release track,
-so a pick survives the next serve."""
+so a pick survives the next serve.
+
+Also offered by album name (`album_name_candidates`): for a Library album by the same album artist
+whose name is the track's album without an edition suffix, or the same name on another Release.
+Those take their position from the Candidate, and their ids derive from album + Candidate."""
 
 import hashlib
 import json
@@ -17,14 +21,24 @@ from typing import Any
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from bears.core.library import Fit, LibraryTrack, Recording, album_artist_name, fits
+from bears.core.library import (
+    AlbumInLibrary,
+    Fit,
+    LibraryTrack,
+    Recording,
+    album_artist_name,
+    albums_by_album_artist,
+    fits,
+)
 from bears.core.tags import TrackTags, UnsupportedTagFormatError, open_audio, tags_of
 from bears.modules.importer.existing_album import album_key_of
+from bears.modules.importer.matcher import _normalise
 from bears.modules.importer.schemas import LibraryFit, TrackCandidate
 
 SOURCE = "library"
 CONFIDENCE = 1.0
 PROBABLE_CONFIDENCE = 0.5  # only the title and length matched
+JOINS_CONFIDENCE = 0.4  # only the album artist and album name matched
 # Candidates that only read back the file itself: if none is there, the file's tags are asked.
 _FILE_SOURCES = {"tags-only"}
 
@@ -150,3 +164,64 @@ async def library_candidates(
     )
     made = [(_library_candidate(fit, recordings[fit.recording]), fit) for fit in found]
     return [candidate for candidate, _ in sorted(made, key=_sort_key)]
+
+
+def _album_name(text: str | None) -> str:
+    return _normalise(text, album=True)
+
+
+def _joining_candidate(
+    album: AlbumInLibrary, recording: dict[str, Any], seed: str
+) -> TrackCandidate:
+    fields = _album_fields(album.tracks)
+    seed = f"{album.key}\n{seed}"
+    return TrackCandidate(
+        id=f"{SOURCE}-{hashlib.sha1(seed.encode()).hexdigest()[:16]}",
+        source=SOURCE,
+        confidence=JOINS_CONFIDENCE,
+        **fields,
+        title=recording.get("title"),
+        artist=recording.get("artist"),
+        artists=recording.get("artists") or [],
+        musicbrainz_trackid=recording.get("musicbrainz_trackid"),
+        isrc=recording.get("isrc"),
+        disc=recording.get("disc"),
+        track=recording.get("track"),
+        library_fit=LibraryFit(
+            kind="joins",
+            probable=False,
+            album=fields["album"],
+            track_album=recording.get("album"),
+        ),
+    )
+
+
+async def album_name_candidates(
+    session: AsyncSession,
+    candidates: list[TrackCandidate],
+    source_path: Path,
+    offered: list[TrackCandidate],
+) -> list[TrackCandidate]:
+    """One Library Candidate per Library album the Incoming track names without joining it: the
+    same album artist (as the album key compares it) and the same album name once edition
+    suffixes ("(Remastered)", " - 2009 Remaster") are dropped and case, accents and punctuation
+    ignored, but another album key (another edition, or a Release id the album lacks). Tried
+    for each of `candidates` in order (and the file's own tags, as `library_candidates` does);
+    left out for an album one of them already joins, or one of `offered` is for."""
+    recordings: list[tuple[str, dict[str, Any]]] = [(c.id, c.model_dump()) for c in candidates]
+    if not any(c.source in _FILE_SOURCES for c in candidates):
+        recordings.append(("file", {**_read(source_path)[0].as_dict(), "artists": []}))
+    named = [
+        (seed, r, album_artist_name(TrackTags.from_mapping(r)), _album_name(r.get("album")))
+        for seed, r in recordings
+    ]
+    taken = {album_key_of(c) for c in [*candidates, *offered]}
+    made: dict[str, TrackCandidate] = {}
+    for seed, recording, artist, name in named:
+        if not (artist and name):
+            continue
+        for album in await albums_by_album_artist(session, [artist]):
+            if album.key in taken or album.key in made or _album_name(album.album) != name:
+                continue
+            made[album.key] = _joining_candidate(album, recording, seed)
+    return list(made.values())

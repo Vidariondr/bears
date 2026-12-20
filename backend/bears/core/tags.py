@@ -10,7 +10,7 @@ docs/navidrome-pid.md): call it before `write_tags` on any file that is, or is a
 a library track.
 """
 
-from collections.abc import Mapping
+from collections.abc import Collection, Mapping
 from dataclasses import asdict, dataclass, fields, replace
 from pathlib import Path
 from typing import Any
@@ -210,19 +210,21 @@ def tags_of(audio: Any) -> TrackTags:
     return TrackTags.from_mapping(raw)
 
 
-def write_tags(path: Path, tags: TrackTags, *, exact: bool = False) -> None:
+def write_tags(
+    path: Path, tags: TrackTags, *, exact: bool = False, clear: Collection[str] = ()
+) -> None:
     """Write every field `tags` sets; fields it leaves as None are left untouched in the file,
     or with `exact`, removed from it, so the file ends up with exactly `tags` (how a Library edit
-    puts a file's "before" back). A list is written as a multi-valued tag, and an empty one
-    removes the file's."""
+    puts a file's "before" back). `clear`: fields removed when `tags` leaves them None, the rest
+    left untouched. A list is written as a multi-valued tag, and an empty one removes the
+    file's."""
     audio = open_audio(path)
     if audio.tags is None:
         audio.add_tags()
     values = tags.as_dict()
-    if exact:
-        for field, key in _EASY_KEYS.items():
-            if field not in values and key in audio:
-                del audio[key]
+    for field, key in _EASY_KEYS.items():
+        if (exact or field in clear) and field not in values and key in audio:
+            del audio[key]
     for field, value in values.items():
         if field in _READ_ONLY_EASY_KEYS:
             continue

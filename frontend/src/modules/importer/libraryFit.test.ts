@@ -21,6 +21,18 @@ describe('what a Library Candidate says', () => {
     expect(libraryFitText({ ...fills, track: 3, requested: true })).toBe('Fills track 3 of Discovery (requested)')
   })
 
+  it('names both album names when it joins an album by name', () => {
+    const joins: LibraryFit = { kind: 'joins', probable: false, album: 'Doolittle', track_album: 'Doolittle (Remastered)' }
+    expect(libraryFitText(joins)).toBe(
+      'This track says “Doolittle (Remastered)”; Accept files it under your “Doolittle”.',
+    )
+  })
+
+  it('says the release differs when the album names are equal', () => {
+    const joins: LibraryFit = { kind: 'joins', probable: false, album: 'The Slip', track_album: 'The Slip' }
+    expect(libraryFitText(joins)).toBe('This track is from another release of “The Slip”; Accept files it under yours.')
+  })
+
   it('is weaker when only the title matched', () => {
     expect(libraryFitText({ ...fills, probable: true })).toBe('Probably fills track 1 of Discovery')
     expect(libraryFitText({ ...fills, kind: 'duplicate', probable: true })).toBe(

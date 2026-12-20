@@ -72,6 +72,18 @@ steps, endpoints, the 409 / `force` collision rule, the Reject area and its 7-da
   recording fields from the matched Candidate. Computed on every serve, never stored (except
   the accepted one, kept in the row's record); the id is derived from album + release track.
   No network calls: only albums with a cached tracklist are considered.
+  **By album name** (`album_name_candidates`, linked or not): when a Candidate (or the file's
+  own tags, as above) names a Library album's album artist (as the album key compares it) and
+  its name once edition suffixes are dropped ("(Remastered)", "[Deluxe Edition]", " - 2009
+  Remaster"; case, accents and punctuation ignored, the matcher's `_normalise(album=True)`),
+  but not its album key (another edition, or a MusicBrainz Album Id the album lacks: issue 29),
+  the row gets "Into *Doolittle* (your Library)" too, `library_fit.kind` "joins", directly
+  below the best stored Candidate (never first, so never the default pick; none when there is
+  no stored Candidate to go below). Not for an album a stored Candidate already joins or a
+  recording-based one already offers; one per album. Tags: the album's fields, everything else
+  (disc and track included) from the Candidate. Accepting any Library Candidate clears the
+  file's own MusicBrainz Album Id and release track id where the Candidate has none, so the
+  track joins the album in Navidrome too.
 - **Requested files** (`importer/requested_files.py`): the watcher links a file to the Download
   request (`bears.core.library.download_requests`) that arrived at its path
   (`pending_imports.download_request_id`). While that request is still `arrived` and its target

@@ -11,6 +11,7 @@ from pathlib import Path
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from bears.core.library.grouping import _normalised
 from bears.core.library.models import LibraryAlbum, LibraryTrack
 
 
@@ -21,6 +22,8 @@ class AlbumInLibrary:
     # or the first folder of a Scattered album.
     folder: Path
     tracks: list[LibraryTrack]
+    # The album's name (the most common of its tracks').
+    album: str | None = None
 
 
 def _album_folder(album: LibraryAlbum, tracks: list[LibraryTrack]) -> Path:
@@ -49,7 +52,24 @@ async def albums_by_key(session: AsyncSession, keys: Iterable[str]) -> dict[str,
     for track in rows.scalars():
         tracks[track.album_key].append(track)
     return {
-        key: AlbumInLibrary(key, _album_folder(album, tracks[key]), tracks[key])
+        key: AlbumInLibrary(key, _album_folder(album, tracks[key]), tracks[key], album.album)
         for key, album in albums.items()
         if tracks[key]
     }
+
+
+async def albums_by_album_artist(
+    session: AsyncSession, album_artists: Iterable[str | None]
+) -> list[AlbumInLibrary]:
+    """The Library albums whose album artist (`album_artist_name`'s) is one of these, compared
+    as the album key compares it (case and spacing ignored), with their tracks."""
+    wanted = {_normalised(name) for name in album_artists if name and name.strip()}
+    if not wanted:
+        return []
+    rows = await session.execute(
+        select(LibraryAlbum.key, LibraryAlbum.album_artist).where(
+            LibraryAlbum.album_artist.is_not(None)
+        )
+    )
+    keys = [key for key, album_artist in rows if _normalised(album_artist) in wanted]
+    return list((await albums_by_key(session, keys)).values())
