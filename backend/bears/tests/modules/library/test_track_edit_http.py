@@ -213,6 +213,25 @@ async def test_undo_puts_the_track_back(client, album):
     assert edits[1]["undone"] is True
 
 
+@pytest.mark.parametrize("dry_run", [False, True])
+async def test_an_undo_cant_itself_be_undone(client, album, dry_run):
+    ((track_id, old),) = (await album("Debaser", musicbrainz_releasetrackid="rt-1")).values()
+    await client.patch(f"/api/library/tracks/{track_id}", json={"tags": {"title": "Debaser!"}})
+    entry = (await client.get("/api/library/edits")).json()[0]
+    await client.post(f"/api/library/edits/{entry['id']}/undo", json={})
+    before = (await client.get("/api/library/edits")).json()
+
+    refused = await client.post(
+        f"/api/library/edits/{before[0]['id']}/undo", json={"dry_run": dry_run}
+    )
+
+    assert refused.status_code == 409
+    assert refused.headers["X-Error-Code"] == "edit_refused"
+    assert refused.json()["detail"] == "An Undo can't itself be undone."
+    assert read_tags(old).title == "Debaser"
+    assert (await client.get("/api/library/edits")).json() == before
+
+
 async def test_undo_is_refused_when_the_file_changed_outside_bears(client, album, music):
     ((track_id, _),) = (await album("Debaser", musicbrainz_releasetrackid="rt-1")).values()
     await client.patch(f"/api/library/tracks/{track_id}", json={"tags": {"title": "Debaser!"}})

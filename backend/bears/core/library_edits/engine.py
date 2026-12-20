@@ -771,6 +771,7 @@ AUDIO_PURGED = (
     f"{set_aside.KEEP_DAYS} days), so it can't be undone."
 )
 ENTRY_GONE = "This edit is no longer in the history."
+UNDO_IS_FINAL = "An Undo can't itself be undone."
 
 
 def _cover_from(path: str | None) -> EmbeddedCover:
@@ -794,6 +795,8 @@ async def _undo_edit(entry_id: int) -> Edit:
             raise EditRefused(ENTRY_GONE)
         if entry.undone:
             raise EditRefused(ALREADY_UNDONE)
+        if entry.undo_of is not None:
+            raise EditRefused(UNDO_IS_FINAL)
         rows = list(
             (
                 await session.execute(
