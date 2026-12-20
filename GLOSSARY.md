@@ -127,7 +127,9 @@ _Avoid_: album fit, matching album
 A Candidate for putting an Incoming track into a Library album whose Release has the same
 recording, though the track arrived from another Release (a single, a compilation). It takes
 the album's own album tags, so the track joins that album rather than starting a new one. It
-either fills a Missing track or duplicates a track the album already has.
+either fills a Missing track or duplicates a track the album already has. It is also offered,
+never as the first pick, for a Library album by the same album artist whose name is the
+track's album without an edition suffix ("Doolittle" for "Doolittle (Remastered)").
 _Avoid_: library match, fit candidate, album suggestion
 
 **Replacement Candidate**:
