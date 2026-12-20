@@ -10,8 +10,7 @@ from fastapi import FastAPI
 from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 
 from bears.core.db import get_session
-from bears.core.models import Base
-from bears.core.settings_store import set_setting
+from bears.core.models import Base, Setting
 from bears.core.tags import TrackTags, read_tags, write_tags
 from bears.modules.importer import service
 from bears.modules.importer.models import PendingImport
@@ -344,8 +343,10 @@ async def test_handled_tracks_are_served_without_existing_album_details(
 async def test_an_unusable_layout_template_is_refused_in_plain_words(
     client, maker, incoming, library_dir, template
 ):
+    # Stored before Settings checked templates on save: written straight to the table.
     async with maker() as s:
-        await set_setting(s, "library.layout_template", template)
+        s.add(Setting(key="library.layout_template", value=template))
+        await s.commit()
 
     check = await _check(client, candidate_id="pixies")
     accept = await client.post("/api/importer/pending/p1/accept", json={"candidate_id": "pixies"})
