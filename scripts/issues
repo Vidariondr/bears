@@ -1,0 +1,43 @@
+#!/usr/bin/env bash
+# List .scratch issues, one per line: path | status | open blockers | title.
+# Default: open issues only (status not resolved/wontfix). `--all`: every issue.
+# "open blockers" are the issue numbers named on the `Blocked by:` line that are still open in
+# the same feature folder; "none" when every one named there is resolved (or none is named).
+# A `Blocked by:` line naming only closed issues is marked "stale" so triage can tidy it.
+set -euo pipefail
+cd "$(git rev-parse --show-toplevel)"
+
+all=false
+[ "${1:-}" = "--all" ] && all=true
+
+status_of() { # file -> status label (first word after Status:)
+  sed -nE 's/^(\*\*)?Status:(\*\*)? *([a-z-]+).*/\3/p' "$1" | head -1
+}
+
+closed() { [ "$1" = resolved ] || [ "$1" = wontfix ]; }
+
+for f in $(find .scratch -path '*/issues/*.md' | sort -V); do
+  st=$(status_of "$f")
+  [ -z "$st" ] && st="?"
+  if ! $all && closed "$st"; then continue; fi
+  dir=$(dirname "$f")
+  title=$(head -1 "$f" | sed -E 's/^# *//')
+  blocked=$(sed -nE 's/^(\*\*)?Blocked by:(\*\*)? *(.*)/\3/p' "$f" | head -1)
+  open=()
+  named=0
+  # Bare 1-2 digit numbers on the line are issue numbers in this folder.
+  for n in $(grep -oE '(^|[ ,(])[0-9]{1,2}\b' <<<"$blocked" | grep -oE '[0-9]+' || true); do
+    match=$(ls "$dir"/$(printf '%02d' "$((10#$n))")-*.md 2>/dev/null | head -1 || true)
+    [ -z "$match" ] && continue
+    named=$((named + 1))
+    closed "$(status_of "$match")" || open+=("$((10#$n))")
+  done
+  if [ ${#open[@]} -gt 0 ]; then
+    blockers="blocked by ${open[*]}"
+  elif [ "$named" -gt 0 ] && ! closed "$st"; then
+    blockers="none (stale Blocked by line)"
+  else
+    blockers="none"
+  fi
+  echo "$f | $st | $blockers | $title"
+done
