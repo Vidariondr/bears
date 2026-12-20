@@ -16,6 +16,12 @@ export function editOutcome(entry: EditEntry): string {
   return 'Done'
 }
 
+/** Whether a Recent edit gets an Undo button: not once undone, and never on an Undo itself
+ * (an Undo is final; there's no Redo). */
+export function canUndo(entry: EditEntry): boolean {
+  return !entry.undone && entry.undo_of === null
+}
+
 export function hasPendingMove(entries: EditEntry[]): boolean {
   return entries.some((e) => e.files.some((f) => f.outcome === 'pending_move'))
 }

@@ -3,7 +3,7 @@ import { ApiError } from '../../shared/api'
 import { BUTTON_PRIMARY, BUTTON_SECONDARY } from '../../shared/controls'
 import { errorDetail } from '../../shared/errorDetail'
 import { listEdits, previewUndo, undoEdit, type EditEntry, type EditPreview } from './api'
-import { editOutcome, hasPendingMove } from './editOutcome'
+import { canUndo, editOutcome, hasPendingMove } from './editOutcome'
 
 const PENDING_POLL_MS = 5000
 
@@ -98,7 +98,7 @@ export function RecentEdits({ version, onChanged }: Props) {
                   {new Date(e.created_at).toLocaleString()} · {editOutcome(e)}
                 </p>
               </div>
-              {!e.undone && (
+              {canUndo(e) && (
                 <button type="button" disabled={busyId !== null} onClick={() => undo(e.id)} className={BUTTON_SECONDARY}>
                   {busyId === e.id ? 'Undoing…' : 'Undo'}
                 </button>

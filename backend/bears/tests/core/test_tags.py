@@ -1,6 +1,6 @@
 import mutagen
 import pytest
-from mutagen.id3 import ID3, SYLT, TXXX, Encoding
+from mutagen.id3 import ID3, SYLT, TDRC, TXXX, Encoding
 from mutagen.mp4 import MP4, MP4FreeForm
 
 from bears.core.tags import (
@@ -9,6 +9,7 @@ from bears.core.tags import (
     copy_kept_tags,
     pid_impact,
     read_tags,
+    replacement_pid_impact,
     write_tags,
 )
 
@@ -248,6 +249,25 @@ def test_pid_ignores_fields_that_are_unchanged_or_left_unset(audio_file):
     impact = pid_impact(path, TrackTags(title="Wave of Mutilation", track=3, artist="Pixies"))
 
     assert not impact.changes
+
+
+def test_pid_sees_no_change_when_a_kept_date_is_trimmed_to_its_year(audio_file, tmp_path):
+    # Accept trims a kept date to its year (issue 31): over a library file whose date is that
+    # year, a PID expression that uses the date must not see a change.
+    target = audio_file("mp3", tmp_path / "library.mp3")
+    write_tags(target, TrackTags(title="Un désert", year=2016))
+    source = audio_file("mp3", tmp_path / "incoming.mp3")
+    write_tags(source, TrackTags(title="Un désert"))
+    audio = mutagen.File(source)
+    audio.tags.add(TDRC(encoding=3, text=["2016-07-21 12:35:21"]))
+    audio.save()
+
+    impact = replacement_pid_impact(
+        target, source, TrackTags(title="Un désert"), track_expr="title,date", album_expr="date"
+    )
+
+    assert not impact.track.changes
+    assert not impact.album.changes
 
 
 def _write_raw_isrc(path, isrc: str) -> None:

@@ -102,7 +102,8 @@ steps, endpoints, the 409 / `force` collision rule, the Reject area and its 7-da
   format, including an MP3's ID3v1 tag and APEv2 leftovers and a FLAC's
   ID3 tag. A field the final tags leave blank keeps the file's value, except the Separate
   artists: Accept always writes both lists, so a download's own `ARTISTS` never outlives
-  it. Always on, and the review
+  it. A kept date keeps only its year (`2016-07-21 12:35:21` becomes `2016`, like the year Bears
+  writes itself); a date without a readable year stays as it is. Always on, and the review
   page doesn't list what goes. The keep list for Bears' own fields is derived from what
   `write_tags` writes, so a new written field is kept automatically.
 - **ReplayGain** (setting `library.replaygain`: `on` or `off`, default `on`): after writing the
