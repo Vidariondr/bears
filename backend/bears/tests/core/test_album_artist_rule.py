@@ -83,3 +83,13 @@ def test_an_edit_navidrome_ignores_for_the_album_artist_is_no_album_pid_change(n
     edited = replace(tags, **EDITS[edit])
     assert album_key_of(edited) == album_key_of(tags)
     assert not retag_pid_impact(tags, edited).album.changes
+
+
+def test_filling_in_the_album_artist_navidrome_falls_back_to_is_no_pid_change():
+    """Issue 32: Replace filled in an album artist equal to the single track artist, which
+    Navidrome already used for the album. (An artist tag Bears has to split, "A feat. B", still
+    prompts: `_album_artist_view` keeps the whole tag then.)"""
+    tags = replace(SOUVLAKI, artist="Slowdive")
+    impact = retag_pid_impact(tags, replace(tags, album_artist="Slowdive"))
+    assert not impact.album.changes
+    assert not impact.track.changes
