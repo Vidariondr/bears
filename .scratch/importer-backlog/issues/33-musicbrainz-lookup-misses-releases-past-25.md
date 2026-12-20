@@ -10,7 +10,7 @@ Candidate. One recording on 47 Releases came back with 25.
 
 **Category:** bug
 
-**Status:** wontfix (the 25 Releases a lookup gives are enough; search or look up by id for the rest)
+**Status:** wontfix (the 25 Releases a lookup gives are enough; search for the rest)
 
 Found by the Library map's research ticket "Which Candidate sources return a Release's full
 tracklist" (`.scratch/library/issues/01-release-tracklist-sources.md`; full findings in
@@ -28,7 +28,8 @@ Closed as wontfix (2026-12-20), the maintainer's decision. The cap is real: Musi
 entities returned is always limited to 25. If you need the remaining results, you will have to
 perform a browse request", and the research measured 25 of 47. But the 25 Releases one lookup
 gives are enough in practice. When the right Release isn't among an identified track's
-Candidates, the user finds it with the review page's search or by MusicBrainz id. A browse would
+Candidates, the user finds it with the review page's search (the importer has no lookup by
+Release id, and none is wanted for now). A browse would
 add requests under MusicBrainz's 1 request/second limit for every much-reissued track, for a
 case the search already covers.
 
