@@ -47,7 +47,9 @@ Issues and specs for this repo live as markdown files in `.scratch/`.
   in the same commit ("(issue 38: it landed at `00 - Le Grand Village.mp3`)"), so
   `scripts/manual-env cases` leaves the case out until the issue is resolved. Issue 38 was filed
   while building issue 30 with the "Accept" case's `00 - …` path as its symptom; the case didn't
-  name it, and the next `/manual-test` came back with a fail for a known bug
+  name it, and the next `/manual-test` came back with a fail for a known bug. A bare "issue 38"
+  means `.scratch/importer-backlog/issues/`; an issue in any other folder is named with it,
+  "issue library-backlog 02"
 
 ## When a skill says "publish to the issue tracker"
 
