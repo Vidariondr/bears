@@ -23,4 +23,6 @@ data/
 
 # Manual test environment (scripts/manual-env): seeded music, state, cached recordings
 /.manual-env/
-test_music/
+# The user's copy of part of their library, which manual-env seeds from. No trailing slash, so
+# a worktree's symlink to it is ignored too.
+/test_music

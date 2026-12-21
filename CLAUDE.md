@@ -97,8 +97,9 @@ still stubs.**
 backlog 01, 12, 23, 24, 26, 30, 31, 34, 35, 36; housekeeping 04, 05, 06) and `/manual-test`ed
 (2026-12-21: all passed but the "Accept" case, issue 38). Next: triage importer backlog 37, 38
 and 39 (`needs-triage`); 02 is `ready-for-human`. The Library build's retro tickets
-(`.scratch/library-retro/`) are done; their seed (every album starred, a Scattered and a linked
-album) and `scripts/manual-env star`/`edits` make the Library's star-landing checks (Edit album,
+(`.scratch/library-retro/`) are done; the manual env's seed (copies of real tracks from
+`test_music/`, `backend/bears/tests/manual_env/seed.py`: every album starred, Backstreet Boys'
+*The Hits: Chapter One* Scattered, Adele's *21* linked by its real Release) and `scripts/manual-env star`/`edits` make the Library's star-landing checks (Edit album,
 Write Release to files, Rename artist) quick to `/manual-test` again.
 Importer feedback from real-world testing (`/manual-test`, or the user's own Navidrome) still
 lands in `.scratch/importer-backlog/` and takes priority when the user reports it.
