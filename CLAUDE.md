@@ -93,12 +93,12 @@ still stubs.**
 - Tried by hand against real downloads/Navidrome: the importer, except cover art. The Library
   in one `/manual-test` run (its backlog: issues 34–35).
 
-**Next step**: every `ready-for-agent` backlog issue is built on branch `backlog` (importer
+**Next step**: every `ready-for-agent` backlog issue is built and on `main` (importer
 backlog 01, 12, 23, 24, 26, 30, 31, 34, 35, 36; housekeeping 04, 05, 06) and `/manual-test`ed
 (2026-12-21: all passed but the "Accept" case, issue 38). Next: triage importer backlog 37, 38
 and 39 and library-backlog 01–05 (`needs-triage`); importer 02 is `ready-for-human`. The
-manual env now seeds from real music (spec `.scratch/manual-env-real-music/`, built on branch
-`manual-env-real-music`, not yet `/manual-test`ed on the new seed). The Library build's retro tickets
+manual env now seeds from real music (spec `.scratch/manual-env-real-music/`, on `main`, not
+yet `/manual-test`ed on the new seed). The Library build's retro tickets
 (`.scratch/library-retro/`) are done; the manual env's seed (copies of real tracks from
 `test_music/`, `backend/bears/tests/manual_env/seed.py`: every album starred, Backstreet Boys'
 *The Hits: Chapter One* Scattered, Adele's *21* linked by its real Release) and `scripts/manual-env star`/`edits` make the
