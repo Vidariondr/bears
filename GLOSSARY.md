@@ -41,6 +41,11 @@ Bears reading the music folder to notice files added, removed, retagged or moved
 other than Bears. It runs on its own now and then, or when the user asks for a rescan.
 _Avoid_: sync, index, refresh
 
+**Leftover folder**:
+A folder in the music folder with no audio in it, only files left behind, such as a cover from
+an album whose tracks have since moved elsewhere.
+_Avoid_: orphan folder, empty folder, stale folder
+
 **Pending move**:
 A Library track that has been retagged and is waiting for Navidrome to rescan before Bears moves
 its file to the path the new tags call for. Retagging and moving before a rescan would lose the
