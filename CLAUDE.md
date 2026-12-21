@@ -94,8 +94,9 @@ still stubs.**
   in one `/manual-test` run (its backlog: issues 34–35).
 
 **Next step**: every `ready-for-agent` backlog issue is built on branch `backlog` (importer
-backlog 01, 12, 23, 24, 26, 30, 31, 34, 35, 36; housekeeping 04, 05), not yet `/manual-test`ed.
-Open: importer backlog 37 and 38 (`needs-triage`), 02 (`ready-for-human`). The Library build's retro tickets
+backlog 01, 12, 23, 24, 26, 30, 31, 34, 35, 36; housekeeping 04, 05, 06) and `/manual-test`ed
+(2026-12-21: all passed but the "Accept" case, issue 38). Next: triage importer backlog 37, 38
+and 39 (`needs-triage`); 02 is `ready-for-human`. The Library build's retro tickets
 (`.scratch/library-retro/`) are done; their seed (every album starred, a Scattered and a linked
 album) and `scripts/manual-env star`/`edits` make the Library's star-landing checks (Edit album,
 Write Release to files, Rename artist) quick to `/manual-test` again.

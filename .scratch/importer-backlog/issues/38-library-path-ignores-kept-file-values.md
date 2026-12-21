@@ -22,3 +22,31 @@ Questions for triage:
   values), the same view `final_tags` now records after Accept?
 - Which other places render the path from the Candidate alone (the library-path preview, the
   Existing album "Track N is already taken" check, the PID check before Replace) and must agree?
+
+## Comments
+
+- 2026-12-21, `/manual-test` of the backlog run (commits `4d0c75e..ada752f`, loaded `ada752f`),
+  regression case "Accept": open **D** (Komiku – Le Grand Village), pick the AcoustID Candidate,
+  Accept. Expected: the file at `Komiku/It's time for adventure !/02 - Le Grand Village.mp3` (or
+  the Candidate's album title). The user's note, verbatim:
+
+  > Result: fail
+  > Notes: it's being saved as 00 - Le Grand Village, even though tracknumber is 2
+
+  Evidence (a later run, same commit): the file says track 2, and its AcoustID Candidate (no
+  release id, MusicBrainz was answering 503 that session) and its "Into *It's time for
+  adventure*" Library Candidate (issue 01: same name, another release) have no track number, so
+  the path preview already says `00`:
+
+  ```
+  $ scripts/manual-env tags .manual-env/import/Komiku_-_02_-_Le_Grand_Village.mp3  -> track 2, year 2016
+  $ scripts/manual-env pending Komiku
+    0  acoustid+musicbrainz  Le Grand Village  Komiku  It's time for adventure    Komiku  -  -
+    1  library               Le Grand Village  Komiku  It's time for adventure    Komiku  -  145108bc-…
+    2  tags-only             Le Grand Village  Komiku  It's time for adventure !  Komiku  2  -
+  $ POST /api/importer/pending/{id}/library-target {}
+    "target_path": "/data/library/Komiku/It's time for adventure/00 - Le Grand Village.mp3"
+  ```
+
+  The regression case "Accept" fails until this is fixed (it also expects a release on the
+  AcoustID Candidate; that one had none in this run, likely MusicBrainz being busy).
