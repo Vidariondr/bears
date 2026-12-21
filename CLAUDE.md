@@ -95,10 +95,13 @@ still stubs.**
 
 **Next step**: every `ready-for-agent` backlog issue is built and on `main` (importer
 backlog 01, 12, 23, 24, 26, 30, 31, 34, 35, 36; housekeeping 04, 05, 06) and `/manual-test`ed
-(2026-12-21: all passed but the "Accept" case, issue 38). Next: triage importer backlog 37, 38
+(2026-12-21: all passed but the "Accept" case, issue 38). Next: `/manual-test` the built
+`.scratch/manual-test-no-resets/` spec (one run, no reset), then triage importer backlog 37, 38
 and 39 and library-backlog 01–05 (`needs-triage`); importer 02 is `ready-for-human`. The
-manual env now seeds from real music (spec `.scratch/manual-env-real-music/`, on `main`, not
-yet `/manual-test`ed on the new seed). The Library build's retro tickets
+manual env seeds from real music (spec `.scratch/manual-env-real-music/`, not yet
+`/manual-test`ed on the new seed), and a `/manual-test` runs on one `up`: each seed entry a
+case changes names it in `changed_by` (`SEED`), and a case needing the fresh seed is marked
+`*(first)*`. The Library build's retro tickets
 (`.scratch/library-retro/`) are done; the manual env's seed (copies of real tracks from
 `test_music/`, `backend/bears/tests/manual_env/seed.py`: every album starred, Backstreet Boys'
 *The Hits: Chapter One* Scattered, Adele's *21* linked by its real Release) and `scripts/manual-env star`/`edits` make the
