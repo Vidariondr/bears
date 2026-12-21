@@ -21,7 +21,7 @@ data/
 !.vscode/extensions.json
 .idea/
 
-# Manual test environment (scripts/manual-env): seeded music, state, cached recordings
+# Manual test environment (scripts/manual-env): seeded music, state, saved runs, log
 /.manual-env/
 # The user's copy of part of their library, which manual-env seeds from. No trailing slash, so
 # a worktree's symlink to it is ignored too.
