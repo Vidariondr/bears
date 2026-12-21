@@ -43,6 +43,11 @@ Issues and specs for this repo live as markdown files in `.scratch/`.
 - A brief names the behaviour to test, not the test's place. Issue 25 asked for frontend tests
   of the warning text, which meant a second copy of backend strings; review undid it by
   having the backend send the text
+- An issue whose symptom a case in `docs/manual-test-cases.md` checks names itself in that case,
+  in the same commit ("(issue 38: it landed at `00 - Le Grand Village.mp3`)"), so
+  `scripts/manual-env cases` leaves the case out until the issue is resolved. Issue 38 was filed
+  while building issue 30 with the "Accept" case's `00 - …` path as its symptom; the case didn't
+  name it, and the next `/manual-test` came back with a fail for a known bug
 
 ## When a skill says "publish to the issue tracker"
 
