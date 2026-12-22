@@ -9,22 +9,8 @@ from bears.core.jobs import JobQueue
 from bears.core.library.download_requests import CANCELLED, DOWNLOAD_JOB
 from bears.core.library.models import DownloadRequest
 from bears.modules.downloader import supervisor
-from bears.modules.downloader.models import (
-    DISCOVERY,
-    MISSING_TRACK,
-    QUEUED,
-    REDOWNLOAD,
-    DownloaderRequest,
-)
-from bears.modules.downloader.store import now
-
-
-def _origin(request: DownloadRequest) -> str:
-    if request.track_id is not None:
-        return REDOWNLOAD
-    if request.album_key and request.release_track_id:
-        return MISSING_TRACK
-    return DISCOVERY
+from bears.modules.downloader.models import QUEUED, DownloaderRequest
+from bears.modules.downloader.store import now, origin_of
 
 
 async def admit(payload: dict) -> None:
@@ -46,7 +32,7 @@ async def admit(payload: dict) -> None:
                 album=payload.get("album"),
                 duration=float(duration) if duration is not None else None,
                 recording_id=payload.get("recording_id"),
-                origin=_origin(request),
+                origin=origin_of(request),
                 album_key=request.album_key,
                 state=QUEUED,
                 source_index=0,

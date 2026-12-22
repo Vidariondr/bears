@@ -59,11 +59,15 @@ export default function DownloaderSettings() {
       <div className="grid gap-x-6 gap-y-2 px-4 py-4 md:grid-cols-[13rem_minmax(0,1fr)]">
         <div className="space-y-1">
           <p className="block text-sm font-semibold">Soulseek</p>
-          <p className="text-xs text-muted">
-            Downloads from Soulseek go through slskd, running next to Bears.
+          <p className="text-xs text-muted" title="slskd">
+            Downloads from Soulseek go through the Soulseek client running next to Bears.
           </p>
         </div>
-        <p role="status" className={`min-w-0 break-words text-sm ${tone}`}>
+        <p
+          role="status"
+          className={`min-w-0 break-words text-sm ${tone}`}
+          title={connection?.detail ?? undefined}
+        >
           {text}
         </p>
         {connection?.verification === false && (

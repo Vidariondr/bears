@@ -97,3 +97,10 @@ def test_root_owned_music_folder_never_suggests_running_as_root(folders):
     assert message is not None
     assert "PUID=0" not in message
     assert "owned by root" in message
+
+
+def test_with_the_downloader_off_its_downloads_folder_isnt_needed(folders):
+    folders.downloads_dir.rmdir()
+    folders.module_downloader_enabled = False
+
+    assert write_problem(folders) is None

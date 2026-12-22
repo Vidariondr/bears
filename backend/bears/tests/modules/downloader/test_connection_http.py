@@ -50,6 +50,7 @@ async def test_logged_in_slskd_reads_connected(client, http_wire, slskd_configur
     body = response.json()
     assert body["slskd"] == "connected"
     assert body["message"] == "Connected to Soulseek."
+    assert body["detail"] is None
     request = http_wire.request
     assert str(request.url) == f"{SLSKD_URL}/api/v0/server"
     assert request.headers["X-API-Key"] == API_KEY
@@ -61,7 +62,8 @@ async def test_running_but_logged_out(client, http_wire, slskd_configured):
     body = (await client.get("/api/downloader/connection")).json()
 
     assert body["slskd"] == "logged_out"
-    assert body["message"] == "slskd is running but not logged in to Soulseek."
+    assert body["message"] == "The Soulseek client is running but isn't logged in to Soulseek."
+    assert "SOULSEEK_USERNAME" in body["detail"]
 
 
 async def test_unreachable_slskd_names_its_address(client, http_wire, slskd_configured):
@@ -73,7 +75,8 @@ async def test_unreachable_slskd_names_its_address(client, http_wire, slskd_conf
     body = (await client.get("/api/downloader/connection")).json()
 
     assert body["slskd"] == "unreachable"
-    assert body["message"] == f"slskd isn't reachable at {SLSKD_URL}."
+    assert body["message"] == "Can't reach the Soulseek client."
+    assert body["detail"] == f"slskd isn't reachable at {SLSKD_URL}."
 
 
 async def test_wrong_api_key_says_so(client, http_wire, slskd_configured):
@@ -83,14 +86,16 @@ async def test_wrong_api_key_says_so(client, http_wire, slskd_configured):
     body = (await client.get("/api/downloader/connection")).json()
 
     assert body["slskd"] == "key_refused"
-    assert "BEARS_SLSKD_API_KEY" in body["message"]
+    assert body["message"] == "The Soulseek client turned Bears away: their keys don't match."
+    assert "BEARS_SLSKD_API_KEY" in body["detail"]
 
 
 async def test_no_slskd_url_configured_asks_nothing(client, http_wire):
     body = (await client.get("/api/downloader/connection")).json()
 
     assert body["slskd"] == "not_configured"
-    assert "BEARS_SLSKD_URL" in body["message"]
+    assert body["message"] == "Soulseek isn't set up, so downloads don't use it."
+    assert "BEARS_SLSKD_URL" in body["detail"]
     assert http_wire.requests == []
 
 

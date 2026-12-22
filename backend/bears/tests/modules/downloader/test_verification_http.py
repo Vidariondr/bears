@@ -7,8 +7,6 @@ slskd is the fake in `conftest.py`; fingerprinting is injected (`verification.se
 and AcoustID answers through `http_wire` from the recorded lookups."""
 
 import asyncio
-import copy
-import re
 import threading
 
 import httpx
@@ -20,6 +18,7 @@ from bears.modules.downloader import store, verification
 from bears.modules.downloader.supervisor import Supervisor
 from bears.tests.http_wire import recorded
 from bears.tests.modules.downloader.helpers import (
+    A_HA,
     FIRST_FILE,
     attempts_made,
     discovery_request,
@@ -27,6 +26,7 @@ from bears.tests.modules.downloader.helpers import (
     in_section,
     latest,
     many_peers,
+    renamed,
     sections,
     until,
 )
@@ -37,7 +37,6 @@ TAKE_ON_ME_MBID = "1002235f-43ec-4c1f-abdb-a7ecc9f90f44"
 # The one file `many_peers` shares (BigBob22's, MP3 320); FIRST_FILE is the best of the
 # recorded search.
 PEERS_FILE = "01 - Take On Me.mp3"
-A_HA = r"a[‐-]ha"
 
 
 class FakeAcoustid:
@@ -70,15 +69,6 @@ def acoustid(slskd, monkeypatch):
     slskd.other = fake.handle
     yield fake
     verification.set_fingerprinter(None)
-
-
-def renamed(responses: list[dict], old: str, new: str) -> list[dict]:
-    """`responses` with the pattern `old` (any case) replaced by `new` in every file's path."""
-    changed = copy.deepcopy(responses)
-    for response in changed:
-        for file in response["files"]:
-            file["filename"] = re.sub(old, new, file["filename"], flags=re.I)
-    return changed
 
 
 def downloads(folders) -> list[str]:

@@ -77,3 +77,9 @@ credentials) and kept serving the API. It still creates an empty `/app/downloads
   "unreachable".
 - No logged-in recording: the main checkout's `.env` has empty `SOULSEEK_USERNAME`/`PASSWORD`.
   The logged-in test sets the flags on the recorded logged-out reply (README says so).
+- Review fix (2026-12-22): the status messages no longer name slskd or its settings (CODING_STANDARDS
+  "User-facing copy"): "Can't reach the Soulseek client.", "Soulseek isn't set up, so downloads
+  don't use it.", "The Soulseek client turned Bears away: their keys don't match.", "The Soulseek
+  client is running but isn't logged in to Soulseek.". The address and the settings to fix are in
+  the connection endpoint's new `detail`, shown as the status's tooltip. With the downloader turned
+  off, the start-up check no longer requires the downloads folder.

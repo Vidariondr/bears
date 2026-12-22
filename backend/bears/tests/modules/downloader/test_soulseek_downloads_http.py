@@ -10,12 +10,13 @@ import asyncio
 import pytest
 
 from bears.config import settings
-from bears.core.library import download_requests
+from bears.core.library import download_requests, register_file
 from bears.core.library import scan as scan_module
 from bears.modules.downloader.supervisor import Supervisor
 from bears.tests.http_wire import recorded
 from bears.tests.modules.discovery.helpers import run_jobs
 from bears.tests.modules.downloader.helpers import (
+    A_HA,
     ARTISTS,
     FIRST_FILE,
     FIRST_PEER,
@@ -27,6 +28,7 @@ from bears.tests.modules.downloader.helpers import (
     library_request,
     library_status,
     many_peers,
+    renamed,
     sections,
     until,
     without_lengths,
@@ -233,6 +235,61 @@ async def test_a_library_track_removed_cancels_its_running_download(
     assert cancelled["state"] == "cancelled"
     assert slskd.cancelled == [transfer]
     assert list(folders["downloads"].iterdir()) == []
+
+
+RELEASE_MBID = "5b0d4f4f-8a39-4c5e-9d0b-6f3cfb0a2c11"
+
+
+def _release() -> dict:
+    """A MusicBrainz release lookup reply: "Four" by Band, four 1-second tracks."""
+    tracks = [
+        {
+            "id": f"rt-{n}",
+            "position": n,
+            "title": f"Song {n}",
+            "length": 1000,
+            "artist-credit": [{"name": "Band", "joinphrase": ""}],
+            "recording": {"id": f"rec-{n}"},
+        }
+        for n in range(1, 5)
+    ]
+    return {"id": RELEASE_MBID, "title": "Four", "media": [{"position": 1, "tracks": tracks}]}
+
+
+def _album_track(track, n: int):
+    return track(f"band/{n:02}.mp3", title=f"Song {n}", artist="Band", track=n, album="Four",
+                 album_artist="Band", musicbrainz_albumid=RELEASE_MBID)  # fmt: skip
+
+
+async def test_a_missing_track_filled_another_way_cancels_its_running_download(
+    client, queue, http_wire, slskd, supervisor, folders, track
+):
+    for n in (1, 3, 4):
+        _album_track(track, n)
+    await scan_module.scan_library()
+    (album,) = (await client.get("/api/library/albums")).json()["albums"]
+    http_wire.respond(_release())
+    assert (await client.get(f"/api/library/albums/{album['id']}/release")).status_code == 200
+    http_wire.respond(slskd.handle)
+    slskd.responses = without_lengths(
+        renamed(renamed(slskd.responses, "Take On Me", "Song 2"), A_HA, "Band")
+    )
+    response = await client.post(
+        f"/api/library/albums/{album['id']}/missing/download",
+        json={"release_track_ids": ["rt-2"]},
+    )
+    assert response.status_code == 200, response.text
+    await run_jobs(queue)
+    (active,) = await in_section(client, "active", state="queued-remote")
+    assert active["origin"] == "missing"
+    transfer = slskd.only_transfer()
+
+    await register_file(_album_track(track, 2))  # another Accept fills it
+
+    (cancelled,) = await in_section(client, "finished", state="cancelled")
+    assert cancelled["id"] == active["id"]
+    await until(lambda: slskd.cancelled == [transfer])
+    await until(lambda: list(folders["downloads"].iterdir()) == [])
 
 
 async def test_cancel_during_a_search_stops_it_and_deletes_it_from_slskd(

@@ -30,8 +30,10 @@ async def get_server_state() -> dict:
 @dataclass(frozen=True)
 class SlskdStatus:
     state: SlskdState
-    # What the Settings page shows, in plain words.
+    # What the Settings page shows, in plain words (no service or setting names).
     message: str
+    # How to fix it, naming slskd and the settings involved: the Settings page's tooltip.
+    detail: str | None = None
 
 
 async def slskd_status() -> SlskdStatus:
@@ -39,8 +41,13 @@ async def slskd_status() -> SlskdStatus:
     url = settings.slskd_url
     if not url:
         return SlskdStatus(
-            "not_configured", "No slskd address is set, so Soulseek isn't used (BEARS_SLSKD_URL)."
+            "not_configured",
+            "Soulseek isn't set up, so downloads don't use it.",
+            "No slskd address is set: BEARS_SLSKD_URL.",
         )
+    unreachable = SlskdStatus(
+        "unreachable", "Can't reach the Soulseek client.", f"slskd isn't reachable at {url}."
+    )
     try:
         server = await get_server_state()
     except httpx.HTTPStatusError as exc:
@@ -48,16 +55,21 @@ async def slskd_status() -> SlskdStatus:
         if exc.response.status_code == 401:
             return SlskdStatus(
                 "key_refused",
+                "The Soulseek client turned Bears away: their keys don't match.",
                 f"slskd at {url} turned down Bears' API key: BEARS_SLSKD_API_KEY has to match "
                 "slskd's SLSKD_API_KEY.",
             )
-        return SlskdStatus("unreachable", f"slskd isn't reachable at {url}.")
+        return unreachable
     except (httpx.HTTPError, ValueError) as exc:
         log.warning("slskd status check failed: %s", http.describe_error(exc))
-        return SlskdStatus("unreachable", f"slskd isn't reachable at {url}.")
+        return unreachable
     if server.get("isLoggedIn"):
         return SlskdStatus("connected", "Connected to Soulseek.")
-    return SlskdStatus("logged_out", "slskd is running but not logged in to Soulseek.")
+    return SlskdStatus(
+        "logged_out",
+        "The Soulseek client is running but isn't logged in to Soulseek.",
+        "slskd isn't logged in: check SOULSEEK_USERNAME and SOULSEEK_PASSWORD in .env.",
+    )
 
 
 # --- Searching and transferring ---------------------------------------------------------------

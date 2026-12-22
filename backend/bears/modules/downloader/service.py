@@ -17,8 +17,10 @@ from bears.modules.downloader.models import (
     CANCELLED,
     FAILED,
     FINISHED,
+    MISSING_TRACK,
     QUEUED,
     RAN_OUT,
+    REDOWNLOAD,
     RUNNING,
     SENT,
     WAITING_FOR_PICK,
@@ -269,9 +271,9 @@ async def try_again(row_id: int, queue: JobQueue) -> None:
         request = await session.get(DownloadRequest, row.download_request_id)
         if request is None:
             raise NotFound(row_id)
-        if request.track_id is not None:
+        if row.origin == REDOWNLOAD:
             await download_requests.request_redownload(session, queue, request.track_id)
-        elif request.album_key and request.release_track_id:
+        elif row.origin == MISSING_TRACK:
             await download_requests.request_missing(
                 session, queue, request.album_key, [request.release_track_id]
             )

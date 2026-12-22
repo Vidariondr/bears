@@ -14,6 +14,17 @@ from bears.tests.modules.discovery.helpers import lb_track, page, run_jobs, stor
 # "1 - Take On Me.flac" (FLAC 16-bit, 228 s; a free upload slot, the fastest of the FLACs).
 FIRST_PEER = "electroneering2880"
 FIRST_FILE = "1 - Take On Me.flac"
+# a-ha as the recorded peers spell it in their folders (some with U+2010).
+A_HA = r"a[‐-]ha"
+
+
+def renamed(responses: list[dict], old: str, new: str) -> list[dict]:
+    """`responses` with the pattern `old` (any case) replaced by `new` in every file's path."""
+    changed = copy.deepcopy(responses)
+    for response in changed:
+        for file in response["files"]:
+            file["filename"] = re.sub(old, new, file["filename"], flags=re.I)
+    return changed
 
 
 async def until(condition, timeout: float = 15.0):

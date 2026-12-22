@@ -5,8 +5,10 @@ export type SlskdState = 'not_configured' | 'unreachable' | 'key_refused' | 'log
 
 export type Connection = {
   slskd: SlskdState
-  /** The slskd status in plain words, written by the backend. */
+  /** The connection status in plain words, written by the backend. */
   message: string
+  /** How to fix it, naming slskd and its settings (shown as a tooltip); null when connected. */
+  detail: string | null
   /** Downloads are checked against what they sound like: only with an AcoustID key set. */
   verification: boolean
 }

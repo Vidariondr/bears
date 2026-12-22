@@ -329,7 +329,6 @@ async def test_the_settings_have_defaults_and_limits(client):
     for values, message in [
         ({"downloads_at_once": 0}, "Downloads at once takes a whole number from 1 to 10."),
         ({"downloads_at_once": 11}, "Downloads at once takes a whole number from 1 to 10."),
-        ({"downloads_at_once": "many"}, "Downloads at once takes a whole number from 1 to 10."),
         (
             {"stuck_timeout_minutes": 2.5},
             "Give up on a stuck download after takes a whole number from 1 to 120.",
@@ -343,6 +342,9 @@ async def test_the_settings_have_defaults_and_limits(client):
         assert response.status_code == 400
         assert response.json()["detail"] == message
 
+    # Not a number at all: the page never sends one, so the API's own validation answers.
+    response = await client.put("/api/downloader/settings", json={"downloads_at_once": "many"})
+    assert response.status_code == 422
     assert (await client.get("/api/downloader/settings")).json()["downloads_at_once"] == 3
     assert await set_settings(client, downloads_at_once=10, stuck_timeout_minutes=1) == {
         "downloads_at_once": 10,

@@ -17,8 +17,11 @@ def check_settings_status(run: SmokeRun, browser: Browser) -> None:
         status = pg.get_by_role("region", name="Downloader").get_by_role("status").first
         expect(status).not_to_have_text("Checking…")
         shown = status.inner_text().strip()
-        expected = f"slskd isn't reachable at {SLSKD_URL}."
+        expected = "Can't reach the Soulseek client."
         run.check(shown == expected, f"slskd status reads {shown!r}, not {expected!r}", pg)
+        # The address and how to fix it are in its tooltip.
+        tooltip = status.get_attribute("title") or ""
+        run.check(SLSKD_URL in tooltip, f"slskd status tooltip reads {tooltip!r}", pg)
         section = pg.get_by_role("region", name="Downloader")
         warning = section.get_by_text("Downloads aren’t checked")
         run.check(warning.is_visible(), "no warning that downloads aren't checked", pg)

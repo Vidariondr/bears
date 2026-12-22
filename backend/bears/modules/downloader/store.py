@@ -13,9 +13,12 @@ from bears.core.library.same_track import same_track
 from bears.modules.downloader import clock, delivery
 from bears.modules.downloader.models import (
     CANCELLED,
+    DISCOVERY,
     FAILED,
     FINISHED,
+    MISSING_TRACK,
     QUEUED,
+    REDOWNLOAD,
     WAITING_FOR_PICK,
     DownloaderAttempt,
     DownloaderRequest,
@@ -265,12 +268,23 @@ async def album_sources(target: Target) -> list[tuple[str, str]]:
         return [(peer, file) for peer, file in rows]
 
 
+def origin_of(request: DownloadRequest) -> str:
+    """Where a core Download request came from: a Library track (Redownload), an album's
+    Missing track, or Discovery."""
+    if request.track_id is not None:
+        return REDOWNLOAD
+    if request.album_key and request.release_track_id:
+        return MISSING_TRACK
+    return DISCOVERY
+
+
 def _same_target(request: DownloadRequest):
     """The Download requests for the same target as `request`, in SQL (Discovery's are narrowed
     further by `same_track`)."""
-    if request.track_id is not None:
+    origin = origin_of(request)
+    if origin == REDOWNLOAD:
         return DownloadRequest.track_id == request.track_id
-    if request.album_key and request.release_track_id:
+    if origin == MISSING_TRACK:
         return and_(
             DownloadRequest.album_key == request.album_key,
             DownloadRequest.release_track_id == request.release_track_id,
@@ -300,7 +314,7 @@ async def tried_before(download_request_id: int, source: str) -> list[Downloader
                 )
             )
         )
-        if request.track_id is None and not request.release_track_id:
+        if origin_of(request) == DISCOVERY:
             earlier = [
                 r
                 for r in earlier

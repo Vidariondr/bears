@@ -1,5 +1,3 @@
-from typing import Any
-
 from fastapi import APIRouter, HTTPException, Request, UploadFile
 from pydantic import BaseModel
 
@@ -15,6 +13,9 @@ class Connection(BaseModel):
     slskd: SlskdState
     # The slskd status in plain words, for the Settings page.
     message: str
+    # How to fix it, naming slskd and its settings (the Settings page's tooltip); None when
+    # connected.
+    detail: str | None
     # Whether downloads are checked against AcoustID: only with a key set.
     verification: bool
 
@@ -116,9 +117,11 @@ class DownloaderSettings(BaseModel):
 
 
 class DownloaderSettingsChange(BaseModel):
-    downloads_at_once: Any = None
-    stuck_timeout_minutes: Any = None
-    youtube_option_count: Any = None
+    # Numbers (a fraction too, so `user_settings` can refuse it with a message for the user).
+    # Only the settings given are changed.
+    downloads_at_once: int | float | None = None
+    stuck_timeout_minutes: int | float | None = None
+    youtube_option_count: int | float | None = None
     source_order: list[str] | None = None
 
 
@@ -216,5 +219,6 @@ async def connection() -> Connection:
     return Connection(
         slskd=slskd.state,
         message=slskd.message,
+        detail=slskd.detail,
         verification=bool(settings.acoustid_api_key),
     )

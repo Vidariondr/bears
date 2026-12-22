@@ -414,7 +414,7 @@ async def test_the_number_of_youtube_options_is_a_setting(
     client, queue, http_wire, slskd, youtube, supervisor
 ):
     assert (await client.get("/api/downloader/settings")).json()["youtube_option_count"] == 5
-    for count in (0, 11, "a few"):
+    for count in (0, 11, 2.5):
         response = await client.put(
             "/api/downloader/settings", json={"youtube_option_count": count}
         )
