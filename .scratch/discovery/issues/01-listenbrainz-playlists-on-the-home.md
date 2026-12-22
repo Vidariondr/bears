@@ -11,24 +11,24 @@ series, history, New mark, card, empty state). Layout: prototype variant A's hom
 
 **Blocked by:** None (can start immediately)
 
-**Status:** ready-for-agent
+**Status:** resolved (implemented 2026-12-22; manual check pending)
 
-- [ ] A ListenBrainz username field in Settings, saved in `Setting`.
-- [ ] A `discovery.refresh` job lists `/1/user/{user}/playlists/createdfor` and keeps entries
+- [x] A ListenBrainz username field in Settings, saved in `Setting`.
+- [x] A `discovery.refresh` job lists `/1/user/{user}/playlists/createdfor` and keeps entries
       whose `source_patch` is `weekly-exploration`, `weekly-jams` or `daily-jams`. It fetches
       `/1/playlist/{mbid}` only for Playlists not stored yet, and stores the Playlist (MBID,
       series, `date`) and its tracks in order (title, artist credit, album, duration in seconds,
       recording MBID, `caa_release_mbid`, `caa_id`). A Playlist already stored is never
       fetched again. `top-discoveries-of-2025`, `lb-radio` and entries with no `source_patch`
       are skipped.
-- [ ] The job runs at startup and daily after that, and on `POST /api/discovery/refresh` (the
+- [x] The job runs at startup and daily after that, and on `POST /api/discovery/refresh` (the
       Refresh button). A ListenBrainz error leaves the stored Playlists as they are and shows
       a one-line notice on the page. Changing the username starts a check.
-- [ ] `GET /api/discovery/rows` returns the series rows with their Playlists, newest first.
+- [x] `GET /api/discovery/rows` returns the series rows with their Playlists, newest first.
       Opening a Playlist (issue 02) records it as opened, which clears "New".
-- [ ] The home matches variant A: page title, Refresh, one section per series with its name
+- [x] The home matches variant A: page title, Refresh, one section per series with its name
       and a one-line blurb, cards that scroll sideways, and the empty state with no username.
-- [ ] Tests (http_wire, with the fixtures recorded from the spec's sample responses):
+- [x] Tests (http_wire, with the fixtures recorded from the spec's sample responses):
       classification by `source_patch`; a second check stores no duplicates; an error keeps
       what's stored. `-m live` checks for both endpoints. Smoke: the fake ListenBrainz's
       Playlists render as rows of cards.

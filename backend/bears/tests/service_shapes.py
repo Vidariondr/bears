@@ -50,7 +50,19 @@ SHAPES: dict[str, tuple[str | None, tuple[str, ...]]] = {
         ),
     ),
     "itunes/search_album": ("results", ("artistName", "collectionName", "artworkUrl100")),
-    "deezer/search_track": ("data", ("title", "artist.name", "album.title", "album.cover_xl")),
+    "deezer/search_track": (
+        "data",
+        (
+            "title",
+            "title_short",
+            "title_version",
+            "duration",
+            "preview",
+            "artist.name",
+            "album.title",
+            "album.cover_xl",
+        ),
+    ),
     "deezer/search_album": ("data", ("title", "artist.name", "cover_xl")),
     "discogs/search_releases": ("results", ("title", "cover_image")),
     "musicbrainz/search_recordings": (
@@ -72,6 +84,18 @@ SHAPES: dict[str, tuple[str | None, tuple[str, ...]]] = {
     "musicbrainz/lookup_recording_e": (
         None,
         _RECORDING_LOOKUP,
+    ),
+    # The list's entries carry no tracks; each Playlist's tracks come from `playlist`.
+    "listenbrainz/createdfor": ("playlists", ("playlist.identifier", "playlist.date")),
+    "listenbrainz/playlist": (
+        None,
+        (
+            "playlist.track.0.title",
+            "playlist.track.0.creator",
+            "playlist.track.0.album",
+            "playlist.track.0.duration",
+            "playlist.track.0.identifier.0",
+        ),
     ),
     "acoustid/lookup": (
         "results",

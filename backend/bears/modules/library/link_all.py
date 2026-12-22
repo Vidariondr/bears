@@ -39,7 +39,7 @@ from bears.core.library import (
     match_tracks,
     save_proposal,
 )
-from bears.core.library.grouping import _normalised
+from bears.core.library.grouping import normalised
 from bears.modules.library import release_search
 from bears.modules.library.release_search import ReleaseResult
 
@@ -71,7 +71,7 @@ class Choice:
 def _recordings(tracklist: Tracklist) -> list[tuple]:
     """The Release's recordings in order: by recording id, else ISRC, else title."""
     return [
-        (t.disc, t.position, t.recording_id or t.isrc or _normalised(t.title))
+        (t.disc, t.position, t.recording_id or t.isrc or normalised(t.title))
         for t in sorted(tracklist.tracks, key=lambda t: (t.disc, t.position))
     ]
 

@@ -29,8 +29,9 @@ from bears.core.library_edits import audio as audio_module
 from bears.core.library_edits import engine as engine_module
 from bears.core.models import Base
 from bears.core.tags import TrackTags, read_tags, write_tags
-from bears.modules.importer import matcher, service, watcher
+from bears.modules.importer import matcher, requested_files, service, watcher
 from bears.modules.importer.matcher import run_match_job
+from bears.modules.importer.models import PendingImport
 from bears.modules.importer.router import router as importer_router
 from bears.modules.importer.watcher import ImportWatcher
 from bears.tests.modules.importer.test_library_candidates_http import (
@@ -355,6 +356,39 @@ async def test_reject_closes_the_request(client, maker, queue, library_track, ar
     pending = await _only_pending(client)
 
     response = await client.post(f"/api/importer/pending/{pending['id']}/reject")
+
+    assert response.status_code == 200, response.text
+    assert await _request_status(maker, request_id) == "closed"
+
+
+async def _request_from_discovery(maker, queue) -> int:
+    async with maker() as session:
+        request = await download_requests.request_discovery(
+            session,
+            queue,
+            artist="Pixies",
+            title="Debaser",
+            album="Doolittle",
+            duration=172,
+            recording_id="rec-debaser",
+        )
+        return request.id
+
+
+@pytest.mark.parametrize("action", ["accept", "reject"])
+async def test_a_discovery_request_arrives_as_an_ordinary_incoming_track_and_closes(
+    client, maker, queue, arrive, action
+):
+    request_id = await _request_from_discovery(maker, queue)
+    await arrive(request_id, "debaser", title="Debaser", artist="Pixies", album="Doolittle")
+
+    pending = await _only_pending(client)
+    assert all(c["source"] not in ("replacement", "library") for c in pending["candidates"])
+    async with maker() as session:
+        row = await session.get(PendingImport, pending["id"])
+        assert await requested_files.requested_candidate(session, row) is None
+
+    response = await client.post(f"/api/importer/pending/{pending['id']}/{action}", json={})
 
     assert response.status_code == 200, response.text
     assert await _request_status(maker, request_id) == "closed"

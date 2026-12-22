@@ -15,7 +15,7 @@ import {
   type TrackDetail,
 } from './api'
 import { MoveToAlbum } from './MoveToAlbum'
-import { trackLength } from './scanText'
+import { trackLength } from '../../shared/trackLength'
 import { TRACK_FIELDS, formChanges, formFromTags, invalidFields, type TrackForm } from './trackForm'
 
 const PREVIEW_DELAY_MS = 300

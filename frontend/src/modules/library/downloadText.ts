@@ -1,11 +1,9 @@
-import type { DownloadState } from './api'
+import { downloadStateLabel, type DownloadState } from '../../shared/downloadState'
 
 /** What a row says about its Download request: a Redownload on a Library track's row, a Find
  * download on a Missing track's. */
 export function downloadLabel(status: DownloadState['status'], row: 'track' | 'missing'): string {
-  if (status === 'arrived') return 'Waiting in import'
-  if (status === 'failed') return 'Download failed'
-  return row === 'track' ? 'Redownload requested' : 'Download requested'
+  return downloadStateLabel(status, row === 'track' ? 'Redownload requested' : 'Download requested')
 }
 
 /** How many Missing tracks "Find all missing" would request: those not already on their way

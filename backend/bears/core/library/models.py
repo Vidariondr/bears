@@ -201,9 +201,10 @@ class LibraryProposedRelease(Base):
 
 
 class DownloadRequest(Base):
-    """A Download request (`bears.core.library.download_requests`): the Library asking for one
-    track to be downloaded, a Redownload of a Library track (`track_id`) or a Missing track of a
-    linked album (`album_key` + `release_track_id`). The downloader records the arrived file's
+    """A Download request (`bears.core.library.download_requests`): asking for one track to be
+    downloaded, a Redownload of a Library track (`track_id`), a Missing track of a linked album
+    (`album_key` + `release_track_id`) or a Playlist track from Discovery (`recording_id` +
+    `match_key`, no target in the Library). The downloader records the arrived file's
     import-folder path; the importer finds the request by that path."""
 
     __tablename__ = "download_requests"
@@ -212,6 +213,11 @@ class DownloadRequest(Base):
     track_id: Mapped[int | None] = mapped_column(Integer, nullable=True, index=True)
     album_key: Mapped[str | None] = mapped_column(String, nullable=True, index=True)
     release_track_id: Mapped[str | None] = mapped_column(String, nullable=True)
+    # A Discovery request (neither target set): the track's recording MBID, if it has one, and
+    # its normalised artist + title (`same_track.match_key`). Every Playlist row of the
+    # same track (`same_track.same_track`) shows the request.
+    recording_id: Mapped[str | None] = mapped_column(String, nullable=True, index=True)
+    match_key: Mapped[str | None] = mapped_column(String, nullable=True, index=True)
     # "requested", "arrived", "failed", "closed" (Accept or Reject) or "cancelled".
     status: Mapped[str] = mapped_column(String)
     job_id: Mapped[str | None] = mapped_column(String, nullable=True)

@@ -8,19 +8,19 @@ cards on the home gain "· N in Library". Spec: `.scratch/discovery/spec.md` ("I
 
 **Blocked by:** 01
 
-**Status:** ready-for-agent
+**Status:** resolved (implemented 2026-12-22; manual check pending)
 
-- [ ] The Playlist page has its own URL (`/discovery/playlists/:id`), so Back and reload work.
+- [x] The Playlist page has its own URL (`/discovery/playlists/:id`), so Back and reload work.
       Opening it marks the Playlist opened.
-- [ ] In Library is decided by recording MBID against `LibraryTrack.musicbrainz_trackid` first,
+- [x] In Library is decided by recording MBID against `LibraryTrack.musicbrainz_trackid` first,
       otherwise by artist + title normalised as `core/library/grouping._normalised`. It's
       computed on read, so a track Accepted later shows In Library on the next load. Tests
       include near-misses that must not match: "Song" vs "Song (Live)", "Song" vs
       "Song (Remix)", same title by another artist. They also cover a match on MBID despite
       a differently spelled title.
-- [ ] Discovery reads the core Library tables only (no import from `modules/library`), and
+- [x] Discovery reads the core Library tables only (no import from `modules/library`), and
       works with `BEARS_MODULE_LIBRARY_ENABLED=false`.
-- [ ] Cover thumbnails use the Cover Art Archive URL from `caa_release_mbid` + `caa_id`. A
+- [x] Cover thumbnails use the Cover Art Archive URL from `caa_release_mbid` + `caa_id`. A
       track without one shows the no-cover placeholder (`CoverArt`).
-- [ ] Smoke: open a Playlist from the fake data; one track seeded into the Library shows In
+- [x] Smoke: open a Playlist from the fake data; one track seeded into the Library shows In
       Library, and the card count agrees.

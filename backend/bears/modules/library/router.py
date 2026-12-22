@@ -22,6 +22,7 @@ from bears.core.library import (
     request_scan,
     scan_status,
 )
+from bears.core.library.audio import track_file
 from bears.core.library.download_requests import RequestState
 from bears.core.library_edits import EditFailed, EditRefused
 from bears.core.tags import audio_media_type
@@ -714,7 +715,7 @@ async def stream_track_audio(
 ) -> FileResponse:
     """Streams a Library track's file for the preview player. FileResponse handles Range
     requests (206) so the player can seek."""
-    path = await service.track_audio(session, track_id)
+    path = await track_file(session, track_id)
     if path is None:
         raise HTTPException(status_code=404, detail="This track's file is no longer there.")
     return FileResponse(path, media_type=audio_media_type(path))

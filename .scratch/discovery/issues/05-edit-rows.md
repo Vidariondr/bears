@@ -8,12 +8,12 @@ hidden").
 
 **Blocked by:** 01
 
-**Status:** ready-for-agent
+**Status:** resolved (implemented 2026-12-22; manual check pending)
 
-- [ ] Order and hidden set are stored in `Setting` and returned with `GET /api/discovery/rows`,
+- [x] Order and hidden set are stored in `Setting` and returned with `GET /api/discovery/rows`,
       which leaves hidden rows out.
-- [ ] `discovery.refresh` skips hidden series: no list entry of theirs is fetched or stored
+- [x] `discovery.refresh` skips hidden series: no list entry of theirs is fetched or stored
       (test).
-- [ ] Showing a hidden series starts a check. Its stored Playlists come back with it (hiding
+- [x] Showing a hidden series starts a check. Its stored Playlists come back with it (hiding
       deleted nothing).
-- [ ] Smoke: move Daily Jams to the top and hide Weekly Jams; reload; both stick.
+- [x] Smoke: move Daily Jams to the top and hide Weekly Jams; reload; both stick.

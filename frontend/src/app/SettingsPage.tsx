@@ -1,6 +1,8 @@
 import { useEffect, useState } from 'react'
+import { refresh as checkListenBrainz, USERNAME_SETTING } from '../modules/discovery/api'
 import { apiGet, apiPut } from '../shared/api'
 import { errorDetail } from '../shared/errorDetail'
+import { useEnabledModules } from '../shared/modules'
 
 const LAYOUT_FIELDS = ['album_artist', 'album', 'track', 'title', 'ext']
 
@@ -19,6 +21,8 @@ export default function SettingsPage() {
   const [layoutTemplate, setLayoutTemplate] = useState('')
   const [coverArtMode, setCoverArtMode] = useState('embedded')
   const [replayGain, setReplayGain] = useState(true)
+  const [listenBrainzUser, setListenBrainzUser] = useState('')
+  const modules = useEnabledModules()
   const [saving, setSaving] = useState(false)
   const [savedAt, setSavedAt] = useState<number | null>(null)
   const [loadError, setLoadError] = useState<string | null>(null)
@@ -35,6 +39,7 @@ export default function SettingsPage() {
         setLayoutTemplate(data['library.layout_template'] ?? '')
         setCoverArtMode(data['library.cover_art_mode'] ?? 'embedded')
         setReplayGain(data['library.replaygain'] !== 'off')
+        setListenBrainzUser(data[USERNAME_SETTING] ?? '')
       })
       .catch((err) => {
         if (!cancelled) setLoadError(errorDetail(err))
@@ -58,7 +63,9 @@ export default function SettingsPage() {
         'library.layout_template': layoutTemplate,
         'library.cover_art_mode': coverArtMode,
         'library.replaygain': replayGain ? 'on' : 'off',
+        [USERNAME_SETTING]: listenBrainzUser.trim(),
       }
+      const userChanged = values[USERNAME_SETTING] !== (settings?.[USERNAME_SETTING] ?? '')
       // One at a time, in order: each response is the full settings map, so the last one wins.
       let updated: Record<string, string> | null = null
       for (const [key, value] of Object.entries(values)) {
@@ -66,6 +73,10 @@ export default function SettingsPage() {
       }
       setSettings(updated)
       setSavedAt(Date.now())
+      // A new username: look for its playlists now rather than at the next daily check.
+      if (userChanged && values[USERNAME_SETTING] !== '' && modules?.discovery) {
+        void checkListenBrainz().catch(() => undefined)
+      }
     } catch (err) {
       setSaveError(errorDetail(err))
     } finally {
@@ -182,6 +193,29 @@ export default function SettingsPage() {
                   </span>
                 </span>
               </label>
+            </div>
+          </div>
+
+          <h2 className="border-y border-line px-4 py-2 text-sm font-semibold">Discovery</h2>
+
+          <div className="grid gap-x-6 gap-y-2 px-4 py-4 md:grid-cols-[13rem_minmax(0,1fr)]">
+            <div className="space-y-1">
+              <label className="block text-sm font-semibold" htmlFor="listenbrainz-username">
+                ListenBrainz username
+              </label>
+              <p className="text-xs text-muted">
+                Whose ListenBrainz playlists Discovery shows. Public playlists need no password.
+              </p>
+            </div>
+            <div className="min-w-0">
+              <input
+                id="listenbrainz-username"
+                spellCheck={false}
+                autoComplete="off"
+                className="w-full rounded border border-line bg-surface px-2 py-1.5 text-sm text-fg"
+                value={listenBrainzUser}
+                onChange={(e) => setListenBrainzUser(e.target.value)}
+              />
             </div>
           </div>
 

@@ -11,7 +11,8 @@ from typing import Protocol
 from bears.config import settings
 
 
-def _normalised(value: str | None) -> str:
+def normalised(value: str | None) -> str:
+    """A name as Bears compares it: NFKC, casefolded, whitespace collapsed ("" for None)."""
     return " ".join(unicodedata.normalize("NFKC", value or "").casefold().split())
 
 
@@ -58,7 +59,7 @@ def album_key(musicbrainz_albumid: str | None, album_artist: str | None, album: 
     don't split an album."""
     if musicbrainz_albumid and musicbrainz_albumid.strip():
         return f"mbid:{musicbrainz_albumid.strip().lower()}"
-    return f"tags:{_normalised(album_artist)}\x1f{_normalised(album)}"
+    return f"tags:{normalised(album_artist)}\x1f{normalised(album)}"
 
 
 def album_key_of(tags: _AlbumTags) -> str:

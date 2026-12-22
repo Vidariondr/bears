@@ -13,7 +13,7 @@ from datetime import datetime
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from bears.core.library.grouping import _normalised
+from bears.core.library.grouping import normalised
 from bears.core.library.lookup import AlbumInLibrary, albums_by_key
 from bears.core.library.matching import LENGTH_TOLERANCE, ReleaseTrack, match_tracks
 from bears.core.library.models import LibraryReleaseLink, LibraryReleaseTracklist, LibraryTrack
@@ -64,7 +64,7 @@ def _rule(recording: Recording, track: ReleaseTrack) -> str | None:
     if (
         recording.title
         and track.title
-        and _normalised(recording.title) == _normalised(track.title)
+        and normalised(recording.title) == normalised(track.title)
         and recording.length is not None
         and track.length is not None
         and abs(recording.length - track.length) <= LENGTH_TOLERANCE

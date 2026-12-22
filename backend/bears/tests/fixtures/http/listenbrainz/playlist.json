@@ -1,0 +1,176 @@
+{
+  "playlist": {
+    "annotation": "We made this Daily Jams playlist from your recommended tracks to create a comfortable playlist of music you've not listened to recently.",
+    "creator": "troi-bot",
+    "date": "2026-12-15T23:03:25.723316+00:00",
+    "extension": {
+      "https://musicbrainz.org/doc/jspf#playlist": {
+        "additional_metadata": {
+          "algorithm_metadata": {
+            "source_patch": "daily-jams"
+          },
+          "expires_at": "2026-12-29T23:03:22.983466"
+        },
+        "created_for": "rob",
+        "creator": "troi-bot",
+        "last_modified_at": "2026-12-15T23:03:25.723316+00:00",
+        "public": true
+      }
+    },
+    "identifier": "https://listenbrainz.org/playlist/ff1a1044-f7ba-473d-ada2-e4dff230ca66",
+    "title": "Daily Jams for rob, 2026-12-16 Wed",
+    "track": [
+      {
+        "album": "Singularity",
+        "creator": "Jon Hopkins",
+        "duration": 336000,
+        "extension": {
+          "https://musicbrainz.org/doc/jspf#track": {
+            "added_at": "2026-12-15T23:03:25.766054+00:00",
+            "added_by": "troi-bot",
+            "additional_metadata": {
+              "artists": [
+                {
+                  "artist_credit_name": "Jon Hopkins",
+                  "artist_mbid": "0b0c25f4-f31c-46a5-a4fb-ccbf53d663bd",
+                  "join_phrase": ""
+                }
+              ],
+              "caa_id": 22277661395,
+              "caa_release_mbid": "2763165d-02a2-414f-a26c-0362cc537baf"
+            },
+            "artist_identifiers": [
+              "https://musicbrainz.org/artist/0b0c25f4-f31c-46a5-a4fb-ccbf53d663bd"
+            ]
+          }
+        },
+        "identifier": [
+          "https://musicbrainz.org/recording/4b8ac19a-3333-4261-9f81-fe5efd5383a0"
+        ],
+        "title": "Emerald Rush"
+      },
+      {
+        "album": "Bloom",
+        "creator": "Ben Böhmer feat. Lykke Li",
+        "duration": 222092,
+        "extension": {
+          "https://musicbrainz.org/doc/jspf#track": {
+            "added_at": "2026-12-15T23:03:25.766054+00:00",
+            "added_by": "troi-bot",
+            "additional_metadata": {
+              "artists": [
+                {
+                  "artist_credit_name": "Ben Böhmer",
+                  "artist_mbid": "e4f12dfc-1ee7-4250-8e24-549b6d46676d",
+                  "join_phrase": " feat. "
+                },
+                {
+                  "artist_credit_name": "Lykke Li",
+                  "artist_mbid": "cc7d4686-ea02-45fd-956e-94c1a322558c",
+                  "join_phrase": ""
+                }
+              ],
+              "caa_id": 39007816314,
+              "caa_release_mbid": "fb8cc69e-7e90-4b30-bd33-46def4d9854f"
+            },
+            "artist_identifiers": [
+              "https://musicbrainz.org/artist/e4f12dfc-1ee7-4250-8e24-549b6d46676d",
+              "https://musicbrainz.org/artist/cc7d4686-ea02-45fd-956e-94c1a322558c"
+            ]
+          }
+        },
+        "identifier": [
+          "https://musicbrainz.org/recording/c03841a0-d026-4eb0-9359-9d899a149a7c"
+        ],
+        "title": "Hiding"
+      },
+      {
+        "album": "Archipelago",
+        "creator": "Hidden Orchestra",
+        "duration": 344640,
+        "extension": {
+          "https://musicbrainz.org/doc/jspf#track": {
+            "added_at": "2026-12-15T23:03:25.766054+00:00",
+            "added_by": "troi-bot",
+            "additional_metadata": {
+              "artists": [
+                {
+                  "artist_credit_name": "Hidden Orchestra",
+                  "artist_mbid": "18cb0186-8154-4ab1-a7a7-70e5a6525131",
+                  "join_phrase": ""
+                }
+              ],
+              "caa_id": 37937127272,
+              "caa_release_mbid": "3bf95087-ee4a-4c81-8069-301afbca8efb"
+            },
+            "artist_identifiers": [
+              "https://musicbrainz.org/artist/18cb0186-8154-4ab1-a7a7-70e5a6525131"
+            ]
+          }
+        },
+        "identifier": [
+          "https://musicbrainz.org/recording/311ad801-6afb-466a-97d8-e432c74ae51d"
+        ],
+        "title": "Spoken"
+      },
+      {
+        "album": "Hurry Up, We’re Dreaming",
+        "creator": "M83",
+        "duration": 235386,
+        "extension": {
+          "https://musicbrainz.org/doc/jspf#track": {
+            "added_at": "2026-12-15T23:03:25.766054+00:00",
+            "added_by": "troi-bot",
+            "additional_metadata": {
+              "artists": [
+                {
+                  "artist_credit_name": "M83",
+                  "artist_mbid": "6d7b7cd4-254b-4c25-83f6-dd20f98ceacd",
+                  "join_phrase": ""
+                }
+              ],
+              "caa_id": 37001646994,
+              "caa_release_mbid": "2bf96322-0efd-4461-8d84-7303ede6473b"
+            },
+            "artist_identifiers": [
+              "https://musicbrainz.org/artist/6d7b7cd4-254b-4c25-83f6-dd20f98ceacd"
+            ]
+          }
+        },
+        "identifier": [
+          "https://musicbrainz.org/recording/c4423a70-1e8e-45c8-98ad-c51bb25de925"
+        ],
+        "title": "Reunion"
+      },
+      {
+        "album": "Sixteen Oceans",
+        "creator": "Four Tet",
+        "duration": 264464,
+        "extension": {
+          "https://musicbrainz.org/doc/jspf#track": {
+            "added_at": "2026-12-15T23:03:25.766054+00:00",
+            "added_by": "troi-bot",
+            "additional_metadata": {
+              "artists": [
+                {
+                  "artist_credit_name": "Four Tet",
+                  "artist_mbid": "3bcff06f-675a-451f-9075-99e8657047e8",
+                  "join_phrase": ""
+                }
+              ],
+              "caa_id": 25656583944,
+              "caa_release_mbid": "49837acd-0dad-4c49-830b-9925aac1fbd4"
+            },
+            "artist_identifiers": [
+              "https://musicbrainz.org/artist/3bcff06f-675a-451f-9075-99e8657047e8"
+            ]
+          }
+        },
+        "identifier": [
+          "https://musicbrainz.org/recording/b655cff7-9b88-42c0-b4f2-301f2f1a7c03"
+        ],
+        "title": "Baby"
+      }
+    ]
+  }
+}

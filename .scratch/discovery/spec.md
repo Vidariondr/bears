@@ -1,6 +1,6 @@
 # Spec: Discovery, slice 1 — ListenBrainz Playlists
 
-Status: ready-for-agent
+Status: resolved (implemented 2026-12-22)
 
 ## Problem Statement
 
@@ -110,7 +110,7 @@ in by rewriting it, not by copying the prototype code.
   as a plain Incoming track and closes it on Accept/Reject
   (`importer/requested_files.py:120-135`: `requested_candidate` returns None when neither
   target is set). Using the MBID to rank Candidates is importer backlog issue 40, not this spec.
-- **Request state on rows**: requested / arrived ("In the importer") / failed, the same as the
+- **Request state on rows**: requested / arrived ("Waiting in import") / failed, the same as the
   Library's rows. A track with an open request (requested or arrived) can't be ticked again.
   This holds in every Playlist where the same track appears: same recording MBID, otherwise the
   same normalised artist + title.

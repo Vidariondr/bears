@@ -1,8 +1,165 @@
-from fastapi import APIRouter
+from fastapi import APIRouter, Depends, HTTPException, Request
+from fastapi.responses import FileResponse
+from pydantic import BaseModel
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from bears.config import settings
+from bears.core.db import get_session
+from bears.core.library import download_requests
+from bears.core.tags import audio_media_type
+from bears.modules.discovery import listenbrainz_check, playlists, preview
+from bears.modules.discovery.series import InvalidRows
 
 router = APIRouter(prefix="/api/discovery", tags=["discovery"])
+
+_GONE = "This playlist isn't in Bears any more."
+_TRACK_GONE = "This track isn't in Bears any more."
 
 
 @router.get("/status")
 async def status() -> dict[str, str]:
     return {"module": "discovery", "status": "ok"}
+
+
+@router.get("/tracks/{track_id}/audio")
+async def track_audio(track_id: int, session: AsyncSession = Depends(get_session)) -> FileResponse:
+    """Preview of an In Library Playlist track: streams its Library file (FileResponse answers
+    Range requests, so the player can seek)."""
+    try:
+        path = await preview.library_audio(session, track_id)
+    except preview.TrackNotFound:
+        raise HTTPException(status_code=404, detail=_TRACK_GONE) from None
+    if path is None:
+        raise HTTPException(status_code=404, detail="This track's file isn't in the Library.")
+    return FileResponse(path, media_type=audio_media_type(path))
+
+
+@router.get("/tracks/{track_id}/preview")
+async def track_preview(track_id: int, session: AsyncSession = Depends(get_session)) -> dict:
+    """Preview of any other Playlist track: `{"url"}` of Deezer's 30-second clip, looked up now
+    (Deezer's URLs expire). 404 "No preview found" when Deezer has none that fits."""
+    try:
+        url = await preview.deezer_preview(session, track_id)
+    except preview.TrackNotFound:
+        raise HTTPException(status_code=404, detail=_TRACK_GONE) from None
+    except preview.PreviewFailed:
+        raise HTTPException(
+            status_code=502, detail="Couldn't load a preview. Try again in a moment."
+        ) from None
+    if url is None:
+        raise HTTPException(status_code=404, detail="No preview found")
+    return {"url": url}
+
+
+@router.get("/rows")
+async def rows(request: Request, session: AsyncSession = Depends(get_session)) -> dict:
+    """Discovery's home: one row of Playlists per series (`playlists.home_rows`)."""
+    return await playlists.home_rows(session, request.app.state.job_queue)
+
+
+class RowLayout(BaseModel):
+    order: list[str]
+    hidden: list[str]
+
+
+@router.put("/rows")
+async def edit_rows(
+    body: RowLayout, request: Request, session: AsyncSession = Depends(get_session)
+) -> dict:
+    """Edit rows: store the row order and hidden set; showing a hidden series starts a check.
+    Returns the home as `GET /rows` does."""
+    queue = request.app.state.job_queue
+    try:
+        await playlists.edit_rows(session, queue, body.order, body.hidden)
+    except InvalidRows as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    return await playlists.home_rows(session, queue)
+
+
+@router.delete("/rows/{series}/opened")
+async def delete_opened(
+    series: str, request: Request, session: AsyncSession = Depends(get_session)
+) -> dict:
+    """A row's "Delete opened": delete that series' opened Playlists for good. Returns the home
+    as `GET /rows` does."""
+    try:
+        await playlists.delete_opened(session, series)
+    except playlists.UnknownSeries:
+        raise HTTPException(status_code=404, detail="Discovery has no such row.") from None
+    return await playlists.home_rows(session, request.app.state.job_queue)
+
+
+@router.post("/refresh", status_code=202)
+async def refresh(request: Request) -> dict:
+    """Check ListenBrainz for new Playlists now (Refresh, or a changed username)."""
+    job_id, started = await listenbrainz_check.request_refresh(request.app.state.job_queue)
+    return {"job_id": job_id, "started": started}
+
+
+def _downloads(request: Request) -> bool:
+    """Whether tracks can be picked to download: the downloader module is on and something
+    fulfils Download requests (a `download.request` handler is registered)."""
+    return settings.module_downloader_enabled and download_requests.downloads_available(
+        request.app.state.job_queue
+    )
+
+
+@router.get("/playlists/{playlist_id}")
+async def playlist(
+    playlist_id: int, request: Request, session: AsyncSession = Depends(get_session)
+) -> dict:
+    """A Playlist's page: its tracks, each marked when the Library has it or it was asked for."""
+    try:
+        return await playlists.playlist_page(
+            session, playlist_id, downloads_available=_downloads(request)
+        )
+    except playlists.PlaylistNotFound:
+        raise HTTPException(status_code=404, detail=_GONE) from None
+
+
+class Picks(BaseModel):
+    track_ids: list[int]
+
+
+@router.post("/playlists/{playlist_id}/downloads")
+async def download_picks(
+    playlist_id: int,
+    body: Picks,
+    request: Request,
+    session: AsyncSession = Depends(get_session),
+) -> dict:
+    """Download the picked tracks: one request per track (one already on its way is kept).
+    Returns the Playlist's page. 409 when nothing fulfils downloads or a track is In Library."""
+    if not _downloads(request):
+        raise HTTPException(
+            status_code=409, detail="Downloads aren't available: the downloader is off."
+        )
+    try:
+        await playlists.request_downloads(
+            session, request.app.state.job_queue, playlist_id, body.track_ids
+        )
+        return await playlists.playlist_page(session, playlist_id, downloads_available=True)
+    except playlists.PlaylistNotFound:
+        raise HTTPException(status_code=404, detail=_GONE) from None
+    except playlists.PickGone:
+        raise HTTPException(status_code=404, detail=_TRACK_GONE) from None
+    except playlists.NotPickable as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
+
+
+@router.post("/playlists/{playlist_id}/opened", status_code=204)
+async def opened(playlist_id: int, session: AsyncSession = Depends(get_session)) -> None:
+    """The Playlist page was opened: clear its "New" mark."""
+    try:
+        await playlists.mark_opened(session, playlist_id)
+    except playlists.PlaylistNotFound:
+        raise HTTPException(status_code=404, detail=_GONE) from None
+
+
+@router.delete("/playlists/{playlist_id}", status_code=204)
+async def delete_playlist(playlist_id: int, session: AsyncSession = Depends(get_session)) -> None:
+    """Delete a Playlist for good: a later check doesn't bring it back."""
+    try:
+        await playlists.delete_playlist(session, playlist_id)
+    except playlists.PlaylistNotFound:
+        raise HTTPException(status_code=404, detail=_GONE) from None

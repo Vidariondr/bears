@@ -11,7 +11,7 @@ from pathlib import Path
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from bears.core.library.grouping import _normalised
+from bears.core.library.grouping import normalised
 from bears.core.library.models import LibraryAlbum, LibraryTrack
 
 
@@ -66,7 +66,7 @@ async def albums_by_album_artist(
     ignored), with their tracks; a name with none is left out. One lookup for all of them."""
     wanted: dict[str, list[str]] = defaultdict(list)
     for name in {n for n in album_artists if n and n.strip()}:
-        wanted[_normalised(name)].append(name)
+        wanted[normalised(name)].append(name)
     if not wanted:
         return {}
     # Only two columns of every album: the comparison (NFKC case folding) isn't SQLite's.
@@ -75,7 +75,7 @@ async def albums_by_album_artist(
             LibraryAlbum.album_artist.is_not(None)
         )
     )
-    artist_of = {key: _normalised(a) for key, a in rows if _normalised(a) in wanted}
+    artist_of = {key: normalised(a) for key, a in rows if normalised(a) in wanted}
     found: dict[str, list[AlbumInLibrary]] = defaultdict(list)
     for key, album in (await albums_by_key(session, artist_of)).items():
         for name in wanted[artist_of[key]]:

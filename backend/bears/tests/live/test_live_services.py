@@ -17,6 +17,7 @@ from bears.core.metadata_apis import (
     deezer,
     discogs,
     itunes,
+    listenbrainz,
     musicbrainz,
 )
 from bears.tests.http_wire import recorded
@@ -38,6 +39,14 @@ def _discogs_search() -> Awaitable[dict]:
     return discogs.search_releases("Defiance Demo 1987", 16)
 
 
+async def _listenbrainz_playlist() -> dict:
+    # The recorded playlist expires two weeks after it was made: fetch one ListenBrainz still
+    # lists for the same user.
+    listed = await listenbrainz.created_for("rob")
+    identifier = listed["playlists"][0]["playlist"]["identifier"]
+    return await listenbrainz.get_playlist(identifier.rsplit("/", 1)[1])
+
+
 CALLS: dict[str, Callable[[], Awaitable[dict]]] = {
     "itunes/search_song": lambda: itunes.search("Pixies Wave of Mutilation"),
     "itunes/search_album": lambda: itunes.search("Pixies Doolittle", "album"),
@@ -56,6 +65,8 @@ CALLS: dict[str, Callable[[], Awaitable[dict]]] = {
     "musicbrainz/lookup_recording_e": lambda: musicbrainz.lookup_recording(
         "5b9b9d94-82df-44c7-bfa9-9e02ee0905ca"
     ),
+    "listenbrainz/createdfor": lambda: listenbrainz.created_for("rob"),
+    "listenbrainz/playlist": _listenbrainz_playlist,
     "acoustid/lookup": _acoustid_lookup,
     "discogs/search_releases": _discogs_search,
 }

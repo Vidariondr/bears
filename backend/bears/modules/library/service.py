@@ -664,18 +664,3 @@ async def album_cover(session: AsyncSession, album_id: int) -> Path | CoverImage
         return find_front_cover(path)
     except Exception:
         return None  # gone or unreadable since the last scan: no cover to show
-
-
-# --- Preview playback -------------------------------------------------------------------------
-
-
-async def track_audio(session: AsyncSession, track_id: int) -> Path | None:
-    """The track's file, for the preview player: None when the track is unknown, its file is
-    gone, or it lies outside the music folder (the path comes only from the row)."""
-    track = await session.get(LibraryTrack, track_id)
-    if track is None:
-        return None
-    path = Path(track.path).resolve()
-    if not path.is_relative_to(settings.library_dir.resolve()) or not path.is_file():
-        return None
-    return path

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { lastScanned, readingProgress, scanChanges, trackLength } from './scanText'
+import { lastScanned, readingProgress, scanChanges } from './scanText'
 
 describe('when the last scan finished', () => {
   const now = new Date(2026, 11, 19, 18, 30)
@@ -30,19 +30,5 @@ describe('the first-scan banner', () => {
 
   it('says it is reading while the total is unknown', () => {
     expect(readingProgress({ done: 0, total: null })).toBe('Reading your library…')
-  })
-})
-
-describe('a track length', () => {
-  it('is minutes and seconds', () => {
-    expect(trackLength(187.4)).toBe('3:07')
-  })
-
-  it('has hours for long tracks', () => {
-    expect(trackLength(3725)).toBe('1:02:05')
-  })
-
-  it('is blank when unknown', () => {
-    expect(trackLength(null)).toBe('')
   })
 })

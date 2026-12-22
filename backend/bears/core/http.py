@@ -1,5 +1,5 @@
 """Outbound HTTP: the one place Bears makes an httpx client for a service it calls (MusicBrainz,
-AcoustID, iTunes, Deezer, Discogs, cover image downloads, Navidrome).
+AcoustID, iTunes, Deezer, Discogs, cover image downloads, Navidrome, ListenBrainz).
 
 Each service's settings live here (timeout, redirects, the Bears User-Agent MusicBrainz and
 Discogs ask for), so a client function only says which service it's calling:
@@ -29,7 +29,9 @@ import httpx
 
 from bears.config import settings
 
-Service = Literal["musicbrainz", "acoustid", "itunes", "deezer", "discogs", "covers", "navidrome"]
+Service = Literal[
+    "musicbrainz", "acoustid", "itunes", "deezer", "discogs", "covers", "navidrome", "listenbrainz"
+]
 
 
 @dataclass(frozen=True)
@@ -52,6 +54,8 @@ _SERVICES: dict[Service, _ServiceConfig] = {
     # Cover images are the only downloads of any size.
     "covers": _ServiceConfig(timeout_s=15, follow_redirects=True),
     "navidrome": _ServiceConfig(),
+    # Not paced: a check makes a handful of calls a day.
+    "listenbrainz": _ServiceConfig(),
 }
 
 _transport: httpx.AsyncBaseTransport | None = None

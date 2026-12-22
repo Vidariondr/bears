@@ -1,10 +1,11 @@
-"""Download requests: the Library asking for one track to be downloaded, a Redownload of a Library
-track or a Missing track of a linked album (GLOSSARY.md). Kept in `bears.core` because three
-modules share them without calling each other: the Library creates them, the downloader fulfils
-them and the importer reviews what arrives.
+"""Download requests: asking for one track to be downloaded, a Redownload of a Library track, a
+Missing track of a linked album or a Playlist track from Discovery (GLOSSARY.md). Kept in
+`bears.core` because four modules share them without calling each other: the Library and
+Discovery create them, the downloader fulfils them and the importer reviews what arrives.
 
 Creating a request enqueues a `download.request` job whose payload is the search text: `artist`,
-`title`, `album`, `duration` (seconds or null) and `request_id`. The downloader registers the
+`title`, `album`, `duration` (seconds or null) and `request_id`, plus `recording_id` (the
+recording MBID or null) for a Discovery request. The downloader registers the
 handler for it and reports back with `record_arrival` (the file is in the import folder) or
 `record_failure`, checking `is_cancelled` as it goes; a job that fails marks its request failed
 too. The importer finds a request by the arrived file's path (`request_for_import_path`) and
@@ -21,7 +22,7 @@ from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path
 
-from sqlalchemy import select, update
+from sqlalchemy import and_, or_, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from bears.core.db import async_session
@@ -29,6 +30,7 @@ from bears.core.jobs import JobQueue
 from bears.core.library.matching import ReleaseTrack, match_tracks
 from bears.core.library.models import DownloadRequest, LibraryAlbum, LibraryTrack
 from bears.core.library.releases import cached_tracklist
+from bears.core.library.same_track import match_key, same_track
 from bears.core.models import Job
 
 DOWNLOAD_JOB = "download.request"
@@ -85,12 +87,16 @@ async def _create(
     track_id: int | None = None,
     album_key: str | None = None,
     release_track_id: str | None = None,
+    recording_id: str | None = None,
+    match_key: str | None = None,
 ) -> DownloadRequest:
     now = _now()
     request = DownloadRequest(
         track_id=track_id,
         album_key=album_key,
         release_track_id=release_track_id,
+        recording_id=recording_id,
+        match_key=match_key,
         status=REQUESTED,
         created_at=now,
         updated_at=now,
@@ -172,6 +178,44 @@ async def request_missing(
     return requests
 
 
+def _discovery_match(recording_id: str | None, key: str):
+    """The requests for a Playlist track, by `same_track` in SQL: the same recording MBID, or the
+    same key when one side has no MBID."""
+    if recording_id:
+        return or_(
+            DownloadRequest.recording_id == recording_id,
+            and_(DownloadRequest.match_key == key, DownloadRequest.recording_id.is_(None)),
+        )
+    return DownloadRequest.match_key == key
+
+
+async def request_discovery(
+    session: AsyncSession,
+    queue: JobQueue,
+    *,
+    artist: str,
+    title: str,
+    album: str | None,
+    duration: float | None,
+    recording_id: str | None,
+) -> DownloadRequest:
+    """A Download request for a Playlist track from Discovery, or the request already on its way
+    for the same track (`same_track`). It has no Library target: what arrives is an ordinary
+    Incoming track."""
+    key = match_key(artist, title)
+    existing = await session.scalar(_latest(_discovery_match(recording_id, key)))
+    if existing is not None and existing.status in OPEN:
+        return existing
+    search = {
+        "artist": artist,
+        "title": title,
+        "album": album,
+        "duration": duration,
+        "recording_id": recording_id,
+    }
+    return await _create(session, queue, search, recording_id=recording_id, match_key=key)
+
+
 # --- What the Library shows -------------------------------------------------------------------
 
 
@@ -213,6 +257,31 @@ async def missing_request_states(session: AsyncSession, album_key: str) -> dict[
         select(DownloadRequest).where(DownloadRequest.album_key == album_key)
     )
     return _states(rows, lambda r: r.release_track_id)
+
+
+async def discovery_request_states(
+    session: AsyncSession, tracks: list[tuple[str | None, str | None, str | None]]
+) -> list[RequestState | None]:
+    """The latest request's state for each Playlist track (`(recording_id, artist, title)`), by
+    `same_track`, in the same order; None when it has none to show."""
+    keys = [(mbid, match_key(artist, title)) for mbid, artist, title in tracks]
+    rows = list(
+        await session.scalars(
+            select(DownloadRequest).where(
+                or_(
+                    DownloadRequest.recording_id.in_({mbid for mbid, _ in keys if mbid}),
+                    DownloadRequest.match_key.in_({key for _, key in keys}),
+                )
+            )
+        )
+    )
+    states: list[RequestState | None] = []
+    for mbid, key in keys:
+        mine = [r for r in rows if same_track(mbid, key, r.recording_id, r.match_key or "")]
+        latest = max(mine, key=lambda r: r.id, default=None)
+        shown = latest is not None and latest.status in SHOWN
+        states.append(RequestState(latest.id, latest.status, latest.error) if shown else None)
+    return states
 
 
 # --- Keeping requests in step with the Library ------------------------------------------------

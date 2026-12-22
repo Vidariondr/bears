@@ -57,6 +57,9 @@ async def test_a_long_job_in_its_own_lane_does_not_delay_a_queued_job(session_ma
 
     await queue.start(poll_interval=0.01)
     try:
+        # The lanes start together, so the match may finish before the scan's lane has marked
+        # it running; what matters is that the match finishes while the scan still runs.
+        await _wait_for(lambda: _is(session_maker, scan_id, "running"))
         await _wait_for(lambda: _is(session_maker, match_id, "done"))
         assert matched == [1]
         assert await _status(session_maker, scan_id) == "running"

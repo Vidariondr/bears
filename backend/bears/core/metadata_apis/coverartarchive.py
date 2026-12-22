@@ -21,3 +21,11 @@ def release_group_front_cover_url(release_group_id: str | None) -> str | None:
     if not release_group_id:
         return None
     return f"{COVER_ART_ARCHIVE_BASE_URL}/release-group/{release_group_id}/front-1200"
+
+
+def release_image_url(release_id: str | None, image_id: int | None, size: int = 250) -> str | None:
+    """One image of a release, by its archive id (ListenBrainz's `caa_id`), as a `size`px
+    thumbnail (250, 500 or 1200); None without both ids."""
+    if not release_id or not image_id:
+        return None
+    return f"{COVER_ART_ARCHIVE_BASE_URL}/release/{release_id}/{image_id}-{size}.jpg"

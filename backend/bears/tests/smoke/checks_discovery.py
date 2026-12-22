@@ -1,0 +1,368 @@
+"""Discovery smoke checks: the fake ListenBrainz's Playlists (`fake_listenbrainz.py`) as rows of
+cards on the home, a Playlist's own page, and the home without a username. None of them change
+the Library or the import folder."""
+
+import json
+import re
+
+from playwright.sync_api import Browser, expect
+
+from bears.tests.smoke import fake_listenbrainz
+from bears.tests.smoke.harness import SmokeRun
+
+SERIES_NAMES = {
+    "weekly-exploration": "Weekly Exploration",
+    "weekly-jams": "Weekly Jams",
+    "daily-jams": "Daily Jams",
+}
+
+
+def check_rows(run: SmokeRun, browser: Browser) -> None:
+    with run.group("discovery rows"):
+        pg = run.new_page(browser, 1440, 900, "light")
+        pg.goto(f"{run.base_url}/discovery")
+
+        run.step("one row per series, each with its Playlists, newest first")
+        for series, name in SERIES_NAMES.items():
+            row = pg.get_by_role("region", name=name)
+            expect(row).to_be_visible()
+            shown = [p for p in fake_listenbrainz.SHOWN if p.series == series]
+            cards = row.get_by_role("link")
+            expect(cards).to_have_count(len(shown))
+            for card, playlist in zip(cards.all(), shown, strict=True):
+                count = len(playlist.tracks)
+                expect(card).to_contain_text(f"{count} {'track' if count == 1 else 'tracks'}")
+                expect(card).to_contain_text("New")
+        run.check(
+            pg.locator("main a[href^='/discovery/playlists/']").count()
+            == len(fake_listenbrainz.SHOWN),
+            "the LB Radio playlist isn't shown",
+            pg,
+        )
+
+        run.step("a card with four covers shows them, one with fewer the bear mark")
+        exploration = pg.get_by_role("region", name="Weekly Exploration").get_by_role("link")
+        mosaic = exploration.first.locator("img")
+        expect(mosaic).to_have_count(4)
+        for image in mosaic.all():
+            image.scroll_into_view_if_needed()
+            expect(image).to_have_js_property("complete", True)
+            run.check(image.evaluate("img => img.naturalWidth") > 0, "the cover image loaded", pg)
+        expect(exploration.nth(1).locator("img")).to_have_count(0)
+        expect(exploration.nth(1).locator("svg")).to_have_count(1)
+
+        run.step("Refresh checks again and stores nothing twice")
+        pg.get_by_role("button", name="Refresh").click()
+        expect(pg.get_by_role("button", name="Refresh")).to_be_enabled()
+        expect(pg.locator("main a[href^='/discovery/playlists/']")).to_have_count(
+            len(fake_listenbrainz.SHOWN)
+        )
+        pg.context.close()
+
+
+def _row_names(pg) -> list[str]:
+    return pg.locator("main section[aria-labelledby] h2").all_inner_texts()
+
+
+def check_edit_rows(run: SmokeRun, browser: Browser) -> None:
+    """Leaves the rows as it found them (default order, none hidden)."""
+    with run.group("discovery edit rows"):
+        pg = run.new_page(browser, 390, 844, "dark")
+        pg.goto(f"{run.base_url}/discovery")
+        expect(pg.get_by_role("region", name="Daily Jams")).to_be_visible()
+
+        run.step("move Daily Jams to the top and hide Weekly Jams")
+        pg.get_by_role("button", name="Edit rows").click()
+        panel = pg.get_by_role("group", name="Edit rows")
+        panel.get_by_role("button", name="Move Daily Jams up").click()
+        expect(panel.get_by_role("button", name="Move Daily Jams up")).to_be_enabled()
+        panel.get_by_role("button", name="Move Daily Jams up").click()
+        expect(panel.get_by_role("button", name="Move Daily Jams up")).to_be_disabled()
+        panel.get_by_role("button", name="Hide Weekly Jams").click()
+        expect(pg.get_by_role("region", name="Weekly Jams")).to_have_count(0)
+        panel.get_by_role("button", name="Done").click()
+        expect(panel).to_have_count(0)
+
+        run.step("after a reload, both stick")
+        pg.reload()
+        expect(pg.get_by_role("region", name="Daily Jams")).to_be_visible()
+        run.check(
+            _row_names(pg) == ["Daily Jams", "Weekly Exploration"],
+            "Daily Jams first, Weekly Jams hidden",
+            pg,
+        )
+
+        run.step("showing Weekly Jams again brings back its Playlists")
+        pg.get_by_role("button", name="Edit rows").click()
+        pg.get_by_role("button", name="Show Weekly Jams").click()
+        weekly_jams = [p for p in fake_listenbrainz.SHOWN if p.series == "weekly-jams"]
+        expect(pg.get_by_role("region", name="Weekly Jams").get_by_role("link")).to_have_count(
+            len(weekly_jams)
+        )
+        # Showing it started a check: let it end before putting the order back.
+        expect(pg.get_by_role("button", name="Refresh")).to_be_enabled()
+        pg.request.put(
+            f"{run.base_url}/api/discovery/rows",
+            data={"order": list(SERIES_NAMES), "hidden": []},
+        )
+        pg.reload()
+        expect(pg.get_by_role("region", name="Daily Jams")).to_be_visible()
+        run.check(_row_names(pg) == list(SERIES_NAMES.values()), "the default order is back", pg)
+        pg.context.close()
+
+
+def check_playlist_page(run: SmokeRun, browser: Browser) -> None:
+    """Opens Playlists, so it runs after `check_rows` (which expects every card "New")."""
+    with run.group("discovery playlist page"):
+        pg = run.new_page(browser, 1440, 900, "light")
+        pg.goto(f"{run.base_url}/discovery")
+        playlist = fake_listenbrainz.SHOWN[0]
+        in_library = fake_listenbrainz.EXPLORATION_TRACKS[0]
+        counts = f"{len(playlist.tracks)} tracks · 1 in Library"
+
+        run.step("the card counts the track the Library has")
+        card = pg.get_by_role("region", name="Weekly Exploration").get_by_role("link").first
+        expect(card).to_contain_text(counts)
+
+        run.step("opening it shows its header and tracks, the Library's one marked")
+        card.click()
+        expect(pg).to_have_url(re.compile(r"/discovery/playlists/\d+$"))
+        expect(pg.locator("main h1")).to_contain_text("Weekly Exploration, week of")
+        expect(pg.locator("main header")).to_contain_text(counts)
+        rows = pg.locator("main tbody tr")
+        expect(rows).to_have_count(len(playlist.tracks))
+        for row, track in zip(rows.all(), playlist.tracks, strict=True):
+            expect(row).to_contain_text(track.title)
+            expect(row).to_contain_text(track.artist)
+            if track == in_library:
+                expect(row).to_contain_text("In Library")
+            else:
+                expect(row).not_to_contain_text("In Library")
+        cover = rows.first.locator("img")
+        expect(cover).to_have_js_property("complete", True)
+        run.check(
+            cover.evaluate("img => img.naturalWidth") > 0, "the track's cover thumbnail loaded", pg
+        )
+
+        run.step("reload keeps the page; Back goes home with the New mark gone")
+        pg.reload()
+        expect(rows).to_have_count(len(playlist.tracks))
+        pg.get_by_role("link", name="← Discovery").click()
+        expect(card).to_contain_text(counts)
+        expect(card).not_to_contain_text("New")
+        pg.context.close()
+
+        run.step("a track without a cover shows the placeholder, and a phone fits the page")
+        pg = run.new_page(browser, 390, 844, "dark")
+        pg.goto(f"{run.base_url}/discovery")
+        pg.get_by_role("region", name="Weekly Exploration").get_by_role("link").nth(1).click()
+        coverless = pg.locator("main tbody tr").first
+        expect(coverless).to_contain_text(fake_listenbrainz.SHOWN[1].tracks[0].title)
+        expect(coverless.get_by_role("img", name="No cover art")).to_be_visible()
+        run.check(
+            pg.evaluate("document.documentElement.scrollWidth <= window.innerWidth"),
+            "the Playlist page doesn't scroll sideways on a phone",
+            pg,
+        )
+        pg.context.close()
+
+
+def check_delete(run: SmokeRun, browser: Browser) -> None:
+    """Deletes only `fake_listenbrainz.DELETABLE` (and any other opened Daily Jams), so it runs
+    last of the Discovery checks."""
+    with run.group("discovery delete"):
+        pg = run.new_page(browser, 1440, 900, "light")
+        home = pg.request.get(f"{run.base_url}/api/discovery/rows").json()
+        ids = {p["mbid"]: p["id"] for row in home["rows"] for p in row["playlists"]}
+        from_page, from_card, opened = (ids[p.mbid] for p in fake_listenbrainz.DELETABLE)
+        row = pg.get_by_role("region", name="Daily Jams")
+        dialog = pg.get_by_role("dialog")
+
+        def card(playlist_id: int):
+            return pg.locator(f"main a[href='/discovery/playlists/{playlist_id}']")
+
+        def delete_button(playlist_id: int):
+            """A card's ✕ (shown while the card is hovered)."""
+            link = pg.locator(f"a[href='/discovery/playlists/{playlist_id}']")
+            return pg.locator("main li").filter(has=link).get_by_role("button")
+
+        run.step("Delete playlist on its page asks first, then goes home without it")
+        pg.goto(f"{run.base_url}/discovery/playlists/{from_page}")
+        pg.get_by_role("button", name="Delete playlist").click()
+        expect(dialog).to_contain_text(
+            re.compile(r"^Delete Daily Jams, .+\? This can't be undone\.")
+        )
+        dialog.get_by_role("button", name="Delete").click()
+        expect(pg).to_have_url(re.compile(r"/discovery$"))
+        expect(card(from_card)).to_be_visible()
+        expect(card(from_page)).to_have_count(0)
+
+        run.step("a card's ✕ asks first; Cancel keeps it, Delete removes it")
+        card(from_card).hover()
+        delete_button(from_card).click()
+        expect(dialog).to_contain_text("This can't be undone.")
+        dialog.get_by_role("button", name="Cancel").click()
+        expect(dialog).to_be_hidden()
+        expect(card(from_card)).to_be_visible()
+        card(from_card).hover()
+        delete_button(from_card).click()
+        dialog.get_by_role("button", name="Delete").click()
+        expect(dialog).to_be_hidden()
+        expect(card(from_card)).to_have_count(0)
+
+        run.step("Delete opened deletes the row's opened Playlists and keeps the New ones")
+        card(opened).click()
+        expect(pg.get_by_role("button", name="Delete playlist")).to_be_visible()
+        pg.get_by_role("link", name="← Discovery").click()
+        expect(card(opened)).not_to_contain_text("New")
+        new_ones = row.get_by_role("link").filter(has_text="New").count()
+        opened_count = row.get_by_role("link").count() - new_ones
+        plural = "playlist" if opened_count == 1 else "playlists"
+        row.get_by_role("button", name=f"Delete opened ({opened_count})").click()
+        expect(dialog).to_contain_text(f"Delete {opened_count} opened Daily Jams {plural}?")
+        dialog.get_by_role("button", name="Delete").click()
+        expect(dialog).to_be_hidden()
+        expect(card(opened)).to_have_count(0)
+        expect(row.get_by_role("link")).to_have_count(new_ones)
+        expect(row.get_by_role("button", name=re.compile("^Delete opened"))).to_have_count(0)
+
+        run.step("after a reload and a Refresh that still sees them, they stay gone")
+        pg.reload()
+        pg.get_by_role("button", name="Refresh").click()
+        expect(pg.get_by_role("button", name="Refresh")).to_be_enabled()
+        pg.reload()
+        expect(row.get_by_role("link")).to_have_count(new_ones)
+        for playlist_id in (from_page, from_card, opened):
+            expect(card(playlist_id)).to_have_count(0)
+        pg.context.close()
+
+
+def check_preview(run: SmokeRun, browser: Browser) -> None:
+    """Plays from the first Weekly Exploration: its In Library track from the Library, another
+    from the fake Deezer (`fake_listenbrainz.deezer_search_track`), and one Deezer lacks."""
+    with run.group("discovery preview"):
+        pg = run.new_page(browser, 1440, 900, "light")
+        pg.goto(f"{run.base_url}/discovery")
+        pg.get_by_role("region", name="Weekly Exploration").get_by_role("link").first.click()
+        in_library, from_deezer = fake_listenbrainz.EXPLORATION_TRACKS[:2]
+        missing = fake_listenbrainz.NO_PREVIEW
+        player = pg.get_by_role("region", name="Preview player")
+        playing = (
+            "(src) => { const a = [...document.querySelectorAll('audio')];"
+            " return a.length === 1 && a[0].src.includes(src) && a[0].currentTime > 0 }"
+        )
+
+        def one_player(what: str) -> None:
+            run.check(
+                pg.evaluate("document.querySelectorAll('audio').length") == 1,
+                f"one audio player while {what} plays",
+                pg,
+            )
+
+        run.step("an In Library track plays its Library file")
+        pg.get_by_role("button", name=f"Play {in_library.title}").click()
+        expect(player).to_contain_text(in_library.title)
+        pg.wait_for_function(playing, arg="/api/discovery/tracks/")
+        one_player("the Library file")
+
+        run.step("another track plays Deezer's 30-second clip in the same player")
+        pg.get_by_role("button", name=f"Play {from_deezer.title}").click()
+        expect(player).to_contain_text(from_deezer.title)
+        expect(player).to_contain_text("30-second preview")
+        pg.wait_for_function(playing, arg=fake_listenbrainz.PREVIEWS_PATH)
+        one_player("the Deezer clip")
+
+        run.step("a track Deezer has nothing for shows No preview found instead of ▶")
+        row = pg.locator("main tbody tr").filter(has_text=missing.title)
+        with run.expect_http_errors(404):
+            row.get_by_role("button", name=f"Play {missing.title}").click()
+            expect(row).to_contain_text("No preview found")
+        expect(row.get_by_role("button", name=f"Play {missing.title}")).to_have_count(0)
+        expect(player).to_contain_text(from_deezer.title)
+        one_player("the Deezer clip")
+
+        player.get_by_role("button", name="Close player").click()
+        expect(player).to_be_hidden()
+        pg.context.close()
+
+
+def check_picks(run: SmokeRun, browser: Browser) -> None:
+    """Requests downloads of the second Weekly Exploration's tracks (they stay "Requested": the
+    smoke server's downloader does nothing) and opens Weekly Jams."""
+    with run.group("discovery picks"):
+        pg = run.new_page(browser, 1440, 900, "light")
+        home = pg.request.get(f"{run.base_url}/api/discovery/rows").json()
+        ids = {p["mbid"]: p["id"] for row in home["rows"] for p in row["playlists"]}
+        first, second, jams = (ids[p.mbid] for p in fake_listenbrainz.SHOWN[:3])
+        rows = pg.locator("main tbody tr")
+        bar = pg.get_by_role("region", name="Download picked tracks")
+        tick_all = pg.get_by_role("button", name="Tick all not in Library")
+
+        run.step("without a downloader there are no checkboxes, Tick all or Download bar")
+
+        def no_downloader(route):
+            page = route.fetch().json()
+            route.fulfill(json={**page, "downloads_available": False})
+
+        pg.route(re.compile(r"/api/discovery/playlists/\d+$"), no_downloader)
+        pg.goto(f"{run.base_url}/discovery/playlists/{first}")
+        expect(rows).to_have_count(len(fake_listenbrainz.SHOWN[0].tracks))
+        expect(pg.get_by_role("checkbox")).to_have_count(0)
+        expect(tick_all).to_have_count(0)
+        expect(bar).to_have_count(0)
+        pg.unroute(re.compile(r"/api/discovery/playlists/\d+$"))
+
+        run.step("Tick all ticks every track not in the Library; Clear unticks them")
+        pg.reload()
+        in_library = fake_listenbrainz.EXPLORATION_TRACKS[0].title
+        expect(pg.get_by_role("checkbox", name=f"Pick {in_library}")).to_be_disabled()
+        tick_all.click()
+        others = len(fake_listenbrainz.EXPLORATION_TRACKS) - 1
+        expect(bar).to_contain_text(f"{others} picked")
+        expect(bar.get_by_role("button")).to_have_text(f"Download {others} tracks")
+        expect(pg.get_by_role("checkbox", name=f"Pick {in_library}")).not_to_be_checked()
+        pg.get_by_role("button", name="Clear").click()
+        expect(bar).to_have_count(0)
+
+        run.step("tick two, Download: both rows read Requested and can't be ticked again")
+        pg.goto(f"{run.base_url}/discovery/playlists/{second}")
+        tracks = fake_listenbrainz.SHOWN[1].tracks
+        for track in tracks:
+            pg.get_by_role("checkbox", name=f"Pick {track.title}").check()
+        bar.get_by_role("button", name="Download 2 tracks").click()
+        expect(bar).to_have_count(0)
+        expect(rows).to_have_count(len(tracks))
+        for row in rows.all():
+            expect(row).to_contain_text("Requested")
+            expect(row.get_by_role("checkbox")).to_be_disabled()
+        pg.reload()
+        expect(rows.filter(has_text="Requested")).to_have_count(len(tracks))
+
+        run.step("the same track in another Playlist reads Requested too")
+        pg.goto(f"{run.base_url}/discovery/playlists/{jams}")
+        shared = rows.filter(has_text=fake_listenbrainz.SHARED_TRACK.title)
+        expect(shared).to_contain_text("Requested")
+        expect(shared.get_by_role("checkbox")).to_be_disabled()
+        expect(rows.filter(has_text="Requested")).to_have_count(1)
+        pg.context.close()
+
+
+def check_empty_state(run: SmokeRun, browser: Browser) -> None:
+    with run.group("discovery without a username"):
+        pg = run.new_page(browser, 390, 844, "dark")
+        home = pg.request.get(f"{run.base_url}/api/discovery/rows").json()
+        empty = {**home, "username": "", "rows": [{**r, "playlists": []} for r in home["rows"]]}
+        pg.route(
+            "**/api/discovery/rows",
+            lambda r: r.fulfill(content_type="application/json", body=json.dumps(empty)),
+        )
+        pg.goto(f"{run.base_url}/discovery")
+
+        run.step("asks for the username and links to Settings")
+        expect(
+            pg.get_by_text("Add your ListenBrainz username to see your playlists")
+        ).to_be_visible()
+        expect(pg.get_by_text("Turn on ListenBrainz scrobbling in Navidrome")).to_be_visible()
+        pg.get_by_role("link", name="Open Settings").click()
+        expect(pg.locator("#listenbrainz-username")).to_be_visible()
+        pg.context.close()

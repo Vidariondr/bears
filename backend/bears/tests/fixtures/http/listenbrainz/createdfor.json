@@ -1,0 +1,149 @@
+{
+  "count": 100,
+  "offset": 0,
+  "playlist_count": 46,
+  "playlists": [
+    {
+      "playlist": {
+        "annotation": "We made this Daily Jams playlist from your recommended tracks to create a comfortable playlist of music you've not listened to recently.",
+        "creator": "troi-bot",
+        "date": "2026-12-15T23:03:25.723316+00:00",
+        "extension": {
+          "https://musicbrainz.org/doc/jspf#playlist": {
+            "additional_metadata": {
+              "algorithm_metadata": {
+                "source_patch": "daily-jams"
+              },
+              "expires_at": "2026-12-29T23:03:22.983466"
+            },
+            "created_for": "rob",
+            "creator": "troi-bot",
+            "last_modified_at": "2026-12-15T23:03:25.723316+00:00",
+            "public": true
+          }
+        },
+        "identifier": "https://listenbrainz.org/playlist/ff1a1044-f7ba-473d-ada2-e4dff230ca66",
+        "title": "Daily Jams for rob, 2026-12-16 Wed",
+        "track": []
+      }
+    },
+    {
+      "playlist": {
+        "annotation": "<p>The ListenBrainz Weekly Exploration playlist helps you discover new music! \n    It may require active listening and skips. The playlist features tracks you haven't heard before, \n    selected by a collaborative filtering algorithm.</p>\n\n    <p>Updated every Monday morning based on your timezone.</p>\n",
+        "creator": "listenbrainz",
+        "date": "2026-08-23T22:13:00.700111+00:00",
+        "extension": {
+          "https://musicbrainz.org/doc/jspf#playlist": {
+            "additional_metadata": {
+              "algorithm_metadata": {
+                "source_patch": "weekly-exploration"
+              },
+              "expires_at": "2026-09-06T22:12:57.892750+00:00"
+            },
+            "created_for": "rob",
+            "creator": "listenbrainz",
+            "last_modified_at": "2026-08-23T22:13:00.700111+00:00",
+            "public": true
+          }
+        },
+        "identifier": "https://listenbrainz.org/playlist/55f2a01f-3974-46ca-8461-a8a84886eba4",
+        "title": "Weekly Exploration for rob, week of 2026-08-24 Mon",
+        "track": []
+      }
+    },
+    {
+      "playlist": {
+        "annotation": "<p>The ListenBrainz Weekly Jams playlist features songs that you have listened to before, \n    arranged into a comfortable playlist that doesn't require active listening on your part.</p>\n\n    <p>Generated on Monday morning, in accordance with your timezone settings.</p>\n",
+        "creator": "listenbrainz",
+        "date": "2026-08-23T22:07:21.126678+00:00",
+        "extension": {
+          "https://musicbrainz.org/doc/jspf#playlist": {
+            "additional_metadata": {
+              "algorithm_metadata": {
+                "source_patch": "weekly-jams"
+              },
+              "expires_at": "2026-09-06T22:07:08.989997+00:00"
+            },
+            "created_for": "rob",
+            "creator": "listenbrainz",
+            "last_modified_at": "2026-08-23T22:07:21.126678+00:00",
+            "public": true
+          }
+        },
+        "identifier": "https://listenbrainz.org/playlist/54cc305b-f68e-4ab8-a2b9-3188727a3b5b",
+        "title": "Weekly Jams for rob, week of 2026-08-24 Mon",
+        "track": []
+      }
+    },
+    {
+      "playlist": {
+        "annotation": "\n            <p>\n                This playlist contains the top tracks for rob that were first listened to in 2025.\n            </p>\n            <p>\n                For more information on how this playlist is generated, please see our\n                <a href=\"https://musicbrainz.org/doc/YIM2025Playlists\">Year in Music 2025 Playlists</a> page.\n            </p>\n        ",
+        "creator": "listenbrainz",
+        "date": "2026-02-22T10:42:29.813561+00:00",
+        "extension": {
+          "https://musicbrainz.org/doc/jspf#playlist": {
+            "additional_metadata": {
+              "algorithm_metadata": {
+                "source_patch": "top-discoveries-of-2025"
+              }
+            },
+            "created_for": "rob",
+            "creator": "listenbrainz",
+            "last_modified_at": "2026-02-22T10:42:29.813561+00:00",
+            "public": true
+          }
+        },
+        "identifier": "https://listenbrainz.org/playlist/3c8f40f3-0e59-4275-8b86-8f3d3588b4d8",
+        "title": "Top Discoveries of 2025 for rob",
+        "track": []
+      }
+    },
+    {
+      "playlist": {
+        "annotation": "Experimental ListenBrainz radio using easy mode, which was generated from this prompt: 'country:(germany)'",
+        "creator": "troi-bot",
+        "date": "2024-05-15T13:14:28.675418+00:00",
+        "extension": {
+          "https://musicbrainz.org/doc/jspf#playlist": {
+            "additional_metadata": {
+              "algorithm_metadata": {
+                "source_patch": "lb-radio"
+              }
+            },
+            "collaborators": [
+              "rob"
+            ],
+            "created_for": "rob",
+            "creator": "troi-bot",
+            "last_modified_at": "2024-05-15T13:14:28.675418+00:00",
+            "public": true
+          }
+        },
+        "identifier": "https://listenbrainz.org/playlist/3988f373-c551-4b5e-bfb2-b57c573f82e4",
+        "title": "LB Radio for country germany on easy mode",
+        "track": []
+      }
+    },
+    {
+      "playlist": {
+        "annotation": "<p>\n              This playlist is made from recordings that rob's most similar users listened to this year, but that\n              rob didn't listen to this year.\n              </p>\n              <p>\n              We determined the top 3 most similar users to rob and selected all of the recordings\n              they listened to this year. We then removed all of the recordings that rob listened to from\n              this list of recordings, leaving only those that they didn't listen to. We removed recordings from\n              duplicate artists so that ideally no artist (or an artist in a collaboration) appears\n              more than twice in this playlist, although that may not always be possible. Finally we\n              randomized the order of the recordings so that two of the same artists hopefully won't appear\n              in a row.\n              </p>\n              <p>\n              We have attempted to match all of the listens to MusicBrainz\n              IDs in order for them to be included in this playlist, but we may not have been able to match them all,\n              so some recordings may be missing from this list.\n              </p>\n              <p>\n              This is a discovery playlist that will hopefully introduce the user to some new recordings\n              that other similar users love. Because this is a discovery playlist, it may require\n              more active listening since it may contain tracks that are not fully to the taste of the user.\n              </p>\n           ",
+        "creator": "troi-bot",
+        "date": "2022-02-02T14:05:29.498764+00:00",
+        "extension": {
+          "https://musicbrainz.org/doc/jspf#playlist": {
+            "collaborators": [
+              "rob"
+            ],
+            "created_for": "rob",
+            "creator": "troi-bot",
+            "last_modified_at": "2022-02-02T14:05:29.498764+00:00",
+            "public": true
+          }
+        },
+        "identifier": "https://listenbrainz.org/playlist/8d367d7f-c01b-40c9-a3b3-85f175177fb7",
+        "title": "Top Missed Recordings of 2022 for rob (Updated 2022-02-02)",
+        "track": []
+      }
+    }
+  ]
+}
