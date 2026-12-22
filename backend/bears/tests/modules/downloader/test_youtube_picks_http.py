@@ -11,14 +11,14 @@ import pytest
 from bears.core.tags import TrackTags, write_tags
 from bears.modules.downloader.supervisor import Supervisor
 from bears.tests.http_wire import recorded
-from bears.tests.modules.downloader.test_soulseek_downloads_http import (
+from bears.tests.modules.discovery.helpers import run_jobs
+from bears.tests.modules.downloader.helpers import (
     discovery_request,
     discovery_status,
     four_requests,
     in_section,
     library_request,
     library_status,
-    run_jobs,
     sections,
     until,
     without_lengths,

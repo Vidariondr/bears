@@ -1,0 +1,177 @@
+"""Helpers shared by the downloader's HTTP tests: waiting on the Downloader page's sections,
+making Download requests from Discovery and the Library, and shaping the fake slskd's search
+answers."""
+
+import asyncio
+import copy
+import re
+
+from bears.core.library import scan as scan_module
+from bears.tests.http_wire import recorded
+from bears.tests.modules.discovery.helpers import lb_track, page, run_jobs, store_playlist
+
+# The best file in the recorded search ("a-ha Take On Me"): electroneering2880's
+# "1 - Take On Me.flac" (FLAC 16-bit, 228 s; a free upload slot, the fastest of the FLACs).
+FIRST_PEER = "electroneering2880"
+FIRST_FILE = "1 - Take On Me.flac"
+
+
+async def until(condition, timeout: float = 5.0):
+    """Wait (really) until `condition()` (sync or async) is truthy; returns its value."""
+    deadline = asyncio.get_running_loop().time() + timeout
+    while True:
+        value = condition()
+        if asyncio.iscoroutine(value):
+            value = await value
+        if value:
+            return value
+        assert asyncio.get_running_loop().time() < deadline, "timed out waiting"
+        await asyncio.sleep(0.005)
+
+
+async def sections(client) -> dict:
+    response = await client.get("/api/downloader/requests")
+    assert response.status_code == 200, response.text
+    return response.json()
+
+
+def titles(section: list[dict]) -> list[str]:
+    return [r["title"] for r in section]
+
+
+async def in_section(client, name: str, count: int = 1, state: str | None = None) -> list[dict]:
+    """Wait until the Downloader page's section `name` holds `count` requests (all in `state`,
+    when given)."""
+
+    async def check():
+        found = (await sections(client))[name]
+        if len(found) != count or (state and any(r["state"] != state for r in found)):
+            return None
+        return found
+
+    return await until(check)
+
+
+async def discovery_request(client, queue, http_wire, slskd, title="Take On Me", **track) -> int:
+    """Pick one Playlist track (a-ha, 228 s) to download; returns its Download request id."""
+    track.setdefault("artist", "a-ha")
+    track.setdefault("duration", 228_000)
+    playlist_id = await store_playlist(
+        client, queue, http_wire, [lb_track(title, track.pop("artist"), **track)]
+    )
+    http_wire.respond(slskd.handle)  # store_playlist answered ListenBrainz
+    (row,) = (await page(client, playlist_id))["tracks"]
+    response = await client.post(
+        f"/api/discovery/playlists/{playlist_id}/downloads", json={"track_ids": [row["id"]]}
+    )
+    assert response.status_code == 200, response.text
+    await run_jobs(queue)
+    return playlist_id
+
+
+async def discovery_status(client, playlist_id) -> dict | None:
+    (row,) = (await page(client, playlist_id))["tracks"]
+    return row["request"]
+
+
+def without_lengths(responses: list[dict]) -> list[dict]:
+    """The recorded responses with no file lengths, as from peers whose client doesn't report
+    them (the Library's test tracks are a second long, the recorded files nearly 4 minutes)."""
+    changed = copy.deepcopy(responses)
+    for response in changed:
+        for file in response["files"]:
+            file.pop("length", None)
+    return changed
+
+
+async def library_request(client, track) -> int:
+    """Redownload one Library track (a-ha, "Take On Me"); returns the Library track's id."""
+    track("a-ha/01.mp3", title="Take On Me", artist="a-ha", album="Hunting High and Low")
+    await scan_module.scan_library()
+    (album,) = (await client.get("/api/library/albums")).json()["albums"]
+    (row,) = (await client.get(f"/api/library/albums/{album['id']}")).json()["tracks"]
+    response = await client.post(f"/api/library/tracks/{row['id']}/redownload")
+    assert response.status_code == 200, response.text
+    return row["id"]
+
+
+async def library_status(client) -> dict | None:
+    (album,) = (await client.get("/api/library/albums")).json()["albums"]
+    (row,) = (await client.get(f"/api/library/albums/{album['id']}")).json()["tracks"]
+    return row["download"]
+
+
+ARTISTS = ["a-ha", "A1", "Aqua", "Hurts"]
+
+
+async def four_requests(client, queue, http_wire, slskd) -> int:
+    """Pick four Playlist tracks, all "Take On Me" by different artists (the search answers the
+    recorded responses for each, with the artist's name in the peers' folders in place of
+    a-ha's); returns the Playlist's id."""
+    for artist in ARTISTS:
+        responses = copy.deepcopy(slskd.responses)
+        for reply in responses:
+            for shared in reply["files"]:
+                shared["filename"] = re.sub(r"a[‐-]ha", artist, shared["filename"], flags=re.I)
+        slskd.responses_for[f"{artist} Take On Me"] = responses
+    playlist_id = await store_playlist(
+        client,
+        queue,
+        http_wire,
+        [lb_track("Take On Me", artist, mbid="", duration=228_000) for artist in ARTISTS],
+    )
+    http_wire.respond(slskd.handle)
+    tracks = (await page(client, playlist_id))["tracks"]
+    response = await client.post(
+        f"/api/discovery/playlists/{playlist_id}/downloads",
+        json={"track_ids": [t["id"] for t in tracks]},
+    )
+    assert response.status_code == 200, response.text
+    await run_jobs(queue)
+    return playlist_id
+
+
+def many_peers(count: int, lengths: bool = True) -> list[dict]:
+    """`count` peers each sharing the same qualifying "01 - Take On Me.mp3" (peer1, peer2...)."""
+    first = recorded("slskd/search_responses")[0]
+    responses = []
+    for n in range(1, count + 1):
+        response = copy.deepcopy(first)
+        response["username"] = f"peer{n}"
+        response["files"] = response["files"][:1]
+        responses.append(response)
+    return responses if lengths else without_lengths(responses)
+
+
+def latest(slskd) -> str:
+    return list(slskd.transfers)[-1]
+
+
+async def attempts_made(
+    client, slskd, count: int, transfers: int | None = None, section: str = "active"
+) -> dict:
+    """Wait until the request has made `count` attempts, is on the last one, and the fake slskd
+    holds `transfers` transfers (`count` unless some peers weren't online); returns the
+    request."""
+
+    async def check():
+        found = (await sections(client))[section]
+        if len(slskd.transfers) != (count if transfers is None else transfers):
+            return None
+        if len(found) != 1 or len(found[0]["attempts"]) != count:
+            return None
+        request = found[0]
+        if (
+            request["attempt"] is None
+            or request["attempt"]["peer"] != request["attempts"][-1]["peer"]
+        ):
+            return None
+        return request
+
+    return await until(check)
+
+
+async def set_settings(client, **values) -> dict:
+    response = await client.put("/api/downloader/settings", json=values)
+    assert response.status_code == 200, response.text
+    return response.json()

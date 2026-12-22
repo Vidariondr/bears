@@ -22,6 +22,7 @@ from bears.core.jobs import JobQueue
 from bears.core.library import download_requests
 from bears.core.library import scan as scan_module
 from bears.core.models import Base
+from bears.core.tags import TrackTags, write_tags
 from bears.main import app
 from bears.modules.discovery import listenbrainz_check
 from bears.modules.downloader import clock, user_settings, youtube_port
@@ -64,6 +65,18 @@ def folders(tmp_path, monkeypatch) -> dict[str, Path]:
     monkeypatch.setattr(settings, "slskd_url", SLSKD_URL)
     monkeypatch.setattr(settings, "slskd_api_key", "test-key-0123456789")
     return paths
+
+
+@pytest.fixture
+def track(folders, audio_file):
+    """Makes a Library track file with the tags given (scan it to add it to the Library)."""
+
+    def _make(relpath: str, **tags):
+        path = audio_file("mp3", dest=folders["music"] / relpath)
+        write_tags(path, TrackTags(**tags))
+        return path
+
+    return _make
 
 
 @pytest.fixture

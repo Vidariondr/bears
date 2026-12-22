@@ -5,77 +5,30 @@ skipping the files already tried. The page shows each attempt under "What was tr
 
 slskd is the fake in `conftest.py`; the clock stands still until a test moves it on."""
 
-import copy
-
 import pytest
 
-from bears.tests.http_wire import recorded
 from bears.tests.modules.discovery.helpers import run_jobs
-from bears.tests.modules.downloader.test_soulseek_downloads_http import (
+from bears.tests.modules.downloader.helpers import (
     ARTISTS,
+    attempts_made,
     discovery_request,
     discovery_status,
     four_requests,
     in_section,
+    latest,
     library_request,
     library_status,
+    many_peers,
     sections,
-    track,  # noqa: F401 (a fixture)
+    set_settings,
     until,
-    without_lengths,
 )
 
 FILE_SIZE = 9_362_277
 
 
-def many_peers(count: int, lengths: bool = True) -> list[dict]:
-    """`count` peers each sharing the same qualifying "01 - Take On Me.mp3" (peer1, peer2...)."""
-    first = recorded("slskd/search_responses")[0]
-    responses = []
-    for n in range(1, count + 1):
-        response = copy.deepcopy(first)
-        response["username"] = f"peer{n}"
-        response["files"] = response["files"][:1]
-        responses.append(response)
-    return responses if lengths else without_lengths(responses)
-
-
-def latest(slskd) -> str:
-    return list(slskd.transfers)[-1]
-
-
-async def attempts_made(
-    client, slskd, count: int, transfers: int | None = None, section: str = "active"
-) -> dict:
-    """Wait until the request has made `count` attempts, is on the last one, and the fake slskd
-    holds `transfers` transfers (`count` unless some peers weren't online); returns the
-    request."""
-
-    async def check():
-        found = (await sections(client))[section]
-        if len(slskd.transfers) != (count if transfers is None else transfers):
-            return None
-        if len(found) != 1 or len(found[0]["attempts"]) != count:
-            return None
-        request = found[0]
-        if (
-            request["attempt"] is None
-            or request["attempt"]["peer"] != request["attempts"][-1]["peer"]
-        ):
-            return None
-        return request
-
-    return await until(check)
-
-
 def fail(slskd, transfer_id: str, state: str) -> None:
     slskd.transfers[transfer_id]["state"] = state
-
-
-async def set_settings(client, **values) -> dict:
-    response = await client.put("/api/downloader/settings", json=values)
-    assert response.status_code == 200, response.text
-    return response.json()
 
 
 # --- Moving on ----------------------------------------------------------------------------------
@@ -326,7 +279,7 @@ async def test_try_again_from_a_library_row_skips_the_files_already_tried(
     queue,
     slskd,
     supervisor,
-    track,  # noqa: F811 (the imported fixture)
+    track,
     soulseek_only,
 ):
     slskd.responses = many_peers(7, lengths=False)

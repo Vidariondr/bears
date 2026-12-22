@@ -15,12 +15,14 @@ import pytest
 from bears.config import settings
 from bears.modules.downloader import verification
 from bears.tests.http_wire import recorded
-from bears.tests.modules.downloader.test_moving_on_http import attempts_made, latest, many_peers
-from bears.tests.modules.downloader.test_soulseek_downloads_http import (
+from bears.tests.modules.downloader.helpers import (
     FIRST_FILE,
+    attempts_made,
     discovery_request,
     discovery_status,
     in_section,
+    latest,
+    many_peers,
     sections,
     until,
 )
