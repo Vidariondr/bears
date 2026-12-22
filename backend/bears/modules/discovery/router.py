@@ -1,9 +1,11 @@
 from fastapi import APIRouter, Depends, HTTPException, Request
+from fastapi.responses import FileResponse
 from pydantic import BaseModel
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from bears.core.db import get_session
-from bears.modules.discovery import playlists
+from bears.core.tags import audio_media_type
+from bears.modules.discovery import playlists, preview
 
 router = APIRouter(prefix="/api/discovery", tags=["discovery"])
 
@@ -13,6 +15,39 @@ _GONE = "This playlist isn't in Bears any more."
 @router.get("/status")
 async def status() -> dict[str, str]:
     return {"module": "discovery", "status": "ok"}
+
+
+_TRACK_GONE = "This track isn't in Bears any more."
+
+
+@router.get("/tracks/{track_id}/audio")
+async def track_audio(track_id: int, session: AsyncSession = Depends(get_session)) -> FileResponse:
+    """Preview of an In Library Playlist track: streams its Library file (FileResponse answers
+    Range requests, so the player can seek)."""
+    try:
+        path = await preview.library_audio(session, track_id)
+    except preview.TrackNotFound:
+        raise HTTPException(status_code=404, detail=_TRACK_GONE) from None
+    if path is None:
+        raise HTTPException(status_code=404, detail="This track's file isn't in the Library.")
+    return FileResponse(path, media_type=audio_media_type(path))
+
+
+@router.get("/tracks/{track_id}/preview")
+async def track_preview(track_id: int, session: AsyncSession = Depends(get_session)) -> dict:
+    """Preview of any other Playlist track: `{"url"}` of Deezer's 30-second clip, looked up now
+    (Deezer's URLs expire). 404 "No preview found" when Deezer has none that fits."""
+    try:
+        url = await preview.deezer_preview(session, track_id)
+    except preview.TrackNotFound:
+        raise HTTPException(status_code=404, detail=_TRACK_GONE) from None
+    except preview.PreviewFailed:
+        raise HTTPException(
+            status_code=502, detail="Deezer didn't answer. Try again in a moment."
+        ) from None
+    if url is None:
+        raise HTTPException(status_code=404, detail="No preview found")
+    return {"url": url}
 
 
 @router.get("/rows")
