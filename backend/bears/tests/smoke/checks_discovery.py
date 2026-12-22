@@ -1,8 +1,9 @@
 """Discovery smoke checks: the fake ListenBrainz's Playlists (`fake_listenbrainz.py`) as rows of
-cards on the home, and the home without a username. None of them change the Library or the
-import folder."""
+cards on the home, a Playlist's own page, and the home without a username. None of them change
+the Library or the import folder."""
 
 import json
+import re
 
 from playwright.sync_api import Browser, expect
 
@@ -55,6 +56,62 @@ def check_rows(run: SmokeRun, browser: Browser) -> None:
         expect(pg.get_by_role("button", name="Refresh")).to_be_enabled()
         expect(pg.locator("main a[href^='/discovery/playlists/']")).to_have_count(
             len(fake_listenbrainz.SHOWN)
+        )
+        pg.context.close()
+
+
+def check_playlist_page(run: SmokeRun, browser: Browser) -> None:
+    """Opens Playlists, so it runs after `check_rows` (which expects every card "New")."""
+    with run.group("discovery playlist page"):
+        pg = run.new_page(browser, 1440, 900, "light")
+        pg.goto(f"{run.base_url}/discovery")
+        playlist = fake_listenbrainz.SHOWN[0]
+        in_library = fake_listenbrainz.EXPLORATION_TRACKS[0]
+        counts = f"{len(playlist.tracks)} tracks · 1 in Library"
+
+        run.step("the card counts the track the Library has")
+        card = pg.get_by_role("region", name="Weekly Exploration").get_by_role("link").first
+        expect(card).to_contain_text(counts)
+
+        run.step("opening it shows its header and tracks, the Library's one marked")
+        card.click()
+        expect(pg).to_have_url(re.compile(r"/discovery/playlists/\d+$"))
+        expect(pg.locator("main h1")).to_contain_text("Weekly Exploration, week of")
+        expect(pg.locator("main header")).to_contain_text(counts)
+        rows = pg.locator("main tbody tr")
+        expect(rows).to_have_count(len(playlist.tracks))
+        for row, track in zip(rows.all(), playlist.tracks, strict=True):
+            expect(row).to_contain_text(track.title)
+            expect(row).to_contain_text(track.artist)
+            if track == in_library:
+                expect(row).to_contain_text("In Library")
+            else:
+                expect(row).not_to_contain_text("In Library")
+        cover = rows.first.locator("img")
+        expect(cover).to_have_js_property("complete", True)
+        run.check(
+            cover.evaluate("img => img.naturalWidth") > 0, "the track's cover thumbnail loaded", pg
+        )
+
+        run.step("reload keeps the page; Back goes home with the New mark gone")
+        pg.reload()
+        expect(rows).to_have_count(len(playlist.tracks))
+        pg.get_by_role("link", name="← Discovery").click()
+        expect(card).to_contain_text(counts)
+        expect(card).not_to_contain_text("New")
+        pg.context.close()
+
+        run.step("a track without a cover shows the placeholder, and a phone fits the page")
+        pg = run.new_page(browser, 390, 844, "dark")
+        pg.goto(f"{run.base_url}/discovery")
+        pg.get_by_role("region", name="Weekly Exploration").get_by_role("link").nth(1).click()
+        coverless = pg.locator("main tbody tr").first
+        expect(coverless).to_contain_text(fake_listenbrainz.SHOWN[1].tracks[0].title)
+        expect(coverless.get_by_role("img", name="No cover art")).to_be_visible()
+        run.check(
+            pg.evaluate("document.documentElement.scrollWidth <= window.innerWidth"),
+            "the Playlist page doesn't scroll sideways on a phone",
+            pg,
         )
         pg.context.close()
 

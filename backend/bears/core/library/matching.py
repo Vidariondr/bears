@@ -5,7 +5,7 @@ from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from typing import Protocol
 
-from bears.core.library.grouping import _normalised
+from bears.core.library.grouping import normalised
 
 LENGTH_TOLERANCE = 3.0  # seconds: a rip and the Release's own length rarely agree to the second
 
@@ -71,7 +71,7 @@ def _by_position(track: MatchableTrack, release: ReleaseTrack) -> bool:
         (track.disc or 1) == release.disc
         and track.track == release.position
         and bool(track.title)
-        and _normalised(track.title) == _normalised(release.title)
+        and normalised(track.title) == normalised(release.title)
         and track.length is not None
         and release.length is not None
         and abs(track.length - release.length) <= LENGTH_TOLERANCE

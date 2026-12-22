@@ -25,7 +25,7 @@ export function PlaylistCard({ playlist, series, children }: { playlist: Card; s
         <span className="flex items-center gap-1.5 text-sm font-semibold">
           {cardDate(playlist.date)} {playlist.new && <NewMark />}
         </span>
-        <span className="text-xs text-muted">{trackCounts(playlist.track_count)}</span>
+        <span className="text-xs text-muted">{trackCounts(playlist.track_count, playlist.in_library)}</span>
       </Link>
       {children}
     </li>

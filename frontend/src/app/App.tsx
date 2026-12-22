@@ -1,6 +1,7 @@
 import { Navigate, Route, Routes } from 'react-router'
 import AudioEditorPage from '../modules/audio-editor'
 import DiscoveryPage from '../modules/discovery'
+import PlaylistPage from '../modules/discovery/PlaylistPage'
 import DownloaderPage from '../modules/downloader'
 import ImporterPage from '../modules/importer'
 import LibraryPage from '../modules/library'
@@ -13,6 +14,7 @@ export default function App() {
       <Routes>
         <Route path="/" element={<Navigate to="/discovery" replace />} />
         <Route path="/discovery" element={<DiscoveryPage />} />
+        <Route path="/discovery/playlists/:id" element={<PlaylistPage />} />
         <Route path="/downloader" element={<DownloaderPage />} />
         <Route path="/importer" element={<ImporterPage />} />
         <Route path="/library" element={<LibraryPage />} />

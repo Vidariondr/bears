@@ -1,10 +1,12 @@
-from fastapi import APIRouter, Depends, Request
+from fastapi import APIRouter, Depends, HTTPException, Request
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from bears.core.db import get_session
 from bears.modules.discovery import playlists
 
 router = APIRouter(prefix="/api/discovery", tags=["discovery"])
+
+_GONE = "This playlist isn't in Bears any more."
 
 
 @router.get("/status")
@@ -23,3 +25,21 @@ async def refresh(request: Request) -> dict:
     """Check ListenBrainz for new Playlists now (Refresh, or a changed username)."""
     job_id, started = await playlists.request_refresh(request.app.state.job_queue)
     return {"job_id": job_id, "started": started}
+
+
+@router.get("/playlists/{playlist_id}")
+async def playlist(playlist_id: int, session: AsyncSession = Depends(get_session)) -> dict:
+    """A Playlist's page: its tracks, each marked when the Library has it."""
+    try:
+        return await playlists.playlist_page(session, playlist_id)
+    except playlists.PlaylistNotFound:
+        raise HTTPException(status_code=404, detail=_GONE) from None
+
+
+@router.post("/playlists/{playlist_id}/opened", status_code=204)
+async def opened(playlist_id: int, session: AsyncSession = Depends(get_session)) -> None:
+    """The Playlist page was opened: clear its "New" mark."""
+    try:
+        await playlists.mark_opened(session, playlist_id)
+    except playlists.PlaylistNotFound:
+        raise HTTPException(status_code=404, detail=_GONE) from None

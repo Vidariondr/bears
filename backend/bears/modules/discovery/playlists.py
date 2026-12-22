@@ -22,6 +22,7 @@ from bears.core.jobs import JobQueue
 from bears.core.metadata_apis import coverartarchive, listenbrainz
 from bears.core.models import Job
 from bears.core.settings_store import get_setting
+from bears.modules.discovery.in_library import LibraryIndex, library_index
 from bears.modules.discovery.models import DiscoveryPlaylist, DiscoveryPlaylistTrack
 
 logger = logging.getLogger(__name__)
@@ -199,10 +200,20 @@ async def _last_check(session: AsyncSession) -> Job | None:
     ).scalar_one_or_none()
 
 
-def _card(playlist: DiscoveryPlaylist, tracks: list[DiscoveryPlaylistTrack]) -> dict:
+def _cover(track: DiscoveryPlaylistTrack) -> str | None:
+    return coverartarchive.release_image_url(track.caa_release_mbid, track.caa_id)
+
+
+def _library_track_id(library: LibraryIndex, track: DiscoveryPlaylistTrack) -> int | None:
+    return library.match(track.recording_mbid, track.artist, track.title)
+
+
+def _card(
+    playlist: DiscoveryPlaylist, tracks: list[DiscoveryPlaylistTrack], library: LibraryIndex
+) -> dict:
     covers: list[str] = []
     for track in tracks:
-        url = coverartarchive.release_image_url(track.caa_release_mbid, track.caa_id)
+        url = _cover(track)
         if url and url not in covers:
             covers.append(url)
         if len(covers) == CARD_COVERS:
@@ -214,8 +225,65 @@ def _card(playlist: DiscoveryPlaylist, tracks: list[DiscoveryPlaylistTrack]) -> 
         "date": playlist.date.replace(tzinfo=UTC).isoformat(),
         "new": not playlist.opened,
         "track_count": len(tracks),
+        "in_library": sum(_library_track_id(library, t) is not None for t in tracks),
         "covers": covers,
     }
+
+
+class PlaylistNotFound(Exception):
+    """No stored Playlist has that id (never stored, or deleted)."""
+
+
+async def _playlist(session: AsyncSession, playlist_id: int) -> DiscoveryPlaylist:
+    playlist = await session.get(DiscoveryPlaylist, playlist_id)
+    if playlist is None:
+        raise PlaylistNotFound(playlist_id)
+    return playlist
+
+
+async def playlist_page(session: AsyncSession, playlist_id: int) -> dict:
+    """A Playlist's own page: its card, its series' name, and its tracks in order, each with
+    its cover thumbnail (None: none) and the Library track it is (`library_track_id`, None: not
+    in the Library). Raises `PlaylistNotFound`."""
+    playlist = await _playlist(session, playlist_id)
+    tracks = list(
+        (
+            await session.execute(
+                select(DiscoveryPlaylistTrack)
+                .where(DiscoveryPlaylistTrack.playlist_id == playlist.id)
+                .order_by(DiscoveryPlaylistTrack.position)
+            )
+        ).scalars()
+    )
+    library = await library_index(session)
+    series = next((s for s in SERIES if s.key == playlist.series), None)
+    return {
+        **_card(playlist, tracks, library),
+        "name": series.name if series else playlist.series,
+        "tracks": [
+            {
+                "id": track.id,
+                "position": track.position,
+                "title": track.title,
+                "artist": track.artist,
+                "album": track.album,
+                "duration": track.duration,
+                "recording_mbid": track.recording_mbid,
+                "cover": _cover(track),
+                "library_track_id": _library_track_id(library, track),
+            }
+            for track in tracks
+        ],
+    }
+
+
+async def mark_opened(session: AsyncSession, playlist_id: int) -> None:
+    """The user opened the Playlist: it loses its "New" mark for good. Raises
+    `PlaylistNotFound`."""
+    playlist = await _playlist(session, playlist_id)
+    if not playlist.opened:
+        playlist.opened = True
+        await session.commit()
 
 
 async def home_rows(session: AsyncSession, queue: JobQueue) -> dict:
@@ -238,9 +306,10 @@ async def home_rows(session: AsyncSession, queue: JobQueue) -> dict:
         )
     ).scalars():
         tracks.setdefault(track.playlist_id, []).append(track)
+    library = await library_index(session)
     by_series: dict[str, list[dict]] = {s.key: [] for s in series}
     for playlist in playlists:
-        by_series[playlist.series].append(_card(playlist, tracks.get(playlist.id, [])))
+        by_series[playlist.series].append(_card(playlist, tracks.get(playlist.id, []), library))
     last = await _last_check(session)
     return {
         "username": (await get_setting(session, USERNAME_KEY)).strip(),

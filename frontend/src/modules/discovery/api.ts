@@ -17,6 +17,8 @@ export type PlaylistCard = {
   /** Not opened yet. */
   new: boolean
   track_count: number
+  /** How many of its tracks the Library has (worked out on each load). */
+  in_library: number
   /** Up to 4 distinct cover thumbnails, from its first tracks. */
   covers: string[]
 }
@@ -33,6 +35,25 @@ export type HomeRows = {
   rows: SeriesRow[]
 }
 
+/** One track of a Playlist, as ListenBrainz listed it. */
+export type PlaylistTrack = {
+  id: number
+  position: number
+  title: string
+  artist: string
+  album: string | null
+  /** Seconds. */
+  duration: number | null
+  recording_mbid: string | null
+  /** Its Cover Art Archive thumbnail; null: none. */
+  cover: string | null
+  /** The Library track it is; null: not in the Library. */
+  library_track_id: number | null
+}
+
+/** A Playlist's own page: its card, its series' name and its tracks in order. */
+export type PlaylistPage = PlaylistCard & { name: string; tracks: PlaylistTrack[] }
+
 export const USERNAME_SETTING = 'discovery.listenbrainz_username'
 
 export function getRows(): Promise<HomeRows> {
@@ -42,4 +63,13 @@ export function getRows(): Promise<HomeRows> {
 /** Check ListenBrainz for new Playlists now (a no-op while a check runs). */
 export function refresh(): Promise<{ job_id: string; started: boolean }> {
   return apiPost('/discovery/refresh')
+}
+
+export function getPlaylist(id: number): Promise<PlaylistPage> {
+  return apiGet<PlaylistPage>(`/discovery/playlists/${id}`)
+}
+
+/** The Playlist page was opened: its "New" mark clears for good. */
+export function markOpened(id: number): Promise<void> {
+  return apiPost(`/discovery/playlists/${id}/opened`)
 }

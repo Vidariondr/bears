@@ -32,7 +32,7 @@ import { FindRelease, ReleasePairs } from './FindRelease'
 import { GatherPanel } from './GatherPanel'
 import { proposalDetails } from './linkAll'
 import { RELEASE_SOURCE_NAMES, withMissingTracks } from './releaseRows'
-import { trackLength } from './scanText'
+import { trackLength } from '../../shared/trackLength'
 import { WriteRelease } from './WriteRelease'
 
 type Props = {

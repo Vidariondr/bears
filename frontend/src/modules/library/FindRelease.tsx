@@ -17,7 +17,7 @@ import {
 } from './api'
 import { previewPairs, resultDetails } from './findRelease'
 import { RELEASE_SOURCE_NAMES } from './releaseRows'
-import { trackLength } from './scanText'
+import { trackLength } from '../../shared/trackLength'
 
 const WIDE_DIALOG = DIALOG_CLASS.replace('w-[min(40rem,calc(100vw-2rem))]', 'w-[min(56rem,calc(100vw-2rem))]')
 
