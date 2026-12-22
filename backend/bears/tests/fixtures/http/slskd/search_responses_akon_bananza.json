@@ -1,0 +1,153 @@
+[
+  {
+    "fileCount": 2,
+    "files": [
+      {
+        "bitRate": 320,
+        "code": 1,
+        "extension": "",
+        "filename": "Music Library\\Music\\Akon\\Trouble Deluxe Edition\\1-03 Bananza (Belly Dancer).mp3",
+        "isVariableBitRate": false,
+        "length": 238,
+        "size": 9603072,
+        "isLocked": false
+      },
+      {
+        "bitRate": 320,
+        "code": 1,
+        "extension": "",
+        "filename": "Music Library\\Music\\Akon\\Trouble Deluxe Edition\\2-01 Belly Dancer (Bananza) (Remix).mp3",
+        "isVariableBitRate": false,
+        "length": 207,
+        "size": 8378368,
+        "isLocked": false
+      }
+    ],
+    "hasFreeUploadSlot": true,
+    "lockedFileCount": 0,
+    "lockedFiles": [],
+    "queueLength": 24,
+    "token": 17,
+    "uploadSpeed": 23333223,
+    "username": "PretaxEmu87"
+  },
+  {
+    "fileCount": 1,
+    "files": [
+      {
+        "bitRate": 320,
+        "code": 1,
+        "extension": "mp3",
+        "filename": "music\\R&B\\2018 R&B-007\\2018 R&B\\Mar\\Akon - Bananza (Belly Dancer) (Dvj Marcos Cabrera Xtendz).mp3",
+        "isVariableBitRate": false,
+        "length": 249,
+        "size": 9994434,
+        "isLocked": false
+      }
+    ],
+    "hasFreeUploadSlot": true,
+    "lockedFileCount": 0,
+    "lockedFiles": [],
+    "queueLength": 0,
+    "token": 17,
+    "uploadSpeed": 596706,
+    "username": "potandspoon"
+  },
+  {
+    "fileCount": 1,
+    "files": [
+      {
+        "bitRate": 234,
+        "code": 1,
+        "extension": "",
+        "filename": "@@ixqyn\\DJ Music\\PROMO ONLY - MIXED YEARS\\Promo Only - Rhythm Radio - All Years\\PO Rhythm Radio 2005-09\\05 - Akon - Belly Dancer (Bananza) (PO Clean Edit).mp3",
+        "length": 237,
+        "size": 6933824,
+        "isLocked": false
+      }
+    ],
+    "hasFreeUploadSlot": false,
+    "lockedFileCount": 0,
+    "lockedFiles": [],
+    "queueLength": 1066,
+    "token": 17,
+    "uploadSpeed": 1121870,
+    "username": "MustangGT"
+  },
+  {
+    "fileCount": 2,
+    "files": [
+      {
+        "bitDepth": 16,
+        "code": 1,
+        "extension": "flac",
+        "filename": "music\\Akon\\Akon - Trouble (2003)\\Akon - Trouble (2003) - 03 - Bananza (Belly Dancer) @carepear.flac",
+        "length": 238,
+        "sampleRate": 44100,
+        "size": 31528002,
+        "isLocked": false
+      },
+      {
+        "bitDepth": 16,
+        "code": 1,
+        "extension": "flac",
+        "filename": "music\\Akon\\Akon - Trouble (2003)\\Akon - Trouble (2003) - 20 - Belly Dancer (Bananza) (Remix) @carepear.flac",
+        "length": 207,
+        "sampleRate": 44100,
+        "size": 22699525,
+        "isLocked": false
+      }
+    ],
+    "hasFreeUploadSlot": true,
+    "lockedFileCount": 0,
+    "lockedFiles": [],
+    "queueLength": 0,
+    "token": 17,
+    "uploadSpeed": 297720,
+    "username": "nQffe"
+  },
+  {
+    "fileCount": 1,
+    "files": [
+      {
+        "bitDepth": 16,
+        "code": 1,
+        "extension": "",
+        "filename": "Shared\\LOSSLESS\\A-Z\\A\\Akon-Trouble-Deluxe_Edition-2CD-FLAC-2005-PERFECT\\103-akon-bananza_(belly_dancer).flac",
+        "length": 240,
+        "sampleRate": 44100,
+        "size": 30947419,
+        "isLocked": false
+      }
+    ],
+    "hasFreeUploadSlot": true,
+    "lockedFileCount": 0,
+    "lockedFiles": [],
+    "queueLength": 8397,
+    "token": 17,
+    "uploadSpeed": 16611281,
+    "username": "kfs86"
+  },
+  {
+    "fileCount": 1,
+    "files": [
+      {
+        "bitDepth": 16,
+        "code": 1,
+        "extension": "flac",
+        "filename": "music\\Akon - Belly Dancer (Bananza) [2005 - UNIR 21470-2]\\03 - Belly Dancer (Bananza) (Instrumental).flac",
+        "length": 242,
+        "sampleRate": 44100,
+        "size": 27405481,
+        "isLocked": false
+      }
+    ],
+    "hasFreeUploadSlot": true,
+    "lockedFileCount": 0,
+    "lockedFiles": [],
+    "queueLength": 0,
+    "token": 17,
+    "uploadSpeed": 373192,
+    "username": "tequilasunrise1"
+  }
+]

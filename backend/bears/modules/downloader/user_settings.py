@@ -1,5 +1,6 @@
 """The downloader's settings the user changes on the Settings page, stored through the core
-settings store and checked here: each is a whole number within its limits. They are read when
+settings store and checked here: whole numbers within their limits, and the Soulseek quality
+range (a floor no better than the ceiling). They are read when
 they're needed (downloads at once each time a slot frees, the stuck timeout when an attempt
 starts), so a change takes effect without a restart."""
 
@@ -7,6 +8,7 @@ from dataclasses import dataclass
 
 from bears.core import db
 from bears.core.settings_store import get_setting, set_setting
+from bears.modules.downloader import quality
 
 
 @dataclass(frozen=True)
@@ -78,3 +80,33 @@ async def set_numbers(values: dict[str, object]) -> None:
     async with db.async_session() as session:
         for setting, number in parsed.items():
             await set_setting(session, setting.key, str(number))
+
+
+# --- The quality range: two points on `quality.SCALE` ---------------------------------------
+
+QUALITY_FLOOR = "downloader.quality_floor"
+QUALITY_CEILING = "downloader.quality_ceiling"
+
+
+async def quality_range() -> tuple[str, str]:
+    """(floor, ceiling), as ids on `quality.SCALE`."""
+    async with db.async_session() as session:
+        floor = await get_setting(session, QUALITY_FLOOR, quality.DEFAULT_FLOOR)
+        ceiling = await get_setting(session, QUALITY_CEILING, quality.DEFAULT_CEILING)
+    if floor not in quality.IDS:
+        floor = quality.DEFAULT_FLOOR
+    if ceiling not in quality.IDS:
+        ceiling = quality.DEFAULT_CEILING
+    return floor, ceiling
+
+
+async def set_quality_range(floor: str, ceiling: str) -> None:
+    """Store both ends; raises `InvalidValue` (storing neither) for a point not on the scale,
+    or a floor above the ceiling."""
+    if floor not in quality.IDS or ceiling not in quality.IDS:
+        raise InvalidValue("That quality isn't one of the choices.")
+    if quality.IDS.index(floor) < quality.IDS.index(ceiling):
+        raise InvalidValue("The lowest quality can't be better than the highest quality.")
+    async with db.async_session() as session:
+        await set_setting(session, QUALITY_FLOOR, floor)
+        await set_setting(session, QUALITY_CEILING, ceiling)

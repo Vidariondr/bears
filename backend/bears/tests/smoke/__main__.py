@@ -139,6 +139,7 @@ def _run_checks(run: SmokeRun, library_dir: Path) -> None:
         checks_app.check_recently_handled_modal_closing(run, browser)
         checks_app.check_phone_band(run, browser)
         checks_downloader.check_settings_status(run, browser)
+        checks_downloader.check_quality_range(run, browser)
         checks_discovery.check_rows(run, browser)
         checks_discovery.check_edit_rows(run, browser)
         checks_discovery.check_playlist_page(run, browser)

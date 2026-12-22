@@ -18,6 +18,10 @@ logged in to Soulseek with a throwaway account (ticket 02), searching for a `tes
 | `transfer_queued_remotely.json` | `get_transfer(username, id)`: `GET /api/v0/transfers/downloads/{username}/{id}`, waiting in the peer's queue |
 | `transfer_inprogress.json` | the same transfer, started |
 | `transfer_completed_succeeded.json` | the same transfer, finished (28 MB in 2 s) |
+| `search_responses_akon_bananza.json` | ticket 03: `search_responses(id)` for "Akon Bananza" (250 responses, 707 files), trimmed to 6 peers' files chosen for the rule's cases (the album version, a remix, an instrumental, a "Clean Edit", an "Xtendz" extended mix, an "@carepear" tag) |
+| `search_responses_i_wanna_love_you.json` | ticket 03: for "Akon, Snoop Dogg I Wanna Love You" (200 responses, 642 files), trimmed to 3 peers: the "(remix)" FLAC, a karaoke file, the original with and without a length |
+| `search_responses_hello.json` | ticket 03: for "Hello" (250 responses, 7564 files), trimmed to 3 peers: Adele's "Hello" in two folders, Klaypex's and Eldredge Jackson's |
+| `search_responses_adele_hello.json` | ticket 03: for "Adele Hello": no responses at all (`[]`; twice, `Completed, TimedOut`) |
 | `transfer_completed_rejected.json` | another peer's transfer, turned down by the peer (`exception`: "Transfer rejected: Too many megabytes") |
 
 Seen for real, not saved as files:

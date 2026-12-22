@@ -7,6 +7,7 @@ on (`slskd.finish(...)` writes the file where slskd would)."""
 
 import asyncio
 import copy
+import re
 
 import httpx
 import pytest
@@ -17,8 +18,10 @@ from bears.modules.downloader.supervisor import Supervisor
 from bears.tests.http_wire import recorded
 from bears.tests.modules.discovery.helpers import lb_track, page, run_jobs, store_playlist
 
-# The recorded search ("a-ha Take On Me") lists BigBob22's "01 - Take On Me.mp3" (228 s) first.
-FIRST_FILE = "01 - Take On Me.mp3"
+# The best file in the recorded search ("a-ha Take On Me"): electroneering2880's
+# "1 - Take On Me.flac" (FLAC 16-bit, 228 s; a free upload slot, the fastest of the FLACs).
+FIRST_PEER = "electroneering2880"
+FIRST_FILE = "1 - Take On Me.flac"
 
 
 async def until(condition, timeout: float = 5.0):
@@ -90,7 +93,7 @@ async def test_a_discovery_request_arrives_in_the_import_folder(
     (active,) = await in_section(client, "active", state="queued-remote")
     assert active["origin"] == "discovery"
     assert (active["artist"], active["title"], active["duration"]) == ("a-ha", "Take On Me", 228)
-    assert active["attempt"] == {"peer": "BigBob22", "file": FIRST_FILE, "quality": "MP3 320"}
+    assert active["attempt"] == {"peer": FIRST_PEER, "file": FIRST_FILE, "quality": "FLAC 16-bit"}
     assert slskd.searches == ["a-ha Take On Me"]
 
     slskd.finish(slskd.only_transfer())
@@ -150,7 +153,8 @@ async def test_a_library_redownload_arrives_with_its_progress_shown_meanwhile(
     await in_section(client, "active", state="queued-remote")
 
     transfer = slskd.only_transfer()
-    slskd.start(transfer, done=4_681_138, speed=1_500_000)  # half of 9,362,277 bytes
+    half = slskd.transfers[transfer]["size"] // 2
+    slskd.start(transfer, done=half, speed=1_500_000)
     (active,) = await in_section(client, "active", state="downloading")
 
     assert active["origin"] == "redownload"
@@ -176,7 +180,7 @@ async def test_a_taken_name_in_the_import_folder_gets_a_number(
     await in_section(client, "finished")
 
     assert (folders["import"] / FIRST_FILE).read_bytes() == b"someone else's file"
-    assert (folders["import"] / "01 - Take On Me (2).mp3").is_file()
+    assert (folders["import"] / "1 - Take On Me (2).flac").is_file()
 
 
 # --- Failed -------------------------------------------------------------------------------------
@@ -286,7 +290,14 @@ ARTISTS = ["a-ha", "A1", "Aqua", "Hurts"]
 
 async def four_requests(client, queue, http_wire, slskd) -> int:
     """Pick four Playlist tracks, all "Take On Me" by different artists (the search answers the
-    same recorded responses for each); returns the Playlist's id."""
+    recorded responses for each, with the artist's name in the peers' folders in place of
+    a-ha's); returns the Playlist's id."""
+    for artist in ARTISTS:
+        responses = copy.deepcopy(slskd.responses)
+        for reply in responses:
+            for shared in reply["files"]:
+                shared["filename"] = re.sub(r"a[‐-]ha", artist, shared["filename"], flags=re.I)
+        slskd.responses_for[f"{artist} Take On Me"] = responses
     playlist_id = await store_playlist(
         client,
         queue,

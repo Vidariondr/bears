@@ -1,0 +1,78 @@
+[
+  {
+    "fileCount": 1,
+    "files": [
+      {
+        "bitDepth": 16,
+        "code": 1,
+        "extension": "flac",
+        "filename": "Music\\Music Library\\Adele\\Hello\\01 - Hello.flac",
+        "length": 295,
+        "sampleRate": 44100,
+        "size": 30378264,
+        "isLocked": false
+      }
+    ],
+    "hasFreeUploadSlot": true,
+    "lockedFileCount": 0,
+    "lockedFiles": [],
+    "queueLength": 0,
+    "token": 19,
+    "uploadSpeed": 11936170,
+    "username": "romo12"
+  },
+  {
+    "fileCount": 2,
+    "files": [
+      {
+        "bitDepth": 16,
+        "code": 1,
+        "extension": "",
+        "filename": "Music\\Adele\\25\\01 - Hello.flac",
+        "length": 295,
+        "sampleRate": 44100,
+        "size": 29194455,
+        "isLocked": false
+      },
+      {
+        "bitRate": 208,
+        "code": 1,
+        "extension": "",
+        "filename": "Music\\Eldredge Jackson - Listening Pleasure\\04 - Hello.mp3",
+        "isVariableBitRate": true,
+        "length": 293,
+        "size": 7682048,
+        "isLocked": false
+      }
+    ],
+    "hasFreeUploadSlot": false,
+    "lockedFileCount": 0,
+    "lockedFiles": [],
+    "queueLength": 98,
+    "token": 19,
+    "uploadSpeed": 1514061,
+    "username": "raydeeoo"
+  },
+  {
+    "fileCount": 1,
+    "files": [
+      {
+        "bitDepth": 16,
+        "code": 1,
+        "extension": "flac",
+        "filename": "Music\\Klaypex\\Ready to Go (2012)\\Klaypex - Ready to Go - 03 - Hello.flac",
+        "length": 294,
+        "sampleRate": 44100,
+        "size": 41615452,
+        "isLocked": false
+      }
+    ],
+    "hasFreeUploadSlot": true,
+    "lockedFileCount": 0,
+    "lockedFiles": [],
+    "queueLength": 0,
+    "token": 19,
+    "uploadSpeed": 11645260,
+    "username": "xNilu"
+  }
+]

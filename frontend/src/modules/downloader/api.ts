@@ -15,6 +15,28 @@ export function getConnection(): Promise<Connection> {
   return apiGet<Connection>('/downloader/connection')
 }
 
+/** A point on the quality scale (best first), e.g. `{ id: 'flac-16', label: 'FLAC 16-bit' }`. */
+export type QualityChoice = { id: string; label: string }
+
+/** Soulseek files outside `quality_floor`..`quality_ceiling` are ignored. */
+export type QualitySettings = {
+  quality_floor: string
+  quality_ceiling: string
+  /** Best first. */
+  quality_scale: QualityChoice[]
+}
+
+export function getQualitySettings(): Promise<QualitySettings> {
+  return apiGet<QualitySettings>('/downloader/settings/quality')
+}
+
+export function saveQualitySettings(floor: string, ceiling: string): Promise<QualitySettings> {
+  return apiPut<QualitySettings>('/downloader/settings/quality', {
+    quality_floor: floor,
+    quality_ceiling: ceiling,
+  })
+}
+
 /** Where a request came from. */
 export type RequestSource = 'redownload' | 'missing' | 'discovery'
 
