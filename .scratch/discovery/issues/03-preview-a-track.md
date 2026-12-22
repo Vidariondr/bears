@@ -6,7 +6,7 @@ pressed. Spec: `.scratch/discovery/spec.md` ("Preview").
 
 **Blocked by:** 02
 
-**Status:** resolved (implemented 2026-12-22)
+**Status:** resolved (implemented 2026-12-22; manual check pending)
 
 - [x] `GET /api/discovery/tracks/{id}/audio` streams the matching Library file (Range-capable,
       like the Library's own stream endpoint) without importing `modules/library`.

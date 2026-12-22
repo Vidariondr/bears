@@ -11,7 +11,7 @@ series, history, New mark, card, empty state). Layout: prototype variant A's hom
 
 **Blocked by:** None (can start immediately)
 
-**Status:** resolved (implemented 2026-12-22)
+**Status:** resolved (implemented 2026-12-22; manual check pending)
 
 - [x] A ListenBrainz username field in Settings, saved in `Setting`.
 - [x] A `discovery.refresh` job lists `/1/user/{user}/playlists/createdfor` and keeps entries

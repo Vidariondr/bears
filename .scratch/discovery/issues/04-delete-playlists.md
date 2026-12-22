@@ -7,7 +7,7 @@ check. Spec: `.scratch/discovery/spec.md` ("Delete is permanent").
 
 **Blocked by:** 01
 
-**Status:** resolved (implemented 2026-12-22)
+**Status:** resolved (implemented 2026-12-22; manual check pending)
 
 - [x] Delete removes the Playlist and its tracks and remembers its MBID. A later
       `discovery.refresh` that still sees it in ListenBrainz's list skips it (test).
