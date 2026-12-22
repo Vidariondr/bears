@@ -191,6 +191,7 @@ def deezer_search_track(request: httpx.Request) -> httpx.Response:
             "id": int(track.recording_mbid[-6:]),
             "title": track.title,
             "title_short": track.title,
+            "title_version": "",
             "duration": track.seconds,
             "preview": f"{PUBLIC_URL}{PREVIEWS_PATH}/{track.recording_mbid}.mp3",
             "artist": {"name": track.artist},

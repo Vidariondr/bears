@@ -44,6 +44,20 @@ async def test_a_playlist_page_shows_its_header_and_tracks_in_order(client, queu
     assert (second["title"], second["duration"], second["cover"]) == ("Spoken", 345, None)
 
 
+async def test_an_in_library_track_says_its_library_files_format(
+    client, queue, http_wire, session_maker
+):
+    # The player can't play every format (no browser decodes AIFF): the page says which it is.
+    await add_to_library(session_maker, "Song", "Artist", fmt="aiff")
+    playlist_id = await store_playlist(
+        client, queue, http_wire, [lb_track("Song", "Artist"), lb_track("Other", "Artist")]
+    )
+
+    tracks = (await page(client, playlist_id))["tracks"]
+
+    assert [t["library_format"] for t in tracks] == ["aiff", None]
+
+
 async def test_a_playlist_that_does_not_exist_is_not_found(client):
     response = await client.get("/api/discovery/playlists/404")
 
@@ -91,6 +105,27 @@ async def test_in_library_matches_by_recording_mbid_then_by_artist_and_title(
     assert [t["library_track_id"] for t in body["tracks"]] == [by_mbid, by_name, None, None, None]
     assert body["in_library"] == 2
     assert (await card(client))["in_library"] == 2
+
+
+async def test_a_library_track_of_another_recording_is_not_in_library_by_its_name(
+    client, queue, http_wire, session_maker
+):
+    library_id = await add_to_library(session_maker, "Song", "Artist", mbid="studio-take")
+    playlist_id = await store_playlist(
+        client,
+        queue,
+        http_wire,
+        [
+            # Both have a recording MBID and they differ: another recording of the same song.
+            lb_track("Song", "Artist", mbid="live-take"),
+            # No recording MBID on the Playlist side: artist + title decide.
+            lb_track("Song", "Artist", mbid=""),
+        ],
+    )
+
+    body = await page(client, playlist_id)
+
+    assert [t["library_track_id"] for t in body["tracks"]] == [None, library_id]
 
 
 async def test_in_library_is_worked_out_on_each_read(client, queue, http_wire, session_maker):

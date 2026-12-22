@@ -145,11 +145,13 @@ def register_refresh_job(queue: JobQueue) -> None:
 
 
 async def request_refresh(queue: JobQueue) -> tuple[str, bool]:
-    """Queue a check; a no-op while one is queued or running. Returns its job id and whether this
-    call started it."""
-    active = await queue.active_job(REFRESH_JOB)
-    if active is not None:
-        return active.id, False
+    """Queue a check; a no-op while one is queued (it hasn't read the settings yet). One that is
+    running already read the username and hidden series, so a change since needs a check of its
+    own: another is queued behind it (the lane runs them one at a time). Returns the queued job's
+    id and whether this call queued it."""
+    queued = await queue.queued_job(REFRESH_JOB)
+    if queued is not None:
+        return queued.id, False
     return await queue.enqueue(REFRESH_JOB, {}), True
 
 

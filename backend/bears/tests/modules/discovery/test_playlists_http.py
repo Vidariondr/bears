@@ -219,3 +219,53 @@ async def test_an_edit_that_does_not_list_each_series_once_is_refused(client, or
 
     assert response.status_code == 400
     assert [r["series"] for r in (await rows(client))["rows"]] == ROW_ORDER
+
+
+def changed_mid_check(change):
+    """A ListenBrainz that, while a check lists the Playlists, lets the user `change` something
+    (awaited once): the running check has already read the old settings."""
+    reply = listenbrainz(CREATED_FOR, PLAYLIST)
+    changed = False
+
+    async def answer(request: httpx.Request) -> httpx.Response:
+        nonlocal changed
+        if not changed:
+            changed = True
+            await change()
+        return reply(request)
+
+    return answer
+
+
+async def test_showing_a_hidden_series_while_a_check_runs_checks_again(client, queue, http_wire):
+    await listen_as(client)
+    await edit_rows(client, ROW_ORDER, ["daily-jams"])
+    http_wire.respond(changed_mid_check(lambda: edit_rows(client, ROW_ORDER, [])))
+
+    await check(client, queue)
+
+    assert mbids(await rows(client))["daily-jams"] == [DAILY_JAMS]
+
+
+async def test_a_new_username_while_a_check_runs_checks_again(client, queue, http_wire):
+    await listen_as(client, "someone-else")
+
+    async def new_username():
+        await listen_as(client, "rob")
+        assert (await client.post("/api/discovery/refresh")).json()["started"] is True
+
+    http_wire.respond(changed_mid_check(new_username))
+
+    await check(client, queue)
+
+    assert "/1/user/rob/playlists/createdfor" in [r.url.path for r in http_wire.requests]
+
+
+async def test_a_refresh_while_one_is_queued_adds_no_second_check(client, queue):
+    await listen_as(client)
+
+    first = (await client.post("/api/discovery/refresh")).json()
+    second = (await client.post("/api/discovery/refresh")).json()
+
+    assert first["started"] is True
+    assert second == {"job_id": first["job_id"], "started": False}

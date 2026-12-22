@@ -22,6 +22,7 @@ import { ConfirmDelete } from './ConfirmDelete'
 import { deletePlaylistQuestion, playlistTitle, trackCounts } from './labels'
 import { Mosaic } from './Mosaic'
 import { downloadButtonLabel, pickable } from './picks'
+import { playsLibraryFile } from './previewSource'
 
 /**
  * A Playlist's own page (`/discovery/playlists/:id`): its header, then its tracks with the ones
@@ -168,9 +169,10 @@ function DownloadBar({ picks }: { picks: Picks }) {
 type Preview = ReturnType<typeof usePreview>
 
 /**
- * The page's one preview player. An In Library track plays its Library file; any other track
- * plays Deezer's 30-second clip, looked up on each press (Deezer's URLs expire). A track Deezer
- * has nothing for is remembered for the rest of the page's life ("No preview found").
+ * The page's one preview player. An In Library track plays its Library file (`playsLibraryFile`:
+ * not an AIFF one, which no browser plays); any other track plays Deezer's 30-second clip, looked
+ * up on each press (Deezer's URLs expire). A track Deezer has nothing for is remembered for the
+ * rest of the page's life ("No preview found").
  */
 function usePreview() {
   const [player, setPlayer] = useState<PreviewTrack | null>(null)
@@ -184,13 +186,13 @@ function usePreview() {
   function play(track: PlaylistTrack) {
     const press = ++latest.current
     setFailed((prev) => without(prev, track.id))
-    if (track.library_track_id !== null) {
+    if (playsLibraryFile(track)) {
       setLookingUp(null)
       setPlayingId(track.id)
       setPlayer({
         key: `library-${track.id}`,
         src: trackAudioUrl(track.id),
-        fileName: 'library-file',
+        fileName: `library.${track.library_format}`,
         title: track.title,
         artist: track.artist,
       })

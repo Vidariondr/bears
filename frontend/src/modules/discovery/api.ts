@@ -60,6 +60,8 @@ export type PlaylistTrack = {
   cover: string | null
   /** The Library track it is; null: not in the Library. */
   library_track_id: number | null
+  /** That Library file's format ("flac", "aiff"); null: not in the Library. */
+  library_format: string | null
   /** Its latest Download request (the same track's, from any Playlist); null: none to show. */
   request: DownloadState | null
 }

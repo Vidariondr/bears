@@ -4,13 +4,14 @@ Deezer's 30-second clip, looked up when the user presses play. Deezer signs its 
 they expire, so one is never stored."""
 
 import logging
+import re
 from pathlib import Path
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from bears.core import http
 from bears.core.library.audio import track_file
-from bears.core.library.same_track import match_key
+from bears.core.library.grouping import normalised
 from bears.core.metadata_apis import deezer
 from bears.modules.discovery.in_library import library_index
 from bears.modules.discovery.models import DiscoveryPlaylistTrack
@@ -20,6 +21,10 @@ logger = logging.getLogger(__name__)
 # A Deezer result whose length differs by more than this is another recording (a live take,
 # an extended mix), whatever its title says.
 DURATION_TOLERANCE_S = 10
+
+# How a credit joins its artists, as ListenBrainz writes it: "A feat. B", "A & B", "A, B",
+# "A x B", "A vs. B". Not "and"/"with", which are as often part of one name.
+_CREDIT_JOINS = re.compile(r"\s+(?:feat\.?|ft\.?|featuring|vs\.?|x|&|\+|•)\s+|\s*[,;]\s+", re.I)
 
 
 class TrackNotFound(Exception):
@@ -48,20 +53,36 @@ async def library_audio(session: AsyncSession, track_id: int) -> Path | None:
     return None if library_id is None else await track_file(session, library_id)
 
 
+def _credited(credit: str) -> set[str]:
+    """The artists a ListenBrainz credit names, normalised: the whole credit and each artist it
+    joins ("A feat. B" → "a feat. b", "a", "b"). Deezer names only one of them."""
+    parts = _CREDIT_JOINS.split(credit)
+    return {normalised(credit)} | {normalised(p) for p in parts if p.strip()}
+
+
+def _titles(result: dict) -> set[str]:
+    """A Deezer result's titles, normalised: its full title, and its short title too when the
+    version it drops is a remaster (the same recording); a live take or a remix isn't."""
+    titles = {normalised(result.get("title"))}
+    if "remaster" in (result.get("title_version") or "").casefold():
+        titles.add(normalised(result.get("title_short")))
+    return titles
+
+
 def best_preview(results: list[dict], artist: str, title: str, duration: int | None) -> str | None:
-    """The `preview` URL of the Deezer result that is this track: the same artist and title
-    once normalised (`match_key`; Deezer's `title_short` counts, it drops "(Remastered)"-style
-    versions), and within `DURATION_TOLERANCE_S` of `duration` when both have one. Among
-    several, the closest in length. None: nothing fits."""
-    wanted = match_key(artist, title)
+    """The `preview` URL of the Deezer result that is this track: by one of the credited artists
+    (`_credited`), with the same title (`_titles`), once normalised, and within
+    `DURATION_TOLERANCE_S` of `duration` when both have one. Among several, the closest in
+    length. None: nothing fits."""
+    artists = _credited(artist)
+    wanted = normalised(title)
     fits: list[tuple[int, str]] = []
     for result in results:
         preview = result.get("preview")
         if not preview:
             continue
-        result_artist = (result.get("artist") or {}).get("name")
-        titles = {result.get("title"), result.get("title_short")}
-        if not any(match_key(result_artist, t) == wanted for t in titles if t):
+        result_artist = normalised((result.get("artist") or {}).get("name"))
+        if result_artist not in artists or wanted not in _titles(result):
             continue
         result_duration = result.get("duration")
         gap = 0

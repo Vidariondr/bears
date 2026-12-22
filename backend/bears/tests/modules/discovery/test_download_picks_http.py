@@ -157,9 +157,11 @@ async def test_the_request_state_shows_on_the_same_track_in_every_playlist(
         [
             # The same recording, spelled differently.
             lb_track("Emerald Rush (Original Mix)", "Jon Hopkins", mbid=EMERALD),
-            # Another recording MBID, but the same artist + title, normalised.
-            lb_track("  SONG ", "artist", mbid="another-song-recording"),
-            # Near-misses that must not share the request.
+            # No recording MBID, but the same artist + title, normalised.
+            lb_track("  SONG ", "artist", mbid=""),
+            # Near-misses that must not share the request: another recording MBID (another
+            # recording of the same song), another title or artist.
+            lb_track("Song", "Artist", mbid="another-song-recording"),
             lb_track("Song (Live)", "Artist"),
             lb_track("Song (Remix)", "Artist"),
             lb_track("Song", "Another Artist"),
@@ -175,4 +177,27 @@ async def test_the_request_state_shows_on_the_same_track_in_every_playlist(
         None,
         None,
         None,
+        None,
     ]
+
+
+async def test_another_recording_of_a_requested_track_gets_its_own_request(
+    client, queue, http_wire, downloader
+):
+    playlist_id = await store_playlist(
+        client,
+        queue,
+        http_wire,
+        [
+            lb_track("Song", "Artist", mbid="studio-take"),
+            lb_track("Song", "Artist", mbid="live-take"),
+        ],
+    )
+    studio, live = (await page(client, playlist_id))["tracks"]
+    await download(client, playlist_id, studio["id"])
+
+    response = await download(client, playlist_id, live["id"])
+    await run_jobs(queue)
+
+    assert response.status_code == 200
+    assert [p["recording_id"] for p in downloader.payloads] == ["studio-take", "live-take"]

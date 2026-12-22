@@ -102,9 +102,9 @@ async def playlist_page(
 ) -> dict:
     """A Playlist's own page: its card, its series' name, whether tracks can be picked to
     download (`downloads_available`), and its tracks in order, each with its cover thumbnail
-    (None: none), the Library track it is (`library_track_id`, None: not in the Library) and its
-    latest Download request's state (`request`, None: none to show; shared by the same track in
-    every Playlist). Raises `PlaylistNotFound`."""
+    (None: none), the Library track it is (`library_track_id`, None: not in the Library) with its
+    file's format (`library_format`), and its latest Download request's state (`request`, None:
+    none to show; shared by the same track in every Playlist). Raises `PlaylistNotFound`."""
     playlist = await _playlist(session, playlist_id)
     tracks = await _tracks(session, playlist.id)
     library = await library_index(session)
@@ -117,20 +117,31 @@ async def playlist_page(
         "name": series.name if series else playlist.series,
         "downloads_available": downloads_available,
         "tracks": [
-            {
-                "id": track.id,
-                "position": track.position,
-                "title": track.title,
-                "artist": track.artist,
-                "album": track.album,
-                "duration": track.duration,
-                "recording_mbid": track.recording_mbid,
-                "cover": _cover(track),
-                "library_track_id": _library_track_id(library, track),
-                "request": _request(request),
-            }
+            _page_track(track, library, request)
             for track, request in zip(tracks, requests, strict=True)
         ],
+    }
+
+
+def _page_track(
+    track: DiscoveryPlaylistTrack,
+    library: LibraryIndex,
+    request: download_requests.RequestState | None,
+) -> dict:
+    library_id = _library_track_id(library, track)
+    return {
+        "id": track.id,
+        "position": track.position,
+        "title": track.title,
+        "artist": track.artist,
+        "album": track.album,
+        "duration": track.duration,
+        "recording_mbid": track.recording_mbid,
+        "cover": _cover(track),
+        "library_track_id": library_id,
+        # The Library file's format ("flac"): a browser can't play every one (AIFF).
+        "library_format": None if library_id is None else library.formats[library_id],
+        "request": _request(request),
     }
 
 

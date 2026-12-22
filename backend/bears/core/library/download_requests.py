@@ -22,7 +22,7 @@ from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path
 
-from sqlalchemy import or_, select, update
+from sqlalchemy import and_, or_, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from bears.core.db import async_session
@@ -30,7 +30,7 @@ from bears.core.jobs import JobQueue
 from bears.core.library.matching import ReleaseTrack, match_tracks
 from bears.core.library.models import DownloadRequest, LibraryAlbum, LibraryTrack
 from bears.core.library.releases import cached_tracklist
-from bears.core.library.same_track import match_key
+from bears.core.library.same_track import match_key, same_track
 from bears.core.models import Job
 
 DOWNLOAD_JOB = "download.request"
@@ -179,9 +179,13 @@ async def request_missing(
 
 
 def _discovery_match(recording_id: str | None, key: str):
-    """The requests for a Playlist track: the same recording MBID, otherwise the same key."""
+    """The requests for a Playlist track, by `same_track` in SQL: the same recording MBID, or the
+    same key when one side has no MBID."""
     if recording_id:
-        return or_(DownloadRequest.recording_id == recording_id, DownloadRequest.match_key == key)
+        return or_(
+            DownloadRequest.recording_id == recording_id,
+            and_(DownloadRequest.match_key == key, DownloadRequest.recording_id.is_(None)),
+        )
     return DownloadRequest.match_key == key
 
 
@@ -196,8 +200,8 @@ async def request_discovery(
     recording_id: str | None,
 ) -> DownloadRequest:
     """A Download request for a Playlist track from Discovery, or the request already on its way
-    for the same track (by recording MBID or `match_key`). It has no Library target: what
-    arrives is an ordinary Incoming track."""
+    for the same track (`same_track`). It has no Library target: what arrives is an ordinary
+    Incoming track."""
     key = match_key(artist, title)
     existing = await session.scalar(_latest(_discovery_match(recording_id, key)))
     if existing is not None and existing.status in OPEN:
@@ -259,7 +263,7 @@ async def discovery_request_states(
     session: AsyncSession, tracks: list[tuple[str | None, str | None, str | None]]
 ) -> list[RequestState | None]:
     """The latest request's state for each Playlist track (`(recording_id, artist, title)`), by
-    recording MBID or `match_key`, in the same order; None when it has none to show."""
+    `same_track`, in the same order; None when it has none to show."""
     keys = [(mbid, match_key(artist, title)) for mbid, artist, title in tracks]
     rows = list(
         await session.scalars(
@@ -273,7 +277,7 @@ async def discovery_request_states(
     )
     states: list[RequestState | None] = []
     for mbid, key in keys:
-        mine = [r for r in rows if (mbid and r.recording_id == mbid) or r.match_key == key]
+        mine = [r for r in rows if same_track(mbid, key, r.recording_id, r.match_key or "")]
         latest = max(mine, key=lambda r: r.id, default=None)
         shown = latest is not None and latest.status in SHOWN
         states.append(RequestState(latest.id, latest.status, latest.error) if shown else None)

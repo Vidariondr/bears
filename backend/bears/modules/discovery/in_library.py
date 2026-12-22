@@ -8,41 +8,55 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from bears.core.library import LibraryTrack
-from bears.core.library.same_track import match_key
+from bears.core.library.same_track import match_key, same_track
 
 
 @dataclass(frozen=True)
 class LibraryIndex:
-    """The Library's tracks by recording MBID and by artist + title (`match_key`), each pointing
-    at a Library track id (the lowest, when several files are the same track)."""
+    """The Library's tracks by recording MBID, and by artist + title (`match_key`) with each
+    one's recording MBID, lowest Library track id first."""
 
     by_mbid: dict[str, int]
-    by_name: dict[str, int]
+    by_name: dict[str, list[tuple[int, str | None]]]
+    # Each Library track's format (its extension, e.g. "flac"), by id.
+    formats: dict[int, str]
 
     def match(
         self, recording_mbid: str | None, artist: str | None, title: str | None
     ) -> int | None:
-        """The Library track a Playlist track is: by recording MBID first, otherwise by artist +
-        title. None: not in the Library."""
+        """The Library track a Playlist track is (`same_track`: by recording MBID when both have
+        one, otherwise by artist + title); the lowest id when several files are. None: not in the
+        Library."""
         if recording_mbid and recording_mbid in self.by_mbid:
             return self.by_mbid[recording_mbid]
-        return self.by_name.get(match_key(artist, title))
+        key = match_key(artist, title)
+        return next(
+            (
+                track_id
+                for track_id, library_mbid in self.by_name.get(key, [])
+                if same_track(recording_mbid, key, library_mbid, key)
+            ),
+            None,
+        )
 
 
 async def library_index(session: AsyncSession) -> LibraryIndex:
     by_mbid: dict[str, int] = {}
-    by_name: dict[str, int] = {}
+    by_name: dict[str, list[tuple[int, str | None]]] = {}
+    formats: dict[int, str] = {}
     rows = await session.execute(
         select(
             LibraryTrack.id,
             LibraryTrack.musicbrainz_trackid,
             LibraryTrack.artist,
             LibraryTrack.title,
+            LibraryTrack.format,
         ).order_by(LibraryTrack.id)
     )
-    for track_id, mbid, artist, title in rows:
+    for track_id, mbid, artist, title, fmt in rows:
+        formats[track_id] = fmt
         if mbid:
             by_mbid.setdefault(mbid, track_id)
         if title:
-            by_name.setdefault(match_key(artist, title), track_id)
-    return LibraryIndex(by_mbid, by_name)
+            by_name.setdefault(match_key(artist, title), []).append((track_id, mbid or None))
+    return LibraryIndex(by_mbid, by_name, formats)

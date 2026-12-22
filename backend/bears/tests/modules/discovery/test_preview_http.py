@@ -26,10 +26,13 @@ async def track_ids(client, queue, http_wire, tracks) -> list[int]:
     return [t["id"] for t in (await page(client, playlist_id))["tracks"]]
 
 
-def deezer_track(title, artist, *, duration=200, preview=PREVIEW, title_short=None):
+def deezer_track(
+    title, artist, *, duration=200, preview=PREVIEW, title_short=None, title_version=""
+):
     return {
         "title": title,
         "title_short": title_short or title,
+        "title_version": title_version,
         "duration": duration,
         "preview": preview,
         "artist": {"name": artist},
@@ -175,10 +178,67 @@ async def test_a_versioned_title_matches_by_its_short_title(client, queue, http_
         queue,
         http_wire,
         lb_track("Debaser", "Pixies", duration=172_000),
-        deezer_track("Debaser (Remastered)", "Pixies", duration=172, title_short="Debaser"),
+        deezer_track(
+            "Debaser (Remastered 2004)",
+            "Pixies",
+            duration=172,
+            title_short="Debaser",
+            title_version="(Remastered 2004)",
+        ),
     )
 
     assert response.json() == {"url": PREVIEW}
+
+
+@pytest.mark.parametrize("version", ["(Live)", "(Remix)", "(Acoustic Version)"])
+async def test_a_live_or_remixed_version_does_not_match_by_its_short_title(
+    client, queue, http_wire, version
+):
+    response = await preview_of(
+        client,
+        queue,
+        http_wire,
+        lb_track("Debaser", "Pixies", duration=172_000),
+        deezer_track(
+            f"Debaser {version}",
+            "Pixies",
+            duration=172,
+            title_short="Debaser",
+            title_version=version,
+        ),
+    )
+
+    assert response.status_code == 404
+
+
+@pytest.mark.parametrize("deezer_artist", ["Ben Böhmer", "Lykke Li", "ben böhmer"])
+async def test_a_track_by_several_artists_matches_any_credited_one(
+    client, queue, http_wire, deezer_artist
+):
+    response = await preview_of(
+        client,
+        queue,
+        http_wire,
+        lb_track("Beyond Beliefs", "Ben Böhmer feat. Lykke Li", duration=240_000),
+        deezer_track("Beyond Beliefs", deezer_artist, duration=240),
+    )
+
+    assert response.json() == {"url": PREVIEW}
+
+
+@pytest.mark.parametrize("deezer_artist", ["Ben", "Böhmer", "Lykke"])
+async def test_part_of_a_credited_name_is_not_a_credited_artist(
+    client, queue, http_wire, deezer_artist
+):
+    response = await preview_of(
+        client,
+        queue,
+        http_wire,
+        lb_track("Beyond Beliefs", "Ben Böhmer feat. Lykke Li", duration=240_000),
+        deezer_track("Beyond Beliefs", deezer_artist, duration=240),
+    )
+
+    assert response.status_code == 404
 
 
 async def test_a_different_title_by_the_same_artist_is_not_picked(client, queue, http_wire):

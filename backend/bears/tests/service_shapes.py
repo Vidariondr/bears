@@ -55,6 +55,7 @@ SHAPES: dict[str, tuple[str | None, tuple[str, ...]]] = {
         (
             "title",
             "title_short",
+            "title_version",
             "duration",
             "preview",
             "artist.name",

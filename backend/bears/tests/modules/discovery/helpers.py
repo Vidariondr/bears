@@ -14,16 +14,19 @@ COVER_RELEASE = "2763165d-02a2-414f-a26c-0362cc537baf"
 
 
 def lb_track(title, artist, *, mbid=None, album="An Album", duration=200_000, caa_id=None):
-    """One ListenBrainz playlist track, shaped like `fixtures/http/listenbrainz/playlist.json`."""
+    """One ListenBrainz playlist track, shaped like `fixtures/http/listenbrainz/playlist.json`.
+    Its recording MBID is `mbid`, one made up from the title when None, or none at all when
+    `mbid=""`."""
     metadata = {"artists": [{"artist_credit_name": artist, "join_phrase": ""}]}
     if caa_id is not None:
         metadata |= {"caa_id": caa_id, "caa_release_mbid": COVER_RELEASE}
+    recording = "no-library-" + title if mbid is None else mbid
     return {
         "album": album,
         "creator": artist,
         "duration": duration,
         "title": title,
-        "identifier": [f"https://musicbrainz.org/recording/{mbid or 'no-library-' + title}"],
+        "identifier": [f"https://musicbrainz.org/recording/{recording}"] if recording else [],
         "extension": {"https://musicbrainz.org/doc/jspf#track": {"additional_metadata": metadata}},
     }
 

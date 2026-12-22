@@ -98,10 +98,17 @@ class JobQueue:
 
     async def active_job(self, job_type: str) -> Job | None:
         """The queued or running job of this type, oldest first, if any."""
+        return await self._oldest(job_type, ("queued", "running"))
+
+    async def queued_job(self, job_type: str) -> Job | None:
+        """The queued (not yet started) job of this type, oldest first, if any."""
+        return await self._oldest(job_type, ("queued",))
+
+    async def _oldest(self, job_type: str, statuses: tuple[str, ...]) -> Job | None:
         async with async_session() as session:
             result = await session.execute(
                 select(Job)
-                .where(Job.type == job_type, Job.status.in_(("queued", "running")))
+                .where(Job.type == job_type, Job.status.in_(statuses))
                 .order_by(Job.created_at)
                 .limit(1)
             )
