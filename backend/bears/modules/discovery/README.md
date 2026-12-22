@@ -1,12 +1,11 @@
 # discovery
 
-Pulls candidate tracks for the user to curate, from two sources:
-- ListenBrainz: listening-habit-based recommendations and importing Weekly Exploration playlists.
-- Deezer: browsing and pulling existing playlists.
-
-Both sources feed a shared "candidate queue" the user picks tracks from. Accepted tracks are
-handed to the `downloader` module (by enqueueing a job in the shared jobs table) — this module
-never calls `downloader` directly.
+The Playlists ListenBrainz makes for the user (Weekly Exploration, Weekly Jams, Daily Jams),
+kept in Bears as their history (spec `.scratch/discovery/spec.md`). Each Playlist page marks the
+tracks already In Library, previews any track, and, once something fulfils Download requests,
+turns picked tracks into Download requests through `bears.core.library.download_requests`. This
+module never calls the downloader or the importer directly. Deezer playlists and charts are
+later slices.
 
 Router prefix: `/api/discovery`.
 

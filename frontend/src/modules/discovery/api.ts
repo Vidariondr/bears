@@ -59,10 +59,24 @@ export type PlaylistTrack = {
   cover: string | null
   /** The Library track it is; null: not in the Library. */
   library_track_id: number | null
+  /** Its latest Download request (the same track's, from any Playlist); null: none to show. */
+  request: RequestState | null
+}
+
+/** A Download request's state, as a track row shows it. */
+export type RequestState = {
+  id: number
+  status: 'requested' | 'arrived' | 'failed'
+  error: string | null
 }
 
 /** A Playlist's own page: its card, its series' name and its tracks in order. */
-export type PlaylistPage = PlaylistCard & { name: string; tracks: PlaylistTrack[] }
+export type PlaylistPage = PlaylistCard & {
+  name: string
+  /** Something fulfils Download requests: tracks can be picked to download. */
+  downloads_available: boolean
+  tracks: PlaylistTrack[]
+}
 
 export const USERNAME_SETTING = 'discovery.listenbrainz_username'
 
@@ -96,6 +110,11 @@ export async function findPreview(trackId: number): Promise<string> {
 
 export function getPlaylist(id: number): Promise<PlaylistPage> {
   return apiGet<PlaylistPage>(`/discovery/playlists/${id}`)
+}
+
+/** Download the picked tracks of a Playlist: one request each. Returns the page again. */
+export function downloadTracks(playlistId: number, trackIds: number[]): Promise<PlaylistPage> {
+  return apiPost<PlaylistPage>(`/discovery/playlists/${playlistId}/downloads`, { track_ids: trackIds })
 }
 
 /** Delete a Playlist for good: a later check doesn't bring it back. */

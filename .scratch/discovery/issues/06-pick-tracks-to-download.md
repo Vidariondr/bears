@@ -8,23 +8,23 @@ only once a downloader exists", "A Discovery Download request", "Request state o
 
 **Blocked by:** 02
 
-**Status:** ready-for-agent
+**Status:** resolved (implemented 2026-12-22)
 
-- [ ] `core/library/download_requests` gains a Discovery request: no `track_id` or
+- [x] `core/library/download_requests` gains a Discovery request: no `track_id` or
       `album_key`, plus a new nullable `recording_id` column and a match key (normalised
       artist + title), with an Alembic migration. The `download.request` payload keeps
       `artist`, `title`, `album`, `duration` (seconds) and `request_id`, and adds
       `recording_id`. Discovery calls the core function and does not import the downloader
       or the importer.
-- [ ] The importer is unchanged. A test confirms that an arrived Discovery request gives no
+- [x] The importer is unchanged. A test confirms that an arrived Discovery request gives no
       requested Candidate (`requested_candidate` returns None), and that Accept and Reject
       each close it.
-- [ ] The Playlist API reports `downloads_available` and each track's latest request state
+- [x] The Playlist API reports `downloads_available` and each track's latest request state
       (requested / arrived / failed), matched by recording MBID or the normalised key. A track
       with a requested or arrived request, or one In Library, can't be ticked. A failed one
       can be ticked again.
-- [ ] Ticks live on the page only. "Download N tracks" has no extra confirm and clears the
+- [x] Ticks live on the page only. "Download N tracks" has no extra confirm and clears the
       ticks after the requests are made.
-- [ ] With no `download.request` handler registered: no checkboxes, no tick-all, no bar (smoke,
+- [x] With no `download.request` handler registered: no checkboxes, no tick-all, no bar (smoke,
       default server). With a no-op handler registered in the smoke server: tick two, Download,
       both rows read "Requested", and the same track in another Playlist reads "Requested" too.

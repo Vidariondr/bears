@@ -3,7 +3,9 @@ from fastapi.responses import FileResponse
 from pydantic import BaseModel
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from bears.config import settings
 from bears.core.db import get_session
+from bears.core.library import download_requests
 from bears.core.tags import audio_media_type
 from bears.modules.discovery import playlists, preview
 
@@ -95,13 +97,55 @@ async def refresh(request: Request) -> dict:
     return {"job_id": job_id, "started": started}
 
 
+def _downloads(request: Request) -> bool:
+    """Whether tracks can be picked to download: the downloader module is on and something
+    fulfils Download requests (a `download.request` handler is registered)."""
+    return settings.module_downloader_enabled and download_requests.downloads_available(
+        request.app.state.job_queue
+    )
+
+
 @router.get("/playlists/{playlist_id}")
-async def playlist(playlist_id: int, session: AsyncSession = Depends(get_session)) -> dict:
-    """A Playlist's page: its tracks, each marked when the Library has it."""
+async def playlist(
+    playlist_id: int, request: Request, session: AsyncSession = Depends(get_session)
+) -> dict:
+    """A Playlist's page: its tracks, each marked when the Library has it or it was asked for."""
     try:
-        return await playlists.playlist_page(session, playlist_id)
+        return await playlists.playlist_page(
+            session, playlist_id, downloads_available=_downloads(request)
+        )
     except playlists.PlaylistNotFound:
         raise HTTPException(status_code=404, detail=_GONE) from None
+
+
+class Picks(BaseModel):
+    track_ids: list[int]
+
+
+@router.post("/playlists/{playlist_id}/downloads")
+async def download_picks(
+    playlist_id: int,
+    body: Picks,
+    request: Request,
+    session: AsyncSession = Depends(get_session),
+) -> dict:
+    """Download the picked tracks: one request per track (one already on its way is kept).
+    Returns the Playlist's page. 409 when nothing fulfils downloads or a track is In Library."""
+    if not _downloads(request):
+        raise HTTPException(
+            status_code=409, detail="Downloads aren't available: the downloader is off."
+        )
+    try:
+        await playlists.request_downloads(
+            session, request.app.state.job_queue, playlist_id, body.track_ids
+        )
+        return await playlists.playlist_page(session, playlist_id, downloads_available=True)
+    except playlists.PlaylistNotFound:
+        raise HTTPException(status_code=404, detail=_GONE) from None
+    except playlists.PickGone:
+        raise HTTPException(status_code=404, detail=_TRACK_GONE) from None
+    except playlists.NotPickable as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
 
 
 @router.post("/playlists/{playlist_id}/opened", status_code=204)

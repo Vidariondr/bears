@@ -1,33 +1,38 @@
 import { useEffect, useRef, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router'
 import { ApiError } from '../../shared/api'
-import { BUTTON_SECONDARY } from '../../shared/controls'
+import { BUTTON_PRIMARY, BUTTON_SECONDARY } from '../../shared/controls'
 import { CoverArt } from '../../shared/CoverArt'
 import { errorDetail } from '../../shared/errorDetail'
 import { FloatingPlayer, type PreviewTrack } from '../../shared/FloatingPlayer'
 import { trackLength } from '../../shared/trackLength'
 import {
   deletePlaylist,
+  downloadTracks,
   findPreview,
   getPlaylist,
   markOpened,
   trackAudioUrl,
   type PlaylistPage as Page,
   type PlaylistTrack,
+  type RequestState,
 } from './api'
 import { ConfirmDelete } from './ConfirmDelete'
 import { deletePlaylistQuestion, playlistTitle, trackCounts } from './labels'
 import { Mosaic } from './Mosaic'
+import { downloadButtonLabel, pickable, requestLabel } from './picks'
 
 /**
  * A Playlist's own page (`/discovery/playlists/:id`): its header, then its tracks with the ones
- * the Library has marked "In Library". Opening it clears the card's "New" mark.
+ * the Library has marked "In Library". Opening it clears the card's "New" mark. Once something
+ * fulfils Download requests, tracks can be ticked and downloaded from a sticky bar.
  */
 export default function PlaylistPage() {
   const id = Number(useParams().id)
   const [page, setPage] = useState<Page | null>(null)
   const [error, setError] = useState<string | null>(null)
   const preview = usePreview()
+  const picks = usePicks(page, setPage)
 
   useEffect(() => {
     let current = true
@@ -65,11 +70,97 @@ export default function PlaylistPage() {
       ) : (
         <>
           <PlaylistHeader page={page} />
-          <TrackTable tracks={page.tracks} preview={preview} />
+          {page.downloads_available && page.tracks.length > 0 && <PickTools tracks={page.tracks} picks={picks} />}
+          <TrackTable tracks={page.tracks} preview={preview} picks={page.downloads_available ? picks : null} />
+          {page.downloads_available && picks.picked.size > 0 && <DownloadBar picks={picks} />}
         </>
       )}
       {preview.player && <FloatingPlayer track={preview.player} onClose={preview.close} />}
     </section>
+  )
+}
+
+type Picks = ReturnType<typeof usePicks>
+
+/**
+ * The ticks on the open Playlist page (they live on the page only) and the Download that turns
+ * them into one Download request each, then clears them.
+ */
+function usePicks(page: Page | null, setPage: (page: Page) => void) {
+  // Ticks belong to one Playlist: opening another starts with none.
+  const [ticks, setTicks] = useState<{ playlistId: number; ids: ReadonlySet<number> } | null>(null)
+  const [downloading, setDownloading] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+  const picked: ReadonlySet<number> = page !== null && ticks?.playlistId === page.id ? ticks.ids : new Set()
+
+  function set(ids: ReadonlySet<number>) {
+    if (page !== null) setTicks({ playlistId: page.id, ids })
+    setError(null)
+  }
+
+  function toggle(trackId: number) {
+    const next = new Set(picked)
+    if (!next.delete(trackId)) next.add(trackId)
+    set(next)
+  }
+
+  function tickAll() {
+    if (page !== null) set(new Set(page.tracks.filter(pickable).map((t) => t.id)))
+  }
+
+  async function download() {
+    if (page === null) return
+    setDownloading(true)
+    setError(null)
+    try {
+      const updated = await downloadTracks(page.id, [...picked])
+      setPage(updated)
+      setTicks(null)
+    } catch (err) {
+      setError(errorDetail(err))
+    } finally {
+      setDownloading(false)
+    }
+  }
+
+  return { picked, downloading, error, toggle, tickAll, clear: () => set(new Set()), download }
+}
+
+/** "Tick all not in Library", and "Clear" while something is ticked. */
+function PickTools({ tracks, picks }: { tracks: PlaylistTrack[]; picks: Picks }) {
+  return (
+    <div className="mb-2 flex items-center gap-2">
+      <button type="button" className={BUTTON_SECONDARY} disabled={!tracks.some(pickable)} onClick={picks.tickAll}>
+        Tick all not in Library
+      </button>
+      {picks.picked.size > 0 && (
+        <button type="button" className={BUTTON_SECONDARY} onClick={picks.clear}>
+          Clear
+        </button>
+      )}
+    </div>
+  )
+}
+
+/** The sticky bar: how many are ticked and "Download N tracks", which is the confirmation. */
+function DownloadBar({ picks }: { picks: Picks }) {
+  const count = picks.picked.size
+  return (
+    <div
+      role="region"
+      aria-label="Download picked tracks"
+      className="sticky bottom-20 z-10 mt-3 flex flex-wrap items-center justify-between gap-2 rounded border border-line bg-raised p-3 shadow-lg md:bottom-4"
+    >
+      <span className="text-sm">{count} picked</span>
+      {picks.error && (
+        <span role="alert" className="text-sm text-danger">
+          Couldn't download: {picks.error}
+        </span>
+      )}
+      <button type="button" className={BUTTON_PRIMARY} disabled={picks.downloading} onClick={() => void picks.download()}>
+        {downloadButtonLabel(count)}
+      </button>
+    </div>
   )
 }
 
@@ -175,12 +266,22 @@ function PlaylistHeader({ page }: { page: Page }) {
   )
 }
 
-function TrackTable({ tracks, preview }: { tracks: PlaylistTrack[]; preview: Preview }) {
+function TrackTable({
+  tracks,
+  preview,
+  picks,
+}: {
+  tracks: PlaylistTrack[]
+  preview: Preview
+  /** null: nothing fulfils Download requests, so there are no checkboxes. */
+  picks: Picks | null
+}) {
   if (tracks.length === 0) return <p className="text-sm text-muted">This playlist has no tracks.</p>
   return (
     <table className="w-full text-sm">
       <thead className="sr-only">
         <tr>
+          {picks && <th>Pick</th>}
           <th>Play</th>
           <th>Title</th>
           <th>Artist</th>
@@ -191,17 +292,30 @@ function TrackTable({ tracks, preview }: { tracks: PlaylistTrack[]; preview: Pre
       </thead>
       <tbody>
         {tracks.map((track) => (
-          <TrackRow key={track.id} track={track} preview={preview} />
+          <TrackRow key={track.id} track={track} preview={preview} picks={picks} />
         ))}
       </tbody>
     </table>
   )
 }
 
-function TrackRow({ track, preview }: { track: PlaylistTrack; preview: Preview }) {
+function TrackRow({ track, preview, picks }: { track: PlaylistTrack; preview: Preview; picks: Picks | null }) {
   const inLibrary = track.library_track_id !== null
+  const ticked = picks?.picked.has(track.id) ?? false
   return (
-    <tr className={`border-b border-line/60 ${inLibrary ? 'text-muted' : ''}`}>
+    <tr className={`border-b border-line/60 ${inLibrary ? 'text-muted' : ''} ${ticked ? 'bg-accent/10' : ''}`}>
+      {picks && (
+        <td className="w-7 py-1.5 pr-1">
+          <input
+            type="checkbox"
+            aria-label={`Pick ${track.title}`}
+            className="size-4 accent-accent"
+            checked={ticked}
+            disabled={!pickable(track) || picks.downloading}
+            onChange={() => picks.toggle(track.id)}
+          />
+        </td>
+      )}
       <td className="w-9 py-1.5 pr-2">
         <PlayCell track={track} preview={preview} />
       </td>
@@ -218,11 +332,36 @@ function TrackRow({ track, preview }: { track: PlaylistTrack; preview: Preview }
       <td className="hidden py-1.5 pr-3 break-words md:table-cell">{track.artist}</td>
       <td className="hidden py-1.5 pr-3 break-words text-muted md:table-cell">{track.album}</td>
       <td className="py-1.5 pr-3 text-right text-muted tabular-nums">{trackLength(track.duration)}</td>
-      <td className="w-24 py-1.5 text-xs">
-        {inLibrary && <span className="rounded border border-line px-1.5 py-0.5 whitespace-nowrap text-muted">In Library</span>}
+      <td className="w-28 py-1.5 text-xs">
+        {inLibrary ? (
+          <span className="rounded border border-line px-1.5 py-0.5 whitespace-nowrap text-muted">In Library</span>
+        ) : (
+          track.request && <RequestStatus state={track.request} />
+        )}
       </td>
     </tr>
   )
+}
+
+/** A track's Download request: requested, in the importer (a link there), or failed. */
+function RequestStatus({ state }: { state: RequestState }) {
+  const label = requestLabel(state.status)
+  const pill = 'inline-flex items-center rounded-full border px-2 py-px text-[0.6875rem] whitespace-nowrap'
+  if (state.status === 'arrived') {
+    return (
+      <Link to="/importer" className={`${pill} border-accent/60 text-fg hover:bg-fg/5`}>
+        {label} →
+      </Link>
+    )
+  }
+  if (state.status === 'failed') {
+    return (
+      <span title={state.error ?? undefined} className={`${pill} border-danger/60 text-danger`}>
+        {label}
+      </span>
+    )
+  }
+  return <span className={`${pill} border-line text-muted`}>{label}</span>
 }
 
 /** ▶ for the track, or a dash once Deezer turned out to have no preview of it. */

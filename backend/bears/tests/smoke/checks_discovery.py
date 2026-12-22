@@ -286,6 +286,67 @@ def check_preview(run: SmokeRun, browser: Browser) -> None:
         pg.context.close()
 
 
+def check_picks(run: SmokeRun, browser: Browser) -> None:
+    """Requests downloads of the second Weekly Exploration's tracks (they stay "Requested": the
+    smoke server's downloader does nothing) and opens Weekly Jams."""
+    with run.group("discovery picks"):
+        pg = run.new_page(browser, 1440, 900, "light")
+        home = pg.request.get(f"{run.base_url}/api/discovery/rows").json()
+        ids = {p["mbid"]: p["id"] for row in home["rows"] for p in row["playlists"]}
+        first, second, jams = (ids[p.mbid] for p in fake_listenbrainz.SHOWN[:3])
+        rows = pg.locator("main tbody tr")
+        bar = pg.get_by_role("region", name="Download picked tracks")
+        tick_all = pg.get_by_role("button", name="Tick all not in Library")
+
+        run.step("without a downloader there are no checkboxes, Tick all or Download bar")
+
+        def no_downloader(route):
+            page = route.fetch().json()
+            route.fulfill(json={**page, "downloads_available": False})
+
+        pg.route(re.compile(r"/api/discovery/playlists/\d+$"), no_downloader)
+        pg.goto(f"{run.base_url}/discovery/playlists/{first}")
+        expect(rows).to_have_count(len(fake_listenbrainz.SHOWN[0].tracks))
+        expect(pg.get_by_role("checkbox")).to_have_count(0)
+        expect(tick_all).to_have_count(0)
+        expect(bar).to_have_count(0)
+        pg.unroute(re.compile(r"/api/discovery/playlists/\d+$"))
+
+        run.step("Tick all ticks every track not in the Library; Clear unticks them")
+        pg.reload()
+        in_library = fake_listenbrainz.EXPLORATION_TRACKS[0].title
+        expect(pg.get_by_role("checkbox", name=f"Pick {in_library}")).to_be_disabled()
+        tick_all.click()
+        others = len(fake_listenbrainz.EXPLORATION_TRACKS) - 1
+        expect(bar).to_contain_text(f"{others} picked")
+        expect(bar.get_by_role("button")).to_have_text(f"Download {others} tracks")
+        expect(pg.get_by_role("checkbox", name=f"Pick {in_library}")).not_to_be_checked()
+        pg.get_by_role("button", name="Clear").click()
+        expect(bar).to_have_count(0)
+
+        run.step("tick two, Download: both rows read Requested and can't be ticked again")
+        pg.goto(f"{run.base_url}/discovery/playlists/{second}")
+        tracks = fake_listenbrainz.SHOWN[1].tracks
+        for track in tracks:
+            pg.get_by_role("checkbox", name=f"Pick {track.title}").check()
+        bar.get_by_role("button", name="Download 2 tracks").click()
+        expect(bar).to_have_count(0)
+        expect(rows).to_have_count(len(tracks))
+        for row in rows.all():
+            expect(row).to_contain_text("Requested")
+            expect(row.get_by_role("checkbox")).to_be_disabled()
+        pg.reload()
+        expect(rows.filter(has_text="Requested")).to_have_count(len(tracks))
+
+        run.step("the same track in another Playlist reads Requested too")
+        pg.goto(f"{run.base_url}/discovery/playlists/{jams}")
+        shared = rows.filter(has_text=fake_listenbrainz.SHARED_TRACK.title)
+        expect(shared).to_contain_text("Requested")
+        expect(shared.get_by_role("checkbox")).to_be_disabled()
+        expect(rows.filter(has_text="Requested")).to_have_count(1)
+        pg.context.close()
+
+
 def check_empty_state(run: SmokeRun, browser: Browser) -> None:
     with run.group("discovery without a username"):
         pg = run.new_page(browser, 390, 844, "dark")

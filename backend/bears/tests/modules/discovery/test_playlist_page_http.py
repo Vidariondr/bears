@@ -27,11 +27,11 @@ def lb_track(title, artist, *, mbid=None, album="An Album", duration=200_000, ca
     }
 
 
-def listenbrainz(tracks):
+def listenbrainz(tracks, playlist_mbid=PLAYLIST_MBID):
     """A ListenBrainz with one Weekly Exploration Playlist made of `tracks`."""
     entry = {
         "playlist": {
-            "identifier": f"https://listenbrainz.org/playlist/{PLAYLIST_MBID}",
+            "identifier": f"https://listenbrainz.org/playlist/{playlist_mbid}",
             "date": "2026-12-20T22:13:00.000000+00:00",
             "title": "Weekly Exploration for rob, week of 2026-12-21 Mon",
             "track": [],
@@ -53,9 +53,9 @@ def listenbrainz(tracks):
     return reply
 
 
-async def store_playlist(client, queue, http_wire, tracks) -> int:
-    """Let a check store one Playlist of `tracks`; returns its id."""
-    http_wire.respond(listenbrainz(tracks))
+async def store_playlist(client, queue, http_wire, tracks, playlist_mbid=PLAYLIST_MBID) -> int:
+    """Let a check store one Playlist of `tracks`; returns its id (the only one stored)."""
+    http_wire.respond(listenbrainz(tracks, playlist_mbid))
     await client.put(f"/api/settings/{USERNAME_KEY}", json={"value": "rob"})
     assert (await client.post("/api/discovery/refresh")).status_code == 202
     while await queue._run_once():

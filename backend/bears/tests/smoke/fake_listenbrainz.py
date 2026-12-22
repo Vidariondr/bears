@@ -67,6 +67,8 @@ EXPLORATION_TRACKS = (
     _track(4, "Slow Orbit", "Kepler Choir"),
     _track(5, "Paper Moons", "Aurora Fields"),
 )
+# In the second Weekly Exploration and in Weekly Jams: a Download request from one shows in both.
+SHARED_TRACK = _track(7, "Driftwood", "Kelp")
 
 PLAYLISTS = (
     FakePlaylist(
@@ -81,14 +83,14 @@ PLAYLISTS = (
         "weekly-exploration",
         "2026-12-13T23:13:00.000000+00:00",
         f"Weekly Exploration for {USERNAME}, week of 2026-12-14 Mon",
-        (_track(6, "Static Bloom", "Low Orbit", cover=False), _track(7, "Driftwood", "Kelp")),
+        (_track(6, "Static Bloom", "Low Orbit", cover=False), SHARED_TRACK),
     ),
     FakePlaylist(
         _mbid(3),
         "weekly-jams",
         "2026-12-20T23:07:00.000000+00:00",
         f"Weekly Jams for {USERNAME}, week of 2026-12-21 Mon",
-        (_track(8, "Old Favourite", "The Regulars"),),
+        (_track(8, "Old Favourite", "The Regulars"), SHARED_TRACK),
     ),
     FakePlaylist(
         _mbid(4),

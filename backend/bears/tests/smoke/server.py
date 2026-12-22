@@ -44,7 +44,8 @@ from bears.tests.smoke.fake_sources import (
 
 async def _fake_download(payload: dict) -> None:
     """The downloader isn't built: a stand-in `download.request` handler, so the Library offers
-    Redownload and Find download. Requests it takes stay "requested"."""
+    Redownload and Find download, and Discovery's Playlist pages offer picking tracks. Requests
+    it takes stay "requested"."""
 
 
 async def _search_cover(name: str) -> Response:

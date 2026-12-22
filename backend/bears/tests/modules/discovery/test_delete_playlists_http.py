@@ -132,6 +132,26 @@ async def test_delete_opened_deletes_only_that_rows_opened_playlists(
     assert [r.url.path for r in http_wire.requests] == ["/1/user/rob/playlists/createdfor"]
 
 
+async def test_download_requests_made_from_a_deleted_playlist_go_on(
+    client, queue, http_wire, downloader
+):
+    ids = await store_all(client, queue, http_wire)
+    tracks = (await client.get(f"/api/discovery/playlists/{ids[mbid(2)]}")).json()["tracks"]
+    await client.post(
+        f"/api/discovery/playlists/{ids[mbid(2)]}/downloads",
+        json={"track_ids": [tracks[0]["id"]]},
+    )
+
+    await client.delete(f"/api/discovery/playlists/{ids[mbid(2)]}")
+    while await queue._run_once():
+        pass
+
+    assert [p["title"] for p in downloader.payloads] == ["Emerald Rush"]
+    # The same track in another Playlist still shows the request.
+    other = (await client.get(f"/api/discovery/playlists/{ids[mbid(1)]}")).json()["tracks"]
+    assert [t["request"] and t["request"]["status"] for t in other] == ["requested", None]
+
+
 async def test_delete_opened_on_an_unknown_row_is_refused(client):
     response = await client.delete("/api/discovery/rows/top-discoveries-of-2025/opened")
 

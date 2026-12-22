@@ -20,6 +20,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from bears.core import http
 from bears.core.db import async_session
 from bears.core.jobs import JobQueue
+from bears.core.library import download_requests
 from bears.core.metadata_apis import coverartarchive, listenbrainz
 from bears.core.models import Job
 from bears.core.settings_store import get_setting, set_setting
@@ -285,25 +286,43 @@ async def _playlist(session: AsyncSession, playlist_id: int) -> DiscoveryPlaylis
     return playlist
 
 
-async def playlist_page(session: AsyncSession, playlist_id: int) -> dict:
-    """A Playlist's own page: its card, its series' name, and its tracks in order, each with
-    its cover thumbnail (None: none) and the Library track it is (`library_track_id`, None: not
-    in the Library). Raises `PlaylistNotFound`."""
-    playlist = await _playlist(session, playlist_id)
-    tracks = list(
+async def _tracks(session: AsyncSession, playlist_id: int) -> list[DiscoveryPlaylistTrack]:
+    return list(
         (
             await session.execute(
                 select(DiscoveryPlaylistTrack)
-                .where(DiscoveryPlaylistTrack.playlist_id == playlist.id)
+                .where(DiscoveryPlaylistTrack.playlist_id == playlist_id)
                 .order_by(DiscoveryPlaylistTrack.position)
             )
         ).scalars()
     )
+
+
+def _request(state: download_requests.RequestState | None) -> dict | None:
+    if state is None:
+        return None
+    return {"id": state.id, "status": state.status, "error": state.error}
+
+
+async def playlist_page(
+    session: AsyncSession, playlist_id: int, *, downloads_available: bool = False
+) -> dict:
+    """A Playlist's own page: its card, its series' name, whether tracks can be picked to
+    download (`downloads_available`), and its tracks in order, each with its cover thumbnail
+    (None: none), the Library track it is (`library_track_id`, None: not in the Library) and its
+    latest Download request's state (`request`, None: none to show; shared by the same track in
+    every Playlist). Raises `PlaylistNotFound`."""
+    playlist = await _playlist(session, playlist_id)
+    tracks = await _tracks(session, playlist.id)
     library = await library_index(session)
+    requests = await download_requests.discovery_request_states(
+        session, [(t.recording_mbid, t.artist, t.title) for t in tracks]
+    )
     series = next((s for s in SERIES if s.key == playlist.series), None)
     return {
         **_card(playlist, tracks, library),
         "name": series.name if series else playlist.series,
+        "downloads_available": downloads_available,
         "tracks": [
             {
                 "id": track.id,
@@ -315,10 +334,45 @@ async def playlist_page(session: AsyncSession, playlist_id: int) -> dict:
                 "recording_mbid": track.recording_mbid,
                 "cover": _cover(track),
                 "library_track_id": _library_track_id(library, track),
+                "request": _request(request),
             }
-            for track in tracks
+            for track, request in zip(tracks, requests, strict=True)
         ],
     }
+
+
+class NotPickable(Exception):
+    """A picked track is already In Library; the message is for the user."""
+
+
+class PickGone(Exception):
+    """A picked track isn't one of the Playlist's (any more)."""
+
+
+async def request_downloads(
+    session: AsyncSession, queue: JobQueue, playlist_id: int, track_ids: list[int]
+) -> None:
+    """One Download request per picked track of the Playlist (a track already requested keeps
+    the request on its way). Raises `PlaylistNotFound`, `PickGone` when a track isn't the
+    Playlist's, `NotPickable` when one is In Library (Redownload is the Library's)."""
+    playlist = await _playlist(session, playlist_id)
+    by_id = {t.id: t for t in await _tracks(session, playlist.id)}
+    if any(track_id not in by_id for track_id in track_ids):
+        raise PickGone(playlist_id)
+    picked = [by_id[track_id] for track_id in dict.fromkeys(track_ids)]
+    library = await library_index(session)
+    if any(_library_track_id(library, t) is not None for t in picked):
+        raise NotPickable("This track is already in the Library.")
+    for track in picked:
+        await download_requests.request_discovery(
+            session,
+            queue,
+            artist=track.artist,
+            title=track.title,
+            album=track.album,
+            duration=track.duration,
+            recording_id=track.recording_mbid,
+        )
 
 
 async def mark_opened(session: AsyncSession, playlist_id: int) -> None:
@@ -338,8 +392,7 @@ async def _delete(session: AsyncSession, doomed: list[DiscoveryPlaylist]) -> Non
     """Delete the Playlists with their tracks (SQLite doesn't enforce the FK's cascade here) and
     remember their MBIDs, so a later check skips them."""
     # Download requests made from these Playlists go on: they don't point at a Playlist or its
-    # tracks. Ticket 06 adds the test that a request outlives its Playlist's delete, next to
-    # these in `tests/modules/discovery/test_delete_playlists_http.py`.
+    # tracks, only at the track's recording MBID and artist + title.
     if not doomed:
         return
     await session.execute(
