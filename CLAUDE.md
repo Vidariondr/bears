@@ -92,6 +92,10 @@ still stubs.**
   frontend has its final look.
 - Tried by hand against real downloads/Navidrome: the importer, except cover art. The Library
   in one `/manual-test` run (its backlog: issues 34–35).
+- Specced, not built: Discovery slice 1, ListenBrainz Playlists (`.scratch/discovery/spec.md`,
+  issues 01–06 `ready-for-agent`; layout = variant A of the throwaway branch
+  `prototype/discovery-ui`). Deezer playlists/m3u and charts are later slices, each still to be
+  grilled.
 
 **Next step**: every `ready-for-agent` backlog issue is built and on `main` (importer
 backlog 01, 12, 23, 24, 26, 30, 31, 34, 35, 36; housekeeping 04, 05, 06) and `/manual-test`ed
