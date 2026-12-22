@@ -11,7 +11,7 @@ import itertools
 
 import pytest
 
-from bears.modules.downloader import downloader_settings, soulseek_search, store
+from bears.modules.downloader import soulseek_search, store, user_settings
 from bears.modules.downloader.models import DownloaderAttempt, DownloaderRequest
 from bears.tests.http_wire import recorded
 
@@ -118,7 +118,7 @@ async def test_real_results_for_a_song_keep_its_versions_out(search, slskd):
 
 async def test_a_title_that_is_itself_a_remix_wants_the_remix(search, slskd):
     slskd.responses = recorded("slskd/search_responses_i_wanna_love_you")
-    await downloader_settings.set_quality_range("lower", "flac-24")
+    await user_settings.set_quality_range("lower", "flac-24")
 
     found = await search(target("I Wanna Love You (remix)", "Akon, Snoop Dogg", 277.9))
 
@@ -229,7 +229,7 @@ HEY = "Pixies\\Doolittle\\07 - Hey."
 )
 async def test_a_files_place_on_the_quality_scale(search, slskd, shared, rung):
     slskd.responses = [response("peer", shared)]
-    await downloader_settings.set_quality_range(rung, rung)
+    await user_settings.set_quality_range(rung, rung)
 
     assert len(await search(target("Hey"))) == 1
 
@@ -318,7 +318,7 @@ async def test_a_floor_above_the_ceiling_is_refused_and_nothing_changes(client):
         json={"quality_floor": "flac-24", "quality_ceiling": "mp3-320"},
     )
 
-    assert response_.status_code == 422
+    assert response_.status_code == 400
     assert response_.json()["detail"] == (
         "The lowest quality can't be better than the highest quality."
     )
@@ -332,7 +332,7 @@ async def test_a_quality_off_the_scale_is_refused(client):
         json={"quality_floor": "mp3-64", "quality_ceiling": "flac-16"},
     )
 
-    assert response_.status_code == 422
+    assert response_.status_code == 400
     assert response_.json()["detail"] == "That quality isn't one of the choices."
 
 

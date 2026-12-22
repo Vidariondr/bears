@@ -1,31 +1,25 @@
-import { type Ref, useEffect, useImperativeHandle, useState } from 'react'
+import { useEffect, useState } from 'react'
+import { BUTTON_PRIMARY, INPUT } from '../../shared/controls'
 import { errorDetail } from '../../shared/errorDetail'
 import {
   getConnection,
+  getDownloaderSettings,
   getQualitySettings,
+  saveDownloaderSettings,
   saveQualitySettings,
   type Connection,
+  type DownloaderSettings as Numbers,
   type QualitySettings,
 } from './api'
 import { qualityRangeProblem } from './qualityRange'
 
-/** What the Settings page's Save calls: stores this section's settings (throws when they can't
- * be saved, with a message to show). */
-export type DownloaderSettingsHandle = { save: () => Promise<void> }
-
-const SELECT =
-  'w-full rounded border border-line bg-surface px-2 py-1.5 text-sm text-fg sm:w-auto'
-
 /** The Settings page's Downloader section: whether slskd is reachable and logged in to
- * Soulseek, and the quality range for Soulseek files. Loads on its own, so a slow or failing
- * check never holds up the other settings; the page's Save saves it through `ref`. */
-export default function DownloaderSettings({ ref }: { ref?: Ref<DownloaderSettingsHandle> }) {
+ * Soulseek, and the downloader's own settings, the Soulseek quality range among them (saved with
+ * their own button). Loads on its own, so a slow or failing check never holds up the other
+ * settings. */
+export default function DownloaderSettings() {
   const [connection, setConnection] = useState<Connection | null>(null)
   const [error, setError] = useState<string | null>(null)
-  const [quality, setQuality] = useState<QualitySettings | null>(null)
-  const [qualityError, setQualityError] = useState<string | null>(null)
-  const [floor, setFloor] = useState('')
-  const [ceiling, setCeiling] = useState('')
 
   useEffect(() => {
     let cancelled = false
@@ -36,35 +30,10 @@ export default function DownloaderSettings({ ref }: { ref?: Ref<DownloaderSettin
       .catch((err) => {
         if (!cancelled) setError(errorDetail(err))
       })
-    getQualitySettings()
-      .then((data) => {
-        if (cancelled) return
-        setQuality(data)
-        setFloor(data.quality_floor)
-        setCeiling(data.quality_ceiling)
-      })
-      .catch((err) => {
-        if (!cancelled) setQualityError(errorDetail(err))
-      })
     return () => {
       cancelled = true
     }
   }, [])
-
-  const problem = quality === null ? null : qualityRangeProblem(quality.quality_scale, floor, ceiling)
-
-  useImperativeHandle(
-    ref,
-    () => ({
-      async save() {
-        if (quality === null) return // never loaded: nothing to save
-        if (floor === quality.quality_floor && ceiling === quality.quality_ceiling) return
-        if (problem !== null) throw new Error(problem)
-        setQuality(await saveQualitySettings(floor, ceiling))
-      },
-    }),
-    [quality, floor, ceiling, problem],
-  )
 
   const connected = connection?.slskd === 'connected'
   const text =
@@ -92,8 +61,127 @@ export default function DownloaderSettings({ ref }: { ref?: Ref<DownloaderSettin
           {text}
         </p>
       </div>
+      <NumberSettings />
+    </section>
+  )
+}
 
-      <div className="grid gap-x-6 gap-y-2 border-t border-line px-4 py-4 md:grid-cols-[13rem_minmax(0,1fr)]">
+const FIELDS: { key: keyof Numbers; label: string; hint: string; min: number; max: number; unit: string }[] = [
+  {
+    key: 'downloads_at_once',
+    label: 'Downloads at once',
+    hint: 'How many tracks download side by side; the rest wait their turn.',
+    min: 1,
+    max: 10,
+    unit: '',
+  },
+  {
+    key: 'stuck_timeout_minutes',
+    label: 'Give up on a stuck download after',
+    hint: 'When no data arrives for this long, Bears tries the next file.',
+    min: 1,
+    max: 120,
+    unit: 'minutes',
+  },
+]
+
+function NumberSettings() {
+  const [values, setValues] = useState<Record<keyof Numbers, string> | null>(null)
+  const [quality, setQuality] = useState<QualitySettings | null>(null)
+  const [loadError, setLoadError] = useState<string | null>(null)
+  const [saving, setSaving] = useState(false)
+  const [saved, setSaved] = useState(false)
+  const [saveError, setSaveError] = useState<string | null>(null)
+
+  useEffect(() => {
+    let cancelled = false
+    Promise.all([getDownloaderSettings(), getQualitySettings()])
+      .then(([numbers, range]) => {
+        if (cancelled) return
+        setValues(asText(numbers))
+        setQuality(range)
+      })
+      .catch((err) => {
+        if (!cancelled) setLoadError(errorDetail(err))
+      })
+    return () => {
+      cancelled = true
+    }
+  }, [])
+
+  if (loadError !== null) {
+    return (
+      <p role="alert" className="px-4 pb-4 text-sm text-danger">
+        Couldn't load the downloader settings: {loadError}
+      </p>
+    )
+  }
+  if (values === null || quality === null) {
+    return <p className="px-4 pb-4 text-sm text-muted">Loading…</p>
+  }
+
+  const rangeProblem = qualityRangeProblem(
+    quality.quality_scale,
+    quality.quality_floor,
+    quality.quality_ceiling,
+  )
+
+  function setRange(change: Partial<QualitySettings>) {
+    setSaved(false)
+    setQuality((before) => (before === null ? before : { ...before, ...change }))
+  }
+
+  async function save() {
+    if (values === null || quality === null) return
+    setSaving(true)
+    setSaved(false)
+    setSaveError(null)
+    try {
+      const range = await saveQualitySettings(quality.quality_floor, quality.quality_ceiling)
+      const stored = await saveDownloaderSettings({
+        downloads_at_once: Number(values.downloads_at_once),
+        stuck_timeout_minutes: Number(values.stuck_timeout_minutes),
+      })
+      setQuality(range)
+      setValues(asText(stored))
+      setSaved(true)
+    } catch (err) {
+      setSaveError(errorDetail(err))
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  return (
+    <div className="space-y-4 px-4 pb-4">
+      {FIELDS.map((field) => (
+        <div key={field.key} className="grid gap-x-6 gap-y-2 md:grid-cols-[13rem_minmax(0,1fr)]">
+          <div className="space-y-1">
+            <label className="block text-sm font-semibold" htmlFor={`downloader-${field.key}`}>
+              {field.label}
+            </label>
+            <p className="text-xs text-muted">{field.hint}</p>
+          </div>
+          <div className="flex items-center gap-2 text-sm">
+            <input
+              id={`downloader-${field.key}`}
+              type="number"
+              inputMode="numeric"
+              min={field.min}
+              max={field.max}
+              step={1}
+              className={`${INPUT} w-20`}
+              value={values[field.key]}
+              onChange={(e) => {
+                setSaved(false)
+                setValues({ ...values, [field.key]: e.target.value })
+              }}
+            />
+            {field.unit && <span className="text-muted">{field.unit}</span>}
+          </div>
+        </div>
+      ))}
+      <div className="grid gap-x-6 gap-y-2 md:grid-cols-[13rem_minmax(0,1fr)]">
         <div className="space-y-1">
           <p className="block text-sm font-semibold">Soulseek quality</p>
           <p className="text-xs text-muted">
@@ -101,53 +189,62 @@ export default function DownloaderSettings({ ref }: { ref?: Ref<DownloaderSettin
           </p>
         </div>
         <div className="min-w-0 space-y-2">
-          {qualityError !== null ? (
-            <p role="alert" className="break-words text-sm text-danger">
-              Couldn't load the quality range: {qualityError}
+          {(
+            [
+              ['Best', 'quality_ceiling'],
+              ['Lowest', 'quality_floor'],
+            ] as const
+          ).map(([label, key]) => (
+            <label key={key} className="flex flex-col gap-1 text-sm sm:flex-row sm:items-center sm:gap-2">
+              <span className="sm:w-16">{label}</span>
+              <select
+                id={`downloader-${key}`}
+                className={`${INPUT} w-full sm:w-auto`}
+                value={quality[key]}
+                onChange={(e) => setRange({ [key]: e.target.value })}
+              >
+                {quality.quality_scale.map((choice) => (
+                  <option key={choice.id} value={choice.id}>
+                    {choice.label}
+                  </option>
+                ))}
+              </select>
+            </label>
+          ))}
+          {rangeProblem !== null && (
+            <p role="alert" className="break-words text-xs text-danger">
+              {rangeProblem}
             </p>
-          ) : quality === null ? (
-            <p className="text-sm text-muted">Loading…</p>
-          ) : (
-            <>
-              <label className="flex flex-col gap-1 text-sm sm:flex-row sm:items-center sm:gap-2">
-                <span className="sm:w-20">Best</span>
-                <select
-                  id="quality-ceiling"
-                  className={SELECT}
-                  value={ceiling}
-                  onChange={(e) => setCeiling(e.target.value)}
-                >
-                  {quality.quality_scale.map((choice) => (
-                    <option key={choice.id} value={choice.id}>
-                      {choice.label}
-                    </option>
-                  ))}
-                </select>
-              </label>
-              <label className="flex flex-col gap-1 text-sm sm:flex-row sm:items-center sm:gap-2">
-                <span className="sm:w-20">Lowest</span>
-                <select
-                  id="quality-floor"
-                  className={SELECT}
-                  value={floor}
-                  onChange={(e) => setFloor(e.target.value)}
-                >
-                  {quality.quality_scale.map((choice) => (
-                    <option key={choice.id} value={choice.id}>
-                      {choice.label}
-                    </option>
-                  ))}
-                </select>
-              </label>
-              {problem !== null && (
-                <p role="alert" className="break-words text-xs text-danger">
-                  {problem}
-                </p>
-              )}
-            </>
           )}
         </div>
       </div>
-    </section>
+      <div className="flex flex-wrap items-center gap-3">
+        <button
+          type="button"
+          className={BUTTON_PRIMARY}
+          disabled={saving || rangeProblem !== null}
+          onClick={() => void save()}
+        >
+          {saving ? 'Saving…' : 'Save downloader settings'}
+        </button>
+        {saved && (
+          <span role="status" className="text-sm text-success">
+            Saved
+          </span>
+        )}
+        {saveError !== null && (
+          <span role="alert" className="min-w-0 break-words text-sm text-danger">
+            {saveError}
+          </span>
+        )}
+      </div>
+    </div>
   )
+}
+
+function asText(numbers: Numbers): Record<keyof Numbers, string> {
+  return {
+    downloads_at_once: String(numbers.downloads_at_once),
+    stuck_timeout_minutes: String(numbers.stuck_timeout_minutes),
+  }
 }

@@ -20,7 +20,7 @@ import re
 import unicodedata
 from dataclasses import dataclass
 
-from bears.modules.downloader import clock, downloader_settings, quality, slskd, store
+from bears.modules.downloader import clock, quality, slskd, store, user_settings
 from bears.modules.downloader.store import Target
 
 log = logging.getLogger(__name__)
@@ -258,7 +258,7 @@ async def search(text: str) -> list[Candidate]:
 async def find_candidates(target: Target, tried: set[tuple[str, str]]) -> list[Candidate]:
     """The files worth downloading for `target`, best first, leaving out the ones in `tried`
     (peer, filename)."""
-    floor, ceiling = await downloader_settings.quality_range()
+    floor, ceiling = await user_settings.quality_range()
     quality_range = QualityRange(floor, ceiling)
     texts = [search_text(target)]
     if (title_alone := clean_title(target.title)) != texts[0]:

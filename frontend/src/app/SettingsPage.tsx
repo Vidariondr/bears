@@ -1,8 +1,6 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useState } from 'react'
 import { refresh as checkListenBrainz, USERNAME_SETTING } from '../modules/discovery/api'
-import DownloaderSettings, {
-  type DownloaderSettingsHandle,
-} from '../modules/downloader/DownloaderSettings'
+import DownloaderSettings from '../modules/downloader/DownloaderSettings'
 import { apiGet, apiPut } from '../shared/api'
 import { errorDetail } from '../shared/errorDetail'
 import { useEnabledModules } from '../shared/modules'
@@ -26,8 +24,6 @@ export default function SettingsPage() {
   const [replayGain, setReplayGain] = useState(true)
   const [listenBrainzUser, setListenBrainzUser] = useState('')
   const modules = useEnabledModules()
-  // The Downloader section keeps its own settings; Save saves them through this.
-  const downloaderSettings = useRef<DownloaderSettingsHandle>(null)
   const [saving, setSaving] = useState(false)
   const [savedAt, setSavedAt] = useState<number | null>(null)
   const [loadError, setLoadError] = useState<string | null>(null)
@@ -77,7 +73,6 @@ export default function SettingsPage() {
         updated = await apiPut<Record<string, string>>(`/settings/${key}`, { value })
       }
       setSettings(updated)
-      await downloaderSettings.current?.save()
       setSavedAt(Date.now())
       // A new username: look for its playlists now rather than at the next daily check.
       if (userChanged && values[USERNAME_SETTING] !== '' && modules?.discovery) {
@@ -225,7 +220,7 @@ export default function SettingsPage() {
             </div>
           </div>
 
-          {modules?.downloader && <DownloaderSettings ref={downloaderSettings} />}
+          {modules?.downloader && <DownloaderSettings />}
 
           <div className="flex items-center justify-end gap-3 border-t border-line px-4 py-2">
             {saveError !== null && (

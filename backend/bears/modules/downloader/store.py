@@ -4,9 +4,11 @@ steps run side by side and outlive any one request)."""
 from dataclasses import dataclass
 from datetime import datetime
 
-from sqlalchemy import func, select, update
+from sqlalchemy import and_, false, func, or_, select, update
 
 from bears.core import db
+from bears.core.library.models import DownloadRequest
+from bears.core.library.same_track import same_track
 from bears.modules.downloader import clock
 from bears.modules.downloader.models import (
     CANCELLED,
@@ -147,3 +149,61 @@ async def album_sources(target: Target) -> list[tuple[str, str]]:
             )
         )
         return [(peer, file) for peer, file in rows]
+
+
+def _same_target(request: DownloadRequest):
+    """The Download requests for the same target as `request`, in SQL (Discovery's are narrowed
+    further by `same_track`)."""
+    if request.track_id is not None:
+        return DownloadRequest.track_id == request.track_id
+    if request.album_key and request.release_track_id:
+        return and_(
+            DownloadRequest.album_key == request.album_key,
+            DownloadRequest.release_track_id == request.release_track_id,
+        )
+    by_recording = (
+        DownloadRequest.recording_id == request.recording_id if request.recording_id else false()
+    )
+    return and_(
+        DownloadRequest.track_id.is_(None),
+        DownloadRequest.release_track_id.is_(None),
+        or_(DownloadRequest.match_key == request.match_key, by_recording),
+    )
+
+
+async def tried_before(download_request_id: int, source: str) -> list[DownloaderAttempt]:
+    """The `source` attempts of earlier requests for the same target as the Download request
+    (Try again makes a new request): the same Library track, the same Missing track, or for
+    Discovery the same track by `same_track`."""
+    async with db.async_session() as session:
+        request = await session.get(DownloadRequest, download_request_id)
+        if request is None:
+            return []
+        earlier = list(
+            await session.scalars(
+                select(DownloadRequest).where(
+                    _same_target(request), DownloadRequest.id < request.id
+                )
+            )
+        )
+        if request.track_id is None and not request.release_track_id:
+            earlier = [
+                r
+                for r in earlier
+                if same_track(
+                    request.recording_id, request.match_key or "", r.recording_id, r.match_key or ""
+                )
+            ]
+        if not earlier:
+            return []
+        return list(
+            await session.scalars(
+                select(DownloaderAttempt)
+                .join(DownloaderRequest, DownloaderAttempt.request_id == DownloaderRequest.id)
+                .where(
+                    DownloaderRequest.download_request_id.in_([r.id for r in earlier]),
+                    DownloaderAttempt.source == source,
+                )
+                .order_by(DownloaderAttempt.id)
+            )
+        )

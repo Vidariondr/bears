@@ -1,20 +1,24 @@
 """The Soulseek step: try the files the search found (`soulseek_search`), one transfer at a time,
 until one finishes.
 
+An attempt that doesn't work out (the peer turns it down or isn't online, the transfer breaks
+off, or no bytes arrive for the stuck timeout, whether queued at the peer or mid-transfer) is
+recorded with its outcome ("What was tried") and the next file is tried, up to `ATTEMPT_LIMIT`
+attempts per request; then Soulseek has run out. Each attempt gets the full stuck timeout. Files
+tried by an earlier request for the same target (Try again) are skipped.
+
 Each attempt asks slskd to finish the file into a folder of its own inside the downloads folder
 (`bears-<request>-<attempt>`), since slskd's transfer replies don't say where a finished file
 went; the file is whatever lands in that folder. After a restart, the attempt that was running
-is picked up where slskd has it (or asked for again when slskd forgot it).
-
-Ticket 02 makes one attempt per request (`ATTEMPT_LIMIT`); moving on to the next file, the stuck
-timeout and the attempt limit of 5 come with ticket 04."""
+is picked up where slskd has it (or asked for again when slskd forgot it)."""
 
 import logging
 import shutil
+from datetime import timedelta
 from pathlib import Path
 
 from bears.config import settings
-from bears.modules.downloader import clock, slskd, soulseek_search, store
+from bears.modules.downloader import clock, slskd, soulseek_search, store, user_settings
 from bears.modules.downloader.models import DOWNLOADING, QUEUED_REMOTE, SEARCHING
 from bears.modules.downloader.soulseek_search import Candidate
 from bears.modules.downloader.steps import Cancelled, Downloaded, RanOut, check_cancelled
@@ -23,7 +27,7 @@ from bears.modules.downloader.store import Target
 log = logging.getLogger(__name__)
 
 SOURCE = "soulseek"
-ATTEMPT_LIMIT = 1
+ATTEMPT_LIMIT = 5
 _POLL_S = 1.0
 
 # What a finished transfer's state ends with, in words for "what was tried".
@@ -38,6 +42,10 @@ _FAILURES = {
 
 class _Failed(Exception):
     """This attempt didn't work out; the message is its outcome, for "what was tried"."""
+
+
+class _Stuck(_Failed):
+    """No bytes arrived for the stuck timeout: the transfer is cancelled in slskd."""
 
 
 def _folder(attempt_id: int, row_id: int) -> Path:
@@ -68,20 +76,28 @@ async def _enqueue(target: Target, attempt) -> str:
     return transfer["id"]
 
 
-async def _cancel(attempt, transfer_id: str | None) -> None:
+async def _abandon(attempt, transfer_id: str | None) -> None:
+    """Stop the transfer in slskd and remove whatever of it arrived."""
     if transfer_id:
         try:
             await slskd.cancel_transfer(attempt.peer, transfer_id)
-        except Exception:  # the request is cancelled either way
+        except Exception:  # it's abandoned either way
             log.warning("Couldn't cancel the slskd transfer %s", transfer_id, exc_info=True)
     _remove_folder(settings.downloads_dir / attempt.folder)
 
 
+def _minutes(minutes: int) -> str:
+    return "a minute" if minutes == 1 else f"{minutes} minutes"
+
+
 async def run_attempt(target: Target, attempt) -> Path:
     """Download the attempt's file into its folder and return its path there. Raises `_Failed`
-    (the attempt's outcome) or `Cancelled` (the transfer is then stopped)."""
+    (the attempt's outcome) or `Cancelled` (the transfer is then stopped). No bytes for the stuck
+    timeout (counted from the attempt's start, or its pick-up after a restart) fails it."""
     transfer_id = attempt.transfer_id
     asked_again = False
+    timeout = await user_settings.stuck_timeout_minutes()
+    moved_at = clock.now()
     try:
         if transfer_id is None:
             transfer_id = await _enqueue(target, attempt)
@@ -107,7 +123,8 @@ async def run_attempt(target: Target, attempt) -> Path:
                          transfer.get("exception"))  # fmt: skip
                 why = next((t for k, t in _FAILURES.items() if k in state), "the transfer failed")
                 raise _Failed(why)
-            if "Queued" in state or state == "Requested":
+            queued = "Queued" in state or state == "Requested"
+            if queued:
                 await store.update_request(target.id, state=QUEUED_REMOTE)
             else:
                 done = int(transfer.get("bytesTransferred") or 0)
@@ -120,32 +137,54 @@ async def run_attempt(target: Target, attempt) -> Path:
                 }
                 if done != bytes_done:
                     values["progressed_at"] = store.now()
+                    if done > 0:
+                        moved_at = clock.now()
                     bytes_done = done
                 await store.update_request(target.id, **values)
+            if clock.now() - moved_at >= timedelta(minutes=timeout):
+                where = "waiting in the peer's queue" if queued else "no data arrived"
+                raise _Stuck(f"{where} for {_minutes(timeout)}")
             await clock.sleep(_POLL_S)
     except Cancelled:
-        await _cancel(attempt, transfer_id)
+        await _abandon(attempt, transfer_id)
+        raise
+    except _Stuck:
+        await _abandon(attempt, transfer_id)
         raise
     except _Failed:
         _remove_folder(settings.downloads_dir / attempt.folder)
         raise
 
 
-async def _try(target: Target, attempt) -> Path | str:
-    """The attempt's file, or why it didn't work out (also stored as its outcome)."""
+async def _try(target: Target, attempt) -> Path | None:
+    """The attempt's file, or None when it didn't work out (its outcome is then stored)."""
     try:
         return await run_attempt(target, attempt)
     except _Failed as failed:
-        outcome = str(failed)
-        await store.update_attempt(attempt.id, outcome=outcome)
-        return outcome
+        await store.update_attempt(attempt.id, outcome=str(failed))
+        return None
+
+
+async def _ran_out(target: Target, nothing: str) -> RanOut:
+    """Why Soulseek has run out for the request, from its attempts (`nothing` when it made
+    none)."""
+    made = [a for a in await store.attempts(target.id) if a.source == SOURCE and a.outcome]
+    if not made:
+        return RanOut(nothing)
+    last = made[-1]
+    if len(made) == 1:
+        return RanOut(f"The Soulseek download from {last.peer} didn't work out: {last.outcome}.")
+    return RanOut(
+        f"None of {len(made)} Soulseek downloads worked out; "
+        f"the last, from {last.peer}: {last.outcome}."
+    )
 
 
 async def try_candidates(
     target: Target, candidates: list[Candidate], limit: int
-) -> Downloaded | RanOut:
-    """Download the first of `candidates` that works, making at most `limit` attempts."""
-    last_failure: tuple[str, str] | None = None
+) -> Downloaded | None:
+    """Download the first of `candidates` that works, making at most `limit` attempts; None when
+    none did."""
     for candidate in candidates[:limit]:
         await check_cancelled(target)
         attempt = await store.add_attempt(
@@ -159,30 +198,30 @@ async def try_candidates(
         folder = _folder(attempt.id, target.id).name
         await store.update_attempt(attempt.id, folder=folder)
         attempt.folder = folder
-        result = await _try(target, attempt)
-        if isinstance(result, Path):
-            return Downloaded(result)
-        last_failure = (candidate.peer, result)
-    if last_failure is None:
-        return RanOut("Nothing found on Soulseek.")
-    peer, why = last_failure
-    return RanOut(f"The Soulseek download from {peer} didn't work out: {why}.")
+        path = await _try(target, attempt)
+        if path is not None:
+            return Downloaded(path)
+    return None
 
 
 async def run(target: Target) -> Downloaded | RanOut:
     """The Soulseek step for a request, from wherever it was (a running attempt is picked up)."""
-    tried = [a for a in await store.attempts(target.id) if a.source == SOURCE]
     running = await store.current_attempt(target.id)
     if running is not None and running.source == SOURCE:
-        result = await _try(target, running)
-        if isinstance(result, Path):
-            return Downloaded(result)
-        if len(tried) >= ATTEMPT_LIMIT:
-            return RanOut(f"The Soulseek download from {running.peer} didn't work out: {result}.")
-    if len(tried) >= ATTEMPT_LIMIT:
-        return RanOut("Nothing more to try on Soulseek.")
+        path = await _try(target, running)
+        if path is not None:
+            return Downloaded(path)
+    mine = [a for a in await store.attempts(target.id) if a.source == SOURCE]
+    if len(mine) >= ATTEMPT_LIMIT:
+        return await _ran_out(target, "Nothing found on Soulseek.")
+    before = await store.tried_before(target.download_request_id, SOURCE)
+    tried = {(a.peer or "", a.file) for a in [*mine, *before]}
     await store.update_request(target.id, state=SEARCHING)
-    candidates = await soulseek_search.find_candidates(
-        target, {(a.peer or "", a.file) for a in tried}
-    )
-    return await try_candidates(target, candidates, ATTEMPT_LIMIT - len(tried))
+    found = await soulseek_search.find_candidates(target, tried)
+    # Never the same file twice for a target, whatever the search hands back.
+    candidates = [c for c in found if (c.peer, c.filename) not in tried]
+    downloaded = await try_candidates(target, candidates, ATTEMPT_LIMIT - len(mine))
+    if downloaded is not None:
+        return downloaded
+    nothing = "Nothing new found on Soulseek." if before else "Nothing found on Soulseek."
+    return await _ran_out(target, nothing)
