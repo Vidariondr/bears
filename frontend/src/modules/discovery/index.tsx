@@ -4,6 +4,7 @@ import { BearMark } from '../../shared/BearMark'
 import { BUTTON_PRIMARY, BUTTON_SECONDARY } from '../../shared/controls'
 import { errorDetail } from '../../shared/errorDetail'
 import { getRows, type HomeRows, refresh } from './api'
+import { EditRowsPanel } from './EditRowsPanel'
 import { PlaylistCard } from './PlaylistCard'
 
 // How often the home asks again while a check of ListenBrainz runs.
@@ -14,6 +15,7 @@ export default function DiscoveryPage() {
   const [home, setHome] = useState<HomeRows | null>(null)
   const [loadError, setLoadError] = useState<string | null>(null)
   const [refreshError, setRefreshError] = useState<string | null>(null)
+  const [editingRows, setEditingRows] = useState(false)
 
   const load = useCallback(async () => {
     try {
@@ -67,8 +69,21 @@ export default function DiscoveryPage() {
           <button type="button" className={BUTTON_SECONDARY} disabled={checking || home === null} onClick={() => void handleRefresh()}>
             Refresh
           </button>
+          <button
+            type="button"
+            className={BUTTON_SECONDARY}
+            aria-expanded={editingRows}
+            disabled={home === null}
+            onClick={() => setEditingRows((open) => !open)}
+          >
+            Edit rows
+          </button>
         </div>
       </div>
+
+      {editingRows && home !== null && (
+        <EditRowsPanel layout={home.layout} onSaved={setHome} onDone={() => setEditingRows(false)} />
+      )}
 
       {(home?.notice || refreshError || loadError) && (
         <p role="alert" className="mb-4 rounded border border-warning/50 bg-warning/10 px-3 py-2 text-sm break-words text-fg">
