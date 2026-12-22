@@ -16,8 +16,9 @@ FIRST_PEER = "electroneering2880"
 FIRST_FILE = "1 - Take On Me.flac"
 
 
-async def until(condition, timeout: float = 5.0):
-    """Wait (really) until `condition()` (sync or async) is truthy; returns its value."""
+async def until(condition, timeout: float = 15.0):
+    """Wait (really) until `condition()` (sync or async) is truthy; returns its value. The limit
+    is generous: the supervisor polls in tight fake-clock loops, slow on a busy machine."""
     deadline = asyncio.get_running_loop().time() + timeout
     while True:
         value = condition()

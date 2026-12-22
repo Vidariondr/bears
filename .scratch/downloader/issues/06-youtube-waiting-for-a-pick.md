@@ -50,3 +50,7 @@ YouTube option, Waiting for a pick, Pick.
   in today's MusicBrainz reply), unrelated to this ticket. The new YouTube live tests passed there.
 - YouTube never runs out, so with "YouTube, then Soulseek" Soulseek is never reached;
   the order still exists as the spec asks.
+- Review fix (2026-12-22): Cancel now stops a running YouTube download (the port takes a stop
+  signal; yt-dlp is stopped from a progress hook) and removes what arrived, instead of letting
+  it finish and deleting the file afterwards. Two quick Picks: only the first gets through, the
+  second gets 409 "This download isn't waiting for a pick."

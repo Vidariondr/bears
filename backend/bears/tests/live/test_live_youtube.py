@@ -2,8 +2,11 @@
 plain YouTube, and fetches one short public video's audio without transcoding. Needs network,
 and deno for yt-dlp-ejs (the dev shell has it)."""
 
+import threading
+
 import pytest
 
+from bears.modules.downloader.youtube_port import YouTubeFailed
 from bears.modules.downloader.ytdlp import YtDlp
 
 pytestmark = pytest.mark.live
@@ -28,7 +31,9 @@ async def test_searching_finds_videos_with_what_the_page_shows(music):
 
 
 async def test_fetching_keeps_the_audio_as_it_comes(tmp_path):
-    path = await YtDlp().fetch(SHORT_VIDEO, tmp_path / "fetch", cookies=None)
+    path = await YtDlp().fetch(
+        SHORT_VIDEO, tmp_path / "fetch", cookies=None, stop=threading.Event()
+    )
 
     try:
         assert path.parent == tmp_path / "fetch"
@@ -36,3 +41,11 @@ async def test_fetching_keeps_the_audio_as_it_comes(tmp_path):
         assert path.stat().st_size > 10_000
     finally:
         path.unlink(missing_ok=True)
+
+
+async def test_a_fetch_told_to_stop_stops(tmp_path):
+    stop = threading.Event()
+    stop.set()  # it stops at its first progress report
+
+    with pytest.raises(YouTubeFailed):
+        await YtDlp().fetch(SHORT_VIDEO, tmp_path / "fetch", cookies=None, stop=stop)

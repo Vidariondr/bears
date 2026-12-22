@@ -1,6 +1,7 @@
 """The YouTube port: searching for videos and fetching one's audio. The real one is yt-dlp
 (`ytdlp.py`); tests swap it for a fake (`set_youtube`)."""
 
+import threading
 from dataclasses import asdict, dataclass
 from pathlib import Path
 from typing import Protocol
@@ -37,9 +38,13 @@ class YouTube(Protocol):
         from plain YouTube."""
         ...
 
-    async def fetch(self, url: str, folder: Path, *, cookies: Path | None) -> Path:
+    async def fetch(
+        self, url: str, folder: Path, *, cookies: Path | None, stop: threading.Event
+    ) -> Path:
         """Download the video's best audio-only stream into `folder`, as it comes (no
-        transcoding); returns the file. Raises `YouTubeFailed`."""
+        transcoding); returns the file. Raises `YouTubeFailed`, also once `stop` is set (the
+        request was cancelled): the download stops as soon as it can, leaving what arrived in
+        `folder` for the caller to remove."""
         ...
 
 

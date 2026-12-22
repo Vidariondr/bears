@@ -7,16 +7,17 @@ current attempt and queues the request again; with a slot, this step fetches the
 and hands it on, unchecked. A fetch that fails puts the request back to waiting, the error shown.
 YouTube never runs out on its own."""
 
+import asyncio
 import logging
 import re
-import shutil
+import threading
+from contextlib import suppress
 from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
 
-from bears.config import settings
 from bears.core.library import download_requests
-from bears.modules.downloader import store, user_settings
-from bears.modules.downloader.models import DOWNLOADING, QUEUED, SEARCHING, WAITING_FOR_PICK
+from bears.modules.downloader import clock, delivery, store, user_settings
+from bears.modules.downloader.models import DOWNLOADING, SEARCHING, WAITING_FOR_PICK
 from bears.modules.downloader.search_text import search_text
 from bears.modules.downloader.steps import Cancelled, Downloaded, Waiting, check_cancelled
 from bears.modules.downloader.store import Target
@@ -26,6 +27,8 @@ log = logging.getLogger(__name__)
 
 SOURCE = "youtube"
 
+# How often a running fetch checks whether its request was cancelled.
+_POLL_S = 1.0
 _SEARCH_FAILED = "Couldn't search YouTube just now. Paste a link to a video instead."
 _VIDEO_ID = re.compile(r"[A-Za-z0-9_-]{11}")
 _HOSTS = {"youtube.com", "www.youtube.com", "m.youtube.com", "music.youtube.com"}
@@ -88,22 +91,45 @@ async def _wait(target: Target, **values) -> Waiting:
     return Waiting()
 
 
-def _folder(row_id: int, attempt_id: int) -> Path:
-    return settings.downloads_dir / f"bears-{row_id}-{attempt_id}"
+async def _fetching(target: Target, attempt, folder: Path) -> Path:
+    """Fetch the picked video into `folder`, checking for cancellation meanwhile. A cancel (or
+    the supervisor stopping) tells the port to stop and waits until it has; a cancel then
+    raises `Cancelled`."""
+    stop = threading.Event()
+    fetch = asyncio.ensure_future(
+        youtube().fetch(attempt.file, folder, cookies=user_settings.cookies_file(), stop=stop)
+    )
+    try:
+        while not fetch.done():
+            await check_cancelled(target)
+            poll = asyncio.ensure_future(clock.sleep(_POLL_S))
+            try:
+                await asyncio.wait({fetch, poll}, return_when=asyncio.FIRST_COMPLETED)
+            finally:
+                poll.cancel()
+        return fetch.result()
+    finally:
+        if not fetch.done():
+            stop.set()
+            with suppress(Exception):  # it was told to stop: whatever it raises, it's over
+                await fetch
 
 
 async def _fetch(target: Target, attempt) -> Downloaded | Waiting:
     await store.update_request(target.id, state=DOWNLOADING, progress=None, speed=None)
-    folder = _folder(target.id, attempt.id)
+    folder = delivery.attempt_folder(target.id, attempt.id)
     try:
-        path = await youtube().fetch(attempt.file, folder, cookies=user_settings.cookies_file())
+        path = await _fetching(target, attempt, folder)
+    except Cancelled:
+        delivery.remove_attempt_folder(folder)
+        raise
     except Exception as exc:
         message = str(exc) if isinstance(exc, YouTubeFailed) else None  # exc-text-ok: for the user
         if message is None:
             log.exception("YouTube download of %s failed", attempt.file)
         else:
             log.warning("YouTube download of %s failed: %s", attempt.file, message)
-        shutil.rmtree(folder, ignore_errors=True)
+        delivery.remove_attempt_folder(folder)
         error = message or "The download from YouTube didn't work out."
         await store.update_attempt(attempt.id, outcome=error)
         await check_cancelled(target)
@@ -150,8 +176,9 @@ async def pick(row_id: int, *, option_id: str | None = None, url: str | None = N
         chosen = video_url(url or "")
         if chosen is None:
             raise BadLink("That isn't a link to a YouTube video.")
-    await store.add_attempt(
+    # Only the first of two quick picks gets through: the other finds it no longer waiting.
+    if not await store.pick_attempt(
         row_id, source=SOURCE, file=chosen, peer=option["channel"] if option else None
-    )
-    await store.update_request(row_id, state=QUEUED, error=None)
+    ):
+        raise NotWaiting(row_id)
     await download_requests.record_resumed(row.download_request_id)

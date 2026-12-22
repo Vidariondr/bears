@@ -5,9 +5,12 @@ arrival; the Downloader page shows each request while it runs and after it ends.
 slskd is the fake in `conftest.py`, answering from the recorded replies; a test moves a transfer
 on (`slskd.finish(...)` writes the file where slskd would)."""
 
+import asyncio
+
 import pytest
 
 from bears.config import settings
+from bears.core.library import download_requests
 from bears.core.library import scan as scan_module
 from bears.modules.downloader.supervisor import Supervisor
 from bears.tests.http_wire import recorded
@@ -337,3 +340,37 @@ async def test_after_a_restart_unfinished_requests_pick_up_again(
     assert (folders["import"] / FIRST_FILE).is_file()
     assert len(slskd.searches) == 4
     assert len(slskd.transfers) == 4
+
+
+async def test_a_stop_while_a_file_is_being_sent_finishes_sending_it_after_a_restart(
+    client, queue, http_wire, slskd, supervisor, folders, monkeypatch
+):
+    playlist_id = await discovery_request(client, queue, http_wire, slskd)
+    await in_section(client, "active", state="queued-remote")
+    real_arrival = download_requests.record_arrival
+    arrival_recorded = asyncio.Event()
+
+    async def the_app_stops_right_after(request_id, path):
+        arrived = await real_arrival(request_id, path)
+        arrival_recorded.set()
+        await asyncio.Event().wait()  # never returns: the supervisor is stopped here
+        return arrived
+
+    monkeypatch.setattr(download_requests, "record_arrival", the_app_stops_right_after)
+    slskd.finish(slskd.only_transfer())
+    await until(arrival_recorded.is_set)
+    await supervisor.stop()
+    monkeypatch.setattr(download_requests, "record_arrival", real_arrival)
+
+    restarted = Supervisor()
+    restarted.start()
+    try:
+        (done,) = await in_section(client, "finished")
+    finally:
+        await restarted.stop()
+
+    assert done["state"] == "sent"
+    assert [p.name for p in folders["import"].iterdir()] == [FIRST_FILE]
+    assert list(folders["downloads"].iterdir()) == []
+    assert (await discovery_status(client, playlist_id))["status"] == "arrived"
+    assert len(slskd.transfers) == 1

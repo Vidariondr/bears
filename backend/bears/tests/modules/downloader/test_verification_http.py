@@ -15,6 +15,7 @@ import httpx
 import pytest
 
 from bears.config import settings
+from bears.core.library import download_requests
 from bears.modules.downloader import store, verification
 from bears.modules.downloader.supervisor import Supervisor
 from bears.tests.http_wire import recorded
@@ -349,6 +350,40 @@ async def test_let_through_while_another_file_is_being_checked_leaves_nothing_be
     await until(lambda: downloads(folders) == [])
     (done,) = await in_section(client, "finished", state="sent")
     assert done["unverified"] == []
+    assert imported(folders) == [PEERS_FILE]
+
+
+async def test_let_through_while_a_confirmed_file_is_being_sent_sends_only_one(
+    client, queue, http_wire, slskd, supervisor, folders, acoustid, monkeypatch
+):
+    request = await unverified_then_trying(client, queue, http_wire, slskd, acoustid)
+    real_arrival = download_requests.record_arrival
+    sending, go_on = asyncio.Event(), asyncio.Event()
+    calls = 0
+
+    async def the_first_waits(request_id, path):
+        nonlocal calls
+        calls += 1
+        if calls == 1:  # the supervisor, sending the file confirmed just now
+            sending.set()
+            await go_on.wait()
+        return await real_arrival(request_id, path)
+
+    monkeypatch.setattr(download_requests, "record_arrival", the_first_waits)
+    acoustid.replies = ["lookup_take_on_me"]
+    acoustid.lookups = 0
+    slskd.finish(latest(slskd))
+    await until(sending.is_set)
+    (unverified,) = request["unverified"]
+
+    response = await client.post(
+        f"/api/downloader/requests/{request['id']}/unverified/{unverified['id']}/let-through"
+    )
+    assert response.status_code == 204, response.text
+    go_on.set()
+
+    await until(lambda: downloads(folders) == [])
+    (done,) = await in_section(client, "finished", state="sent")
     assert imported(folders) == [PEERS_FILE]
 
 

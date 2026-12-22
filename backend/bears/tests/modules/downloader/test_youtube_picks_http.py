@@ -325,6 +325,43 @@ async def test_a_failed_fetch_puts_the_request_back_to_waiting_with_the_error(
     assert done["error"] is None
 
 
+async def test_two_quick_picks_fetch_only_the_first(
+    client, queue, http_wire, slskd, youtube, supervisor
+):
+    _, waiting = await waiting_request(client, queue, http_wire, slskd)
+    youtube.release.clear()
+
+    first, second = await asyncio.gather(
+        client.post(pick_path(waiting), json={"option_id": "musicA"}),
+        client.post(pick_path(waiting), json={"option_id": "musicB"}),
+    )
+
+    assert sorted([first.status_code, second.status_code]) == [204, 409]
+    youtube.release.set()
+    (done,) = await in_section(client, "finished", state="sent")
+    assert len(done["attempts"]) == 1
+    assert len(youtube.fetched) == 1
+
+
+async def test_cancel_stops_a_running_youtube_download_and_removes_what_arrived(
+    client, queue, http_wire, slskd, youtube, supervisor, folders
+):
+    playlist_id, waiting = await waiting_request(client, queue, http_wire, slskd)
+    youtube.release.clear()
+    await client.post(pick_path(waiting), json={"option_id": "musicA"})
+    await in_section(client, "active", state="downloading")
+    await until(lambda: list(folders["downloads"].rglob("*.part")))
+
+    response = await client.post(f"/api/downloader/requests/{waiting['id']}/cancel")
+
+    assert response.status_code == 204
+    await until(lambda: youtube.stopped)
+    await in_section(client, "finished", state="cancelled")
+    await until(lambda: list(folders["downloads"].iterdir()) == [])
+    assert list(folders["import"].iterdir()) == []
+    assert await discovery_status(client, playlist_id) is None
+
+
 async def test_cancelling_a_waiting_request_frees_its_track(
     client, queue, http_wire, slskd, youtube, supervisor
 ):

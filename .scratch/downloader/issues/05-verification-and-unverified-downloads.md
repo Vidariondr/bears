@@ -47,3 +47,7 @@ through, Discard.
   ListenBrainz/tags use "a-ha". (3) A fingerprint or lookup failure counts as "unknown" (the
   file waits for the user rather than going through unchecked). AcoustID replies recorded
   2026-12-22 from `test_music/` (`tests/fixtures/http/acoustid/README.md`).
+- Review fix (2026-12-22): Let through on a request cancelled at that moment answers 409 "This
+  download has already ended." and deletes the file (it used to send it as an ordinary Incoming
+  track). An Unverified download found while the request ends (Let through, Cancel) is deleted
+  at once instead of being kept on a finished request.

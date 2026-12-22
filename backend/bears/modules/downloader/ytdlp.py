@@ -16,12 +16,13 @@ import contextlib
 import logging
 import shutil
 import tempfile
+import threading
 from collections.abc import Iterator
 from pathlib import Path
 from urllib.parse import quote_plus
 
 from yt_dlp import YoutubeDL
-from yt_dlp.utils import DownloadError
+from yt_dlp.utils import DownloadCancelled, DownloadError
 
 from bears.modules.downloader.youtube_port import YouTubeFailed, YouTubeOption
 
@@ -106,7 +107,13 @@ def _search(query: str, count: int, music: bool, cookies: Path | None) -> list[Y
     return [o for o in found if o is not None][:count]
 
 
-def _fetch(url: str, folder: Path, cookies: Path | None) -> Path:
+def _fetch(url: str, folder: Path, cookies: Path | None, stop: threading.Event) -> Path:
+    def stop_when_told(_status: dict) -> None:
+        # yt-dlp calls its progress hooks as the download goes, and lets DownloadCancelled from
+        # one out of extract_info.
+        if stop.is_set():
+            raise DownloadCancelled("stopped by Bears")
+
     folder.mkdir(parents=True, exist_ok=True)
     options = {
         **_QUIET,
@@ -115,10 +122,13 @@ def _fetch(url: str, folder: Path, cookies: Path | None) -> Path:
         "paths": {"home": str(folder)},
         "outtmpl": {"default": "%(id)s.%(ext)s"},
         "postprocessors": [{"key": "FFmpegVideoRemuxer", "preferedformat": "webm>opus"}],
+        "progress_hooks": [stop_when_told],
     }
     try:
         with _youtube_dl(options, cookies) as ydl:
             info = ydl.extract_info(url, download=True) or {}
+    except DownloadCancelled as exc:
+        raise YouTubeFailed("The download was stopped.") from exc
     except DownloadError as exc:
         log.warning("yt-dlp couldn't download %s: %s", url, exc)
         raise YouTubeFailed(_failure(exc)) from exc
@@ -135,5 +145,7 @@ class YtDlp:
     ) -> list[YouTubeOption]:
         return await asyncio.to_thread(_search, query, count, music, cookies)
 
-    async def fetch(self, url: str, folder: Path, *, cookies: Path | None) -> Path:
-        return await asyncio.to_thread(_fetch, url, folder, cookies)
+    async def fetch(
+        self, url: str, folder: Path, *, cookies: Path | None, stop: threading.Event
+    ) -> Path:
+        return await asyncio.to_thread(_fetch, url, folder, cookies, stop)

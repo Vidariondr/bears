@@ -77,3 +77,8 @@ Other notes:
   ("Soulseek isn't set up (see Settings)." / "Couldn't reach Soulseek (see Settings).") and the
   request moves on to the next source (YouTube under the default order). Every search is deleted
   from slskd however it ends, and a cancel stops a running search.
+- Review fix (2026-12-22): a file is sent by recording its arrival first, then moving it. A
+  request cancelled just as its file was about to be sent no longer leaves that file in the
+  import folder as an ordinary Incoming track: it is deleted. Of two endings racing (Let through
+  and the request's own confirmed file) only the first sends its file; a stop between the arrival
+  and the move is finished after the restart.

@@ -18,11 +18,13 @@ import asyncio
 import logging
 from collections.abc import Awaitable, Callable
 from contextlib import suppress
+from pathlib import Path
 
 from sqlalchemy import case, select
 
 from bears.core import db
 from bears.core.library import download_requests
+from bears.core.library.models import DownloadRequest
 from bears.modules.downloader import clock, delivery, soulseek, store, user_settings, youtube
 from bears.modules.downloader.models import (
     CANCELLED,
@@ -106,7 +108,6 @@ class Supervisor:
             self._wake.clear()
 
     async def _tick(self) -> None:
-        at_once = await user_settings.downloads_at_once()
         waiting = await _waiting_rows()
         for row in waiting:
             if row.id in self._running:
@@ -114,7 +115,10 @@ class Supervisor:
             if await download_requests.is_cancelled(row.download_request_id):
                 await store.finish(row.id, CANCELLED)
                 continue
-            if row.state in WAITING or len(self._running) >= at_once:
+            if row.state in WAITING:
+                continue
+            # Read again before each start: the setting may have been lowered meanwhile.
+            if len(self._running) >= await user_settings.downloads_at_once():
                 continue
             task = asyncio.create_task(self._run(row.id))
             self._running[row.id] = task
@@ -135,6 +139,8 @@ class Supervisor:
             return
         target = store.target(row)
         try:
+            if await _resume_sending(target):
+                return
             await check_cancelled(target)
             await _run_sources(target, row.source_index)
         except Cancelled:
@@ -170,17 +176,36 @@ async def _run_sources(target: Target, index: int) -> None:
 
 
 async def _send(target: Target, downloaded: Downloaded) -> None:
-    try:
-        await check_cancelled(target)
-    except Cancelled:
-        downloaded.path.unlink(missing_ok=True)
-        delivery.remove_download_folder(downloaded.path)
-        raise
-    path = delivery.import_destination(downloaded.path)
-    delivery.move_to(downloaded.path, path)
-    arrived = await download_requests.record_arrival(target.download_request_id, path)
-    # Cancelled just now: the file stays in the import folder as an ordinary Incoming track.
-    await store.finish(target.id, SENT if arrived else CANCELLED)
+    """Send the file to the importer. The arrival is recorded first, with the place the file is
+    about to go: `record_arrival` only moves a request on once, so of two endings racing (a Let
+    through, a cancel) only the first sends its file and the other deletes its own; and a stop
+    before the move is finished by `_resume_sending` after the restart."""
+    destination = delivery.import_destination(downloaded.path)
+    if not await download_requests.record_arrival(target.download_request_id, destination):
+        delivery.delete_download(downloaded.path)
+        await check_cancelled(target)  # cancelled, or ended by the other way: Cancelled
+        return  # the other ending is still finishing the request
+    await asyncio.to_thread(delivery.move_to, downloaded.path, destination)
+    await store.finish(target.id, SENT)
+
+
+async def _resume_sending(target: Target) -> bool:
+    """Whether the request's arrival was already recorded (the app stopped while sending its
+    file): then the file is moved where the arrival says, if it isn't there yet, and the request
+    ends sent."""
+    async with db.async_session() as session:
+        request = await session.get(DownloadRequest, target.download_request_id)
+        sent = (download_requests.ARRIVED, download_requests.CLOSED)
+        if request is None or request.status not in sent:
+            return False
+        destination = Path(request.import_path or "")
+    attempt = await store.current_attempt(target.id, running=False)
+    if attempt is not None and not destination.is_file():
+        source = delivery.finished_file(delivery.attempt_folder(target.id, attempt.id))
+        if source is not None:
+            await asyncio.to_thread(delivery.move_to, source, destination)
+    await store.finish(target.id, SENT)
+    return True
 
 
 async def _fail(target: Target, reason: str) -> None:

@@ -1,5 +1,6 @@
 """What the Downloader page shows, and what it can do to a request."""
 
+import asyncio
 import re
 from dataclasses import dataclass
 from datetime import datetime, timedelta
@@ -312,11 +313,16 @@ async def let_through(row_id: int, unverified_id: int) -> None:
         raise FileGone(unverified_id)
     if not await store.delete_unverified(unverified, keep_file=True):
         raise NotFound(unverified_id)  # let through or discarded just now
+    # The arrival first, as the supervisor's `_send` does: of two endings racing (the request's
+    # own confirmed file, a cancel) only the first moves its file into the import folder.
     destination = delivery.import_destination(path)
-    delivery.move_to(path, destination)
-    arrived = await download_requests.record_arrival(row.download_request_id, destination)
-    # Cancelled just now: the file stays in the import folder as an ordinary Incoming track.
-    await store.finish(row_id, SENT if arrived else CANCELLED)
+    if not await download_requests.record_arrival(row.download_request_id, destination):
+        delivery.delete_download(path)
+        if await download_requests.is_cancelled(row.download_request_id):
+            await store.finish(row_id, CANCELLED)
+        raise AlreadyFinished(row_id)
+    await asyncio.to_thread(delivery.move_to, path, destination)
+    await store.finish(row_id, SENT)
     supervisor.wake()
 
 

@@ -15,6 +15,8 @@ from bears.modules.downloader.models import (
     CANCELLED,
     FAILED,
     FINISHED,
+    QUEUED,
+    WAITING_FOR_PICK,
     DownloaderAttempt,
     DownloaderRequest,
     UnverifiedDownload,
@@ -189,14 +191,48 @@ async def attempts(row_id: int) -> list[DownloaderAttempt]:
         )
 
 
-async def current_attempt(row_id: int) -> DownloaderAttempt | None:
-    """The attempt the request was on, while it hasn't ended (after a restart, say)."""
+async def pick_attempt(row_id: int, **values) -> bool:
+    """Queue a request waiting for a pick again, with the picked video as its current attempt,
+    in one transaction; False (nothing stored) when it isn't waiting for a pick any more (picked
+    or cancelled just now)."""
+    async with db.async_session() as session:
+        claimed = await session.execute(
+            update(DownloaderRequest)
+            .where(DownloaderRequest.id == row_id, DownloaderRequest.state == WAITING_FOR_PICK)
+            .values(state=QUEUED, error=None, updated_at=now())
+        )
+        if claimed.rowcount == 0:
+            await session.rollback()
+            return False
+        attempt = DownloaderAttempt(request_id=row_id, created_at=now(), **values)
+        session.add(attempt)
+        await session.flush()
+        await session.execute(
+            update(DownloaderRequest)
+            .where(DownloaderRequest.id == row_id)
+            .values(
+                current_attempt_id=attempt.id,
+                bytes_done=0,
+                progress=None,
+                speed=None,
+                progressed_at=now(),
+            )
+        )
+        await session.commit()
+    return True
+
+
+async def current_attempt(row_id: int, running: bool = True) -> DownloaderAttempt | None:
+    """The attempt the request is on: while it hasn't ended (after a restart, say), or with
+    `running=False` also once it has an outcome (a YouTube fetch that finished)."""
     async with db.async_session() as session:
         row = await session.get(DownloaderRequest, row_id)
         if row is None or row.current_attempt_id is None:
             return None
         attempt = await session.get(DownloaderAttempt, row.current_attempt_id)
-        return attempt if attempt is not None and attempt.outcome is None else None
+        if attempt is None or (running and attempt.outcome is not None):
+            return None
+        return attempt
 
 
 async def album_sources(target: Target) -> list[tuple[str, str]]:

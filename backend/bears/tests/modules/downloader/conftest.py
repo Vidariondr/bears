@@ -7,6 +7,7 @@ import copy
 import json
 import re
 import shutil
+import threading
 from collections.abc import Callable
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
@@ -308,6 +309,8 @@ class FakeYouTube:
         self.cookies: list[str | None] = []
         self.fetched: list[str] = []
         self.failing: str | None = None
+        # Whether a fetch was told to stop (and did).
+        self.stopped = False
         # Fetches wait until this is set (for looking at the page while one runs).
         self.release = asyncio.Event()
         self.release.set()
@@ -319,14 +322,22 @@ class FakeYouTube:
         self.searches.append((query, count, music))
         return (self.music if music else self.plain)[:count]
 
-    async def fetch(self, url: str, folder: Path, *, cookies: Path | None) -> Path:
+    async def fetch(
+        self, url: str, folder: Path, *, cookies: Path | None, stop: threading.Event
+    ) -> Path:
         self.cookies.append(cookies.read_text() if cookies else None)
         self.fetched.append(url)
-        await self.release.wait()
-        if self.failing is not None:
-            raise YouTubeFailed(self.failing)
         folder.mkdir(parents=True, exist_ok=True)
         path = folder / f"{url.rsplit('=', 1)[-1]}.opus"
+        (folder / f"{path.name}.part").write_bytes(b"OggS half")  # what has arrived so far
+        while not self.release.is_set():
+            if stop.is_set():
+                self.stopped = True
+                raise YouTubeFailed("Stopped.")
+            await asyncio.sleep(0.002)
+        if self.failing is not None:
+            raise YouTubeFailed(self.failing)
+        (folder / f"{path.name}.part").unlink()
         path.write_bytes(b"OggS fake opus")
         return path
 
@@ -337,7 +348,7 @@ class NoYouTube:
     async def search(self, query, count, *, music, cookies):
         raise AssertionError("this test didn't expect a YouTube search")
 
-    async def fetch(self, url, folder, *, cookies):
+    async def fetch(self, url, folder, *, cookies, stop):
         raise AssertionError("this test didn't expect a YouTube download")
 
 
