@@ -5,9 +5,20 @@ import copy
 
 import httpx
 import pytest
+from sqlalchemy import select
 
+from bears.modules.discovery.models import DeletedDiscoveryPlaylist, DiscoveryPlaylist
 from bears.tests.http_wire import recorded
-from bears.tests.modules.discovery.helpers import check, listen_as, listenbrainz, rows
+from bears.tests.modules.discovery.helpers import (
+    check,
+    created_for,
+    entry,
+    lb_track,
+    listen_as,
+    listenbrainz,
+    rows,
+    with_tracks,
+)
 
 CREATED_FOR = recorded("listenbrainz/createdfor")
 PLAYLIST = recorded("listenbrainz/playlist")
@@ -269,3 +280,95 @@ async def test_a_refresh_while_one_is_queued_adds_no_second_check(client, queue)
 
     assert first["started"] is True
     assert second == {"job_id": first["job_id"], "started": False}
+
+
+ANNAS = "8f2c0d7e-0000-4000-8000-0000000000a1"
+
+
+def annas_listenbrainz():
+    """ListenBrainz with one Weekly Exploration for "anna"; any other user has the recorded ones."""
+    rob = listenbrainz(CREATED_FOR, PLAYLIST)
+    anna = listenbrainz(created_for(entry(ANNAS)), with_tracks([lb_track("Song", "Artist")]))
+
+    def reply(request: httpx.Request) -> httpx.Response:
+        return (anna if "/user/anna/" in request.url.path else rob)(request)
+
+    return reply
+
+
+async def stored_mbids(session_maker) -> set[str]:
+
+    async with session_maker() as session:
+        kept = set((await session.execute(select(DiscoveryPlaylist.mbid))).scalars())
+        kept |= set((await session.execute(select(DeletedDiscoveryPlaylist.mbid))).scalars())
+        return kept
+
+
+async def test_a_new_username_drops_the_old_users_playlists(
+    client, queue, http_wire, session_maker
+):
+    http_wire.respond(annas_listenbrainz())
+    await listen_as(client, "rob")
+    await check(client, queue)
+    deleted = next(p["id"] for r in (await rows(client))["rows"] for p in r["playlists"])
+    assert (await client.delete(f"/api/discovery/playlists/{deleted}")).status_code == 204
+
+    await listen_as(client, "anna")
+    # Before the check: the home already shows none of rob's.
+    assert mbids(await rows(client)) == {
+        "weekly-exploration": [],
+        "weekly-jams": [],
+        "daily-jams": [],
+    }
+    await check(client, queue)
+
+    assert mbids(await rows(client))["weekly-exploration"] == [ANNAS]
+    # rob's are gone for good, the deleted one too.
+    assert await stored_mbids(session_maker) == {ANNAS}
+
+
+async def test_the_same_username_in_other_case_keeps_the_playlists(client, queue, http_wire):
+    http_wire.respond(listenbrainz(CREATED_FOR, PLAYLIST))
+    await listen_as(client, "rob")
+    await check(client, queue)
+    stored = mbids(await rows(client))
+
+    await listen_as(client, "ROB")
+    assert mbids(await rows(client)) == stored
+    await check(client, queue)
+
+    assert mbids(await rows(client)) == stored
+
+
+async def test_a_username_listenbrainz_does_not_know_keeps_the_playlists(
+    client, queue, http_wire, session_maker
+):
+    http_wire.respond(listenbrainz(CREATED_FOR, PLAYLIST))
+    await listen_as(client, "rob")
+    await check(client, queue)
+    stored = await stored_mbids(session_maker)
+
+    http_wire.respond(lambda request: httpx.Response(404))
+    await listen_as(client, "robb")
+    await check(client, queue)
+    assert (await rows(client))["notice"].startswith('ListenBrainz has no user "robb"')
+
+    http_wire.respond(listenbrainz(CREATED_FOR, PLAYLIST))
+    await listen_as(client, "rob")
+    assert await stored_mbids(session_maker) == stored
+    assert mbids(await rows(client))["weekly-exploration"] == [WEEKLY_EXPLORATION]
+
+
+async def test_clearing_the_username_and_setting_it_back_keeps_the_playlists(
+    client, queue, http_wire
+):
+    http_wire.respond(listenbrainz(CREATED_FOR, PLAYLIST))
+    await listen_as(client, "rob")
+    await check(client, queue)
+    stored = mbids(await rows(client))
+
+    await listen_as(client, "")
+    await check(client, queue)
+    await listen_as(client, "rob")
+
+    assert mbids(await rows(client)) == stored

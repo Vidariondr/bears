@@ -67,6 +67,12 @@ in by rewriting it, not by copying the prototype code.
 - **Username only.** Settings gets a ListenBrainz username (`Setting` table via
   `core/settings_store.py`), no token. A token comes later, if something needs to write to
   ListenBrainz.
+- **Stored Playlists are one user's** (decided 2026-12-22). Changing the username drops the old
+  user's Playlists, their tracks and the deleted ones' MBIDs; the home shows none of them from
+  the moment the new username is saved. The drop happens on the first check ListenBrainz
+  answers for the new username (one it has no user for keeps them). Case doesn't count
+  (`Rob` = `rob`), and clearing the username only hides them: setting the same one back brings
+  them back. Download requests made from them go on.
 - **Three series, a fixed list:** Weekly Exploration, Weekly Jams, Daily Jams. Yearly series are
   out of scope.
 - **History is Bears' own.** Bears checks ListenBrainz once a day (a background job, like

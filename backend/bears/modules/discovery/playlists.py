@@ -17,6 +17,7 @@ from bears.modules.discovery.listenbrainz_check import (
     checking,
     last_failure,
     request_refresh,
+    shows_stored,
 )
 from bears.modules.discovery.models import (
     DeletedDiscoveryPlaylist,
@@ -240,10 +241,13 @@ async def home_rows(session: AsyncSession, queue: JobQueue) -> dict:
     `layout`: every series in row order with whether it's hidden (the Edit rows panel)."""
     layout = await row_layout(session)
     series = [s for s, hidden in layout if not hidden]
+    username = (await get_setting(session, USERNAME_KEY)).strip()
+    # Another user's, until a check for this username drops them.
+    shown = [s.key for s in series] if await shows_stored(session, username) else []
     playlists = (
         await session.execute(
             select(DiscoveryPlaylist)
-            .where(DiscoveryPlaylist.series.in_([s.key for s in series]))
+            .where(DiscoveryPlaylist.series.in_(shown))
             .order_by(DiscoveryPlaylist.date.desc(), DiscoveryPlaylist.id.desc())
         )
     ).scalars()
@@ -261,7 +265,7 @@ async def home_rows(session: AsyncSession, queue: JobQueue) -> dict:
     for playlist in playlists:
         by_series[playlist.series].append(_card(playlist, tracks.get(playlist.id, []), library))
     return {
-        "username": (await get_setting(session, USERNAME_KEY)).strip(),
+        "username": username,
         "checking": await checking(queue),
         "notice": await last_failure(session),
         "rows": [

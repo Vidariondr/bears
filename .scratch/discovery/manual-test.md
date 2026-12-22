@@ -207,6 +207,21 @@ Expected:
 Result: (pass / fail / feels wrong)
 Notes:
 
+## A different username drops the old Playlists
+
+In **Settings**, change **ListenBrainz username** to `rob` (another real ListenBrainz user) and
+press **Save**. Open **Discovery**. Then set it back to `LB_USER`, **Save**, and open
+**Discovery** again.
+
+Expected:
+- Right after saving `rob`, none of LB_USER's cards show, not even for a moment; once
+  "Checking ListenBrainz…" ends, rob's Playlists show (all "New").
+- Back on `LB_USER`, its Playlists come back as fresh copies of what ListenBrainz still
+  lists: all "New" again, and the Playlists deleted in the cases above are back too.
+
+Result: (pass / fail / feels wrong)
+Notes:
+
 ## Clearing the username (set back)
 
 In **Settings**, empty **ListenBrainz username** and press **Save**. Open **Discovery**.

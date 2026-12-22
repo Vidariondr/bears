@@ -5,21 +5,25 @@ check (`discovery.refresh`, at startup, daily, on Refresh, when the username cha
 hidden series is shown again) lists what ListenBrainz has for the user and fetches only the
 Playlists not stored yet. A stored Playlist is never fetched again, and a deleted one stays
 deleted. A failed check leaves what's stored and its message becomes the home's one-line notice
-until the next check succeeds."""
+until the next check succeeds.
+
+The stored Playlists are one user's: a check for a different username first drops them all (and
+the deleted ones' MBIDs), and until then the home shows none (`shows_stored`). Clearing the
+username only hides them, so setting the same one back brings them back."""
 
 import asyncio
 import logging
 from datetime import UTC, datetime
 
 import httpx
-from sqlalchemy import select
+from sqlalchemy import delete, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from bears.core import http
 from bears.core.db import async_session
 from bears.core.jobs import JobQueue
 from bears.core.metadata_apis import listenbrainz
-from bears.core.models import Job
+from bears.core.models import Job, Setting
 from bears.core.settings_store import get_setting
 from bears.modules.discovery.models import (
     DeletedDiscoveryPlaylist,
@@ -32,6 +36,8 @@ logger = logging.getLogger(__name__)
 
 REFRESH_JOB = "discovery.refresh"
 USERNAME_KEY = "discovery.listenbrainz_username"
+# Whose Playlists are stored: the username of the check that stored them (not a user setting).
+OWNER_KEY = "discovery.playlists_username"
 
 _PLAYLIST_EXTENSION = "https://musicbrainz.org/doc/jspf#playlist"
 _TRACK_EXTENSION = "https://musicbrainz.org/doc/jspf#track"
@@ -83,6 +89,40 @@ def _failure(exc: Exception, username: str) -> CheckFailed:
     return CheckFailed("Couldn't reach ListenBrainz, so these playlists may be out of date.")
 
 
+def _same_user(a: str, b: str) -> bool:
+    # ListenBrainz usernames don't depend on case.
+    return a.casefold() == b.casefold()
+
+
+async def _owner(session: AsyncSession) -> Setting | None:
+    return (
+        await session.execute(select(Setting).where(Setting.key == OWNER_KEY))
+    ).scalar_one_or_none()
+
+
+async def shows_stored(session: AsyncSession, username: str) -> bool:
+    """Whether the stored Playlists are `username`'s, so the home shows them. Before any check
+    recorded whose they are (stored by an older Bears), they're taken as the current user's."""
+    owner = await _owner(session)
+    return owner is None or _same_user(owner.value, username)
+
+
+async def _claim(session: AsyncSession, username: str) -> None:
+    """Make the stored Playlists `username`'s: another user's are dropped with their tracks and
+    the deleted ones' MBIDs (SQLite doesn't enforce the FK's cascade here)."""
+    owner = await _owner(session)
+    if owner is not None and _same_user(owner.value, username):
+        return
+    if owner is not None:
+        await session.execute(delete(DiscoveryPlaylistTrack))
+        await session.execute(delete(DiscoveryPlaylist))
+        await session.execute(delete(DeletedDiscoveryPlaylist))
+        owner.value = username
+    else:
+        session.add(Setting(key=OWNER_KEY, value=username))
+    await session.commit()
+
+
 async def check_listenbrainz() -> None:
     """Store every Playlist of a checked series that ListenBrainz lists and Bears hasn't stored.
     No username: nothing to check."""
@@ -95,6 +135,8 @@ async def check_listenbrainz() -> None:
             listed = await listenbrainz.created_for(username)
         except Exception as exc:
             raise _failure(exc, username) from exc
+        # Only once ListenBrainz answered: a username it doesn't know keeps the history.
+        await _claim(session, username)
         # Stored ones, and deleted ones: a deleted Playlist stays deleted while LB lists it.
         stored = set((await session.execute(select(DiscoveryPlaylist.mbid))).scalars())
         stored |= set((await session.execute(select(DeletedDiscoveryPlaylist.mbid))).scalars())

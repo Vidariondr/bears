@@ -96,9 +96,9 @@ audio_editor are still stubs.**
   (`.scratch/discovery/spec.md`, issues 01–06, plus the code review's fixes): the home's rows of
   Weekly Exploration / Weekly Jams / Daily Jams kept as history by a daily check, a Playlist
   page with In Library marks, previews (Library file or Deezer clip), delete, Edit rows, and
-  picking tracks into Download requests (offered only once something fulfils them). Open
-  question for the user: old Playlists stay after a username change. Deezer playlists/m3u and
-  charts are later slices, each still to be grilled.
+  picking tracks into Download requests (offered only once something fulfils them); a
+  username change drops the old user's Playlists. Deezer playlists/m3u and charts are later
+  slices, each still to be grilled.
 
 **Next step**: `/manual-test` Discovery slice 1 (needs a real ListenBrainz username with
 Playlists). Every `ready-for-agent` backlog issue is built and on `main` (importer
