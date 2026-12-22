@@ -1,12 +1,14 @@
-import { useEffect, useState } from 'react'
-import { BUTTON_PRIMARY, INPUT } from '../../shared/controls'
+import { useEffect, useRef, useState } from 'react'
+import { BUTTON_PRIMARY, BUTTON_SECONDARY, INPUT } from '../../shared/controls'
 import { errorDetail } from '../../shared/errorDetail'
 import {
   getConnection,
   getDownloaderSettings,
   getQualitySettings,
   saveDownloaderSettings,
+  removeYouTubeCookies,
   saveQualitySettings,
+  uploadYouTubeCookies,
   type Connection,
   type DownloaderSettings as Settings,
   type QualitySettings,
@@ -15,7 +17,7 @@ import {
 import { qualityRangeProblem } from './qualityRange'
 import { SOURCE_ORDERS, sourceOrderValue } from './sourceOrder'
 
-type Numbers = Omit<Settings, 'source_order'>
+type Numbers = Omit<Settings, 'source_order' | 'youtube_cookies'>
 
 /** The Settings page's Downloader section: whether slskd is reachable and logged in to
  * Soulseek, and the downloader's own settings (the source order, its numbers and the Soulseek
@@ -78,6 +80,7 @@ export default function DownloaderSettings() {
         )}
       </div>
       <NumberSettings />
+      <YouTubeCookies />
     </section>
   )
 }
@@ -98,6 +101,14 @@ const FIELDS: { key: keyof Numbers; label: string; hint: string; min: number; ma
     min: 1,
     max: 120,
     unit: 'minutes',
+  },
+  {
+    key: 'youtube_option_count',
+    label: 'YouTube options',
+    hint: 'How many YouTube videos you pick from when a download reaches YouTube.',
+    min: 1,
+    max: 10,
+    unit: 'videos',
   },
 ]
 
@@ -159,6 +170,7 @@ function NumberSettings() {
       const stored = await saveDownloaderSettings({
         downloads_at_once: Number(values.downloads_at_once),
         stuck_timeout_minutes: Number(values.stuck_timeout_minutes),
+        youtube_option_count: Number(values.youtube_option_count),
         source_order: order,
       })
       setQuality(range)
@@ -296,5 +308,96 @@ function asText(numbers: Numbers): Record<keyof Numbers, string> {
   return {
     downloads_at_once: String(numbers.downloads_at_once),
     stuck_timeout_minutes: String(numbers.stuck_timeout_minutes),
+    youtube_option_count: String(numbers.youtube_option_count),
   }
+}
+
+/** The YouTube cookies file: whether one is set, upload (replacing it) and remove, each taking
+ * effect at once (not with the Save button). */
+function YouTubeCookies() {
+  const [isSet, setIsSet] = useState<boolean | null>(null)
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+  const inputRef = useRef<HTMLInputElement>(null)
+
+  useEffect(() => {
+    let cancelled = false
+    getDownloaderSettings()
+      .then((data) => {
+        if (!cancelled) setIsSet(data.youtube_cookies)
+      })
+      .catch((err) => {
+        if (!cancelled) setError(errorDetail(err))
+      })
+    return () => {
+      cancelled = true
+    }
+  }, [])
+
+  async function run(change: () => Promise<Settings>) {
+    setBusy(true)
+    setError(null)
+    try {
+      setIsSet((await change()).youtube_cookies)
+    } catch (err) {
+      setError(errorDetail(err))
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  return (
+    <div className="grid gap-x-6 gap-y-2 px-4 pb-4 md:grid-cols-[13rem_minmax(0,1fr)]">
+      <div className="space-y-1">
+        <p className="block text-sm font-semibold">YouTube cookies</p>
+        <p className="text-xs text-muted">
+          Signed in, YouTube lets age-restricted videos through and asks fewer “not a bot” checks.
+          Export your youtube.com cookies from your browser as a cookies.txt file.
+        </p>
+      </div>
+      <div className="min-w-0 space-y-2">
+        <p role="status" className={`text-sm ${isSet ? 'text-success' : 'text-muted'}`}>
+          {isSet === null ? 'Checking…' : isSet ? 'A cookies file is set.' : 'No cookies file.'}
+        </p>
+        <div className="flex flex-wrap gap-2">
+          <button
+            type="button"
+            className={BUTTON_SECONDARY}
+            disabled={busy || isSet === null}
+            onClick={() => inputRef.current?.click()}
+          >
+            {isSet ? 'Replace…' : 'Upload…'}
+          </button>
+          {isSet && (
+            <button
+              type="button"
+              className={BUTTON_SECONDARY}
+              disabled={busy}
+              onClick={() => void run(removeYouTubeCookies)}
+            >
+              Remove
+            </button>
+          )}
+        </div>
+        <input
+          ref={inputRef}
+          type="file"
+          accept=".txt,text/plain"
+          aria-label="YouTube cookies file"
+          className="hidden"
+          onChange={(event) => {
+            const file = event.target.files?.[0]
+            // Let the same file be picked again after a refusal.
+            event.target.value = ''
+            if (file) void run(() => uploadYouTubeCookies(file))
+          }}
+        />
+        {error !== null && (
+          <p role="alert" className="break-words text-xs text-danger">
+            {error}
+          </p>
+        )}
+      </div>
+    </div>
+  )
 }

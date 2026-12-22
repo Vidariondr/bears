@@ -1,4 +1,4 @@
-import { apiGet, apiPost, apiPut } from '../../shared/api'
+import { apiDelete, apiGet, apiPost, apiPut, apiPutForm } from '../../shared/api'
 
 /** Whether Bears can reach slskd, and slskd is logged in to Soulseek. */
 export type SlskdState = 'not_configured' | 'unreachable' | 'key_refused' | 'logged_out' | 'connected'
@@ -177,14 +177,32 @@ export type DownloaderSettings = {
   downloads_at_once: number
   /** 1..120 */
   stuck_timeout_minutes: number
+  /** 1..10: how many YouTube videos a request is offered. */
+  youtube_option_count: number
   /** The Download sources, in the order requests try them. */
   source_order: Source[]
+  /** Whether a YouTube cookies file is uploaded. Read-only here: changed by the calls below. */
+  youtube_cookies: boolean
 }
 
 export function getDownloaderSettings(): Promise<DownloaderSettings> {
   return apiGet<DownloaderSettings>('/downloader/settings')
 }
 
-export function saveDownloaderSettings(values: Partial<DownloaderSettings>): Promise<DownloaderSettings> {
+export function saveDownloaderSettings(
+  values: Partial<Omit<DownloaderSettings, 'youtube_cookies'>>,
+): Promise<DownloaderSettings> {
   return apiPut<DownloaderSettings>('/downloader/settings', values)
+}
+
+/** Upload a YouTube cookies file (Netscape format); a 422 whose detail is meant for the user when
+ * it isn't one. */
+export function uploadYouTubeCookies(file: File): Promise<DownloaderSettings> {
+  const form = new FormData()
+  form.append('file', file)
+  return apiPutForm<DownloaderSettings>('/downloader/settings/youtube-cookies', form)
+}
+
+export function removeYouTubeCookies(): Promise<DownloaderSettings> {
+  return apiDelete<DownloaderSettings>('/downloader/settings/youtube-cookies')
 }

@@ -393,3 +393,77 @@ async def test_with_youtube_next_unverified_downloads_wait_beside_the_youtube_op
     assert len(request["unverified"]) == 1
     assert (await discovery_status(client, playlist_id))["status"] == "waiting"
     assert (await client.get("/api/downloader/needs-you")).json() == {"count": 1}
+
+
+async def two_unverified_then_waiting(client, queue, http_wire, slskd, acoustid) -> dict:
+    """A request (from Discovery) whose two Soulseek files weren't confirmed, now waiting for a
+    pick beside them; its `playlist_id` is added."""
+    acoustid.replies = ["lookup", "lookup_unknown"]
+    slskd.responses = many_peers(2)
+    playlist_id = await discovery_request(client, queue, http_wire, slskd)
+    await in_section(client, "active", state="queued-remote")
+    slskd.finish(slskd.only_transfer())
+    await attempts_made(client, slskd, 2, section="needs_you")
+    slskd.finish(latest(slskd))
+
+    async def waiting():
+        (found,) = (await sections(client))["needs_you"]
+        ready = found["state"] == "waiting-for-pick" and len(found["unverified"]) == 2
+        return found if ready else None
+
+    return await until(waiting) | {"playlist_id": playlist_id}
+
+
+async def test_letting_one_through_ends_a_request_waiting_for_a_pick(
+    client, queue, http_wire, slskd, supervisor, folders, acoustid, youtube
+):
+    request = await two_unverified_then_waiting(client, queue, http_wire, slskd, acoustid)
+    first, _ = request["unverified"]
+
+    response = await client.post(
+        f"/api/downloader/requests/{request['id']}/unverified/{first['id']}/let-through"
+    )
+    assert response.status_code == 204, response.text
+
+    body = await sections(client)
+    assert body["needs_you"] == []
+    (done,) = body["finished"]
+    assert (done["state"], done["unverified"]) == ("sent", [])
+    assert imported(folders) == [PEERS_FILE]
+    assert downloads(folders) == []
+    assert youtube.fetched == []
+    assert (await discovery_status(client, request["playlist_id"]))["status"] == "arrived"
+
+
+async def test_picking_a_video_ends_the_request_and_deletes_its_unverified_downloads(
+    client, queue, http_wire, slskd, supervisor, folders, acoustid, youtube
+):
+    request = await two_unverified_then_waiting(client, queue, http_wire, slskd, acoustid)
+
+    response = await client.post(
+        f"/api/downloader/requests/{request['id']}/pick", json={"option_id": "musicB"}
+    )
+    assert response.status_code == 204, response.text
+
+    (done,) = await in_section(client, "finished", state="sent")
+    assert done["unverified"] == []
+    assert imported(folders) == ["musicB.opus"]
+    assert downloads(folders) == []
+    assert (await discovery_status(client, request["playlist_id"]))["status"] == "arrived"
+
+
+async def test_discarding_every_unverified_download_keeps_the_request_waiting_for_a_pick(
+    client, queue, http_wire, slskd, supervisor, folders, acoustid, youtube
+):
+    request = await two_unverified_then_waiting(client, queue, http_wire, slskd, acoustid)
+
+    base = f"/api/downloader/requests/{request['id']}/unverified"
+    for unverified in request["unverified"]:
+        assert (await client.post(f"{base}/{unverified['id']}/discard")).status_code == 204
+
+    (still,) = (await sections(client))["needs_you"]
+    assert (still["state"], still["unverified"]) == ("waiting-for-pick", [])
+    assert still["youtube_options"] == request["youtube_options"]
+    assert downloads(folders) == []
+    assert (await discovery_status(client, request["playlist_id"]))["status"] == "waiting"
+    assert (await client.get("/api/downloader/needs-you")).json() == {"count": 1}

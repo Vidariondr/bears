@@ -3,10 +3,13 @@ settings store and checked here: whole numbers within their limits, the Soulseek
 (a floor no better than the ceiling) and the order of the Download sources. They are read when
 they're needed (downloads at once each time a slot frees, the stuck timeout when an attempt
 starts, the quality range when Soulseek is searched, the source order when a request starts on
-its sources), so a change takes effect without a restart."""
+its sources, the number of YouTube options when a request reaches YouTube), so a change takes
+effect without a restart. The YouTube cookies file is kept in the state folder (`cookies_file`)."""
 
 from dataclasses import dataclass
+from pathlib import Path
 
+from bears.config import settings
 from bears.core import db
 from bears.core.settings_store import get_setting, set_setting
 from bears.modules.downloader import quality
@@ -25,11 +28,13 @@ DOWNLOADS_AT_ONCE = NumberSetting("downloader.downloads_at_once", "Downloads at 
 STUCK_TIMEOUT_MINUTES = NumberSetting(
     "downloader.stuck_timeout_minutes", "Give up on a stuck download after", 10, 1, 120
 )
+YOUTUBE_OPTION_COUNT = NumberSetting("downloader.youtube_option_count", "YouTube options", 5, 1, 10)
 
 # By the name the endpoints use.
 NUMBERS: dict[str, NumberSetting] = {
     "downloads_at_once": DOWNLOADS_AT_ONCE,
     "stuck_timeout_minutes": STUCK_TIMEOUT_MINUTES,
+    "youtube_option_count": YOUTUBE_OPTION_COUNT,
 }
 
 
@@ -67,6 +72,10 @@ async def downloads_at_once() -> int:
 
 async def stuck_timeout_minutes() -> int:
     return await get_number(STUCK_TIMEOUT_MINUTES)
+
+
+async def youtube_option_count() -> int:
+    return await get_number(YOUTUBE_OPTION_COUNT)
 
 
 async def numbers() -> dict[str, int]:
@@ -141,3 +150,57 @@ async def set_source_order(order: list[str]) -> None:
     check_source_order(order)
     async with db.async_session() as session:
         await set_setting(session, SOURCE_ORDER_KEY, ",".join(order))
+
+
+# --- The YouTube cookies file ---------------------------------------------------------------
+
+COOKIES_FILE_NAME = "youtube-cookies.txt"
+# A browser's export for youtube.com is a few kilobytes; this is far above any real one.
+MAX_COOKIES_BYTES = 1024 * 1024
+_NOT_COOKIES = (
+    "That isn't a cookies file. Export your youtube.com cookies in the Netscape format "
+    "(cookies.txt) and upload that."
+)
+
+
+def cookies_file() -> Path | None:
+    """The uploaded YouTube cookies file, passed to yt-dlp; None when there isn't one."""
+    path = settings.state_dir / COOKIES_FILE_NAME
+    return path if path.is_file() else None
+
+
+def _is_cookies_file(data: bytes) -> bool:
+    """A Netscape cookies file: text whose lines are comments, blank, or seven tab-separated
+    fields, at least one of them a cookie."""
+    try:
+        text = data.decode("utf-8")
+    except UnicodeDecodeError:
+        return False
+    cookies = 0
+    for line in text.splitlines():
+        line = line.removeprefix("#HttpOnly_")
+        if not line.strip() or line.startswith("#"):
+            continue
+        if len(line.split("\t")) != 7:
+            return False
+        cookies += 1
+    return cookies > 0
+
+
+def save_cookies_file(data: bytes) -> None:
+    """Keep `data` as the YouTube cookies file (replacing any before); raises `InvalidValue`
+    when it isn't a Netscape cookies file or is too large."""
+    if len(data) > MAX_COOKIES_BYTES:
+        raise InvalidValue("That file is too large to be a cookies file.")
+    if not _is_cookies_file(data):
+        raise InvalidValue(_NOT_COOKIES)
+    settings.state_dir.mkdir(parents=True, exist_ok=True)
+    path = settings.state_dir / COOKIES_FILE_NAME
+    partial = path.with_name(path.name + ".part")
+    partial.write_bytes(data)
+    partial.chmod(0o600)  # it signs in to the user's YouTube account
+    partial.replace(path)
+
+
+def remove_cookies_file() -> None:
+    (settings.state_dir / COOKIES_FILE_NAME).unlink(missing_ok=True)

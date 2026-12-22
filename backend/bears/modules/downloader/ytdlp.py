@@ -12,7 +12,11 @@ yt-dlp-ejs and a JavaScript runtime (deno), which the image and the dev shell pr
   importer does that."""
 
 import asyncio
+import contextlib
 import logging
+import shutil
+import tempfile
+from collections.abc import Iterator
 from pathlib import Path
 from urllib.parse import quote_plus
 
@@ -73,7 +77,21 @@ def _option(entry: dict, music: bool) -> YouTubeOption | None:
     )
 
 
-def _search(query: str, count: int, music: bool) -> list[YouTubeOption]:
+@contextlib.contextmanager
+def _youtube_dl(options: dict, cookies: Path | None) -> Iterator[YoutubeDL]:
+    """yt-dlp with `options`, signed in with a copy of the cookies file when there is one: yt-dlp
+    writes its cookie jar back to the file it was given, in place, which could leave the user's
+    file half-written for a call running beside it."""
+    with tempfile.TemporaryDirectory(prefix="bears-cookies-") as folder:
+        if cookies is not None:
+            copy = Path(folder) / "cookies.txt"
+            shutil.copyfile(cookies, copy)
+            options = {**options, "cookiefile": str(copy)}
+        with YoutubeDL(options) as ydl:  # type: ignore[arg-type]
+            yield ydl
+
+
+def _search(query: str, count: int, music: bool, cookies: Path | None) -> list[YouTubeOption]:
     url = (
         f"https://music.youtube.com/search?q={quote_plus(query)}#songs"
         if music
@@ -82,13 +100,13 @@ def _search(query: str, count: int, music: bool) -> list[YouTubeOption]:
     options = {**_QUIET, "playlistend": count, "skip_download": True, "ignoreerrors": True}
     if not music:
         options["extract_flat"] = "in_playlist"
-    with YoutubeDL(options) as ydl:  # type: ignore[arg-type]
+    with _youtube_dl(options, cookies) as ydl:
         info = ydl.extract_info(url, download=False) or {}
     found = [_option(entry, music) for entry in info.get("entries") or [] if entry]
     return [o for o in found if o is not None][:count]
 
 
-def _fetch(url: str, folder: Path) -> Path:
+def _fetch(url: str, folder: Path, cookies: Path | None) -> Path:
     folder.mkdir(parents=True, exist_ok=True)
     options = {
         **_QUIET,
@@ -99,7 +117,7 @@ def _fetch(url: str, folder: Path) -> Path:
         "postprocessors": [{"key": "FFmpegVideoRemuxer", "preferedformat": "webm>opus"}],
     }
     try:
-        with YoutubeDL(options) as ydl:  # type: ignore[arg-type]
+        with _youtube_dl(options, cookies) as ydl:
             info = ydl.extract_info(url, download=True) or {}
     except DownloadError as exc:
         log.warning("yt-dlp couldn't download %s: %s", url, exc)
@@ -112,8 +130,10 @@ def _fetch(url: str, folder: Path) -> Path:
 
 
 class YtDlp:
-    async def search(self, query: str, count: int, *, music: bool) -> list[YouTubeOption]:
-        return await asyncio.to_thread(_search, query, count, music)
+    async def search(
+        self, query: str, count: int, *, music: bool, cookies: Path | None
+    ) -> list[YouTubeOption]:
+        return await asyncio.to_thread(_search, query, count, music, cookies)
 
-    async def fetch(self, url: str, folder: Path) -> Path:
-        return await asyncio.to_thread(_fetch, url, folder)
+    async def fetch(self, url: str, folder: Path, *, cookies: Path | None) -> Path:
+        return await asyncio.to_thread(_fetch, url, folder, cookies)

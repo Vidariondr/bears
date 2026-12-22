@@ -65,11 +65,13 @@ the check, and a failing hook leaves nothing committed.
 ## Current state
 
 Built: the `core` kernel, the `importer` (`docs/importer.md`, cover art included), the Library
-(`.scratch/library/spec.md`) and Discovery slice 1, ListenBrainz Playlists
-(`.scratch/discovery/spec.md`). Stubs: `downloader` and `audio_editor`, so nothing fulfils the
-Download requests the Library and Discovery make; the downloader's spec is written and
-ready to build (`.scratch/downloader/spec.md`, Soulseek + YouTube). Later Discovery slices (Deezer
-playlists/m3u, charts) are still to be grilled.
+(`.scratch/library/spec.md`), Discovery slice 1, ListenBrainz Playlists
+(`.scratch/discovery/spec.md`), and the `downloader` (`.scratch/downloader/spec.md`: Soulseek via
+slskd with Verification, YouTube picks via yt-dlp, the Downloader page and its settings), which
+fulfils the Library's and Discovery's Download requests. Its tickets wait for a manual test;
+`docker-compose.manual.yml` has no slskd, so the Soulseek cases need one added by hand (the
+YouTube ones don't). Stub: `audio_editor`. Later Discovery slices (Deezer playlists/m3u, charts)
+are still to be grilled.
 
 What's pending (issues to triage or build, and what's built but not yet tried by hand):
 `scripts/issues`. Next step: triage the `needs-triage` backlog, Discovery's manual-test bugs

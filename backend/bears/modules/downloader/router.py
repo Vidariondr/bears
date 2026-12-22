@@ -1,6 +1,6 @@
 from typing import Any
 
-from fastapi import APIRouter, HTTPException, Request
+from fastapi import APIRouter, HTTPException, Request, UploadFile
 from pydantic import BaseModel
 
 from bears.config import settings
@@ -107,13 +107,18 @@ async def needs_you() -> NeedsYou:
 class DownloaderSettings(BaseModel):
     downloads_at_once: int
     stuck_timeout_minutes: int
+    # How many YouTube videos a request reaching YouTube is offered.
+    youtube_option_count: int
     # The Download sources, in the order requests try them: "soulseek" and/or "youtube".
     source_order: list[str]
+    # Whether a YouTube cookies file is uploaded (its contents are never sent back).
+    youtube_cookies: bool
 
 
 class DownloaderSettingsChange(BaseModel):
     downloads_at_once: Any = None
     stuck_timeout_minutes: Any = None
+    youtube_option_count: Any = None
     source_order: list[str] | None = None
 
 
@@ -121,8 +126,29 @@ class DownloaderSettingsChange(BaseModel):
 async def get_settings() -> DownloaderSettings:
     """The Settings page's Downloader section."""
     return DownloaderSettings(
-        **await user_settings.numbers(), source_order=await user_settings.source_order()
+        **await user_settings.numbers(),
+        source_order=await user_settings.source_order(),
+        youtube_cookies=user_settings.cookies_file() is not None,
     )
+
+
+@router.put("/settings/youtube-cookies")
+async def upload_youtube_cookies(file: UploadFile) -> DownloaderSettings:
+    """Keep an uploaded YouTube cookies file (multipart field `file`, Netscape format) for
+    yt-dlp, replacing any before; 422 with a message for the user when it isn't one."""
+    # One byte past the cap is enough to know it's too large, without reading all of it.
+    data = await file.read(user_settings.MAX_COOKIES_BYTES + 1)
+    try:
+        user_settings.save_cookies_file(data)
+    except user_settings.InvalidValue as exc:
+        raise HTTPException(422, str(exc)) from None  # exc-text-ok: written for the user
+    return await get_settings()
+
+
+@router.delete("/settings/youtube-cookies")
+async def remove_youtube_cookies() -> DownloaderSettings:
+    user_settings.remove_cookies_file()
+    return await get_settings()
 
 
 @router.put("/settings")

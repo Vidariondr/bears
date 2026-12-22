@@ -46,6 +46,13 @@ async def session_maker(monkeypatch, tmp_path):
     await engine.dispose()
 
 
+@pytest.fixture(autouse=True)
+def state_dir(tmp_path, monkeypatch) -> Path:
+    """Bears' state folder (where the YouTube cookies file is kept), empty for each test."""
+    monkeypatch.setattr(settings, "db_path", tmp_path / "state" / "bears.db")
+    return settings.state_dir
+
+
 @pytest.fixture
 def folders(tmp_path, monkeypatch) -> dict[str, Path]:
     paths = {name: tmp_path / name for name in ("music", "import", "downloads")}
@@ -272,17 +279,23 @@ class FakeYouTube:
             video("plainF", "Take On Me lyrics", duration=229),
         ]
         self.searches: list[tuple[str, int, bool]] = []
+        # The cookies file each search and fetch was given, as its text (None without one).
+        self.cookies: list[str | None] = []
         self.fetched: list[str] = []
         self.failing: str | None = None
         # Fetches wait until this is set (for looking at the page while one runs).
         self.release = asyncio.Event()
         self.release.set()
 
-    async def search(self, query: str, count: int, *, music: bool) -> list[YouTubeOption]:
+    async def search(
+        self, query: str, count: int, *, music: bool, cookies: Path | None
+    ) -> list[YouTubeOption]:
+        self.cookies.append(cookies.read_text() if cookies else None)
         self.searches.append((query, count, music))
         return (self.music if music else self.plain)[:count]
 
-    async def fetch(self, url: str, folder: Path) -> Path:
+    async def fetch(self, url: str, folder: Path, *, cookies: Path | None) -> Path:
+        self.cookies.append(cookies.read_text() if cookies else None)
         self.fetched.append(url)
         await self.release.wait()
         if self.failing is not None:
@@ -296,10 +309,10 @@ class FakeYouTube:
 class NoYouTube:
     """Stands in for yt-dlp in a test without `youtube`: reaching YouTube fails the test."""
 
-    async def search(self, query, count, *, music):
+    async def search(self, query, count, *, music, cookies):
         raise AssertionError("this test didn't expect a YouTube search")
 
-    async def fetch(self, url, folder):
+    async def fetch(self, url, folder, *, cookies):
         raise AssertionError("this test didn't expect a YouTube download")
 
 

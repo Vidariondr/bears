@@ -221,8 +221,20 @@ async def test_picking_an_option_sends_its_audio_straight_to_the_importer(
     assert active["source"] == "youtube"
     assert (await discovery_status(client, playlist_id))["status"] == "requested"
 
+    assert active["attempt"]["file"] == "Take On Me (2015 Remaster)"
+
     youtube.release.set()
-    await in_section(client, "finished", state="sent")
+    (done,) = await in_section(client, "finished", state="sent")
+    # "What was tried" names the video by its title.
+    assert done["attempts"] == [
+        {
+            "source": "youtube",
+            "peer": "a-ha",
+            "file": "Take On Me (2015 Remaster)",
+            "quality": None,
+            "outcome": "downloaded",
+        }
+    ]
     assert youtube.fetched == ["https://www.youtube.com/watch?v=musicB"]
     assert (folders["import"] / "musicB.opus").read_bytes() == b"OggS fake opus"
     assert list(folders["downloads"].iterdir()) == []
@@ -247,7 +259,9 @@ async def test_a_pasted_youtube_link_is_picked(
     response = await client.post(pick_path(waiting), json={"url": link})
 
     assert response.status_code == 204, response.text
-    await in_section(client, "finished", state="sent")
+    (done,) = await in_section(client, "finished", state="sent")
+    (tried,) = done["attempts"]
+    assert tried["file"] == "https://www.youtube.com/watch?v=dQw4w9WgXcQ"  # no title known
     assert youtube.fetched == ["https://www.youtube.com/watch?v=dQw4w9WgXcQ"]
     assert (folders["import"] / "dQw4w9WgXcQ.opus").is_file()
 
@@ -354,3 +368,120 @@ async def test_a_source_order_without_a_source_is_refused(client, order, message
     assert response.json()["detail"] == message
     kept = (await client.get("/api/downloader/settings")).json()
     assert (kept["source_order"], kept["downloads_at_once"]) == (["soulseek", "youtube"], 3)
+
+
+# --- The number of YouTube options --------------------------------------------------------------
+
+
+async def test_the_number_of_youtube_options_is_a_setting(
+    client, queue, http_wire, slskd, youtube, supervisor
+):
+    assert (await client.get("/api/downloader/settings")).json()["youtube_option_count"] == 5
+    for count in (0, 11, "a few"):
+        response = await client.put(
+            "/api/downloader/settings", json={"youtube_option_count": count}
+        )
+        assert response.status_code == 400
+        assert response.json()["detail"] == "YouTube options takes a whole number from 1 to 10."
+
+    response = await client.put("/api/downloader/settings", json={"youtube_option_count": 3})
+    assert response.json()["youtube_option_count"] == 3
+    _, waiting = await waiting_request(client, queue, http_wire, slskd)
+
+    assert [o["id"] for o in waiting["youtube_options"]] == ["musicA", "musicB", "plainC"]
+    assert youtube.searches == [("a-ha Take On Me", 3, True), ("a-ha Take On Me", 3, False)]
+
+
+async def test_one_youtube_option_comes_from_youtube_music_alone(
+    client, queue, http_wire, slskd, youtube, supervisor
+):
+    await client.put("/api/downloader/settings", json={"youtube_option_count": 1})
+
+    _, waiting = await waiting_request(client, queue, http_wire, slskd)
+
+    assert [o["id"] for o in waiting["youtube_options"]] == ["musicA"]
+    assert youtube.searches == [("a-ha Take On Me", 1, True)]
+
+
+# --- The YouTube cookies file -------------------------------------------------------------------
+
+COOKIES = (
+    "# Netscape HTTP Cookie File\n"
+    "\n"
+    ".youtube.com\tTRUE\t/\tTRUE\t1798761600\tSID\tsecret-sid\n"
+    "#HttpOnly_.youtube.com\tTRUE\t/\tTRUE\t1798761600\t__Secure-3PSID\tsecret-3psid\n"
+)
+COOKIES_PATH = "/api/downloader/settings/youtube-cookies"
+
+
+async def upload_cookies(client, text: str | bytes):
+    return await client.put(COOKIES_PATH, files={"file": ("cookies.txt", text, "text/plain")})
+
+
+async def test_an_uploaded_cookies_file_is_kept_and_used_for_searching_and_fetching(
+    client, queue, http_wire, slskd, youtube, supervisor, state_dir
+):
+    assert (await client.get("/api/downloader/settings")).json()["youtube_cookies"] is False
+
+    response = await upload_cookies(client, COOKIES)
+
+    assert response.status_code == 200, response.text
+    assert response.json()["youtube_cookies"] is True
+    assert (await client.get("/api/downloader/settings")).json()["youtube_cookies"] is True
+    (kept,) = state_dir.iterdir()
+    assert kept.read_text() == COOKIES
+
+    _, waiting = await waiting_request(client, queue, http_wire, slskd)
+    await client.post(pick_path(waiting), json={"option_id": "musicA"})
+    await in_section(client, "finished", state="sent")
+    # Both searches and the fetch.
+    assert youtube.cookies == [COOKIES, COOKIES, COOKIES]
+
+
+async def test_a_removed_cookies_file_is_no_longer_used(
+    client, queue, http_wire, slskd, youtube, supervisor, state_dir
+):
+    await upload_cookies(client, COOKIES)
+
+    response = await client.delete(COOKIES_PATH)
+
+    assert response.status_code == 200
+    assert response.json()["youtube_cookies"] is False
+    assert list(state_dir.iterdir()) == []
+    assert (await client.delete(COOKIES_PATH)).status_code == 200  # nothing to remove: fine
+    await waiting_request(client, queue, http_wire, slskd)
+    assert youtube.cookies == [None, None]
+
+
+@pytest.mark.parametrize(
+    ("upload", "message"),
+    [
+        (
+            "<html>not cookies</html>",
+            "That isn't a cookies file. Export your youtube.com cookies in the Netscape format "
+            "(cookies.txt) and upload that.",
+        ),
+        (
+            "# Netscape HTTP Cookie File\n",
+            "That isn't a cookies file. Export your youtube.com cookies in the Netscape format "
+            "(cookies.txt) and upload that.",
+        ),
+        (
+            b"\x89PNG\r\n\x1a\n",
+            "That isn't a cookies file. Export your youtube.com cookies in the Netscape format "
+            "(cookies.txt) and upload that.",
+        ),
+        ("#" * (1024 * 1024 + 1), "That file is too large to be a cookies file."),
+    ],
+)
+async def test_anything_but_a_cookies_file_is_refused_and_the_one_before_kept(
+    client, state_dir, upload, message
+):
+    await upload_cookies(client, COOKIES)
+
+    response = await upload_cookies(client, upload)
+
+    assert response.status_code == 422
+    assert response.json()["detail"] == message
+    (kept,) = state_dir.iterdir()
+    assert kept.read_text() == COOKIES

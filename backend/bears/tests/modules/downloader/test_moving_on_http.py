@@ -368,7 +368,9 @@ async def test_the_settings_have_defaults_and_limits(client):
     assert response.json() == {
         "downloads_at_once": 3,
         "stuck_timeout_minutes": 10,
+        "youtube_option_count": 5,
         "source_order": ["soulseek", "youtube"],
+        "youtube_cookies": False,
     }
 
     for values, message in [
@@ -392,12 +394,16 @@ async def test_the_settings_have_defaults_and_limits(client):
     assert await set_settings(client, downloads_at_once=10, stuck_timeout_minutes=1) == {
         "downloads_at_once": 10,
         "stuck_timeout_minutes": 1,
+        "youtube_option_count": 5,
         "source_order": ["soulseek", "youtube"],
+        "youtube_cookies": False,
     }
     assert await set_settings(client, stuck_timeout_minutes=120) == {
         "downloads_at_once": 10,
         "stuck_timeout_minutes": 120,
+        "youtube_option_count": 5,
         "source_order": ["soulseek", "youtube"],
+        "youtube_cookies": False,
     }
 
 

@@ -15,7 +15,7 @@ from urllib.parse import parse_qs, urlsplit
 
 from bears.config import settings
 from bears.core.library import download_requests
-from bears.modules.downloader import store
+from bears.modules.downloader import store, user_settings
 from bears.modules.downloader.models import DOWNLOADING, QUEUED, SEARCHING, WAITING_FOR_PICK
 from bears.modules.downloader.soulseek_search import search_text
 from bears.modules.downloader.steps import Cancelled, Downloaded, Waiting, check_cancelled
@@ -25,8 +25,6 @@ from bears.modules.downloader.youtube_port import YouTubeFailed, YouTubeOption, 
 log = logging.getLogger(__name__)
 
 SOURCE = "youtube"
-# How many options a request is offered (ticket 07 makes it a setting).
-OPTION_COUNT = 5
 
 _SEARCH_FAILED = "Couldn't search YouTube just now. Paste a link to a video instead."
 _VIDEO_ID = re.compile(r"[A-Za-z0-9_-]{11}")
@@ -58,20 +56,22 @@ async def _search(target: Target) -> tuple[list[dict], str | None]:
     when searching didn't work."""
     query = search_text(target)  # cleaned as for Soulseek
     port = youtube()
+    count = await user_settings.youtube_option_count()
+    cookies = user_settings.cookies_file()
     found: list[YouTubeOption] = []
     try:
-        found = await port.search(query, OPTION_COUNT, music=True)
-        if len(found) < OPTION_COUNT:
+        found = await port.search(query, count, music=True, cookies=cookies)
+        if len(found) < count:
             seen = {o.id for o in found}
-            for option in await port.search(query, OPTION_COUNT, music=False):
-                if option.id not in seen and len(found) < OPTION_COUNT:
+            for option in await port.search(query, count, music=False, cookies=cookies):
+                if option.id not in seen and len(found) < count:
                     found.append(option)
                     seen.add(option.id)
     except Exception:
         log.exception("YouTube search for %r failed", query)
         if not found:
             return [], _SEARCH_FAILED
-    return [o.to_json() for o in found[:OPTION_COUNT]], None
+    return [o.to_json() for o in found[:count]], None
 
 
 async def _wait(target: Target, **values) -> Waiting:
@@ -96,7 +96,7 @@ async def _fetch(target: Target, attempt) -> Downloaded | Waiting:
     await store.update_request(target.id, state=DOWNLOADING, progress=None, speed=None)
     folder = _folder(target.id, attempt.id)
     try:
-        path = await youtube().fetch(attempt.file, folder)
+        path = await youtube().fetch(attempt.file, folder, cookies=user_settings.cookies_file())
     except Exception as exc:
         message = str(exc) if isinstance(exc, YouTubeFailed) else None  # exc-text-ok: for the user
         if message is None:

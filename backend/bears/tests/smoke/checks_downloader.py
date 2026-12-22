@@ -13,7 +13,8 @@ def check_settings_status(run: SmokeRun, browser: Browser) -> None:
     with run.group("downloader settings status"):
         pg = run.new_page(browser, 1440, 900, "light")
         pg.goto(f"{run.base_url}/settings")
-        status = pg.get_by_role("region", name="Downloader").get_by_role("status")
+        # The first status is the connection; the YouTube cookies one comes later.
+        status = pg.get_by_role("region", name="Downloader").get_by_role("status").first
         expect(status).not_to_have_text("Checking…")
         shown = status.inner_text().strip()
         expected = f"slskd isn't reachable at {SLSKD_URL}."
@@ -21,6 +22,8 @@ def check_settings_status(run: SmokeRun, browser: Browser) -> None:
         section = pg.get_by_role("region", name="Downloader")
         warning = section.get_by_text("Downloads aren’t checked")
         run.check(warning.is_visible(), "no warning that downloads aren't checked", pg)
+        cookies = section.get_by_text("No cookies file.")
+        expect(cookies).to_be_visible()
         pg.context.close()
 
 

@@ -96,6 +96,14 @@ def _file_name(path: str) -> str:
     return re.split(r"[\\/]", path)[-1]
 
 
+def _shown_file(attempt: DownloaderAttempt, titles: dict[str, str]) -> str:
+    """What an attempt's file is called on the page: a Soulseek file's name; a YouTube video's
+    title when it was one of the options (`titles`, by watch URL), else its pasted link."""
+    if attempt.source == youtube.SOURCE:
+        return titles.get(attempt.file, attempt.file)
+    return _file_name(attempt.file)
+
+
 def _view(
     row: DownloaderRequest,
     attempt: DownloaderAttempt | None,
@@ -103,6 +111,7 @@ def _view(
     unverified: list[UnverifiedDownload],
     order: list[str],
 ) -> RequestView:
+    titles = {o["url"]: o["title"] for o in row.youtube_options or []}
     return RequestView(
         id=row.id,
         artist=row.artist,
@@ -112,11 +121,11 @@ def _view(
         origin=row.origin,
         state=row.state,
         source=order[row.source_index] if row.source_index < len(order) else None,
-        attempt=CurrentAttempt(attempt.peer, _file_name(attempt.file), attempt.quality)
+        attempt=CurrentAttempt(attempt.peer, _shown_file(attempt, titles), attempt.quality)
         if attempt is not None
         else None,
         attempts=[
-            TriedFile(a.source, a.peer, _file_name(a.file), a.quality, a.outcome) for a in tried
+            TriedFile(a.source, a.peer, _shown_file(a, titles), a.quality, a.outcome) for a in tried
         ],
         unverified=[
             UnverifiedView(u.id, u.file_name, u.quality, u.peer, u.reason, u.heard_as)

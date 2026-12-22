@@ -14,7 +14,7 @@ SHORT_VIDEO = "https://www.youtube.com/watch?v=jNQXAC9IVRw"
 
 @pytest.mark.parametrize("music", [True, False])
 async def test_searching_finds_videos_with_what_the_page_shows(music):
-    options = await YtDlp().search("a-ha Take On Me", 5, music=music)
+    options = await YtDlp().search("a-ha Take On Me", 5, music=music, cookies=None)
 
     assert 1 <= len(options) <= 5
     for option in options:
@@ -28,7 +28,7 @@ async def test_searching_finds_videos_with_what_the_page_shows(music):
 
 
 async def test_fetching_keeps_the_audio_as_it_comes(tmp_path):
-    path = await YtDlp().fetch(SHORT_VIDEO, tmp_path / "fetch")
+    path = await YtDlp().fetch(SHORT_VIDEO, tmp_path / "fetch", cookies=None)
 
     try:
         assert path.parent == tmp_path / "fetch"

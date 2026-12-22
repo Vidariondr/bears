@@ -27,12 +27,17 @@ class YouTubeFailed(Exception):
 
 
 class YouTube(Protocol):
-    async def search(self, query: str, count: int, *, music: bool) -> list[YouTubeOption]:
+    """Both operations take the user's YouTube cookies file (Netscape format), or None without
+    one: signed in, YouTube lets age-restricted videos through and asks fewer bot checks."""
+
+    async def search(
+        self, query: str, count: int, *, music: bool, cookies: Path | None
+    ) -> list[YouTubeOption]:
         """Up to `count` videos for `query`, best first: from YouTube Music when `music`, else
         from plain YouTube."""
         ...
 
-    async def fetch(self, url: str, folder: Path) -> Path:
+    async def fetch(self, url: str, folder: Path, *, cookies: Path | None) -> Path:
         """Download the video's best audio-only stream into `folder`, as it comes (no
         transcoding); returns the file. Raises `YouTubeFailed`."""
         ...
