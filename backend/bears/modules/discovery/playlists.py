@@ -8,6 +8,7 @@ Playlist is never fetched again. A failed check leaves what's stored and its mes
 home's one-line notice until the next check succeeds."""
 
 import asyncio
+import json
 import logging
 from dataclasses import dataclass
 from datetime import UTC, datetime
@@ -21,7 +22,7 @@ from bears.core.db import async_session
 from bears.core.jobs import JobQueue
 from bears.core.metadata_apis import coverartarchive, listenbrainz
 from bears.core.models import Job
-from bears.core.settings_store import get_setting
+from bears.core.settings_store import get_setting, set_setting
 from bears.modules.discovery.in_library import LibraryIndex, library_index
 from bears.modules.discovery.models import DiscoveryPlaylist, DiscoveryPlaylistTrack
 
@@ -29,6 +30,9 @@ logger = logging.getLogger(__name__)
 
 REFRESH_JOB = "discovery.refresh"
 USERNAME_KEY = "discovery.listenbrainz_username"
+# The home's row order and hidden series (Edit rows), as JSON {"order": [key], "hidden": [key]}.
+# Not in settings_store.DEFAULTS: Settings has no field for it, and no value means SERIES' order.
+ROWS_KEY = "discovery.rows"
 # How many covers a card's mosaic shows.
 CARD_COVERS = 4
 
@@ -63,9 +67,43 @@ class CheckFailed(Exception):
     """A check couldn't get the Playlists from ListenBrainz; the message is for the user."""
 
 
+class InvalidRows(ValueError):
+    """An Edit rows save that doesn't list each series once; the message is for the user."""
+
+
+async def row_layout(session: AsyncSession) -> list[tuple[Series, bool]]:
+    """Every series in row order, each with whether it's hidden. A series the stored order
+    doesn't name (none stored yet, or one added later) goes at the end, shown."""
+    try:
+        stored = json.loads(await get_setting(session, ROWS_KEY, "{}"))
+    except ValueError:
+        stored = {}
+    by_key = {s.key: s for s in SERIES}
+    order = [key for key in dict.fromkeys(stored.get("order") or []) if key in by_key]
+    order += [s.key for s in SERIES if s.key not in order]
+    hidden = set(stored.get("hidden") or [])
+    return [(by_key[key], key in hidden) for key in order]
+
+
+async def save_row_layout(
+    session: AsyncSession, queue: JobQueue, order: list[str], hidden: list[str]
+) -> None:
+    """Store the row order and hidden set. Showing a hidden series checks ListenBrainz right
+    away; its stored Playlists were kept while it was hidden."""
+    keys = {s.key for s in SERIES}
+    if sorted(order) != sorted(keys) or not set(hidden) <= keys:
+        raise InvalidRows("Each row must be listed once, by its name.")
+    was_hidden = {s.key for s, is_hidden in await row_layout(session) if is_hidden}
+    await set_setting(
+        session, ROWS_KEY, json.dumps({"order": order, "hidden": sorted(set(hidden))})
+    )
+    if was_hidden - set(hidden):
+        await request_refresh(queue)
+
+
 async def checked_series(session: AsyncSession) -> tuple[Series, ...]:
-    """The series a check stores and the home shows, in row order."""
-    return SERIES
+    """The series a check stores and the home shows, in row order: hidden ones are left out."""
+    return tuple(s for s, hidden in await row_layout(session) if not hidden)
 
 
 def _source_patch(playlist: dict) -> str | None:
@@ -288,8 +326,10 @@ async def mark_opened(session: AsyncSession, playlist_id: int) -> None:
 
 async def home_rows(session: AsyncSession, queue: JobQueue) -> dict:
     """Discovery's home: the username, whether a check is running, the last check's failure
-    (None once one succeeds), and one row per series with its Playlists, newest first."""
-    series = await checked_series(session)
+    (None once one succeeds), one row per shown series with its Playlists, newest first, and
+    `layout`: every series in row order with whether it's hidden (the Edit rows panel)."""
+    layout = await row_layout(session)
+    series = [s for s, hidden in layout if not hidden]
     playlists = (
         await session.execute(
             select(DiscoveryPlaylist)
@@ -319,4 +359,5 @@ async def home_rows(session: AsyncSession, queue: JobQueue) -> dict:
             {"series": s.key, "name": s.name, "blurb": s.blurb, "playlists": by_series[s.key]}
             for s in series
         ],
+        "layout": [{"series": s.key, "name": s.name, "hidden": hidden} for s, hidden in layout],
     }

@@ -60,6 +60,57 @@ def check_rows(run: SmokeRun, browser: Browser) -> None:
         pg.context.close()
 
 
+def _row_names(pg) -> list[str]:
+    return pg.locator("main section[aria-labelledby] h2").all_inner_texts()
+
+
+def check_edit_rows(run: SmokeRun, browser: Browser) -> None:
+    """Leaves the rows as it found them (default order, none hidden)."""
+    with run.group("discovery edit rows"):
+        pg = run.new_page(browser, 390, 844, "dark")
+        pg.goto(f"{run.base_url}/discovery")
+        expect(pg.get_by_role("region", name="Daily Jams")).to_be_visible()
+
+        run.step("move Daily Jams to the top and hide Weekly Jams")
+        pg.get_by_role("button", name="Edit rows").click()
+        panel = pg.get_by_role("group", name="Edit rows")
+        panel.get_by_role("button", name="Move Daily Jams up").click()
+        expect(panel.get_by_role("button", name="Move Daily Jams up")).to_be_enabled()
+        panel.get_by_role("button", name="Move Daily Jams up").click()
+        expect(panel.get_by_role("button", name="Move Daily Jams up")).to_be_disabled()
+        panel.get_by_role("button", name="Hide Weekly Jams").click()
+        expect(pg.get_by_role("region", name="Weekly Jams")).to_have_count(0)
+        panel.get_by_role("button", name="Done").click()
+        expect(panel).to_have_count(0)
+
+        run.step("after a reload, both stick")
+        pg.reload()
+        expect(pg.get_by_role("region", name="Daily Jams")).to_be_visible()
+        run.check(
+            _row_names(pg) == ["Daily Jams", "Weekly Exploration"],
+            "Daily Jams first, Weekly Jams hidden",
+            pg,
+        )
+
+        run.step("showing Weekly Jams again brings back its Playlists")
+        pg.get_by_role("button", name="Edit rows").click()
+        pg.get_by_role("button", name="Show Weekly Jams").click()
+        weekly_jams = [p for p in fake_listenbrainz.SHOWN if p.series == "weekly-jams"]
+        expect(pg.get_by_role("region", name="Weekly Jams").get_by_role("link")).to_have_count(
+            len(weekly_jams)
+        )
+        # Showing it started a check: let it end before putting the order back.
+        expect(pg.get_by_role("button", name="Refresh")).to_be_enabled()
+        pg.request.put(
+            f"{run.base_url}/api/discovery/rows",
+            data={"order": list(SERIES_NAMES), "hidden": []},
+        )
+        pg.reload()
+        expect(pg.get_by_role("region", name="Daily Jams")).to_be_visible()
+        run.check(_row_names(pg) == list(SERIES_NAMES.values()), "the default order is back", pg)
+        pg.context.close()
+
+
 def check_playlist_page(run: SmokeRun, browser: Browser) -> None:
     """Opens Playlists, so it runs after `check_rows` (which expects every card "New")."""
     with run.group("discovery playlist page"):

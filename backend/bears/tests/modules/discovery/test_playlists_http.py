@@ -204,3 +204,85 @@ async def test_rows_say_while_a_check_is_running(client, queue, http_wire):
     assert await queue._run_once()
     assert not await queue._run_once()
     assert (await rows(client))["checking"] is False
+
+
+async def edit_rows(client, order: list[str], hidden: list[str]) -> httpx.Response:
+    return await client.put("/api/discovery/rows", json={"order": order, "hidden": hidden})
+
+
+async def test_edited_rows_come_back_in_their_order_without_the_hidden_ones(
+    client, queue, http_wire
+):
+    http_wire.respond(listenbrainz())
+    await client.put(f"/api/settings/{USERNAME_KEY}", json={"value": "rob"})
+    await check(client, queue)
+
+    response = await edit_rows(
+        client, ["daily-jams", "weekly-exploration", "weekly-jams"], ["weekly-jams"]
+    )
+
+    assert response.status_code == 200
+    body = await rows(client)
+    assert [r["series"] for r in body["rows"]] == ["daily-jams", "weekly-exploration"]
+    # The Edit rows panel lists every series, hidden ones too, in row order.
+    assert body["layout"] == [
+        {"series": "daily-jams", "name": "Daily Jams", "hidden": False},
+        {"series": "weekly-exploration", "name": "Weekly Exploration", "hidden": False},
+        {"series": "weekly-jams", "name": "Weekly Jams", "hidden": True},
+    ]
+
+
+ROW_ORDER = ["weekly-exploration", "weekly-jams", "daily-jams"]
+
+
+async def test_a_check_fetches_and_stores_nothing_of_a_hidden_series(client, queue, http_wire):
+    http_wire.respond(listenbrainz())
+    await client.put(f"/api/settings/{USERNAME_KEY}", json={"value": "rob"})
+    await edit_rows(client, ROW_ORDER, ["daily-jams"])
+
+    await check(client, queue)
+
+    assert f"/1/playlist/{DAILY_JAMS}" not in [r.url.path for r in http_wire.requests]
+    # Not stored either: shown again without a check, its row is empty.
+    http_wire.respond(lambda request: httpx.Response(503))
+    await edit_rows(client, ROW_ORDER, [])
+    assert mbids(await rows(client))["daily-jams"] == []
+
+
+async def test_showing_a_hidden_series_checks_and_brings_back_its_stored_playlists(
+    client, queue, http_wire
+):
+    http_wire.respond(listenbrainz())
+    await client.put(f"/api/settings/{USERNAME_KEY}", json={"value": "rob"})
+    await check(client, queue)
+    await edit_rows(client, ROW_ORDER, ["daily-jams"])
+    assert (await rows(client))["checking"] is False
+
+    body = (await edit_rows(client, ROW_ORDER, [])).json()
+
+    assert body["checking"] is True
+    assert mbids(body)["daily-jams"] == [DAILY_JAMS]
+
+
+async def test_hiding_a_series_or_reordering_starts_no_check(client, queue, http_wire):
+    await client.put(f"/api/settings/{USERNAME_KEY}", json={"value": "rob"})
+
+    await edit_rows(client, list(reversed(ROW_ORDER)), ["weekly-jams"])
+
+    assert (await rows(client))["checking"] is False
+
+
+@pytest.mark.parametrize(
+    ("order", "hidden"),
+    [
+        (["weekly-exploration", "weekly-jams"], []),
+        (["weekly-exploration", "weekly-jams", "daily-jams", "daily-jams"], []),
+        (["weekly-exploration", "weekly-jams", "lb-radio"], []),
+        (ROW_ORDER, ["lb-radio"]),
+    ],
+)
+async def test_an_edit_that_does_not_list_each_series_once_is_refused(client, order, hidden):
+    response = await edit_rows(client, order, hidden)
+
+    assert response.status_code == 400
+    assert [r["series"] for r in (await rows(client))["rows"]] == ROW_ORDER
