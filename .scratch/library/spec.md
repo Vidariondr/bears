@@ -1,6 +1,6 @@
 # Spec: Library
 
-Status: ready-for-agent
+Status: resolved (implemented)
 
 The route to this spec, and the reasoning behind every decision in it, is the wayfinder map
 `.scratch/library/map.md` and its resolved tickets `issues/01`–`11`. This spec states what to
