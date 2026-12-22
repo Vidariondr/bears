@@ -14,18 +14,28 @@ Router prefix: `/api/downloader`.
   flag). It only stores a `downloader_requests` row in state `queued`; registering it is what
   makes the Library and Discovery offer downloads.
 - `supervisor.py`: started and stopped with the app; runs up to `DOWNLOADS_AT_ONCE` requests at
-  once, each through the Download sources in order (`SOURCES`, `source_order`), then sends the
-  file (`delivery.py`: into the import folder, `record_arrival`) or fails it (`record_failure`).
-  Unfinished requests pick up again after a restart.
+  once, each through the Download sources in the order the setting gives (`SOURCES`,
+  `settings.source_order`), then sends the file (`delivery.py`: into the import folder,
+  `record_arrival`) or fails it (`record_failure`). A request that reaches YouTube waits for a
+  Pick without a slot. Unfinished requests pick up again after a restart.
 - `soulseek_search.py`: search slskd, keep the qualifying files, best first.
 - `soulseek.py`: the transfer loop over those files. Each attempt finishes into its own folder,
   `<downloads>/bears-<request>-<attempt>/`, because slskd's replies don't give a finished file's
   local path.
+- `youtube.py`: the YouTube step. On reaching YouTube: search YouTube Music, top up from plain
+  YouTube, store the options, Waiting for a pick (core `record_waiting`). `pick` (an option or a
+  pasted link) stores the video as the current attempt and queues the request; the step then
+  fetches it and sends it on unchecked (`Downloaded(picked=True)`). A failed fetch goes back to
+  waiting with the error. `youtube_port.py` is the port (`set_youtube` swaps it in tests);
+  `ytdlp.py` the real one, yt-dlp as a library (needs deno, which the image and dev shell have).
+- `search_text.py`: the search text, `artist title` without "feat." credits and suffixes.
+- `settings.py`: the Downloader's settings (`GET`/`PUT /api/downloader/settings`), kept in the
+  core settings store.
 - `steps.py`: what a source's step returns, and the cancellation check (`is_cancelled`, or
   Cancel on the page) made between calls and on each progress poll.
 - `clock.py`: the injectable clock (`set_clock`), for the polls' waits and the stuck timeout.
 - `models.py`: the tables (requests, attempts, Unverified downloads) and the request states.
-- `service.py`: the Downloader page's sections and Cancel.
+- `service.py`: the Downloader page's sections, Cancel and Pick.
 
 ## slskd
 

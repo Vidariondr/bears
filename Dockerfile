@@ -19,6 +19,8 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     && rm -rf /var/lib/apt/lists/*
 
 COPY --from=ghcr.io/astral-sh/uv:latest /uv /uvx /usr/local/bin/
+# deno: the JavaScript runtime yt-dlp (with yt-dlp-ejs) needs to download from YouTube.
+COPY --from=denoland/deno:bin-2.5.6 /deno /usr/local/bin/deno
 
 WORKDIR /app
 

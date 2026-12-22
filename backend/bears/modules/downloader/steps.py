@@ -12,9 +12,11 @@ from bears.modules.downloader.store import Target
 
 @dataclass(frozen=True)
 class Downloaded:
-    """The file to send to the importer (in the downloads folder)."""
+    """The file to send to the importer (in the downloads folder). `picked`: the user chose it
+    (a YouTube Pick), so it goes straight to the importer, unchecked."""
 
     path: Path
+    picked: bool = False
 
 
 @dataclass(frozen=True)
@@ -24,7 +26,13 @@ class RanOut:
     reason: str
 
 
-SourceResult = Downloaded | RanOut
+@dataclass(frozen=True)
+class Waiting:
+    """The request waits for the user (Waiting for a pick), holding no slot; their Pick queues
+    it again on the same source."""
+
+
+SourceResult = Downloaded | RanOut | Waiting
 
 
 class Cancelled(Exception):

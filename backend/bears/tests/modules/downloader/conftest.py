@@ -24,9 +24,11 @@ from bears.core.library import scan as scan_module
 from bears.core.models import Base
 from bears.main import app
 from bears.modules.discovery import listenbrainz_check
-from bears.modules.downloader import clock
+from bears.modules.downloader import clock, youtube_port
+from bears.modules.downloader import settings as downloader_settings
 from bears.modules.downloader.admit import register_download_job
 from bears.modules.downloader.supervisor import Supervisor
+from bears.modules.downloader.youtube_port import YouTubeFailed, YouTubeOption
 from bears.tests.conftest import AUDIO_FIXTURES
 from bears.tests.http_wire import recorded
 
@@ -233,3 +235,86 @@ async def supervisor(session_maker, folders, fake_clock):
     running.start()
     yield running
     await running.stop()
+
+
+def video(
+    video_id: str, title: str, *, duration: float | None = 228, music=False, channel="a-ha"
+) -> YouTubeOption:
+    return YouTubeOption(
+        id=video_id,
+        title=title,
+        channel=channel,
+        duration=duration,
+        thumbnail=f"https://i.ytimg.com/vi/{video_id}/hqdefault.jpg",
+        url=f"https://www.youtube.com/watch?v={video_id}",
+        music=music,
+    )
+
+
+class FakeYouTube:
+    """YouTube as the port shows it: `music` and `plain` are what each search finds (best
+    first); a fetch writes a small file named after the video into the folder it's given,
+    unless `failing` says why not."""
+
+    def __init__(self) -> None:
+        self.music: list[YouTubeOption] = [
+            video("musicA", "Take On Me", music=True),
+            video("musicB", "Take On Me (2015 Remaster)", duration=226, music=True),
+        ]
+        self.plain: list[YouTubeOption] = [
+            video("musicA", "a-ha - Take On Me (Official Video)"),  # the same video again
+            video("plainC", "a-ha - Take On Me (Official Video) [4K]", duration=244),
+            video("plainD", "Take On Me (Live)", duration=260),
+            video("plainE", "Take on me - cover", duration=200),
+            video("plainF", "Take On Me lyrics", duration=229),
+        ]
+        self.searches: list[tuple[str, int, bool]] = []
+        self.fetched: list[str] = []
+        self.failing: str | None = None
+        # Fetches wait until this is set (for looking at the page while one runs).
+        self.release = asyncio.Event()
+        self.release.set()
+
+    async def search(self, query: str, count: int, *, music: bool) -> list[YouTubeOption]:
+        self.searches.append((query, count, music))
+        return (self.music if music else self.plain)[:count]
+
+    async def fetch(self, url: str, folder: Path) -> Path:
+        self.fetched.append(url)
+        await self.release.wait()
+        if self.failing is not None:
+            raise YouTubeFailed(self.failing)
+        folder.mkdir(parents=True, exist_ok=True)
+        path = folder / f"{url.rsplit('=', 1)[-1]}.opus"
+        path.write_bytes(b"OggS fake opus")
+        return path
+
+
+class NoYouTube:
+    """Stands in for yt-dlp in a test without `youtube`: reaching YouTube fails the test."""
+
+    async def search(self, query, count, *, music):
+        raise AssertionError("this test didn't expect a YouTube search")
+
+    async def fetch(self, url, folder):
+        raise AssertionError("this test didn't expect a YouTube download")
+
+
+@pytest.fixture(autouse=True)
+def _no_real_youtube():
+    youtube_port.set_youtube(NoYouTube())
+    yield
+    youtube_port.set_youtube(None)
+
+
+@pytest.fixture
+def youtube(_no_real_youtube):
+    fake = FakeYouTube()
+    youtube_port.set_youtube(fake)
+    return fake
+
+
+@pytest.fixture
+async def soulseek_only(session_maker):
+    """YouTube left out of the source order: a request Soulseek can't fill fails."""
+    await downloader_settings.set_source_order(["soulseek"])

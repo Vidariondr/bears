@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { DownloadRequest, Sections } from './api'
-import { anythingActive, parseUtc, speedText, stateText } from './requestText'
+import { anythingActive, lengthDifference, parseUtc, speedText, stateText } from './requestText'
 
 function request(overrides: Partial<DownloadRequest> = {}): DownloadRequest {
   return {
@@ -11,12 +11,14 @@ function request(overrides: Partial<DownloadRequest> = {}): DownloadRequest {
     duration: 228,
     origin: 'discovery',
     state: 'queued',
+    source: 'soulseek',
     attempt: null,
     progress: null,
     speed: null,
     error: null,
     created_at: '2026-12-22T12:00:00',
     finished_at: null,
+    youtube_options: null,
     ...overrides,
   }
 }
@@ -65,5 +67,34 @@ describe('parseUtc', () => {
   it('reads a time without an offset as UTC', () => {
     expect(parseUtc('2026-12-22T12:00:00').toISOString()).toBe('2026-12-22T12:00:00.000Z')
     expect(parseUtc('2026-12-22T12:00:00Z').toISOString()).toBe('2026-12-22T12:00:00.000Z')
+  })
+})
+
+describe('searching', () => {
+  it('names the source it searches', () => {
+    expect(stateText(request({ state: 'searching' }))).toBe('Searching Soulseek')
+    expect(stateText(request({ state: 'searching', source: 'youtube' }))).toBe('Searching YouTube')
+  })
+})
+
+describe('lengthDifference', () => {
+  it('calls a video within 2 seconds of the track the same length', () => {
+    expect(lengthDifference(228, 228)).toEqual({ text: 'same length', close: true })
+    expect(lengthDifference(230, 228)).toEqual({ text: 'same length', close: true })
+    expect(lengthDifference(226.4, 228)).toEqual({ text: 'same length', close: true })
+  })
+
+  it('says how much longer or shorter it is', () => {
+    expect(lengthDifference(244, 228)).toEqual({ text: '16 s longer', close: false })
+    expect(lengthDifference(225, 228)).toEqual({ text: '3 s shorter', close: false })
+  })
+
+  it('counts minutes past a minute', () => {
+    expect(lengthDifference(320, 228)).toEqual({ text: '1:32 longer', close: false })
+  })
+
+  it('says nothing when either length is unknown', () => {
+    expect(lengthDifference(null, 228)).toBeNull()
+    expect(lengthDifference(228, null)).toBeNull()
   })
 })

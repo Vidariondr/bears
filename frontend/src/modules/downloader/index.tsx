@@ -1,9 +1,16 @@
-import { useCallback, useEffect, useState, type ReactNode } from 'react'
-import { BUTTON_SECONDARY } from '../../shared/controls'
+import { useCallback, useEffect, useState, type FormEvent, type ReactNode } from 'react'
+import { BUTTON_PRIMARY, BUTTON_SECONDARY, INPUT } from '../../shared/controls'
 import { errorDetail } from '../../shared/errorDetail'
 import { trackLength } from '../../shared/trackLength'
-import { cancelRequest, getRequests, type DownloadRequest, type Sections } from './api'
-import { anythingActive, parseUtc, sourceLabel, speedText, stateText } from './requestText'
+import {
+  cancelRequest,
+  getRequests,
+  pickRequest,
+  type DownloadRequest,
+  type Sections,
+  type YouTubeOption,
+} from './api'
+import { anythingActive, lengthDifference, parseUtc, sourceLabel, speedText, stateText } from './requestText'
 
 const POLL_INTERVAL_MS = 2000
 
@@ -42,6 +49,15 @@ export default function DownloaderPage() {
     await refresh()
   }
 
+  /** Pick a video (or a pasted link); a refused link is the caller's to show, so it throws. */
+  async function pick(id: number, choice: { option_id: string } | { url: string }) {
+    try {
+      await pickRequest(id, choice)
+    } finally {
+      await refresh()
+    }
+  }
+
   return (
     <section className="space-y-8">
       <h1 className="text-2xl font-bold">Downloader</h1>
@@ -55,15 +71,11 @@ export default function DownloaderPage() {
       ) : (
         <>
           <Section title="Needs you" count={sections.needs_you.length}>
-            <List>
+            <ul className="space-y-3">
               {sections.needs_you.map((r) => (
-                <Row key={r.id}>
-                  <TrackName request={r} />
-                  <span className="text-xs text-muted">{stateText(r)}</span>
-                  <CancelButton request={r} onCancel={cancel} />
-                </Row>
+                <NeedsYouCard key={r.id} request={r} onCancel={cancel} onPick={pick} />
               ))}
-            </List>
+            </ul>
           </Section>
 
           <Section title="Active" count={sections.active.length}>
@@ -187,5 +199,163 @@ function CancelButton({ request, onCancel }: { request: DownloadRequest; onCance
     >
       Cancel
     </button>
+  )
+}
+
+type PickChoice = { option_id: string } | { url: string }
+
+/** A request that needs the user: its YouTube videos to Pick from (each linking to the video),
+ * a box for a link of their own, and Cancel. */
+function NeedsYouCard({
+  request,
+  onCancel,
+  onPick,
+}: {
+  request: DownloadRequest
+  onCancel: (id: number) => void
+  onPick: (id: number, choice: PickChoice) => Promise<void>
+}) {
+  const waiting = request.state === 'waiting-for-pick'
+  const options = request.youtube_options ?? []
+  const [pickError, setPickError] = useState<string | null>(null)
+
+  function pickOption(option: YouTubeOption) {
+    setPickError(null)
+    onPick(request.id, { option_id: option.id }).catch((err) => setPickError(errorDetail(err)))
+  }
+  return (
+    <li className="space-y-3 rounded-lg border border-accent/60 bg-raised px-4 py-3">
+      <div className="flex items-start justify-between gap-3">
+        <TrackName request={request} />
+        <CancelButton request={request} onCancel={onCancel} />
+      </div>
+      {waiting ? (
+        <>
+          <p className="text-xs text-muted">
+            {options.length > 0 ? 'Pick one from YouTube, or paste a link.' : 'Paste a link to the song on YouTube.'}
+          </p>
+          {(pickError ?? request.error) && (
+            <p role="alert" className="text-xs text-danger">
+              {pickError ?? request.error}
+            </p>
+          )}
+          {options.length > 0 && (
+            <ul className="divide-y divide-line">
+              {options.map((option) => (
+                <YouTubeRow
+                  key={option.id}
+                  option={option}
+                  request={request}
+                  onPick={() => pickOption(option)}
+                />
+              ))}
+            </ul>
+          )}
+          <PasteLink request={request} onPick={onPick} />
+        </>
+      ) : (
+        <p className="text-xs text-muted">{stateText(request)}</p>
+      )}
+    </li>
+  )
+}
+
+function YouTubeRow({
+  option,
+  request,
+  onPick,
+}: {
+  option: YouTubeOption
+  request: DownloadRequest
+  onPick: () => void
+}) {
+  const off = lengthDifference(option.duration, request.duration)
+  return (
+    <li className="flex items-center gap-3 py-2">
+      {option.thumbnail ? (
+        <img
+          src={option.thumbnail}
+          alt=""
+          loading="lazy"
+          referrerPolicy="no-referrer"
+          className="aspect-video w-20 shrink-0 rounded bg-fg/10 object-cover"
+        />
+      ) : (
+        <div className="aspect-video w-20 shrink-0 rounded bg-fg/10" />
+      )}
+      <div className="min-w-0 flex-1">
+        <a
+          href={option.url}
+          target="_blank"
+          rel="noreferrer"
+          className="line-clamp-2 text-sm break-words hover:underline"
+        >
+          {option.title} <span aria-hidden="true">↗</span>
+        </a>
+        <div className="flex flex-wrap items-center gap-x-1 text-xs text-muted">
+          {option.channel && <span className="truncate">{option.channel}</span>}
+          {option.music && <span className="rounded bg-fg/10 px-1">YouTube Music</span>}
+          {option.duration !== null && <span>· {trackLength(option.duration)}</span>}
+          {off && <span className={off.close ? 'text-success' : 'text-warning'}>· {off.text}</span>}
+        </div>
+      </div>
+      <button
+        type="button"
+        className={`${BUTTON_PRIMARY} shrink-0`}
+        aria-label={`Pick ${option.title}`}
+        onClick={onPick}
+      >
+        Pick
+      </button>
+    </li>
+  )
+}
+
+function PasteLink({
+  request,
+  onPick,
+}: {
+  request: DownloadRequest
+  onPick: (id: number, choice: PickChoice) => Promise<void>
+}) {
+  const [link, setLink] = useState('')
+  const [error, setError] = useState<string | null>(null)
+  const [busy, setBusy] = useState(false)
+
+  async function submit(event: FormEvent) {
+    event.preventDefault()
+    setBusy(true)
+    try {
+      await onPick(request.id, { url: link })
+      setError(null)
+    } catch (err) {
+      setError(errorDetail(err))
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  return (
+    <form onSubmit={submit} className="space-y-1">
+      <div className="flex gap-2">
+        <input
+          type="text"
+          inputMode="url"
+          value={link}
+          onChange={(e) => setLink(e.target.value)}
+          placeholder="None of these? Paste a YouTube link"
+          aria-label={`YouTube link for ${request.title}`}
+          className={`${INPUT} min-w-0 flex-1`}
+        />
+        <button type="submit" className={BUTTON_SECONDARY} disabled={busy || link.trim() === ''}>
+          Pick
+        </button>
+      </div>
+      {error && (
+        <p role="alert" className="text-xs text-danger">
+          {error}
+        </p>
+      )}
+    </form>
   )
 }

@@ -8,7 +8,7 @@ from sqlalchemy import or_, select
 
 from bears.core import db
 from bears.core.library import download_requests
-from bears.modules.downloader import store, supervisor
+from bears.modules.downloader import store, supervisor, youtube
 from bears.modules.downloader.models import (
     CANCELLED,
     FINISHED,
@@ -19,6 +19,7 @@ from bears.modules.downloader.models import (
     DownloaderRequest,
     UnverifiedDownload,
 )
+from bears.modules.downloader.settings import source_order
 
 # Finished requests show this long.
 SHOWN_FOR = timedelta(days=7)
@@ -40,12 +41,16 @@ class RequestView:
     duration: float | None
     origin: str
     state: str
+    # The Download source it's on ("soulseek" or "youtube"); None once past the last.
+    source: str | None
     attempt: CurrentAttempt | None
     progress: float | None  # 0..1
     speed: float | None  # bytes/second
     error: str | None
     created_at: datetime
     finished_at: datetime | None
+    # The YouTube videos offered, once it reached YouTube (`youtube_port.YouTubeOption`s).
+    youtube_options: list[dict] | None
 
 
 @dataclass(frozen=True)
@@ -60,7 +65,9 @@ def _file_name(path: str) -> str:
     return re.split(r"[\\/]", path)[-1]
 
 
-def _view(row: DownloaderRequest, attempt: DownloaderAttempt | None) -> RequestView:
+def _view(
+    row: DownloaderRequest, attempt: DownloaderAttempt | None, order: list[str]
+) -> RequestView:
     return RequestView(
         id=row.id,
         artist=row.artist,
@@ -69,6 +76,7 @@ def _view(row: DownloaderRequest, attempt: DownloaderAttempt | None) -> RequestV
         duration=row.duration,
         origin=row.origin,
         state=row.state,
+        source=order[row.source_index] if row.source_index < len(order) else None,
         attempt=CurrentAttempt(attempt.peer, _file_name(attempt.file), attempt.quality)
         if attempt is not None
         else None,
@@ -77,6 +85,7 @@ def _view(row: DownloaderRequest, attempt: DownloaderAttempt | None) -> RequestV
         error=row.error,
         created_at=row.created_at,
         finished_at=row.finished_at,
+        youtube_options=row.youtube_options,
     )
 
 
@@ -110,9 +119,10 @@ async def sections() -> Sections:
                 .distinct()
             )
         )
+    order = await source_order()
     result = Sections([], [], [], [])
     for row in rows:
-        view = _view(row, attempts.get(row.current_attempt_id or 0))
+        view = _view(row, attempts.get(row.current_attempt_id or 0), order)
         if row.state in FINISHED:
             result.finished.append(view)
         elif row.state == WAITING_FOR_PICK or row.id in with_unverified:
@@ -143,4 +153,13 @@ async def cancel(row_id: int) -> None:
         raise AlreadyFinished(row_id)
     await download_requests.cancel_request(row.download_request_id)
     await store.finish(row_id, CANCELLED)
+    supervisor.wake()
+
+
+async def pick(row_id: int, *, option_id: str | None = None, url: str | None = None) -> None:
+    """Pick one of a waiting request's YouTube videos, or a pasted link (`youtube.pick`)."""
+    row = await store.get(row_id)
+    if row is None:
+        raise NotFound(row_id)
+    await youtube.pick(row_id, option_id=option_id, url=url)
     supervisor.wake()
