@@ -1,4 +1,4 @@
-import { apiGet } from '../../shared/api'
+import { apiGet, apiPost } from '../../shared/api'
 
 /** Whether Bears can reach slskd, and slskd is logged in to Soulseek. */
 export type SlskdState = 'not_configured' | 'unreachable' | 'key_refused' | 'logged_out' | 'connected'
@@ -13,4 +13,63 @@ export type Connection = {
 
 export function getConnection(): Promise<Connection> {
   return apiGet<Connection>('/downloader/connection')
+}
+
+/** Where a request came from. */
+export type RequestSource = 'redownload' | 'missing' | 'discovery'
+
+/** A request's state on the Downloader page (the backend's `models.py`). */
+export type RequestState =
+  | 'queued'
+  | 'searching'
+  | 'queued-remote'
+  | 'downloading'
+  | 'verifying'
+  | 'waiting-for-pick'
+  | 'sent'
+  | 'failed'
+  | 'cancelled'
+
+export type CurrentAttempt = {
+  peer: string | null
+  /** The file name, without the peer's folders. */
+  file: string
+  /** e.g. "FLAC 16-bit", "MP3 320". */
+  quality: string | null
+}
+
+export type DownloadRequest = {
+  id: number
+  artist: string
+  title: string
+  album: string | null
+  /** Seconds. */
+  duration: number | null
+  origin: RequestSource
+  state: RequestState
+  attempt: CurrentAttempt | null
+  /** 0..1, while downloading. */
+  progress: number | null
+  /** Bytes per second, while downloading. */
+  speed: number | null
+  /** Why it failed, written by the backend. */
+  error: string | null
+  created_at: string
+  finished_at: string | null
+}
+
+export type Sections = {
+  needs_you: DownloadRequest[]
+  active: DownloadRequest[]
+  queued: DownloadRequest[]
+  /** Finished in the last 7 days, newest first. */
+  finished: DownloadRequest[]
+}
+
+export function getRequests(): Promise<Sections> {
+  return apiGet<Sections>('/downloader/requests')
+}
+
+export function cancelRequest(id: number): Promise<void> {
+  return apiPost<void>(`/downloader/requests/${id}/cancel`)
 }

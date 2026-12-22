@@ -34,6 +34,7 @@ def test_upgrading_an_empty_database_matches_the_models(alembic_config):
     # env.py registers every module's tables on Base.metadata; import it the same way.
     import bears.core.library.models
     import bears.modules.discovery.models
+    import bears.modules.downloader.models
     import bears.modules.importer.models  # noqa: F401
 
     command.upgrade(alembic_config, "head")

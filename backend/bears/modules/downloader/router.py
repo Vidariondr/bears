@@ -1,16 +1,11 @@
-from fastapi import APIRouter
+from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel
 
 from bears.config import settings
+from bears.modules.downloader import service
 from bears.modules.downloader.slskd import SlskdState, slskd_status
 
 router = APIRouter(prefix="/api/downloader", tags=["downloader"])
-
-
-@router.get("/status")
-async def status() -> dict[str, str]:
-    """The module placeholder page's ping (`ModulePage`), until the Downloader page replaces it."""
-    return {"module": "downloader", "status": "ok"}
 
 
 class Connection(BaseModel):
@@ -19,6 +14,22 @@ class Connection(BaseModel):
     message: str
     # Whether downloads are checked against AcoustID: only with a key set.
     verification: bool
+
+
+@router.get("/requests")
+async def requests() -> service.Sections:
+    """The Downloader page: Needs you, Active, Queued and Finished in the last 7 days."""
+    return await service.sections()
+
+
+@router.post("/requests/{row_id}/cancel", status_code=204)
+async def cancel(row_id: int) -> None:
+    try:
+        await service.cancel(row_id)
+    except service.NotFound:
+        raise HTTPException(404, "This download isn't there any more.") from None
+    except service.AlreadyFinished:
+        raise HTTPException(409, "This download has already ended.") from None
 
 
 @router.get("/connection")

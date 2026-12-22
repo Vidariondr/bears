@@ -8,18 +8,29 @@ that's the whole handoff to the importer. Spec: `.scratch/downloader/spec.md`.
 
 Router prefix: `/api/downloader`.
 
+## How a request runs
+
+- `admit.py`: the `download.request` job handler (registered in `main.py` behind the module
+  flag). It only stores a `downloader_requests` row in state `queued`; registering it is what
+  makes the Library and Discovery offer downloads.
+- `supervisor.py`: started and stopped with the app; runs up to `DOWNLOADS_AT_ONCE` requests at
+  once, each through the Download sources in order (`SOURCES`, `source_order`), then sends the
+  file (`delivery.py`: into the import folder, `record_arrival`) or fails it (`record_failure`).
+  Unfinished requests pick up again after a restart.
+- `soulseek_search.py`: search slskd, keep the qualifying files, best first.
+- `soulseek.py`: the transfer loop over those files. Each attempt finishes into its own folder,
+  `<downloads>/bears-<request>-<attempt>/`, because slskd's replies don't give a finished file's
+  local path.
+- `steps.py`: what a source's step returns, and the cancellation check (`is_cancelled`, or
+  Cancel on the page) made between calls and on each progress poll.
+- `clock.py`: the injectable clock (`set_clock`), for the polls' waits and the stuck timeout.
+- `models.py`: the tables (requests, attempts, Unverified downloads) and the request states.
+- `service.py`: the Downloader page's sections and Cancel.
+
 ## slskd
 
 `slskd.py` talks to slskd through `bears.core.http`'s `slskd` entry, which adds the base URL
 (`BEARS_SLSKD_URL`) and the `X-API-Key` header (`BEARS_SLSKD_API_KEY`, the same key slskd gets as
-`SLSKD_API_KEY`). `GET /api/downloader/connection` tells the Settings page whether slskd is
-reachable and logged in to Soulseek.
-
-## Download requests (from the Library and Discovery)
-
-Requests come through `bears.core.library.download_requests`: each enqueues a `download.request`
-job with `artist`, `title`, `album`, `duration` (seconds or null) and `request_id`. This module
-will register that job handler (until it does, the Library and Discovery hide their download
-buttons), then report back with `record_arrival(request_id, import_path)` or
-`record_failure(request_id, error)`, checking `is_cancelled(request_id)` as it goes. A job that
-fails marks its request failed too.
+`SLSKD_API_KEY`). slskd runs one search POST and one enqueue POST at a time (429 otherwise), so
+those take turns. Recorded replies: `tests/fixtures/http/slskd/`. `GET /api/downloader/connection`
+tells the Settings page whether slskd is reachable and logged in to Soulseek.

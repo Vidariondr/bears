@@ -1,13 +1,35 @@
-# slskd REST API, recorded 2026-12-22 (slskd 0.26.2.0, `slskd/slskd:latest`)
+# slskd REST API (slskd 0.26.2.0)
 
-From a throwaway slskd container with an API key and no Soulseek account (so it never logs in),
-through Bears' own client with `BEARS_SLSKD_URL` pointing at it.
+Recorded 2026-12-22 through Bears' own client (`bears.modules.downloader.slskd`) with
+`BEARS_SLSKD_URL` pointing at a throwaway slskd container (`slskd/slskd:0.26.2`, API key set,
+`SLSKD_DOWNLOADS_DIR=/data/downloads`).
 
-| File | Request (`bears.modules.downloader.slskd`) |
+`server_logged_out.json` came from a slskd with no Soulseek account (ticket 01); the rest from one
+logged in to Soulseek with a throwaway account (ticket 02), searching for a `test_music/` track,
+"a-ha Take On Me".
+
+| File | Request |
 |---|---|
-| `server_logged_out.json` | `get_server_state()`: `GET /api/v0/server` with `X-API-Key` |
+| `server_logged_out.json` | `get_server_state()`: `GET /api/v0/server` |
+| `search_started.json` | `start_search("a-ha Take On Me")`: `POST /api/v0/searches` |
+| `search_complete.json` | `get_search(id)` once `isComplete` (8 s later; 250 responses) |
+| `search_responses.json` | `search_responses(id)`: `GET /api/v0/searches/{id}/responses`, trimmed to the first 3 responses and each one's first 3 files |
+| `enqueue_batch.json` | `POST /api/v0/transfers/downloads/batches` with `{username, files: [{filename, size}], options: {destination}}`, the body `enqueue_download` sends (sent with curl: `enqueue_download` returns only the transfer) |
+| `transfer_queued_remotely.json` | `get_transfer(username, id)`: `GET /api/v0/transfers/downloads/{username}/{id}`, waiting in the peer's queue |
+| `transfer_inprogress.json` | the same transfer, started |
+| `transfer_completed_succeeded.json` | the same transfer, finished (28 MB in 2 s) |
+| `transfer_completed_rejected.json` | another peer's transfer, turned down by the peer (`exception`: "Transfer rejected: Too many megabytes") |
 
-Not recorded (no Soulseek account to log in with): per slskd 0.26.2's `ServerState` source, a
-logged-in slskd sets `isConnected` and `isLoggedIn`, `state` holds flags like
-`"Connected, LoggedIn"`, and `address`, `ipEndPoint` and `username` (left out above while
-disconnected) appear. Seen for real: a missing or wrong key gets `401` with an empty body.
+Seen for real, not saved as files:
+- A missing or wrong key: `401` with an empty body.
+- A finished transfer's file lands at `<SLSKD_DOWNLOADS_DIR>/<options.destination>/<the remote
+  file name>` (e.g. `bears-1-1/01 - Take On Me.mp3`). No transfer reply says so: the
+  Transfer has no local path field in 0.26.2.
+- Another failure: `"Completed, Aborted"` with `exception` "Transfer aborted: the remote size of
+  9227049 does not match expected size 9867102", after 2 minutes in `"Queued, Remotely"`.
+- Enqueueing from a user who isn't online: `404` with the body
+  `"User nobodyhere-zz81731 appears to be offline"`.
+- `DELETE /api/v0/transfers/downloads/{username}/{id}?remove=true`: the transfer then still
+  answers `GET`, with `"removed": true`. `DELETE /api/v0/searches/{id}` a second time: `404`.
+- A file's `extension` is often `""` (the file name still has one), and `bitRate`/`bitDepth`/
+  `length` are left out when the peer's client doesn't report them.

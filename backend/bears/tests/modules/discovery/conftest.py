@@ -48,7 +48,9 @@ async def client(session_maker, queue):
 
 
 class FakeDownloader:
-    """The `download.request` handler: remembers each payload; fails while `failing`."""
+    """The `download.request` handler: remembers each payload; fails while `failing`. It stands in
+    for the downloader's real one because these tests check the request side (what each job
+    carries, a failed job); `tests/modules/downloader/` follows requests to the import folder."""
 
     def __init__(self) -> None:
         self.payloads: list[dict] = []

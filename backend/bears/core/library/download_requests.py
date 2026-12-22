@@ -362,6 +362,12 @@ async def record_failure(request_id: int, error: str) -> None:
     await _set(request_id, (REQUESTED,), status=FAILED, error=error)
 
 
+async def cancel_request(request_id: int) -> None:
+    """The user cancelled the download (on the Downloader page): a request not yet arrived is
+    cancelled, so its Library or Discovery row offers a new request again."""
+    await _set(request_id, (REQUESTED,), status=CANCELLED)
+
+
 async def is_cancelled(request_id: int) -> bool:
     """Whether the downloader should stop: the request was cancelled (or is unknown)."""
     async with async_session() as session:

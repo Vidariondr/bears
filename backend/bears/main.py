@@ -18,7 +18,9 @@ from bears.core.settings_router import router as settings_router
 from bears.modules.audio_editor.router import router as audio_editor_router
 from bears.modules.discovery.listenbrainz_check import refresh_on_schedule, register_refresh_job
 from bears.modules.discovery.router import router as discovery_router
+from bears.modules.downloader.admit import register_download_job
 from bears.modules.downloader.router import router as downloader_router
+from bears.modules.downloader.supervisor import supervisor as downloader_supervisor
 from bears.modules.importer.matcher import run_match_job
 from bears.modules.importer.router import router as importer_router
 from bears.modules.importer.watcher import ImportWatcher
@@ -32,7 +34,9 @@ if settings.module_library_enabled:  # any module can be fully turned off
     register_link_all_job(job_queue)
 if settings.module_discovery_enabled:
     register_refresh_job(job_queue)
-# The downloader (once built) registers the `download.request` handler; failures mark requests.
+if settings.module_downloader_enabled:
+    register_download_job(job_queue)  # fulfils the `download.request` jobs
+# Failed download jobs mark their requests failed.
 register_download_requests(job_queue)
 import_watcher = ImportWatcher(job_queue)
 
@@ -54,7 +58,11 @@ async def lifespan(app: FastAPI):
         )
     if settings.module_importer_enabled:
         import_watcher.start()
+    if settings.module_downloader_enabled:
+        downloader_supervisor.start()
     yield
+    if settings.module_downloader_enabled:
+        await downloader_supervisor.stop()
     if settings.module_importer_enabled:
         await import_watcher.stop()
     for task in tasks:

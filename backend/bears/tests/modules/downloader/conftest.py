@@ -1,0 +1,235 @@
+"""Fixtures for the downloader's tests: a database, the folders, the app's job queue with the real
+`download.request` handler, a fake slskd answering from the recorded replies, a clock that
+doesn't wait, and a running supervisor."""
+
+import asyncio
+import copy
+import json
+import re
+import shutil
+from datetime import UTC, datetime, timedelta
+from pathlib import Path
+
+import httpx
+import pytest
+from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
+
+from bears.config import settings
+from bears.core import db
+from bears.core import jobs as jobs_module
+from bears.core.db import get_session
+from bears.core.jobs import JobQueue
+from bears.core.library import download_requests
+from bears.core.library import scan as scan_module
+from bears.core.models import Base
+from bears.main import app
+from bears.modules.discovery import listenbrainz_check
+from bears.modules.downloader import clock
+from bears.modules.downloader.admit import register_download_job
+from bears.modules.downloader.supervisor import Supervisor
+from bears.tests.conftest import AUDIO_FIXTURES
+from bears.tests.http_wire import recorded
+
+SLSKD_URL = "http://slskd.test"
+
+
+@pytest.fixture
+async def session_maker(monkeypatch, tmp_path):
+    engine = create_async_engine(f"sqlite+aiosqlite:///{tmp_path / 'bears.db'}")
+    async with engine.begin() as conn:
+        await conn.run_sync(Base.metadata.create_all)
+    maker = async_sessionmaker(engine, expire_on_commit=False)
+    for module in (db, jobs_module, scan_module, download_requests, listenbrainz_check):
+        monkeypatch.setattr(module, "async_session", maker)
+    yield maker
+    await engine.dispose()
+
+
+@pytest.fixture
+def folders(tmp_path, monkeypatch) -> dict[str, Path]:
+    paths = {name: tmp_path / name for name in ("music", "import", "downloads")}
+    for path in paths.values():
+        path.mkdir()
+    monkeypatch.setattr(settings, "library_dir", paths["music"])
+    monkeypatch.setattr(settings, "import_dir", paths["import"])
+    monkeypatch.setattr(settings, "downloads_dir", paths["downloads"])
+    monkeypatch.setattr(settings, "slskd_url", SLSKD_URL)
+    monkeypatch.setattr(settings, "slskd_api_key", "test-key-0123456789")
+    return paths
+
+
+@pytest.fixture
+def queue(monkeypatch):
+    """A fresh job queue on the app, with the real `download.request` handler."""
+    fresh = JobQueue()
+    monkeypatch.setattr(download_requests, "_queue", None)
+    download_requests.register_download_requests(fresh)
+    register_download_job(fresh)
+    listenbrainz_check.register_refresh_job(fresh)
+    # Not monkeypatch: Starlette's State keeps its attributes in a dict monkeypatch can't restore.
+    before = app.state.job_queue
+    app.state.job_queue = fresh
+    yield fresh
+    app.state.job_queue = before
+
+
+@pytest.fixture
+async def client(session_maker, queue, folders):
+    async def _session():
+        async with session_maker() as s:
+            yield s
+
+    app.dependency_overrides[get_session] = _session
+    transport = httpx.ASGITransport(app=app)
+    async with httpx.AsyncClient(transport=transport, base_url="http://test") as c:
+        yield c
+    app.dependency_overrides.pop(get_session, None)
+
+
+class FakeClock:
+    """Time stands still until `advance`; sleeping only lets the other tasks run."""
+
+    def __init__(self) -> None:
+        self.time = datetime(2026, 12, 22, 12, 0, tzinfo=UTC)
+
+    def now(self) -> datetime:
+        return self.time
+
+    async def sleep(self, seconds: float) -> None:
+        await asyncio.sleep(0.002)
+
+    def advance(self, **delta) -> None:
+        self.time += timedelta(**delta)
+
+
+@pytest.fixture
+def fake_clock():
+    fake = FakeClock()
+    clock.set_clock(fake)
+    yield fake
+    clock.set_clock(None)
+
+
+class FakeSlskd:
+    """slskd as the recordings in `fixtures/http/slskd/` show it. Searches answer `responses`
+    (the recorded "a-ha Take On Me" ones unless a test sets others); transfers wait in the peer's
+    queue until the test moves them on (`start`, `finish`, `reject`). `finish` writes the file
+    where slskd would: `<downloads folder>/<destination>/<remote file name>`."""
+
+    def __init__(self, downloads: Path) -> None:
+        self.downloads = downloads
+        self.responses: list[dict] = recorded("slskd/search_responses")
+        self.searches: list[str] = []
+        self.transfers: dict[str, dict] = {}  # id -> the transfer as slskd reports it
+        self.destinations: dict[str, str] = {}
+        self.cancelled: list[str] = []
+        self.offline: set[str] = set()
+        # Every transfer finishes as soon as it's asked about.
+        self.finish_at_once = False
+        self.other = None  # a handler for any other service's requests
+
+    def handle(self, request: httpx.Request) -> httpx.Response:
+        if not str(request.url).startswith(SLSKD_URL):
+            assert self.other is not None, f"unexpected request {request.url}"
+            return self.other(request)
+        path, method = request.url.path, request.method
+        if path == "/api/v0/searches" and method == "POST":
+            self.searches.append(json.loads(request.content)["searchText"])
+            return httpx.Response(200, json=recorded("slskd/search_started"))
+        if re.fullmatch(r"/api/v0/searches/[^/]+", path):
+            if method == "DELETE":
+                return httpx.Response(204)
+            return httpx.Response(200, json=recorded("slskd/search_complete"))
+        if re.fullmatch(r"/api/v0/searches/[^/]+/responses", path):
+            return httpx.Response(200, json=self.responses)
+        if path == "/api/v0/transfers/downloads/batches" and method == "POST":
+            return self._enqueue(request)
+        if match := re.fullmatch(r"/api/v0/transfers/downloads/([^/]+)/([^/]+)", path):
+            transfer_id = match.group(2)
+            transfer = self.transfers.get(transfer_id)
+            if method == "DELETE":
+                self.cancelled.append(transfer_id)
+                if transfer is not None:
+                    transfer["removed"] = True
+                return httpx.Response(204)
+            if transfer is None:
+                return httpx.Response(404)
+            if self.finish_at_once and not transfer["state"].startswith("Completed"):
+                self.finish(transfer_id)
+            return httpx.Response(200, json=transfer)
+        raise AssertionError(f"the fake slskd doesn't know {method} {path}")
+
+    def _enqueue(self, request: httpx.Request) -> httpx.Response:
+        body = json.loads(request.content)
+        username = body["username"]
+        if username in self.offline:
+            return httpx.Response(404, json=f"User {username} appears to be offline")
+        (file,) = body["files"]
+        transfer_id = f"transfer-{len(self.transfers) + 1}"
+        transfer = copy.deepcopy(recorded("slskd/transfer_queued_remotely"))
+        transfer |= {
+            "id": transfer_id,
+            "username": username,
+            "filename": file["filename"],
+            "size": file["size"],
+            "bytesRemaining": file["size"],
+        }
+        self.transfers[transfer_id] = transfer
+        self.destinations[transfer_id] = body["options"]["destination"]
+        reply = copy.deepcopy(recorded("slskd/enqueue_batch"))
+        reply["batch"]["username"] = username
+        reply["batch"]["transfers"] = [transfer | {"state": "Queued, Locally"}]
+        return httpx.Response(201, json=reply)
+
+    # --- Moving transfers on ----------------------------------------------------------------
+
+    def only_transfer(self) -> str:
+        (transfer_id,) = self.transfers
+        return transfer_id
+
+    def start(self, transfer_id: str, done: int, speed: float = 1_000_000) -> None:
+        transfer = self.transfers[transfer_id]
+        transfer |= {
+            "state": "InProgress",
+            "bytesTransferred": done,
+            "averageSpeed": speed,
+            "percentComplete": 100 * done / transfer["size"],
+        }
+
+    def finish(self, transfer_id: str) -> Path:
+        transfer = self.transfers[transfer_id]
+        name = re.split(r"[\\/]", transfer["filename"])[-1]
+        path = self.downloads / self.destinations[transfer_id] / name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(AUDIO_FIXTURES / "silent.mp3", path)
+        done = recorded("slskd/transfer_completed_succeeded")
+        transfer |= {
+            "state": done["state"],
+            "bytesTransferred": transfer["size"],
+            "bytesRemaining": 0,
+            "percentComplete": 100,
+        }
+        return path
+
+    def reject(self, transfer_id: str) -> None:
+        rejected = recorded("slskd/transfer_completed_rejected")
+        self.transfers[transfer_id] |= {
+            "state": rejected["state"],
+            "exception": rejected["exception"],
+        }
+
+
+@pytest.fixture
+def slskd(http_wire, folders) -> FakeSlskd:
+    fake = FakeSlskd(folders["downloads"])
+    http_wire.respond(fake.handle)
+    return fake
+
+
+@pytest.fixture
+async def supervisor(session_maker, folders, fake_clock):
+    """The downloader supervisor, running as it does in the app (stopped at the end)."""
+    running = Supervisor()
+    running.start()
+    yield running
+    await running.stop()

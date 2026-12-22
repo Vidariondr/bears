@@ -1,0 +1,88 @@
+[
+  {
+    "fileCount": 1,
+    "files": [
+      {
+        "bitRate": 320,
+        "code": 1,
+        "extension": "",
+        "filename": "share\\a‐ha\\a‐ha - Hunting High and Low\\01 - Take On Me.mp3",
+        "isVariableBitRate": false,
+        "length": 228,
+        "size": 9362277,
+        "isLocked": false
+      }
+    ],
+    "hasFreeUploadSlot": true,
+    "lockedFileCount": 0,
+    "lockedFiles": [],
+    "queueLength": 1,
+    "token": 32,
+    "uploadSpeed": 5308822,
+    "username": "BigBob22"
+  },
+  {
+    "fileCount": 4,
+    "files": [
+      {
+        "bitDepth": 16,
+        "code": 1,
+        "extension": "flac",
+        "filename": "Music\\a-ha\\Hunting High and Low (1985)\\01-01 - Take On Me.flac",
+        "length": 228,
+        "sampleRate": 44100,
+        "size": 29247278,
+        "isLocked": false
+      },
+      {
+        "bitDepth": 16,
+        "code": 1,
+        "extension": "flac",
+        "filename": "Music\\a-ha\\Hunting High and Low (1985)\\01-11 - Take on Me (original 7 version 1984).flac",
+        "length": 198,
+        "sampleRate": 44100,
+        "size": 25597944,
+        "isLocked": false
+      },
+      {
+        "bitDepth": 16,
+        "code": 1,
+        "extension": "flac",
+        "filename": "Music\\a-ha\\Hunting High and Low (1985)\\02-01 - Take on Me (demo).flac",
+        "length": 191,
+        "sampleRate": 44100,
+        "size": 20913637,
+        "isLocked": false
+      }
+    ],
+    "hasFreeUploadSlot": true,
+    "lockedFileCount": 0,
+    "lockedFiles": [],
+    "queueLength": 0,
+    "token": 32,
+    "uploadSpeed": 64531,
+    "username": "demanufacture_7x9k"
+  },
+  {
+    "fileCount": 1,
+    "files": [
+      {
+        "bitDepth": 16,
+        "code": 1,
+        "extension": "flac",
+        "filename": "media\\Music\\Library\\A-Ha\\Hunting High And Low\\1 - Take On Me.flac",
+        "length": 228,
+        "sampleRate": 44100,
+        "size": 26509761,
+        "isLocked": false
+      }
+    ],
+    "hasFreeUploadSlot": true,
+    "lockedFileCount": 0,
+    "lockedFiles": [],
+    "queueLength": 0,
+    "token": 32,
+    "uploadSpeed": 2823211,
+    "username": "electroneering2880"
+  }
+]
