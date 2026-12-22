@@ -1,8 +1,11 @@
-from fastapi import APIRouter, HTTPException
+from typing import Any
+
+from fastapi import APIRouter, HTTPException, Request
 from pydantic import BaseModel
 
 from bears.config import settings
-from bears.modules.downloader import service
+from bears.core.library.download_requests import NotRequestable
+from bears.modules.downloader import service, supervisor, user_settings
 from bears.modules.downloader.slskd import SlskdState, slskd_status
 
 router = APIRouter(prefix="/api/downloader", tags=["downloader"])
@@ -30,6 +33,48 @@ async def cancel(row_id: int) -> None:
         raise HTTPException(404, "This download isn't there any more.") from None
     except service.AlreadyFinished:
         raise HTTPException(409, "This download has already ended.") from None
+
+
+@router.post("/requests/{row_id}/try-again", status_code=204)
+async def try_again(row_id: int, request: Request) -> None:
+    """A new Download request for a failed one's track, skipping the files it tried."""
+    try:
+        await service.try_again(row_id, request.app.state.job_queue)
+    except service.NotFound:
+        raise HTTPException(404, "This download isn't there any more.") from None
+    except service.NotFailed:
+        raise HTTPException(409, "Only a failed download can be tried again.") from None
+    except NotRequestable:
+        raise HTTPException(
+            409, "This track can't be downloaded any more: it's gone from the Library."
+        ) from None
+
+
+class DownloaderSettings(BaseModel):
+    downloads_at_once: int
+    stuck_timeout_minutes: int
+
+
+class DownloaderSettingsChange(BaseModel):
+    downloads_at_once: Any = None
+    stuck_timeout_minutes: Any = None
+
+
+@router.get("/settings")
+async def get_settings() -> DownloaderSettings:
+    """The Settings page's Downloader section."""
+    return DownloaderSettings(**await user_settings.numbers())
+
+
+@router.put("/settings")
+async def put_settings(change: DownloaderSettingsChange) -> DownloaderSettings:
+    """Change the settings given (each within its limits, or nothing is stored)."""
+    try:
+        await user_settings.set_numbers(change.model_dump(exclude_none=True))
+    except user_settings.InvalidValue as exc:
+        raise HTTPException(400, str(exc)) from None  # exc-text-ok: written for the user
+    supervisor.wake()  # more downloads at once may start now
+    return DownloaderSettings(**await user_settings.numbers())
 
 
 @router.get("/connection")

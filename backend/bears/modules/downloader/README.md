@@ -13,12 +13,13 @@ Router prefix: `/api/downloader`.
 - `admit.py`: the `download.request` job handler (registered in `main.py` behind the module
   flag). It only stores a `downloader_requests` row in state `queued`; registering it is what
   makes the Library and Discovery offer downloads.
-- `supervisor.py`: started and stopped with the app; runs up to `DOWNLOADS_AT_ONCE` requests at
-  once, each through the Download sources in order (`SOURCES`, `source_order`), then sends the
+- `supervisor.py`: started and stopped with the app; runs as many requests at once as the Downloads at
+  once setting says (`user_settings.py`), each through the Download sources in order (`SOURCES`, `source_order`), then sends the
   file (`delivery.py`: into the import folder, `record_arrival`) or fails it (`record_failure`).
   Unfinished requests pick up again after a restart.
 - `soulseek_search.py`: search slskd, keep the qualifying files, best first.
-- `soulseek.py`: the transfer loop over those files. Each attempt finishes into its own folder,
+- `soulseek.py`: the transfer loop over those files, moving on when one fails or is stuck, up to
+  5 attempts, skipping files an earlier request for the same target tried. Each attempt finishes into its own folder,
   `<downloads>/bears-<request>-<attempt>/`, because slskd's replies don't give a finished file's
   local path.
 - `steps.py`: what a source's step returns, and the cancellation check (`is_cancelled`, or

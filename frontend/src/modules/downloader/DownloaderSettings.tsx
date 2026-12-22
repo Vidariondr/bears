@@ -1,9 +1,17 @@
 import { useEffect, useState } from 'react'
+import { BUTTON_PRIMARY, INPUT } from '../../shared/controls'
 import { errorDetail } from '../../shared/errorDetail'
-import { getConnection, type Connection } from './api'
+import {
+  getConnection,
+  getDownloaderSettings,
+  saveDownloaderSettings,
+  type Connection,
+  type DownloaderSettings as Numbers,
+} from './api'
 
 /** The Settings page's Downloader section: whether slskd is reachable and logged in to
- * Soulseek. Loads on its own, so a slow or failing check never holds up the other settings. */
+ * Soulseek, and the downloader's own settings (saved with their own button). Loads on its own,
+ * so a slow or failing check never holds up the other settings. */
 export default function DownloaderSettings() {
   const [connection, setConnection] = useState<Connection | null>(null)
   const [error, setError] = useState<string | null>(null)
@@ -48,6 +56,130 @@ export default function DownloaderSettings() {
           {text}
         </p>
       </div>
+      <NumberSettings />
     </section>
   )
+}
+
+const FIELDS: { key: keyof Numbers; label: string; hint: string; min: number; max: number; unit: string }[] = [
+  {
+    key: 'downloads_at_once',
+    label: 'Downloads at once',
+    hint: 'How many tracks download side by side; the rest wait their turn.',
+    min: 1,
+    max: 10,
+    unit: '',
+  },
+  {
+    key: 'stuck_timeout_minutes',
+    label: 'Give up on a stuck download after',
+    hint: 'When no data arrives for this long, Bears tries the next file.',
+    min: 1,
+    max: 120,
+    unit: 'minutes',
+  },
+]
+
+function NumberSettings() {
+  const [values, setValues] = useState<Record<keyof Numbers, string> | null>(null)
+  const [loadError, setLoadError] = useState<string | null>(null)
+  const [saving, setSaving] = useState(false)
+  const [saved, setSaved] = useState(false)
+  const [saveError, setSaveError] = useState<string | null>(null)
+
+  useEffect(() => {
+    let cancelled = false
+    getDownloaderSettings()
+      .then((data) => {
+        if (!cancelled) setValues(asText(data))
+      })
+      .catch((err) => {
+        if (!cancelled) setLoadError(errorDetail(err))
+      })
+    return () => {
+      cancelled = true
+    }
+  }, [])
+
+  if (loadError !== null) {
+    return (
+      <p role="alert" className="px-4 pb-4 text-sm text-danger">
+        Couldn't load the downloader settings: {loadError}
+      </p>
+    )
+  }
+  if (values === null) return <p className="px-4 pb-4 text-sm text-muted">Loading…</p>
+
+  async function save() {
+    if (values === null) return
+    setSaving(true)
+    setSaved(false)
+    setSaveError(null)
+    try {
+      const stored = await saveDownloaderSettings({
+        downloads_at_once: Number(values.downloads_at_once),
+        stuck_timeout_minutes: Number(values.stuck_timeout_minutes),
+      })
+      setValues(asText(stored))
+      setSaved(true)
+    } catch (err) {
+      setSaveError(errorDetail(err))
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  return (
+    <div className="space-y-4 px-4 pb-4">
+      {FIELDS.map((field) => (
+        <div key={field.key} className="grid gap-x-6 gap-y-2 md:grid-cols-[13rem_minmax(0,1fr)]">
+          <div className="space-y-1">
+            <label className="block text-sm font-semibold" htmlFor={`downloader-${field.key}`}>
+              {field.label}
+            </label>
+            <p className="text-xs text-muted">{field.hint}</p>
+          </div>
+          <div className="flex items-center gap-2 text-sm">
+            <input
+              id={`downloader-${field.key}`}
+              type="number"
+              inputMode="numeric"
+              min={field.min}
+              max={field.max}
+              step={1}
+              className={`${INPUT} w-20`}
+              value={values[field.key]}
+              onChange={(e) => {
+                setSaved(false)
+                setValues({ ...values, [field.key]: e.target.value })
+              }}
+            />
+            {field.unit && <span className="text-muted">{field.unit}</span>}
+          </div>
+        </div>
+      ))}
+      <div className="flex flex-wrap items-center gap-3">
+        <button type="button" className={BUTTON_PRIMARY} disabled={saving} onClick={() => void save()}>
+          {saving ? 'Saving…' : 'Save downloader settings'}
+        </button>
+        {saved && (
+          <span role="status" className="text-sm text-success">
+            Saved
+          </span>
+        )}
+        {saveError !== null && (
+          <span role="alert" className="min-w-0 break-words text-sm text-danger">
+            {saveError}
+          </span>
+        )}
+      </div>
+    </div>
+  )
+}
+
+function asText(numbers: Numbers): Record<keyof Numbers, string> {
+  return {
+    downloads_at_once: String(numbers.downloads_at_once),
+    stuck_timeout_minutes: String(numbers.stuck_timeout_minutes),
+  }
 }
