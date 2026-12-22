@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { cardDate, playlistTitle, trackCounts } from './labels'
+import { cardDate, deleteOpenedQuestion, deletePlaylistQuestion, playlistTitle, trackCounts } from './labels'
 
 const NOW = new Date('2026-12-22T10:00:00Z')
 
@@ -38,5 +38,18 @@ describe('the track counts', () => {
   it('adds how many are in the Library when known', () => {
     expect(trackCounts(50, 12)).toBe('50 tracks · 12 in Library')
     expect(trackCounts(50, 0)).toBe('50 tracks · 0 in Library')
+  })
+})
+
+describe('the delete confirms', () => {
+  it("name the Playlist and say it can't be undone", () => {
+    expect(deletePlaylistQuestion('Weekly Exploration, week of Dec 21')).toBe(
+      "Delete Weekly Exploration, week of Dec 21? This can't be undone.",
+    )
+  })
+
+  it("count a row's opened Playlists", () => {
+    expect(deleteOpenedQuestion(3, 'Daily Jams')).toBe("Delete 3 opened Daily Jams playlists? This can't be undone.")
+    expect(deleteOpenedQuestion(1, 'Weekly Jams')).toBe("Delete 1 opened Weekly Jams playlist? This can't be undone.")
   })
 })

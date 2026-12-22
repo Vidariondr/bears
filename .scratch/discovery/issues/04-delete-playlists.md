@@ -7,14 +7,14 @@ check. Spec: `.scratch/discovery/spec.md` ("Delete is permanent").
 
 **Blocked by:** 01
 
-**Status:** ready-for-agent
+**Status:** resolved (implemented 2026-12-22)
 
-- [ ] Delete removes the Playlist and its tracks and remembers its MBID. A later
+- [x] Delete removes the Playlist and its tracks and remembers its MBID. A later
       `discovery.refresh` that still sees it in ListenBrainz's list skips it (test).
-- [ ] Download requests made from a deleted Playlist go on unchanged (test, once issue 06 is in;
+- [x] Download requests made from a deleted Playlist go on unchanged (test, once issue 06 is in;
       until then, a note in the code where 06 will hook in is enough).
-- [ ] The confirm names what goes ("Delete Weekly Exploration, week of Dec 21? This can't be
+- [x] The confirm names what goes ("Delete Weekly Exploration, week of Dec 21? This can't be
       undone." / "Delete 3 opened Daily Jams playlists? …"). "Delete opened" shows only when
       the row has opened Playlists.
-- [ ] Deleting from the Playlist page returns to the home.
-- [ ] Smoke: delete one card, then "Delete opened" on a row; reload; they stay gone.
+- [x] Deleting from the Playlist page returns to the home.
+- [x] Smoke: delete one card, then "Delete opened" on a row; reload; they stay gone.

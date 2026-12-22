@@ -14,7 +14,7 @@ from dataclasses import dataclass
 from datetime import UTC, datetime
 
 import httpx
-from sqlalchemy import select
+from sqlalchemy import delete, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from bears.core import http
@@ -24,7 +24,11 @@ from bears.core.metadata_apis import coverartarchive, listenbrainz
 from bears.core.models import Job
 from bears.core.settings_store import get_setting, set_setting
 from bears.modules.discovery.in_library import LibraryIndex, library_index
-from bears.modules.discovery.models import DiscoveryPlaylist, DiscoveryPlaylistTrack
+from bears.modules.discovery.models import (
+    DeletedDiscoveryPlaylist,
+    DiscoveryPlaylist,
+    DiscoveryPlaylistTrack,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -160,7 +164,9 @@ async def check_listenbrainz() -> None:
             listed = await listenbrainz.created_for(username)
         except Exception as exc:
             raise _failure(exc, username) from exc
+        # Stored ones, and deleted ones: a deleted Playlist stays deleted while LB lists it.
         stored = set((await session.execute(select(DiscoveryPlaylist.mbid))).scalars())
+        stored |= set((await session.execute(select(DeletedDiscoveryPlaylist.mbid))).scalars())
         for entry in listed.get("playlists") or []:
             playlist = entry.get("playlist") or {}
             mbid = _last_segment(playlist.get("identifier"))
@@ -322,6 +328,53 @@ async def mark_opened(session: AsyncSession, playlist_id: int) -> None:
     if not playlist.opened:
         playlist.opened = True
         await session.commit()
+
+
+class UnknownSeries(Exception):
+    """No Playlist series has that key."""
+
+
+async def _delete(session: AsyncSession, doomed: list[DiscoveryPlaylist]) -> None:
+    """Delete the Playlists with their tracks (SQLite doesn't enforce the FK's cascade here) and
+    remember their MBIDs, so a later check skips them."""
+    # Download requests made from these Playlists go on: they don't point at a Playlist or its
+    # tracks. Ticket 06 adds the test that a request outlives its Playlist's delete, next to
+    # these in `tests/modules/discovery/test_delete_playlists_http.py`.
+    if not doomed:
+        return
+    await session.execute(
+        delete(DiscoveryPlaylistTrack).where(
+            DiscoveryPlaylistTrack.playlist_id.in_([p.id for p in doomed])
+        )
+    )
+    deleted_at = datetime.now(UTC)
+    for playlist in doomed:
+        await session.merge(DeletedDiscoveryPlaylist(mbid=playlist.mbid, deleted_at=deleted_at))
+        await session.delete(playlist)
+    await session.commit()
+
+
+async def delete_playlist(session: AsyncSession, playlist_id: int) -> None:
+    """Delete a Playlist for good. Raises `PlaylistNotFound`."""
+    await _delete(session, [await _playlist(session, playlist_id)])
+
+
+async def delete_opened(session: AsyncSession, series_key: str) -> int:
+    """Delete every opened Playlist of a series for good; returns how many. Raises
+    `UnknownSeries`."""
+    if series_key not in {s.key for s in SERIES}:
+        raise UnknownSeries(series_key)
+    doomed = list(
+        (
+            await session.execute(
+                select(DiscoveryPlaylist).where(
+                    DiscoveryPlaylist.series == series_key, DiscoveryPlaylist.opened.is_(True)
+                )
+            )
+        ).scalars()
+    )
+    await _delete(session, doomed)
+    return len(doomed)
 
 
 async def home_rows(session: AsyncSession, queue: JobQueue) -> dict:

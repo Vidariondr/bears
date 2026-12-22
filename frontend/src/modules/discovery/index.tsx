@@ -3,9 +3,14 @@ import { Link } from 'react-router'
 import { BearMark } from '../../shared/BearMark'
 import { BUTTON_PRIMARY, BUTTON_SECONDARY } from '../../shared/controls'
 import { errorDetail } from '../../shared/errorDetail'
-import { getRows, type HomeRows, refresh } from './api'
+import { deleteOpened, deletePlaylist, getRows, type HomeRows, type PlaylistCard as Card, refresh, type SeriesRow } from './api'
+import { ConfirmDelete } from './ConfirmDelete'
 import { EditRowsPanel } from './EditRowsPanel'
+import { deleteOpenedQuestion, deletePlaylistQuestion, playlistTitle } from './labels'
 import { PlaylistCard } from './PlaylistCard'
+
+/** What the open delete confirm is about: one Playlist, or a row's opened ones. */
+type PendingDelete = { playlist: Card; row: SeriesRow } | { opened: SeriesRow }
 
 // How often the home asks again while a check of ListenBrainz runs.
 const CHECKING_POLL_MS = 1500
@@ -16,6 +21,7 @@ export default function DiscoveryPage() {
   const [loadError, setLoadError] = useState<string | null>(null)
   const [refreshError, setRefreshError] = useState<string | null>(null)
   const [editingRows, setEditingRows] = useState(false)
+  const [pendingDelete, setPendingDelete] = useState<PendingDelete | null>(null)
 
   const load = useCallback(async () => {
     try {
@@ -46,6 +52,24 @@ export default function DiscoveryPage() {
     }
     await load()
   }
+
+  async function handleDelete() {
+    if (pendingDelete === null) return
+    if ('opened' in pendingDelete) {
+      setHome(await deleteOpened(pendingDelete.opened.series))
+    } else {
+      await deletePlaylist(pendingDelete.playlist.id)
+      await load()
+    }
+    setPendingDelete(null)
+  }
+
+  const question =
+    pendingDelete === null
+      ? null
+      : 'opened' in pendingDelete
+        ? deleteOpenedQuestion(openedIn(pendingDelete.opened).length, pendingDelete.opened.name)
+        : deletePlaylistQuestion(playlistTitle(pendingDelete.row, pendingDelete.playlist.date))
 
   if (home !== null && home.username === '') {
     return (
@@ -108,13 +132,34 @@ export default function DiscoveryPage() {
                   </h2>
                   <p className="text-xs text-muted">{row.blurb}</p>
                 </div>
+                {openedIn(row).length > 0 && (
+                  <button
+                    type="button"
+                    aria-haspopup="dialog"
+                    className="shrink-0 text-xs text-muted hover:text-fg"
+                    onClick={() => setPendingDelete({ opened: row })}
+                  >
+                    Delete opened ({openedIn(row).length})
+                  </button>
+                )}
               </div>
               {row.playlists.length === 0 ? (
                 <p className="text-sm text-muted">No playlists yet.</p>
               ) : (
                 <ul className="-mx-1 flex gap-3 overflow-x-auto px-1 pb-2">
                   {row.playlists.map((playlist) => (
-                    <PlaylistCard key={playlist.id} playlist={playlist} series={row} />
+                    <PlaylistCard key={playlist.id} playlist={playlist} series={row}>
+                      <button
+                        type="button"
+                        aria-haspopup="dialog"
+                        aria-label={`Delete ${playlistTitle(row, playlist.date)}`}
+                        title="Delete playlist"
+                        className="absolute top-2 right-2 hidden size-6 items-center justify-center rounded-full bg-raised/90 text-xs text-muted shadow group-focus-within:flex group-hover:flex hover:text-danger"
+                        onClick={() => setPendingDelete({ playlist, row })}
+                      >
+                        ✕
+                      </button>
+                    </PlaylistCard>
                   ))}
                 </ul>
               )}
@@ -122,8 +167,15 @@ export default function DiscoveryPage() {
           ))}
         </div>
       )}
+
+      <ConfirmDelete question={question} onDelete={handleDelete} onCancel={() => setPendingDelete(null)} />
     </section>
   )
+}
+
+/** A row's Playlists the user has opened: what its "Delete opened" deletes. */
+function openedIn(row: SeriesRow): Card[] {
+  return row.playlists.filter((playlist) => !playlist.new)
 }
 
 /** No ListenBrainz username yet: where to set one, and how plays reach ListenBrainz. */

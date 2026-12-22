@@ -4,7 +4,8 @@ check and storage run. Test-only.
 
 USERNAME (set by `__main__` before the checks) has PLAYLISTS: two Weekly Explorations, one with
 four covers (a mosaic) and one with fewer (the bear mark), a Weekly Jams and a Daily Jams, plus
-an LB Radio playlist Discovery must skip. Their covers are Cover Art Archive images that
+an LB Radio playlist Discovery must skip, and three older Daily Jams (DELETABLE) that only the
+delete check uses. Their covers are Cover Art Archive images that
 `server.py` serves itself (the browser may not leave the machine): it points
 `coverartarchive.COVER_ART_ARCHIVE_BASE_URL` at COVERS_PATH and answers any image there.
 
@@ -103,7 +104,20 @@ PLAYLISTS = (
         "LB Radio for smoke tests",
         (_track(11, "Radio Song", "Somebody Else"),),
     ),
+    # Older Daily Jams only the delete check uses (and deletes): no other check may rely on them.
+    *(
+        FakePlaylist(
+            _mbid(n),
+            "daily-jams",
+            f"2026-12-{day}T23:03:00.000000+00:00",
+            f"Daily Jams for {USERNAME}, 2026-12-{day + 1}",
+            (_track(n + 6, f"Spare Song {n}", "The Spares", cover=False),),
+        )
+        for n, day in ((6, 18), (7, 17), (8, 16))
+    ),
 )
+# The spare Daily Jams `checks_discovery.check_delete` deletes.
+DELETABLE = PLAYLISTS[-3:]
 SHOWN = tuple(p for p in PLAYLISTS if p.series != "lb-radio")
 
 

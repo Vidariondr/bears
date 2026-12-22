@@ -1,10 +1,12 @@
 import { useEffect, useState } from 'react'
-import { Link, useParams } from 'react-router'
+import { Link, useNavigate, useParams } from 'react-router'
+import { BUTTON_SECONDARY } from '../../shared/controls'
 import { CoverArt } from '../../shared/CoverArt'
 import { errorDetail } from '../../shared/errorDetail'
 import { trackLength } from '../../shared/trackLength'
-import { getPlaylist, markOpened, type PlaylistPage as Page, type PlaylistTrack } from './api'
-import { playlistTitle, trackCounts } from './labels'
+import { deletePlaylist, getPlaylist, markOpened, type PlaylistPage as Page, type PlaylistTrack } from './api'
+import { ConfirmDelete } from './ConfirmDelete'
+import { deletePlaylistQuestion, playlistTitle, trackCounts } from './labels'
 import { Mosaic } from './Mosaic'
 
 /**
@@ -59,16 +61,33 @@ export default function PlaylistPage() {
   )
 }
 
-/** The mosaic, series, date title and counts. Room on the right for the page's actions. */
+/** The mosaic, series, date title and counts, and "Delete playlist" (back to the home after). */
 function PlaylistHeader({ page }: { page: Page }) {
+  const navigate = useNavigate()
+  const [confirming, setConfirming] = useState(false)
+  const title = playlistTitle(page, page.date)
+
+  async function handleDelete() {
+    await deletePlaylist(page.id)
+    void navigate('/discovery')
+  }
+
   return (
     <header className="mb-6 flex flex-wrap items-end gap-5">
       <Mosaic covers={page.covers} className="size-40" />
       <div className="min-w-0">
         <p className="text-xs font-semibold tracking-wide text-muted uppercase">{page.name}</p>
-        <h1 className="text-2xl font-bold break-words text-fg">{playlistTitle(page, page.date)}</h1>
+        <h1 className="text-2xl font-bold break-words text-fg">{title}</h1>
         <p className="mt-1 text-sm text-muted">{trackCounts(page.track_count, page.in_library)}</p>
       </div>
+      <button type="button" aria-haspopup="dialog" className={`${BUTTON_SECONDARY} ml-auto`} onClick={() => setConfirming(true)}>
+        Delete playlist
+      </button>
+      <ConfirmDelete
+        question={confirming ? deletePlaylistQuestion(title) : null}
+        onDelete={handleDelete}
+        onCancel={() => setConfirming(false)}
+      />
     </header>
   )
 }

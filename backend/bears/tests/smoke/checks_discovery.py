@@ -167,6 +167,76 @@ def check_playlist_page(run: SmokeRun, browser: Browser) -> None:
         pg.context.close()
 
 
+def check_delete(run: SmokeRun, browser: Browser) -> None:
+    """Deletes only `fake_listenbrainz.DELETABLE` (and any other opened Daily Jams), so it runs
+    last of the Discovery checks."""
+    with run.group("discovery delete"):
+        pg = run.new_page(browser, 1440, 900, "light")
+        home = pg.request.get(f"{run.base_url}/api/discovery/rows").json()
+        ids = {p["mbid"]: p["id"] for row in home["rows"] for p in row["playlists"]}
+        from_page, from_card, opened = (ids[p.mbid] for p in fake_listenbrainz.DELETABLE)
+        row = pg.get_by_role("region", name="Daily Jams")
+        dialog = pg.get_by_role("dialog")
+
+        def card(playlist_id: int):
+            return pg.locator(f"main a[href='/discovery/playlists/{playlist_id}']")
+
+        def delete_button(playlist_id: int):
+            """A card's ✕ (shown while the card is hovered)."""
+            link = pg.locator(f"a[href='/discovery/playlists/{playlist_id}']")
+            return pg.locator("main li").filter(has=link).get_by_role("button")
+
+        run.step("Delete playlist on its page asks first, then goes home without it")
+        pg.goto(f"{run.base_url}/discovery/playlists/{from_page}")
+        pg.get_by_role("button", name="Delete playlist").click()
+        expect(dialog).to_contain_text(
+            re.compile(r"^Delete Daily Jams, .+\? This can't be undone\.")
+        )
+        dialog.get_by_role("button", name="Delete").click()
+        expect(pg).to_have_url(re.compile(r"/discovery$"))
+        expect(card(from_card)).to_be_visible()
+        expect(card(from_page)).to_have_count(0)
+
+        run.step("a card's ✕ asks first; Cancel keeps it, Delete removes it")
+        card(from_card).hover()
+        delete_button(from_card).click()
+        expect(dialog).to_contain_text("This can't be undone.")
+        dialog.get_by_role("button", name="Cancel").click()
+        expect(dialog).to_be_hidden()
+        expect(card(from_card)).to_be_visible()
+        card(from_card).hover()
+        delete_button(from_card).click()
+        dialog.get_by_role("button", name="Delete").click()
+        expect(dialog).to_be_hidden()
+        expect(card(from_card)).to_have_count(0)
+
+        run.step("Delete opened deletes the row's opened Playlists and keeps the New ones")
+        card(opened).click()
+        expect(pg.get_by_role("button", name="Delete playlist")).to_be_visible()
+        pg.get_by_role("link", name="← Discovery").click()
+        expect(card(opened)).not_to_contain_text("New")
+        new_ones = row.get_by_role("link").filter(has_text="New").count()
+        opened_count = row.get_by_role("link").count() - new_ones
+        plural = "playlist" if opened_count == 1 else "playlists"
+        row.get_by_role("button", name=f"Delete opened ({opened_count})").click()
+        expect(dialog).to_contain_text(f"Delete {opened_count} opened Daily Jams {plural}?")
+        dialog.get_by_role("button", name="Delete").click()
+        expect(dialog).to_be_hidden()
+        expect(card(opened)).to_have_count(0)
+        expect(row.get_by_role("link")).to_have_count(new_ones)
+        expect(row.get_by_role("button", name=re.compile("^Delete opened"))).to_have_count(0)
+
+        run.step("after a reload and a Refresh that still sees them, they stay gone")
+        pg.reload()
+        pg.get_by_role("button", name="Refresh").click()
+        expect(pg.get_by_role("button", name="Refresh")).to_be_enabled()
+        pg.reload()
+        expect(row.get_by_role("link")).to_have_count(new_ones)
+        for playlist_id in (from_page, from_card, opened):
+            expect(card(playlist_id)).to_have_count(0)
+        pg.context.close()
+
+
 def check_empty_state(run: SmokeRun, browser: Browser) -> None:
     with run.group("discovery without a username"):
         pg = run.new_page(browser, 390, 844, "dark")

@@ -46,3 +46,13 @@ class DiscoveryPlaylistTrack(Base):
     # The cover: a Cover Art Archive image of this release.
     caa_release_mbid: Mapped[str | None] = mapped_column(String, nullable=True)
     caa_id: Mapped[int | None] = mapped_column(BigInteger, nullable=True)
+
+
+class DeletedDiscoveryPlaylist(Base):
+    """A Playlist the user deleted, remembered by its MBID so a later check doesn't store it
+    again while ListenBrainz still lists it."""
+
+    __tablename__ = "discovery_deleted_playlists"
+
+    mbid: Mapped[str] = mapped_column(String, primary_key=True)
+    deleted_at: Mapped[datetime] = mapped_column(DateTime)

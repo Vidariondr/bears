@@ -40,6 +40,19 @@ async def edit_rows(
     return await playlists.home_rows(session, queue)
 
 
+@router.delete("/rows/{series}/opened")
+async def delete_opened(
+    series: str, request: Request, session: AsyncSession = Depends(get_session)
+) -> dict:
+    """A row's "Delete opened": delete that series' opened Playlists for good. Returns the home
+    as `GET /rows` does."""
+    try:
+        await playlists.delete_opened(session, series)
+    except playlists.UnknownSeries:
+        raise HTTPException(status_code=404, detail="Discovery has no such row.") from None
+    return await playlists.home_rows(session, request.app.state.job_queue)
+
+
 @router.post("/refresh", status_code=202)
 async def refresh(request: Request) -> dict:
     """Check ListenBrainz for new Playlists now (Refresh, or a changed username)."""
@@ -61,5 +74,14 @@ async def opened(playlist_id: int, session: AsyncSession = Depends(get_session))
     """The Playlist page was opened: clear its "New" mark."""
     try:
         await playlists.mark_opened(session, playlist_id)
+    except playlists.PlaylistNotFound:
+        raise HTTPException(status_code=404, detail=_GONE) from None
+
+
+@router.delete("/playlists/{playlist_id}", status_code=204)
+async def delete_playlist(playlist_id: int, session: AsyncSession = Depends(get_session)) -> None:
+    """Delete a Playlist for good: a later check doesn't bring it back."""
+    try:
+        await playlists.delete_playlist(session, playlist_id)
     except playlists.PlaylistNotFound:
         raise HTTPException(status_code=404, detail=_GONE) from None

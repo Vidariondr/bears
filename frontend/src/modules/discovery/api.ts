@@ -1,4 +1,4 @@
-import { apiGet, apiPost, apiPut } from '../../shared/api'
+import { apiDelete, apiGet, apiPost, apiPut } from '../../shared/api'
 
 /** A Playlist series: `series` is its key ("weekly-exploration", "weekly-jams", "daily-jams"). */
 export type SeriesInfo = {
@@ -85,6 +85,16 @@ export function refresh(): Promise<{ job_id: string; started: boolean }> {
 
 export function getPlaylist(id: number): Promise<PlaylistPage> {
   return apiGet<PlaylistPage>(`/discovery/playlists/${id}`)
+}
+
+/** Delete a Playlist for good: a later check doesn't bring it back. */
+export function deletePlaylist(id: number): Promise<void> {
+  return apiDelete(`/discovery/playlists/${id}`)
+}
+
+/** A row's "Delete opened": delete that series' opened Playlists for good. Returns the home. */
+export function deleteOpened(series: string): Promise<HomeRows> {
+  return apiDelete<HomeRows>(`/discovery/rows/${series}/opened`)
 }
 
 /** The Playlist page was opened: its "New" mark clears for good. */

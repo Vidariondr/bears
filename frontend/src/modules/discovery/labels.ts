@@ -38,3 +38,13 @@ export function trackCounts(tracks: number, inLibrary?: number): string {
   const count = `${tracks} ${tracks === 1 ? 'track' : 'tracks'}`
   return inLibrary === undefined ? count : `${count} · ${inLibrary} in Library`
 }
+
+/** The confirm before deleting one Playlist, named by its title. */
+export function deletePlaylistQuestion(title: string): string {
+  return `Delete ${title}? This can't be undone.`
+}
+
+/** The confirm before a row's "Delete opened": "Delete 3 opened Daily Jams playlists? …". */
+export function deleteOpenedQuestion(count: number, seriesName: string): string {
+  return `Delete ${count} opened ${seriesName} ${count === 1 ? 'playlist' : 'playlists'}? This can't be undone.`
+}
