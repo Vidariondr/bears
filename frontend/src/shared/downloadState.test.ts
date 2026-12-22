@@ -10,5 +10,6 @@ describe('what a row says about its Download request', () => {
   it('says the same once it arrived or failed, whatever the row', () => {
     expect(downloadStateLabel('arrived', 'Requested')).toBe('Waiting in import')
     expect(downloadStateLabel('failed', 'Requested')).toBe('Download failed')
+    expect(downloadStateLabel('waiting', 'Redownload requested')).toBe('Waiting for a pick')
   })
 })

@@ -3,8 +3,10 @@ time (read each round, so a change applies as soon as a slot frees).
 
 The job queue runs one job at a time per lane, so the `download.request` handler only admits a
 request (`admit.py`) and this loop, started with the app, does the downloading. Each request
-tries the Download sources in order (`SOURCES`, `source_order`), moving to the next when one
-runs out, and ends sent (the file is in the import folder), failed or cancelled.
+tries the Download sources in the order the setting gives (`SOURCES`,
+`user_settings.source_order`), moving to the next when one runs out, and ends sent (the file is
+in the import folder), failed or cancelled. A request that reaches YouTube waits for the user's Pick
+without holding a slot; the Pick queues it again.
 
 The state lives in the downloader's tables, so after a restart every unfinished request picks up
 again, running ones first, each starting its current step over (a Soulseek transfer slskd still
@@ -22,7 +24,7 @@ from sqlalchemy import case, select
 
 from bears.core import db
 from bears.core.library import download_requests
-from bears.modules.downloader import clock, delivery, soulseek, store, user_settings
+from bears.modules.downloader import clock, delivery, soulseek, store, user_settings, youtube
 from bears.modules.downloader.models import (
     CANCELLED,
     FAILED,
@@ -33,7 +35,13 @@ from bears.modules.downloader.models import (
     WAITING,
     DownloaderRequest,
 )
-from bears.modules.downloader.steps import Cancelled, Downloaded, SourceResult, check_cancelled
+from bears.modules.downloader.steps import (
+    Cancelled,
+    Downloaded,
+    SourceResult,
+    Waiting,
+    check_cancelled,
+)
 from bears.modules.downloader.store import Target
 
 log = logging.getLogger(__name__)
@@ -43,12 +51,7 @@ _IDLE_S = 2.0
 
 # Each Download source's step: run the request on it until it has a file or runs out.
 Source = Callable[[Target], Awaitable[SourceResult]]
-SOURCES: dict[str, Source] = {soulseek.SOURCE: soulseek.run}
-
-
-def source_order() -> list[str]:
-    """The Download sources, in the order requests try them (ticket 07 makes it a setting)."""
-    return [soulseek.SOURCE]
+SOURCES: dict[str, Source] = {soulseek.SOURCE: soulseek.run, youtube.SOURCE: youtube.run}
 
 
 class Supervisor:
@@ -126,7 +129,9 @@ class Supervisor:
 
     async def _run(self, row_id: int) -> None:
         row = await store.get(row_id)
-        # Finished meanwhile: the round's rows were read before a running one ended.
+        # Finished or waiting (for a pick, or after running out) meanwhile: the round's rows were
+        # read before a running one ended (a waiting one would otherwise start over on the
+        # current source order).
         if row is None or row.state in FINISHED or row.state in WAITING:
             return
         target = store.target(row)
@@ -144,17 +149,22 @@ class Supervisor:
 
 
 async def _run_sources(target: Target, index: int) -> None:
-    order = source_order()
+    order = await user_settings.source_order()
     reasons = []
     while index < len(order):
         result = await SOURCES[order[index]](target)
+        if isinstance(result, Waiting):
+            return
         if isinstance(result, Downloaded):
             await _send(target, result)
             return
         reasons.append(result.reason)
         index += 1
         await store.update_request(target.id, source_index=index)
-    reason = " ".join(reasons) or "Soulseek and YouTube are both turned off."
+    # Every source ran out. YouTube never does (it waits for a Pick), so it isn't in the order.
+    if user_settings.YOUTUBE not in order:
+        reasons.append("YouTube is turned off.")
+    reason = " ".join(reasons)
     if await store.unverified_downloads(target.id):
         # The user decides: Let one through, or Discard them all (the last Discard fails it).
         await store.update_request(target.id, state=RAN_OUT, error=reason, current_attempt_id=None)

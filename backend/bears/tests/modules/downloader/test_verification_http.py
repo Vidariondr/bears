@@ -323,7 +323,7 @@ async def test_a_failure_deletes_the_leftover_unverified_downloads(
 
 
 async def test_running_out_with_unverified_downloads_waits_and_the_last_discard_fails_it(
-    client, queue, http_wire, slskd, supervisor, folders, acoustid
+    client, queue, http_wire, slskd, supervisor, folders, acoustid, soulseek_only
 ):
     acoustid.replies = ["lookup", "lookup_unknown"]
     slskd.responses = many_peers(2)
@@ -355,7 +355,7 @@ async def test_running_out_with_unverified_downloads_waits_and_the_last_discard_
 
 
 async def test_a_request_that_ran_out_can_still_let_one_through(
-    client, queue, http_wire, slskd, supervisor, folders, acoustid
+    client, queue, http_wire, slskd, supervisor, folders, acoustid, soulseek_only
 ):
     acoustid.replies = ["lookup"]
     slskd.responses = many_peers(1)
@@ -374,3 +374,22 @@ async def test_a_request_that_ran_out_can_still_let_one_through(
     assert done["state"] == "sent"
     assert imported(folders) == [PEERS_FILE]
     assert (await discovery_status(client, playlist_id))["status"] == "arrived"
+
+
+async def test_with_youtube_next_unverified_downloads_wait_beside_the_youtube_options(
+    client, queue, http_wire, slskd, supervisor, folders, acoustid, youtube
+):
+    # The default order: Soulseek runs out, then the request waits for a pick (never ran-out),
+    # the Unverified download still listed beside the options.
+    acoustid.replies = ["lookup"]
+    slskd.responses = many_peers(1)
+    playlist_id = await discovery_request(client, queue, http_wire, slskd)
+    await in_section(client, "active", state="queued-remote")
+    slskd.finish(slskd.only_transfer())
+
+    (request,) = await in_section(client, "needs_you", state="waiting-for-pick")
+    assert request["source"] == "youtube"
+    assert len(request["youtube_options"]) == 5
+    assert len(request["unverified"]) == 1
+    assert (await discovery_status(client, playlist_id))["status"] == "waiting"
+    assert (await client.get("/api/downloader/needs-you")).json() == {"count": 1}

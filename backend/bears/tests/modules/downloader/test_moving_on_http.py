@@ -215,7 +215,9 @@ async def test_the_stuck_timeout_setting_is_used(
 # --- Giving up ----------------------------------------------------------------------------------
 
 
-async def test_the_fifth_failure_fails_the_request(client, queue, http_wire, slskd, supervisor):
+async def test_the_fifth_failure_fails_the_request(
+    client, queue, http_wire, slskd, supervisor, soulseek_only
+):
     slskd.responses = many_peers(7)
     playlist_id = await discovery_request(client, queue, http_wire, slskd)
 
@@ -231,14 +233,14 @@ async def test_the_fifth_failure_fails_the_request(client, queue, http_wire, sls
     last_peer = failed["attempts"][-1]["peer"]
     assert failed["error"] == (
         f"None of 5 Soulseek downloads worked out; the last, from {last_peer}: "
-        "turned down by the peer."
+        "turned down by the peer. YouTube is turned off."
     )
     status = await discovery_status(client, playlist_id)
     assert (status["status"], status["error"]) == ("failed", failed["error"])
 
 
 async def test_running_out_of_files_before_five_fails_the_request(
-    client, queue, http_wire, slskd, supervisor
+    client, queue, http_wire, slskd, supervisor, soulseek_only
 ):
     slskd.responses = many_peers(2)
     await discovery_request(client, queue, http_wire, slskd)
@@ -253,7 +255,7 @@ async def test_running_out_of_files_before_five_fails_the_request(
 
 
 async def test_one_failed_file_and_nothing_else_names_its_peer(
-    client, queue, http_wire, slskd, supervisor
+    client, queue, http_wire, slskd, supervisor, soulseek_only
 ):
     slskd.responses = many_peers(1)
     await discovery_request(client, queue, http_wire, slskd)
@@ -264,6 +266,7 @@ async def test_one_failed_file_and_nothing_else_names_its_peer(
 
     assert failed["error"] == (
         "The Soulseek download from peer1 didn't work out: turned down by the peer."
+        " YouTube is turned off."
     )
 
 
@@ -280,7 +283,7 @@ async def fail_five(client, slskd) -> dict:
 
 
 async def test_try_again_on_the_page_skips_the_files_already_tried(
-    client, queue, http_wire, slskd, supervisor, folders
+    client, queue, http_wire, slskd, supervisor, folders, soulseek_only
 ):
     slskd.responses = many_peers(7)
     playlist_id = await discovery_request(client, queue, http_wire, slskd)
@@ -301,7 +304,7 @@ async def test_try_again_on_the_page_skips_the_files_already_tried(
 
 
 async def test_try_again_with_every_file_tried_says_nothing_new_was_found(
-    client, queue, http_wire, slskd, supervisor
+    client, queue, http_wire, slskd, supervisor, soulseek_only
 ):
     slskd.responses = many_peers(1)
     await discovery_request(client, queue, http_wire, slskd)
@@ -314,7 +317,7 @@ async def test_try_again_with_every_file_tried_says_nothing_new_was_found(
     finished = await in_section(client, "finished", count=2)
 
     again = max(finished, key=lambda r: r["id"])
-    assert again["error"] == "Nothing new found on Soulseek."
+    assert again["error"] == "Nothing new found on Soulseek. YouTube is turned off."
     assert len(slskd.transfers) == 1
 
 
@@ -324,6 +327,7 @@ async def test_try_again_from_a_library_row_skips_the_files_already_tried(
     slskd,
     supervisor,
     track,  # noqa: F811 (the imported fixture)
+    soulseek_only,
 ):
     slskd.responses = many_peers(7, lengths=False)
     track_id = await library_request(client, track)
@@ -361,7 +365,11 @@ async def test_only_a_failed_request_can_be_tried_again(
 
 async def test_the_settings_have_defaults_and_limits(client):
     response = await client.get("/api/downloader/settings")
-    assert response.json() == {"downloads_at_once": 3, "stuck_timeout_minutes": 10}
+    assert response.json() == {
+        "downloads_at_once": 3,
+        "stuck_timeout_minutes": 10,
+        "source_order": ["soulseek", "youtube"],
+    }
 
     for values, message in [
         ({"downloads_at_once": 0}, "Downloads at once takes a whole number from 1 to 10."),
@@ -384,10 +392,12 @@ async def test_the_settings_have_defaults_and_limits(client):
     assert await set_settings(client, downloads_at_once=10, stuck_timeout_minutes=1) == {
         "downloads_at_once": 10,
         "stuck_timeout_minutes": 1,
+        "source_order": ["soulseek", "youtube"],
     }
     assert await set_settings(client, stuck_timeout_minutes=120) == {
         "downloads_at_once": 10,
         "stuck_timeout_minutes": 120,
+        "source_order": ["soulseek", "youtube"],
     }
 
 

@@ -8,14 +8,18 @@ import {
   saveDownloaderSettings,
   saveQualitySettings,
   type Connection,
-  type DownloaderSettings as Numbers,
+  type DownloaderSettings as Settings,
   type QualitySettings,
+  type Source,
 } from './api'
 import { qualityRangeProblem } from './qualityRange'
+import { SOURCE_ORDERS, sourceOrderValue } from './sourceOrder'
+
+type Numbers = Omit<Settings, 'source_order'>
 
 /** The Settings page's Downloader section: whether slskd is reachable and logged in to
- * Soulseek, and the downloader's own settings, the Soulseek quality range among them (saved with
- * their own button). Loads on its own, so a slow or failing check never holds up the other
+ * Soulseek, and the downloader's own settings (the source order, its numbers and the Soulseek
+ * quality range, saved with their own button). Loads on its own, so a slow or failing check never holds up the other
  * settings. */
 export default function DownloaderSettings() {
   const [connection, setConnection] = useState<Connection | null>(null)
@@ -100,6 +104,7 @@ const FIELDS: { key: keyof Numbers; label: string; hint: string; min: number; ma
 function NumberSettings() {
   const [values, setValues] = useState<Record<keyof Numbers, string> | null>(null)
   const [quality, setQuality] = useState<QualitySettings | null>(null)
+  const [order, setOrder] = useState<Source[]>(['soulseek', 'youtube'])
   const [loadError, setLoadError] = useState<string | null>(null)
   const [saving, setSaving] = useState(false)
   const [saved, setSaved] = useState(false)
@@ -108,9 +113,10 @@ function NumberSettings() {
   useEffect(() => {
     let cancelled = false
     Promise.all([getDownloaderSettings(), getQualitySettings()])
-      .then(([numbers, range]) => {
+      .then(([data, range]) => {
         if (cancelled) return
-        setValues(asText(numbers))
+        setValues(asText(data))
+        setOrder(data.source_order)
         setQuality(range)
       })
       .catch((err) => {
@@ -153,9 +159,11 @@ function NumberSettings() {
       const stored = await saveDownloaderSettings({
         downloads_at_once: Number(values.downloads_at_once),
         stuck_timeout_minutes: Number(values.stuck_timeout_minutes),
+        source_order: order,
       })
       setQuality(range)
       setValues(asText(stored))
+      setOrder(stored.source_order)
       setSaved(true)
     } catch (err) {
       setSaveError(errorDetail(err))
@@ -166,6 +174,36 @@ function NumberSettings() {
 
   return (
     <div className="space-y-4 px-4 pb-4">
+      <div className="grid gap-x-6 gap-y-2 md:grid-cols-[13rem_minmax(0,1fr)]">
+        <div className="space-y-1">
+          <label className="block text-sm font-semibold" htmlFor="downloader-source-order">
+            Where to look
+          </label>
+          <p className="text-xs text-muted">
+            A download tries the next place only when the one before finds nothing. On YouTube you
+            pick the video yourself.
+          </p>
+        </div>
+        <div className="min-w-0">
+          <select
+            id="downloader-source-order"
+            className={`${INPUT} max-w-full`}
+            value={sourceOrderValue(order)}
+            onChange={(e) => {
+              const chosen = SOURCE_ORDERS.find((o) => sourceOrderValue(o.order) === e.target.value)
+              if (!chosen) return
+              setSaved(false)
+              setOrder(chosen.order)
+            }}
+          >
+            {SOURCE_ORDERS.map((o) => (
+              <option key={o.label} value={sourceOrderValue(o.order)}>
+                {o.label}
+              </option>
+            ))}
+          </select>
+        </div>
+      </div>
       {FIELDS.map((field) => (
         <div key={field.key} className="grid gap-x-6 gap-y-2 md:grid-cols-[13rem_minmax(0,1fr)]">
           <div className="space-y-1">

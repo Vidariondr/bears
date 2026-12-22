@@ -5,7 +5,7 @@ from pydantic import BaseModel
 
 from bears.config import settings
 from bears.core.library.download_requests import NotRequestable
-from bears.modules.downloader import quality, service, supervisor, user_settings
+from bears.modules.downloader import quality, service, supervisor, user_settings, youtube
 from bears.modules.downloader.slskd import SlskdState, slskd_status
 
 router = APIRouter(prefix="/api/downloader", tags=["downloader"])
@@ -33,6 +33,24 @@ async def cancel(row_id: int) -> None:
         raise HTTPException(404, "This download isn't there any more.") from None
     except service.AlreadyFinished:
         raise HTTPException(409, "This download has already ended.") from None
+
+
+class PickBody(BaseModel):
+    # One of the request's YouTube videos (its id), or a pasted link.
+    option_id: str | None = None
+    url: str | None = None
+
+
+@router.post("/requests/{row_id}/pick", status_code=204)
+async def pick(row_id: int, body: PickBody) -> None:
+    try:
+        await service.pick(row_id, option_id=body.option_id, url=body.url)
+    except service.NotFound:
+        raise HTTPException(404, "This download isn't there any more.") from None
+    except youtube.NotWaiting:
+        raise HTTPException(409, "This download isn't waiting for a pick.") from None
+    except youtube.BadLink as exc:
+        raise HTTPException(422, str(exc)) from None  # exc-text-ok: BadLink is for the user
 
 
 @router.post("/requests/{row_id}/try-again", status_code=204)
@@ -89,28 +107,39 @@ async def needs_you() -> NeedsYou:
 class DownloaderSettings(BaseModel):
     downloads_at_once: int
     stuck_timeout_minutes: int
+    # The Download sources, in the order requests try them: "soulseek" and/or "youtube".
+    source_order: list[str]
 
 
 class DownloaderSettingsChange(BaseModel):
     downloads_at_once: Any = None
     stuck_timeout_minutes: Any = None
+    source_order: list[str] | None = None
 
 
 @router.get("/settings")
 async def get_settings() -> DownloaderSettings:
     """The Settings page's Downloader section."""
-    return DownloaderSettings(**await user_settings.numbers())
+    return DownloaderSettings(
+        **await user_settings.numbers(), source_order=await user_settings.source_order()
+    )
 
 
 @router.put("/settings")
 async def put_settings(change: DownloaderSettingsChange) -> DownloaderSettings:
     """Change the settings given (each within its limits, or nothing is stored)."""
+    values = change.model_dump(exclude_none=True)
+    order = values.pop("source_order", None)
     try:
-        await user_settings.set_numbers(change.model_dump(exclude_none=True))
+        if order is not None:
+            user_settings.check_source_order(order)
+        await user_settings.set_numbers(values)
+        if order is not None:
+            await user_settings.set_source_order(order)
     except user_settings.InvalidValue as exc:
         raise HTTPException(400, str(exc)) from None  # exc-text-ok: written for the user
     supervisor.wake()  # more downloads at once may start now
-    return DownloaderSettings(**await user_settings.numbers())
+    return await get_settings()
 
 
 class QualityChoice(BaseModel):

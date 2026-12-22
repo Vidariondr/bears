@@ -187,7 +187,7 @@ async def test_a_taken_name_in_the_import_folder_gets_a_number(
 
 
 async def test_nothing_that_qualifies_fails_the_request_with_a_reason(
-    client, queue, http_wire, slskd, supervisor
+    client, queue, http_wire, slskd, supervisor, soulseek_only
 ):
     # The recorded files are all 3:47-3:49 long: none is within 10 s of a 3-minute track.
     playlist_id = await discovery_request(client, queue, http_wire, slskd, duration=180_000)
@@ -195,20 +195,20 @@ async def test_nothing_that_qualifies_fails_the_request_with_a_reason(
     (failed,) = await in_section(client, "finished")
 
     assert failed["state"] == "failed"
-    assert failed["error"] == "Nothing found on Soulseek."
+    assert failed["error"] == "Nothing found on Soulseek. YouTube is turned off."
     assert slskd.transfers == {}
     status = await discovery_status(client, playlist_id)
-    assert (status["status"], status["error"]) == ("failed", "Nothing found on Soulseek.")
+    assert (status["status"], status["error"]) == ("failed", failed["error"])
 
 
 async def test_a_file_whose_name_lacks_a_word_of_the_title_doesnt_qualify(
-    client, queue, http_wire, slskd, supervisor
+    client, queue, http_wire, slskd, supervisor, soulseek_only
 ):
     await discovery_request(client, queue, http_wire, slskd, title="Take On Me Again")
 
     (failed,) = await in_section(client, "finished")
 
-    assert failed["error"] == "Nothing found on Soulseek."
+    assert failed["error"] == "Nothing found on Soulseek. YouTube is turned off."
 
 
 async def test_accents_and_case_dont_stop_a_file_from_qualifying(

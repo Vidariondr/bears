@@ -7,7 +7,8 @@ Creating a request enqueues a `download.request` job whose payload is the search
 `title`, `album`, `duration` (seconds or null) and `request_id`, plus `recording_id` (the
 recording MBID or null) for a Discovery request. The downloader registers the
 handler for it and reports back with `record_arrival` (the file is in the import folder) or
-`record_failure`, checking `is_cancelled` as it goes; a job that fails marks its request failed
+`record_failure`, checking `is_cancelled` as it goes; meanwhile it may set the request Waiting
+for a pick (`record_waiting`) and back (`record_resumed`); a job that fails marks its request failed
 too. The importer finds a request by the arrived file's path (`request_for_import_path`) and
 ends it with `close_request` on Accept or Reject.
 
@@ -35,15 +36,17 @@ from bears.core.models import Job
 
 DOWNLOAD_JOB = "download.request"
 
-REQUESTED, ARRIVED, FAILED, CLOSED, CANCELLED = (
+REQUESTED, WAITING, ARRIVED, FAILED, CLOSED, CANCELLED = (
     "requested",
+    "waiting",  # Waiting for a pick: the downloader waits for the user (GLOSSARY.md)
     "arrived",
     "failed",
     "closed",
     "cancelled",
 )
-OPEN = (REQUESTED, ARRIVED)  # still on its way to the Library
-SHOWN = (REQUESTED, ARRIVED, FAILED)  # a state the track's row shows
+OPEN = (REQUESTED, WAITING, ARRIVED)  # still on its way to the Library
+SHOWN = (REQUESTED, WAITING, ARRIVED, FAILED)  # a state the track's row shows
+NOT_ARRIVED = (REQUESTED, WAITING)  # on its way, the file not yet in the import folder
 
 # The queue the download jobs run on, for asking a running one to stop.
 _queue: JobQueue | None = None
@@ -222,7 +225,7 @@ async def request_discovery(
 @dataclass(frozen=True)
 class RequestState:
     id: int
-    status: str  # "requested" | "arrived" | "failed"
+    status: str  # "requested" | "waiting" | "arrived" | "failed"
     error: str | None
 
 
@@ -354,18 +357,28 @@ async def _set(request_id: int, from_states: tuple[str, ...], **values) -> bool:
 async def record_arrival(request_id: int, import_path: Path | str) -> bool:
     """The downloader put the requested file at `import_path` (in the import folder). False when
     the request was cancelled meanwhile: the file is then an ordinary Incoming track."""
-    return await _set(request_id, (REQUESTED,), status=ARRIVED, import_path=str(import_path))
+    return await _set(request_id, NOT_ARRIVED, status=ARRIVED, import_path=str(import_path))
 
 
 async def record_failure(request_id: int, error: str) -> None:
     """The download couldn't be done; the Library shows "Download failed" with Retry."""
-    await _set(request_id, (REQUESTED,), status=FAILED, error=error)
+    await _set(request_id, NOT_ARRIVED, status=FAILED, error=error)
+
+
+async def record_waiting(request_id: int) -> None:
+    """The downloader waits for the user to Pick (rows show "Waiting for a pick")."""
+    await _set(request_id, (REQUESTED,), status=WAITING)
+
+
+async def record_resumed(request_id: int) -> None:
+    """The user picked: the request is on its way again."""
+    await _set(request_id, (WAITING,), status=REQUESTED)
 
 
 async def cancel_request(request_id: int) -> None:
     """The user cancelled the download (on the Downloader page): a request not yet arrived is
     cancelled, so its Library or Discovery row offers a new request again."""
-    await _set(request_id, (REQUESTED,), status=CANCELLED)
+    await _set(request_id, NOT_ARRIVED, status=CANCELLED)
 
 
 async def is_cancelled(request_id: int) -> bool:

@@ -218,7 +218,8 @@ class DownloadRequest(Base):
     # same track (`same_track.same_track`) shows the request.
     recording_id: Mapped[str | None] = mapped_column(String, nullable=True, index=True)
     match_key: Mapped[str | None] = mapped_column(String, nullable=True, index=True)
-    # "requested", "arrived", "failed", "closed" (Accept or Reject) or "cancelled".
+    # "requested", "waiting" (for a pick), "arrived", "failed", "closed" (Accept or Reject) or
+    # "cancelled".
     status: Mapped[str] = mapped_column(String)
     job_id: Mapped[str | None] = mapped_column(String, nullable=True)
     import_path: Mapped[str | None] = mapped_column(String, nullable=True, index=True)

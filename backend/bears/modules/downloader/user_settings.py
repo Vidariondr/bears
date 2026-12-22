@@ -1,8 +1,9 @@
 """The downloader's settings the user changes on the Settings page, stored through the core
-settings store and checked here: whole numbers within their limits, and the Soulseek quality
-range (a floor no better than the ceiling). They are read when
+settings store and checked here: whole numbers within their limits, the Soulseek quality range
+(a floor no better than the ceiling) and the order of the Download sources. They are read when
 they're needed (downloads at once each time a slot frees, the stuck timeout when an attempt
-starts), so a change takes effect without a restart."""
+starts, the quality range when Soulseek is searched, the source order when a request starts on
+its sources), so a change takes effect without a restart."""
 
 from dataclasses import dataclass
 
@@ -110,3 +111,33 @@ async def set_quality_range(floor: str, ceiling: str) -> None:
     async with db.async_session() as session:
         await set_setting(session, QUALITY_FLOOR, floor)
         await set_setting(session, QUALITY_CEILING, ceiling)
+
+
+# --- The order of the Download sources -------------------------------------------------------
+
+SOULSEEK, YOUTUBE = "soulseek", "youtube"
+SOURCES = (SOULSEEK, YOUTUBE)
+SOURCE_ORDER_KEY = "downloader.source_order"
+DEFAULT_SOURCE_ORDER = [SOULSEEK, YOUTUBE]
+
+
+async def source_order() -> list[str]:
+    """The Download sources, in the order requests try them (either may be left out)."""
+    async with db.async_session() as session:
+        stored = await get_setting(session, SOURCE_ORDER_KEY, ",".join(DEFAULT_SOURCE_ORDER))
+    order = [s for s in stored.split(",") if s in SOURCES]
+    return order or list(DEFAULT_SOURCE_ORDER)
+
+
+def check_source_order(order: list[str]) -> None:
+    """Raises `InvalidValue` unless `order` lists Soulseek and/or YouTube, each once."""
+    if not order:
+        raise InvalidValue("Keep at least one of Soulseek and YouTube.")
+    if any(s not in SOURCES for s in order) or len(set(order)) != len(order):
+        raise InvalidValue("The order can only list Soulseek and YouTube, each once.")
+
+
+async def set_source_order(order: list[str]) -> None:
+    check_source_order(order)
+    async with db.async_session() as session:
+        await set_setting(session, SOURCE_ORDER_KEY, ",".join(order))

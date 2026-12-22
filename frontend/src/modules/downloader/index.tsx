@@ -7,12 +7,13 @@ import {
   discard,
   getRequests,
   letThrough,
+  pickRequest,
   tryAgain,
   type DownloadRequest,
   type Sections,
 } from './api'
 import { announceNeedsYou } from './needsYou'
-import { NeedsYouCard } from './NeedsYouCard'
+import { NeedsYouCard, type PickChoice } from './NeedsYouCard'
 import { anythingActive, parseUtc, sourceLabel, speedText, stateText, triedText } from './requestText'
 
 const POLL_INTERVAL_MS = 2000
@@ -56,6 +57,15 @@ export default function DownloaderPage() {
   const cancel = (id: number) => act(() => cancelRequest(id))
   const retry = (id: number) => act(() => tryAgain(id))
 
+  /** Pick a video (or a pasted link); a refused link is the caller's to show, so it throws. */
+  async function pick(id: number, choice: PickChoice) {
+    try {
+      await pickRequest(id, choice)
+    } finally {
+      await refresh()
+    }
+  }
+
   return (
     <section className="space-y-8">
       <h1 className="text-2xl font-bold">Downloader</h1>
@@ -83,6 +93,7 @@ export default function DownloaderPage() {
                   tried={<WhatWasTried request={r} />}
                   onLetThrough={(req, file) => void act(() => letThrough(req.id, file.id))}
                   onDiscard={(req, file) => void act(() => discard(req.id, file.id))}
+                  onPick={pick}
                 />
               ))}
             </ul>
