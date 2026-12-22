@@ -8,7 +8,7 @@ only once a downloader exists", "A Discovery Download request", "Request state o
 
 **Blocked by:** 02
 
-**Status:** resolved (implemented 2026-12-22; manual check pending)
+**Status:** resolved (implemented 2026-12-22)
 
 - [x] `core/library/download_requests` gains a Discovery request: no `track_id` or
       `album_key`, plus a new nullable `recording_id` column and a match key (normalised

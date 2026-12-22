@@ -8,7 +8,7 @@ cards on the home gain "· N in Library". Spec: `.scratch/discovery/spec.md` ("I
 
 **Blocked by:** 01
 
-**Status:** resolved (implemented 2026-12-22; manual check pending)
+**Status:** resolved (implemented 2026-12-22)
 
 - [x] The Playlist page has its own URL (`/discovery/playlists/:id`), so Back and reload work.
       Opening it marks the Playlist opened.

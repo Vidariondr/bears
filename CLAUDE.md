@@ -71,8 +71,8 @@ Download requests the Library and Discovery make. Later Discovery slices (Deezer
 playlists/m3u, charts) are still to be grilled.
 
 What's pending (issues to triage or build, and what's built but not yet tried by hand):
-`scripts/issues`. Next step: `/manual-test` the saved Discovery run
-(`.scratch/discovery/manual-test.md`). Real-world importer feedback lands in
+`scripts/issues`. Next step: triage the `needs-triage` backlog, Discovery's manual-test bugs
+first (`.scratch/discovery-backlog/`: In Library, previews). Real-world importer feedback lands in
 `.scratch/importer-backlog/` and takes priority when the user reports it.
 
 Commit after each working increment. This section is the resume point after a break: keep it a

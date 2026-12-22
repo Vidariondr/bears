@@ -10,7 +10,7 @@ retry or space its MusicBrainz calls. A timeout is logged with an empty message
 
 **Category:** bug
 
-**Status:** resolved (implemented 2026-12-18; manual check pending)
+**Status:** resolved (implemented 2026-12-18)
 
 Seen 2026-12-17, manual test environment, commit `dbdcad4`. Three cover searches in a row,
 2 s apart: "Sine Collective Test Tones" failed, "Nine Inch Nails The Slip" failed with 503,

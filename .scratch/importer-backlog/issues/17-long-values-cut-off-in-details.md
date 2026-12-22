@@ -8,7 +8,7 @@ Proposed value is right, so a user may accept the wrong Candidate.
 
 **Category:** bug
 
-**Status:** resolved (implemented 2026-12-18; manual check pending)
+**Status:** resolved (implemented 2026-12-18)
 
 Seen 2026-12-17, manual test environment, commit `dbdcad4`, track `long names.mp3` (title
 "An Exceptionally Long Title for a Sine Wave That Goes On and On Without Any Natural Place to
