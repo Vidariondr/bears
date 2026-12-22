@@ -26,6 +26,8 @@ export type RequestState =
   | 'downloading'
   | 'verifying'
   | 'waiting-for-pick'
+  /** Every source ran out with Unverified downloads left: waits for Let through or Discard. */
+  | 'ran-out'
   | 'sent'
   | 'failed'
   | 'cancelled'
@@ -49,6 +51,18 @@ export type TriedFile = {
   outcome: string | null
 }
 
+/** A downloaded file that wasn't confirmed as the requested song, for Let through or Discard. */
+export type UnverifiedDownload = {
+  id: number
+  file: string
+  quality: string | null
+  peer: string | null
+  /** 'another-recording': it was heard as `heard_as`; 'unknown': nobody could tell. */
+  reason: 'another-recording' | 'unknown'
+  /** "Artist – Title", for another recording. */
+  heard_as: string | null
+}
+
 export type DownloadRequest = {
   id: number
   artist: string
@@ -61,6 +75,8 @@ export type DownloadRequest = {
   attempt: CurrentAttempt | null
   /** Every attempt, oldest first. */
   attempts: TriedFile[]
+  /** Downloaded files that weren't confirmed as this song, oldest first. */
+  unverified: UnverifiedDownload[]
   /** 0..1, while downloading. */
   progress: number | null
   /** Bytes per second, while downloading. */
@@ -90,6 +106,21 @@ export function cancelRequest(id: number): Promise<void> {
 /** A new request for a failed one's track, skipping the files it tried. */
 export function tryAgain(id: number): Promise<void> {
   return apiPost<void>(`/downloader/requests/${id}/try-again`)
+}
+
+/** Send a file that wasn't confirmed to the importer anyway; the request ends. */
+export function letThrough(requestId: number, unverifiedId: number): Promise<void> {
+  return apiPost<void>(`/downloader/requests/${requestId}/unverified/${unverifiedId}/let-through`)
+}
+
+/** Delete a file that wasn't confirmed. */
+export function discard(requestId: number, unverifiedId: number): Promise<void> {
+  return apiPost<void>(`/downloader/requests/${requestId}/unverified/${unverifiedId}/discard`)
+}
+
+/** How many requests wait for the user, for the nav badge. */
+export function getNeedsYouCount(): Promise<{ count: number }> {
+  return apiGet<{ count: number }>('/downloader/needs-you')
 }
 
 /** The Settings page's Downloader numbers. */

@@ -3,17 +3,19 @@ steps run side by side and outlive any one request)."""
 
 from dataclasses import dataclass
 from datetime import datetime
+from pathlib import Path
 
-from sqlalchemy import and_, false, or_, select, update
+from sqlalchemy import and_, delete, false, or_, select, update
 
 from bears.core import db
 from bears.core.library.models import DownloadRequest
 from bears.core.library.same_track import same_track
-from bears.modules.downloader import clock
+from bears.modules.downloader import clock, delivery
 from bears.modules.downloader.models import (
     FINISHED,
     DownloaderAttempt,
     DownloaderRequest,
+    UnverifiedDownload,
 )
 
 
@@ -68,10 +70,62 @@ async def update_request(row_id: int, **values) -> bool:
 
 
 async def finish(row_id: int, state: str, error: str | None = None) -> bool:
-    """End the request as `state` (sent, failed or cancelled), unless it already ended."""
-    return await update_request(
+    """End the request as `state` (sent, failed or cancelled), unless it already ended. Its
+    leftover Unverified downloads are deleted, however it ended."""
+    row = await get(row_id)
+    if row is None or row.state in FINISHED:
+        return False
+    # Before (so the page never shows an ended request with any) and after (one a running step
+    # added meanwhile).
+    await _delete_leftovers(row_id)
+    ended = await update_request(
         row_id, state=state, error=error, finished_at=now(), speed=None, current_attempt_id=None
     )
+    await _delete_leftovers(row_id)
+    return ended
+
+
+async def _delete_leftovers(row_id: int) -> None:
+    for unverified in await unverified_downloads(row_id):
+        await delete_unverified(unverified)
+
+
+async def add_unverified(row_id: int, **values) -> UnverifiedDownload:
+    async with db.async_session() as session:
+        unverified = UnverifiedDownload(request_id=row_id, created_at=now(), **values)
+        session.add(unverified)
+        await session.commit()
+    return unverified
+
+
+async def unverified_downloads(row_id: int) -> list[UnverifiedDownload]:
+    async with db.async_session() as session:
+        return list(
+            await session.scalars(
+                select(UnverifiedDownload)
+                .where(UnverifiedDownload.request_id == row_id)
+                .order_by(UnverifiedDownload.id)
+            )
+        )
+
+
+async def get_unverified(row_id: int, unverified_id: int) -> UnverifiedDownload | None:
+    async with db.async_session() as session:
+        unverified = await session.get(UnverifiedDownload, unverified_id)
+        return unverified if unverified is not None and unverified.request_id == row_id else None
+
+
+async def delete_unverified(unverified: UnverifiedDownload, keep_file: bool = False) -> bool:
+    """Forget an Unverified download and delete its file (unless `keep_file`: it was let
+    through). False when it was already gone."""
+    async with db.async_session() as session:
+        result = await session.execute(
+            delete(UnverifiedDownload).where(UnverifiedDownload.id == unverified.id)
+        )
+        await session.commit()
+    if not keep_file:
+        delivery.delete_download(Path(unverified.path))
+    return result.rowcount > 0
 
 
 async def add_attempt(row_id: int, **values) -> DownloaderAttempt:

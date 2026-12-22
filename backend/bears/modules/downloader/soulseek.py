@@ -1,8 +1,9 @@
 """The Soulseek step: try the files the search found (`soulseek_search`), one transfer at a time,
-until one finishes.
+until one finishes and Verification confirms it (`verification`).
 
 An attempt that doesn't work out (the peer turns it down or isn't online, the transfer breaks
-off, or no bytes arrive for the stuck timeout, whether queued at the peer or mid-transfer) is
+off, no bytes arrive for the stuck timeout, whether queued at the peer or mid-transfer, or the
+finished file isn't confirmed and waits as an Unverified download) is
 recorded with its outcome ("What was tried") and the next file is tried, up to `ATTEMPT_LIMIT`
 attempts per request; then Soulseek has run out. Each attempt gets the full stuck timeout. Files
 tried by an earlier request for the same target (Try again) are skipped.
@@ -18,8 +19,15 @@ from datetime import timedelta
 from pathlib import Path
 
 from bears.config import settings
-from bears.modules.downloader import clock, slskd, soulseek_search, store, user_settings
-from bears.modules.downloader.models import DOWNLOADING, QUEUED_REMOTE, SEARCHING
+from bears.modules.downloader import (
+    clock,
+    slskd,
+    soulseek_search,
+    store,
+    user_settings,
+    verification,
+)
+from bears.modules.downloader.models import DOWNLOADING, QUEUED_REMOTE, SEARCHING, VERIFYING
 from bears.modules.downloader.soulseek_search import Candidate
 from bears.modules.downloader.steps import Cancelled, Downloaded, RanOut, check_cancelled
 from bears.modules.downloader.store import Target
@@ -157,12 +165,30 @@ async def run_attempt(target: Target, attempt) -> Path:
 
 
 async def _try(target: Target, attempt) -> Path | None:
-    """The attempt's file, or None when it didn't work out (its outcome is then stored)."""
+    """The attempt's file, once Verification confirms it; None when it didn't work out (its
+    outcome is then stored). A file Verification doesn't confirm stays where it is, as an
+    Unverified download."""
     try:
-        return await run_attempt(target, attempt)
+        path = await run_attempt(target, attempt)
     except _Failed as failed:
         await store.update_attempt(attempt.id, outcome=str(failed))
         return None
+    await store.update_request(target.id, state=VERIFYING)
+    verdict = await verification.verify(target, path)
+    if verdict.confirmed:
+        return path
+    await store.add_unverified(
+        target.id,
+        attempt_id=attempt.id,
+        path=str(path),
+        file_name=path.name,
+        quality=attempt.quality,
+        peer=attempt.peer,
+        reason=verdict.reason,
+        heard_as=verdict.heard_as,
+    )
+    await store.update_attempt(attempt.id, outcome=verdict.outcome)
+    return None
 
 
 async def _ran_out(target: Target, nothing: str) -> RanOut:

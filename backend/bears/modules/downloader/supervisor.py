@@ -28,8 +28,9 @@ from bears.modules.downloader.models import (
     FAILED,
     FINISHED,
     QUEUED,
+    RAN_OUT,
     SENT,
-    WAITING_FOR_PICK,
+    WAITING,
     DownloaderRequest,
 )
 from bears.modules.downloader.steps import Cancelled, Downloaded, SourceResult, check_cancelled
@@ -111,7 +112,7 @@ class Supervisor:
             if await download_requests.is_cancelled(row.download_request_id):
                 await store.finish(row.id, CANCELLED)
                 continue
-            if row.state == WAITING_FOR_PICK or len(self._running) >= at_once:
+            if row.state in WAITING or len(self._running) >= at_once:
                 continue
             task = asyncio.create_task(self._run(row.id))
             self._running[row.id] = task
@@ -126,7 +127,7 @@ class Supervisor:
     async def _run(self, row_id: int) -> None:
         row = await store.get(row_id)
         # Finished meanwhile: the round's rows were read before a running one ended.
-        if row is None or row.state in FINISHED:
+        if row is None or row.state in FINISHED or row.state in WAITING:
             return
         target = store.target(row)
         try:
@@ -153,7 +154,13 @@ async def _run_sources(target: Target, index: int) -> None:
         reasons.append(result.reason)
         index += 1
         await store.update_request(target.id, source_index=index)
-    await _fail(target, " ".join(reasons) or "Soulseek and YouTube are both turned off.")
+    reason = " ".join(reasons) or "Soulseek and YouTube are both turned off."
+    if await store.unverified_downloads(target.id):
+        # The user decides: Let one through, or Discard them all (the last Discard fails it).
+        await store.update_request(target.id, state=RAN_OUT, error=reason, current_attempt_id=None)
+        if await store.unverified_downloads(target.id):
+            return
+    await _fail(target, reason)
 
 
 async def _send(target: Target, downloaded: Downloaded) -> None:

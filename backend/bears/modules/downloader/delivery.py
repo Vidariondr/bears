@@ -28,6 +28,15 @@ def remove_download_folder(path: Path) -> None:
         folder.rmdir()
 
 
+def delete_download(path: Path) -> None:
+    """Delete a downloaded file (an Unverified download) and its folder, when it's in one of the
+    downloads folder's own subfolders."""
+    if path.parent.parent != settings.downloads_dir:
+        return
+    path.unlink(missing_ok=True)
+    remove_download_folder(path)
+
+
 def move_to_import_folder(path: Path) -> Path:
     """Move the downloaded file into the import folder; returns where it is now."""
     destination = free_path(settings.import_dir, path.name)

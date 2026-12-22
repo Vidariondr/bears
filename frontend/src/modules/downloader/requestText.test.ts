@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { DownloadRequest, Sections } from './api'
-import { anythingActive, parseUtc, speedText, stateText, triedText } from './requestText'
+import { anythingActive, badgeText, heardText, parseUtc, speedText, stateText, triedText } from './requestText'
 
 function request(overrides: Partial<DownloadRequest> = {}): DownloadRequest {
   return {
@@ -13,6 +13,7 @@ function request(overrides: Partial<DownloadRequest> = {}): DownloadRequest {
     state: 'queued',
     attempt: null,
     attempts: [],
+    unverified: [],
     progress: null,
     speed: null,
     error: null,
@@ -96,5 +97,34 @@ describe('parseUtc', () => {
   it('reads a time without an offset as UTC', () => {
     expect(parseUtc('2026-12-22T12:00:00').toISOString()).toBe('2026-12-22T12:00:00.000Z')
     expect(parseUtc('2026-12-22T12:00:00Z').toISOString()).toBe('2026-12-22T12:00:00.000Z')
+  })
+})
+
+describe('anythingActive under Needs you', () => {
+  it('keeps refreshing while a request with Unverified downloads still tries files', () => {
+    expect(anythingActive({ ...empty, needs_you: [request({ state: 'downloading' })] })).toBe(true)
+  })
+
+  it('stops once the request only waits for the user', () => {
+    expect(anythingActive({ ...empty, needs_you: [request({ state: 'ran-out' })] })).toBe(false)
+  })
+})
+
+describe('heardText', () => {
+  const file = { id: 1, file: 'a.mp3', quality: null, peer: 'p' }
+
+  it('says what another recording sounds like', () => {
+    const heard = { ...file, reason: 'another-recording' as const, heard_as: 'Nine Inch Nails – 999,999' }
+    expect(heardText(heard)).toBe('Sounds like “Nine Inch Nails – 999,999”')
+  })
+
+  it('says when nobody could tell', () => {
+    expect(heardText({ ...file, reason: 'unknown', heard_as: null })).toBe('Couldn’t tell what song this is')
+  })
+})
+
+describe('badgeText', () => {
+  it('is blank for none, the count up to nine, then 9+', () => {
+    expect([0, 1, 9, 10].map(badgeText)).toEqual(['', '1', '9', '9+'])
   })
 })

@@ -2,7 +2,17 @@ import { useCallback, useEffect, useState, type ReactNode } from 'react'
 import { BUTTON_SECONDARY } from '../../shared/controls'
 import { errorDetail } from '../../shared/errorDetail'
 import { trackLength } from '../../shared/trackLength'
-import { cancelRequest, getRequests, tryAgain, type DownloadRequest, type Sections } from './api'
+import {
+  cancelRequest,
+  discard,
+  getRequests,
+  letThrough,
+  tryAgain,
+  type DownloadRequest,
+  type Sections,
+} from './api'
+import { announceNeedsYou } from './needsYou'
+import { NeedsYouCard } from './NeedsYouCard'
 import { anythingActive, parseUtc, sourceLabel, speedText, stateText, triedText } from './requestText'
 
 const POLL_INTERVAL_MS = 2000
@@ -15,7 +25,9 @@ export default function DownloaderPage() {
 
   const refresh = useCallback(async () => {
     try {
-      setSections(await getRequests())
+      const loaded = await getRequests()
+      setSections(loaded)
+      announceNeedsYou(loaded.needs_you.length)
       setError(null)
     } catch (err) {
       setError(errorDetail(err))
@@ -57,15 +69,23 @@ export default function DownloaderPage() {
       ) : (
         <>
           <Section title="Needs you" count={sections.needs_you.length}>
-            <List>
+            <ul className="space-y-3">
               {sections.needs_you.map((r) => (
-                <Row key={r.id} below={<WhatWasTried request={r} />}>
-                  <TrackName request={r} />
-                  <span className="text-xs text-muted">{stateText(r)}</span>
-                  <CancelButton request={r} onCancel={cancel} />
-                </Row>
+                <NeedsYouCard
+                  key={r.id}
+                  request={r}
+                  head={
+                    <>
+                      <TrackName request={r} />
+                      <CancelButton request={r} onCancel={cancel} />
+                    </>
+                  }
+                  tried={<WhatWasTried request={r} />}
+                  onLetThrough={(req, file) => void act(() => letThrough(req.id, file.id))}
+                  onDiscard={(req, file) => void act(() => discard(req.id, file.id))}
+                />
               ))}
-            </List>
+            </ul>
           </Section>
 
           <Section title="Active" count={sections.active.length}>

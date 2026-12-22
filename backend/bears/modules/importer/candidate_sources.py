@@ -16,8 +16,6 @@ from collections.abc import Awaitable, Callable, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 
-import acoustid
-
 from bears.config import settings
 from bears.core import http
 from bears.core.metadata_apis import acoustid as acoustid_api
@@ -373,13 +371,6 @@ class MusicBrainzSource(CandidateSource):
         return candidates
 
 
-def _fingerprint_file(path: Path) -> tuple[int, str]:
-    duration, fingerprint = acoustid.fingerprint_file(str(path))
-    if isinstance(fingerprint, bytes):
-        fingerprint = fingerprint.decode("ascii")
-    return int(duration), fingerprint
-
-
 def _album_tag(path: Path) -> str | None:
     """The file's album tag, to rank its own Release first; None if the tags can't be read
     (WAVE/AIFF, a file mutagen doesn't recognize, or gone)."""
@@ -400,7 +391,7 @@ class AcoustidSource(CandidateSource):
         self,
         lookup_fingerprint: Callable[[str, int], Awaitable[dict]] = acoustid_api.lookup_fingerprint,
         lookup_recording: Callable[[str], Awaitable[dict]] = musicbrainz_api.lookup_recording,
-        fingerprint_file: Callable[[Path], tuple[int, str]] = _fingerprint_file,
+        fingerprint_file: Callable[[Path], tuple[int, str]] = acoustid_api.fingerprint_file,
         album_tag: Callable[[Path], str | None] = _album_tag,
     ) -> None:
         self._lookup_fingerprint = lookup_fingerprint

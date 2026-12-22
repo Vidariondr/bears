@@ -50,6 +50,42 @@ async def try_again(row_id: int, request: Request) -> None:
         ) from None
 
 
+@router.post("/requests/{row_id}/unverified/{unverified_id}/let-through", status_code=204)
+async def let_through(row_id: int, unverified_id: int) -> None:
+    """Send a file that wasn't confirmed to the importer anyway; the request ends."""
+    try:
+        await service.let_through(row_id, unverified_id)
+    except service.NotFound:
+        raise HTTPException(404, "This file isn't there any more.") from None
+    except service.FileGone:
+        raise HTTPException(
+            410, "This file is gone from the downloads folder: it was deleted outside Bears."
+        ) from None
+    except service.AlreadyFinished:
+        raise HTTPException(409, "This download has already ended.") from None
+
+
+@router.post("/requests/{row_id}/unverified/{unverified_id}/discard", status_code=204)
+async def discard(row_id: int, unverified_id: int) -> None:
+    """Delete a file that wasn't confirmed."""
+    try:
+        await service.discard(row_id, unverified_id)
+    except service.NotFound:
+        raise HTTPException(404, "This file isn't there any more.") from None
+    except service.AlreadyFinished:
+        raise HTTPException(409, "This download has already ended.") from None
+
+
+class NeedsYou(BaseModel):
+    count: int
+
+
+@router.get("/needs-you")
+async def needs_you() -> NeedsYou:
+    """For the nav badge: how many requests wait for the user."""
+    return NeedsYou(count=await service.needs_you_count())
+
+
 class DownloaderSettings(BaseModel):
     downloads_at_once: int
     stuck_timeout_minutes: int

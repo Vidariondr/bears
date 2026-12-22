@@ -1,4 +1,4 @@
-import type { DownloadRequest, RequestSource, Sections, TriedFile } from './api'
+import type { DownloadRequest, RequestSource, Sections, TriedFile, UnverifiedDownload } from './api'
 
 const SOURCE_LABELS: Record<RequestSource, string> = {
   redownload: 'Redownload',
@@ -26,6 +26,8 @@ export function stateText(request: DownloadRequest): string {
       return 'Checking the file'
     case 'waiting-for-pick':
       return 'Waiting for a pick'
+    case 'ran-out':
+      return 'Nothing more to try'
     case 'sent':
       return 'Sent to the importer'
     case 'failed':
@@ -48,9 +50,27 @@ export function speedText(bytesPerSecond: number | null): string {
   return `${Math.max(1, Math.round(bytesPerSecond / 1000))} kB/s`
 }
 
-/** Whether the page should keep refreshing: something is running or waiting for a slot. */
+const RUNNING: DownloadRequest['state'][] = ['searching', 'queued-remote', 'downloading', 'verifying']
+
+/** Whether the page should keep refreshing: something is running (a request under Needs you
+ * may still be trying other files) or waiting for a slot. */
 export function anythingActive(sections: Sections): boolean {
-  return sections.active.length > 0 || sections.queued.length > 0
+  return (
+    sections.active.length > 0 ||
+    sections.queued.length > 0 ||
+    sections.needs_you.some((r) => RUNNING.includes(r.state))
+  )
+}
+
+/** What a file that wasn't confirmed sounds like, in a few words. */
+export function heardText(unverified: UnverifiedDownload): string {
+  return unverified.heard_as ? `Sounds like “${unverified.heard_as}”` : 'Couldn’t tell what song this is'
+}
+
+/** The nav badge's text: blank for none, "9+" past nine. */
+export function badgeText(count: number): string {
+  if (count <= 0) return ''
+  return count > 9 ? '9+' : String(count)
 }
 
 /** The backend's times are UTC without an offset. */

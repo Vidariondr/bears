@@ -1,0 +1,366 @@
+"""Every Soulseek file is checked by what it sounds like before it reaches the importer: a file
+AcoustID recognises as the requested track is sent; one it hears as another recording, or doesn't
+know, waits under Needs you (an Unverified download) while Bears tries the next file, until the
+user Lets it through or Discards it. Without an AcoustID key nothing is checked.
+
+slskd is the fake in `conftest.py`; fingerprinting is injected (`verification.set_fingerprinter`)
+and AcoustID answers through `http_wire` from the recorded lookups."""
+
+import copy
+
+import httpx
+import pytest
+
+from bears.config import settings
+from bears.modules.downloader import verification
+from bears.tests.http_wire import recorded
+from bears.tests.modules.downloader.test_moving_on_http import attempts_made, latest, many_peers
+from bears.tests.modules.downloader.test_soulseek_downloads_http import (
+    FIRST_FILE,
+    discovery_request,
+    discovery_status,
+    in_section,
+    sections,
+    until,
+)
+
+ACOUSTID = "https://api.acoustid.org/v2/lookup"
+# The recorded "Take On Me" lookup's best recording.
+TAKE_ON_ME_MBID = "1002235f-43ec-4c1f-abdb-a7ecc9f90f44"
+
+
+class FakeAcoustid:
+    """AcoustID answering each lookup with the next of `replies` (the last one again when they
+    run out); `fingerprints` counts the files fingerprinted."""
+
+    def __init__(self, *replies: str) -> None:
+        self.replies = list(replies)
+        self.lookups = 0
+        self.fingerprinted: list[str] = []
+
+    def fingerprint(self, path):
+        self.fingerprinted.append(path.name)
+        return 228, "AQAAfake"
+
+    def handle(self, request: httpx.Request) -> httpx.Response:
+        assert str(request.url).startswith(ACOUSTID), request.url
+        assert request.url.params["fingerprint"] == "AQAAfake"
+        name = self.replies[min(self.lookups, len(self.replies) - 1)]
+        self.lookups += 1
+        return httpx.Response(200, json=recorded(f"acoustid/{name}"))
+
+
+@pytest.fixture
+def acoustid(slskd, monkeypatch):
+    """An AcoustID key set, and AcoustID hearing "Take On Me" unless a test says otherwise."""
+    monkeypatch.setattr(settings, "acoustid_api_key", "testkey")
+    fake = FakeAcoustid("lookup_take_on_me")
+    verification.set_fingerprinter(fake.fingerprint)
+    slskd.other = fake.handle
+    yield fake
+    verification.set_fingerprinter(None)
+
+
+def renamed(responses: list[dict], old: str, new: str) -> list[dict]:
+    changed = copy.deepcopy(responses)
+    for response in changed:
+        for file in response["files"]:
+            file["filename"] = file["filename"].replace(old, new)
+    return changed
+
+
+def downloads(folders) -> list[str]:
+    return sorted(p.name for p in folders["downloads"].rglob("*") if p.is_file())
+
+
+def imported(folders) -> list[str]:
+    return sorted(p.name for p in folders["import"].iterdir())
+
+
+# --- Confirmed --------------------------------------------------------------------------------
+
+
+async def test_a_file_heard_as_the_requested_recording_is_sent(
+    client, queue, http_wire, slskd, supervisor, folders, acoustid
+):
+    # The artist doesn't match, so only the recording MBID can confirm it.
+    playlist_id = await discovery_request(
+        client, queue, http_wire, slskd, artist="Somebody Else", mbid=TAKE_ON_ME_MBID
+    )
+    await in_section(client, "active", state="queued-remote")
+    slskd.finish(slskd.only_transfer())
+
+    (done,) = await in_section(client, "finished")
+    assert done["state"] == "sent"
+    assert acoustid.fingerprinted == [FIRST_FILE]
+    assert imported(folders) == [FIRST_FILE]
+    assert (await discovery_status(client, playlist_id))["status"] == "arrived"
+
+
+async def test_a_file_heard_as_the_same_artist_and_title_is_sent(
+    client, queue, http_wire, slskd, supervisor, folders, acoustid
+):
+    # ListenBrainz spells a-ha with "-", MusicBrainz with "‐"; the MBIDs differ.
+    await discovery_request(client, queue, http_wire, slskd, mbid="another-take-on-me")
+    await in_section(client, "active", state="queued-remote")
+    slskd.finish(slskd.only_transfer())
+
+    (done,) = await in_section(client, "finished")
+    assert done["state"] == "sent"
+    assert imported(folders) == [FIRST_FILE]
+
+
+async def test_without_you_is_confirmed_by_artist_and_title_though_its_mbids_differ(
+    client, queue, http_wire, slskd, supervisor, folders, acoustid
+):
+    """The user's case: the file's recording MBID isn't the one ListenBrainz has."""
+    acoustid.replies = ["lookup_without_you"]
+    slskd.responses = renamed(recorded("slskd/search_responses"), "Take On Me", "Without You")
+    await discovery_request(
+        client,
+        queue,
+        http_wire,
+        slskd,
+        title="Without You",
+        artist="Avicii",
+        mbid="ad5ab5b6-0e7c-4d1d-9e8b-9b3a1e0c1d2e",
+    )
+    await in_section(client, "active", state="queued-remote")
+    slskd.finish(slskd.only_transfer())
+
+    (done,) = await in_section(client, "finished")
+    assert done["state"] == "sent"
+    assert imported(folders) == ["01 - Without You.mp3"]
+
+
+# --- Not confirmed ----------------------------------------------------------------------------
+
+
+async def test_a_file_heard_as_another_recording_waits_under_needs_you_while_the_next_is_tried(
+    client, queue, http_wire, slskd, supervisor, folders, acoustid
+):
+    acoustid.replies = ["lookup"]  # Nine Inch Nails, "999,999"
+    slskd.responses = many_peers(3)
+    playlist_id = await discovery_request(client, queue, http_wire, slskd)
+    await in_section(client, "active", state="queued-remote")
+    slskd.finish(slskd.only_transfer())
+
+    request = await attempts_made(client, slskd, 2, section="needs_you")
+    (unverified,) = request["unverified"]
+    assert unverified["file"] == FIRST_FILE
+    assert unverified["quality"] == "MP3 320"
+    assert unverified["peer"] == request["attempts"][0]["peer"]
+    assert unverified["reason"] == "another-recording"
+    assert unverified["heard_as"] == "Nine Inch Nails – 999,999"
+    assert request["attempts"][0]["outcome"] == "it sounds like “Nine Inch Nails – 999,999”"
+    assert downloads(folders) == [FIRST_FILE]
+    assert imported(folders) == []
+    assert (await discovery_status(client, playlist_id))["status"] == "requested"
+    assert (await client.get("/api/downloader/needs-you")).json() == {"count": 1}
+
+
+async def test_a_file_nobody_recognises_waits_under_needs_you(
+    client, queue, http_wire, slskd, supervisor, folders, acoustid
+):
+    acoustid.replies = ["lookup_unknown"]
+    slskd.responses = many_peers(3)
+    await discovery_request(client, queue, http_wire, slskd)
+    await in_section(client, "active", state="queued-remote")
+    slskd.finish(slskd.only_transfer())
+
+    request = await attempts_made(client, slskd, 2, section="needs_you")
+    (unverified,) = request["unverified"]
+    assert (unverified["reason"], unverified["heard_as"]) == ("unknown", None)
+    assert request["attempts"][0]["outcome"] == "couldn't tell what song it is"
+
+
+async def test_without_an_acoustid_key_every_file_is_sent_unchecked(
+    client, queue, http_wire, slskd, supervisor, folders
+):
+    fingerprinted = []
+    verification.set_fingerprinter(lambda path: fingerprinted.append(path) or (1, "x"))
+    try:
+        await discovery_request(client, queue, http_wire, slskd)
+        await in_section(client, "active", state="queued-remote")
+        slskd.finish(slskd.only_transfer())
+        (done,) = await in_section(client, "finished")
+    finally:
+        verification.set_fingerprinter(None)
+    assert done["state"] == "sent"
+    assert fingerprinted == []
+    assert imported(folders) == [FIRST_FILE]
+
+
+# --- Let through and Discard ------------------------------------------------------------------
+
+
+async def unverified_then_trying(client, queue, http_wire, slskd, acoustid) -> dict:
+    """A request (from Discovery) whose first file wasn't confirmed, now on its second attempt;
+    its `playlist_id` is added."""
+    acoustid.replies = ["lookup"]
+    slskd.responses = many_peers(3)
+    playlist_id = await discovery_request(client, queue, http_wire, slskd)
+    await in_section(client, "active", state="queued-remote")
+    slskd.finish(slskd.only_transfer())
+    return await attempts_made(client, slskd, 2, section="needs_you") | {"playlist_id": playlist_id}
+
+
+async def test_let_through_sends_the_file_and_stops_the_remaining_tries(
+    client, queue, http_wire, slskd, supervisor, folders, acoustid
+):
+    request = await unverified_then_trying(client, queue, http_wire, slskd, acoustid)
+    second = latest(slskd)
+    slskd.start(second, 1000)
+    (unverified,) = request["unverified"]
+
+    response = await client.post(
+        f"/api/downloader/requests/{request['id']}/unverified/{unverified['id']}/let-through"
+    )
+    assert response.status_code == 204, response.text
+
+    body = await sections(client)
+    assert body["needs_you"] == []
+    (done,) = body["finished"]
+    assert done["state"] == "sent"
+    assert done["unverified"] == []
+    assert imported(folders) == [FIRST_FILE]
+    await until(lambda: second in slskd.cancelled)
+    await until(lambda: downloads(folders) == [])
+    assert (await client.get("/api/downloader/needs-you")).json() == {"count": 0}
+    assert (await discovery_status(client, request["playlist_id"]))["status"] == "arrived"
+
+
+async def test_discard_deletes_the_file_at_once_and_the_tries_go_on(
+    client, queue, http_wire, slskd, supervisor, folders, acoustid
+):
+    request = await unverified_then_trying(client, queue, http_wire, slskd, acoustid)
+    (unverified,) = request["unverified"]
+
+    response = await client.post(
+        f"/api/downloader/requests/{request['id']}/unverified/{unverified['id']}/discard"
+    )
+    assert response.status_code == 204, response.text
+
+    assert downloads(folders) == []
+    (active,) = (await sections(client))["active"]
+    assert active["unverified"] == []
+    assert len(slskd.transfers) == 2
+    assert slskd.cancelled == []
+
+
+async def test_let_through_and_discard_of_a_gone_file_say_so(
+    client, queue, http_wire, slskd, supervisor, folders, acoustid
+):
+    request = await unverified_then_trying(client, queue, http_wire, slskd, acoustid)
+    base = f"/api/downloader/requests/{request['id']}/unverified"
+
+    assert (await client.post(f"{base}/999/let-through")).status_code == 404
+    assert (await client.post(f"{base}/999/discard")).status_code == 404
+
+
+# --- Leftovers ---------------------------------------------------------------------------------
+
+
+async def test_a_confirmed_file_later_deletes_the_leftover_unverified_downloads(
+    client, queue, http_wire, slskd, supervisor, folders, acoustid
+):
+    request = await unverified_then_trying(client, queue, http_wire, slskd, acoustid)
+    acoustid.replies = ["lookup_take_on_me"]
+    acoustid.lookups = 0
+    slskd.finish(latest(slskd))
+
+    (done,) = await in_section(client, "finished")
+    assert done["state"] == "sent"
+    assert done["id"] == request["id"]
+    assert done["unverified"] == []
+    assert imported(folders) == [FIRST_FILE]
+    assert downloads(folders) == []
+
+
+async def test_cancelling_deletes_the_leftover_unverified_downloads(
+    client, queue, http_wire, slskd, supervisor, folders, acoustid
+):
+    request = await unverified_then_trying(client, queue, http_wire, slskd, acoustid)
+
+    response = await client.post(f"/api/downloader/requests/{request['id']}/cancel")
+    assert response.status_code == 204
+
+    assert downloads(folders) == []
+    (done,) = await in_section(client, "finished", state="cancelled")
+    assert done["unverified"] == []
+
+
+async def test_a_failure_deletes_the_leftover_unverified_downloads(
+    client, queue, http_wire, slskd, supervisor, folders, acoustid
+):
+    await unverified_then_trying(client, queue, http_wire, slskd, acoustid)
+    answer = slskd.handle
+
+    def slskd_gone(request: httpx.Request) -> httpx.Response:
+        if "/transfers/" in request.url.path:
+            raise httpx.ConnectError("slskd went away", request=request)
+        return answer(request)
+
+    http_wire.respond(slskd_gone)
+
+    (done,) = await in_section(client, "finished", state="failed")
+    assert done["error"] == "Couldn't reach slskd."
+    assert done["unverified"] == []
+    assert downloads(folders) == []
+
+
+# --- Running out --------------------------------------------------------------------------------
+
+
+async def test_running_out_with_unverified_downloads_waits_and_the_last_discard_fails_it(
+    client, queue, http_wire, slskd, supervisor, folders, acoustid
+):
+    acoustid.replies = ["lookup", "lookup_unknown"]
+    slskd.responses = many_peers(2)
+    playlist_id = await discovery_request(client, queue, http_wire, slskd)
+    await in_section(client, "active", state="queued-remote")
+    slskd.finish(slskd.only_transfer())
+    await attempts_made(client, slskd, 2, section="needs_you")
+    slskd.finish(latest(slskd))
+
+    async def ran_out():
+        (found,) = (await sections(client))["needs_you"]
+        return found if found["state"] == "ran-out" and len(found["unverified"]) == 2 else None
+
+    request = await until(ran_out)
+    assert (await discovery_status(client, playlist_id))["status"] == "requested"
+    assert (await client.get("/api/downloader/needs-you")).json() == {"count": 1}
+    first, second = request["unverified"]
+
+    base = f"/api/downloader/requests/{request['id']}/unverified"
+    assert (await client.post(f"{base}/{first['id']}/discard")).status_code == 204
+    assert len((await sections(client))["needs_you"]) == 1
+    assert (await client.post(f"{base}/{second['id']}/discard")).status_code == 204
+
+    (done,) = (await sections(client))["finished"]
+    assert done["state"] == "failed"
+    assert done["error"].startswith("None of 2 Soulseek downloads worked out")
+    assert downloads(folders) == []
+    assert (await discovery_status(client, playlist_id))["status"] == "failed"
+
+
+async def test_a_request_that_ran_out_can_still_let_one_through(
+    client, queue, http_wire, slskd, supervisor, folders, acoustid
+):
+    acoustid.replies = ["lookup"]
+    slskd.responses = many_peers(1)
+    playlist_id = await discovery_request(client, queue, http_wire, slskd)
+    await in_section(client, "active", state="queued-remote")
+    slskd.finish(slskd.only_transfer())
+    (request,) = await in_section(client, "needs_you", state="ran-out")
+    (unverified,) = request["unverified"]
+
+    response = await client.post(
+        f"/api/downloader/requests/{request['id']}/unverified/{unverified['id']}/let-through"
+    )
+    assert response.status_code == 204
+
+    (done,) = (await sections(client))["finished"]
+    assert done["state"] == "sent"
+    assert imported(folders) == [FIRST_FILE]
+    assert (await discovery_status(client, playlist_id))["status"] == "arrived"

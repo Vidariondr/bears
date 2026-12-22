@@ -3,6 +3,7 @@
 import re
 from dataclasses import dataclass
 from datetime import datetime, timedelta
+from pathlib import Path
 
 from sqlalchemy import or_, select
 
@@ -10,13 +11,15 @@ from bears.core import db
 from bears.core.jobs import JobQueue
 from bears.core.library import download_requests
 from bears.core.library.models import DownloadRequest
-from bears.modules.downloader import store, supervisor
+from bears.modules.downloader import delivery, store, supervisor
 from bears.modules.downloader.models import (
     CANCELLED,
     FAILED,
     FINISHED,
     QUEUED,
+    RAN_OUT,
     RUNNING,
+    SENT,
     WAITING_FOR_PICK,
     DownloaderAttempt,
     DownloaderRequest,
@@ -46,6 +49,18 @@ class TriedFile:
 
 
 @dataclass(frozen=True)
+class UnverifiedView:
+    """A downloaded file Verification didn't confirm, for Let through or Discard."""
+
+    id: int
+    file: str
+    quality: str | None
+    peer: str | None
+    reason: str  # "another-recording" | "unknown"
+    heard_as: str | None  # "Artist – Title", for another recording
+
+
+@dataclass(frozen=True)
 class RequestView:
     id: int
     artist: str
@@ -56,6 +71,7 @@ class RequestView:
     state: str
     attempt: CurrentAttempt | None
     attempts: list[TriedFile]  # oldest first
+    unverified: list[UnverifiedView]  # oldest first
     progress: float | None  # 0..1
     speed: float | None  # bytes/second
     error: str | None
@@ -76,7 +92,10 @@ def _file_name(path: str) -> str:
 
 
 def _view(
-    row: DownloaderRequest, attempt: DownloaderAttempt | None, tried: list[DownloaderAttempt]
+    row: DownloaderRequest,
+    attempt: DownloaderAttempt | None,
+    tried: list[DownloaderAttempt],
+    unverified: list[UnverifiedDownload],
 ) -> RequestView:
     return RequestView(
         id=row.id,
@@ -91,6 +110,10 @@ def _view(
         else None,
         attempts=[
             TriedFile(a.source, a.peer, _file_name(a.file), a.quality, a.outcome) for a in tried
+        ],
+        unverified=[
+            UnverifiedView(u.id, u.file_name, u.quality, u.peer, u.reason, u.heard_as)
+            for u in unverified
         ],
         progress=row.progress,
         speed=row.speed,
@@ -125,19 +148,24 @@ async def sections() -> Sections:
         ):
             attempts[a.id] = a
             tried.setdefault(a.request_id, []).append(a)
-        with_unverified = set(
-            await session.scalars(
-                select(UnverifiedDownload.request_id)
-                .where(UnverifiedDownload.request_id.in_([r.id for r in rows]))
-                .distinct()
-            )
-        )
+        unverified: dict[int, list[UnverifiedDownload]] = {}
+        for u in await session.scalars(
+            select(UnverifiedDownload)
+            .where(UnverifiedDownload.request_id.in_([r.id for r in rows]))
+            .order_by(UnverifiedDownload.id)
+        ):
+            unverified.setdefault(u.request_id, []).append(u)
     result = Sections([], [], [], [])
     for row in rows:
-        view = _view(row, attempts.get(row.current_attempt_id or 0), tried.get(row.id, []))
+        view = _view(
+            row,
+            attempts.get(row.current_attempt_id or 0),
+            tried.get(row.id, []),
+            unverified.get(row.id, []),
+        )
         if row.state in FINISHED:
             result.finished.append(view)
-        elif row.state == WAITING_FOR_PICK or row.id in with_unverified:
+        elif _needs_you(row, row.id in unverified):
             result.needs_you.append(view)
         elif row.state in RUNNING:
             result.active.append(view)
@@ -145,6 +173,32 @@ async def sections() -> Sections:
             result.queued.append(view)
     result.finished.sort(key=lambda v: v.finished_at or v.created_at, reverse=True)
     return result
+
+
+def _needs_you(row: DownloaderRequest, has_unverified: bool) -> bool:
+    return row.state not in FINISHED and (
+        row.state in (WAITING_FOR_PICK, RAN_OUT) or has_unverified
+    )
+
+
+async def needs_you_count() -> int:
+    """How many requests wait for the user (the nav badge): Waiting for a pick, or with
+    Unverified downloads."""
+    async with db.async_session() as session:
+        with_unverified = select(UnverifiedDownload.request_id)
+        return len(
+            list(
+                await session.scalars(
+                    select(DownloaderRequest.id).where(
+                        DownloaderRequest.state.not_in(FINISHED),
+                        or_(
+                            DownloaderRequest.state.in_((WAITING_FOR_PICK, RAN_OUT)),
+                            DownloaderRequest.id.in_(with_unverified),
+                        ),
+                    )
+                )
+            )
+        )
 
 
 class NotFound(LookupError):
@@ -202,3 +256,47 @@ async def try_again(row_id: int, queue: JobQueue) -> None:
                 duration=row.duration,
                 recording_id=row.recording_id,
             )
+
+
+class FileGone(Exception):
+    pass
+
+
+async def _unfinished_with(row_id: int, unverified_id: int):
+    row = await store.get(row_id)
+    if row is None:
+        raise NotFound(row_id)
+    if row.state in FINISHED:
+        raise AlreadyFinished(row_id)
+    unverified = await store.get_unverified(row_id, unverified_id)
+    if unverified is None:
+        raise NotFound(unverified_id)
+    return row, unverified
+
+
+async def let_through(row_id: int, unverified_id: int) -> None:
+    """Send an Unverified download to the importer: the request ends (its running try stops,
+    its other Unverified downloads are deleted)."""
+    row, unverified = await _unfinished_with(row_id, unverified_id)
+    path = Path(unverified.path)
+    if not path.is_file():
+        await store.delete_unverified(unverified)
+        raise FileGone(unverified_id)
+    if not await store.delete_unverified(unverified, keep_file=True):
+        raise NotFound(unverified_id)  # let through or discarded just now
+    destination = delivery.move_to_import_folder(path)
+    arrived = await download_requests.record_arrival(row.download_request_id, destination)
+    # Cancelled just now: the file stays in the import folder as an ordinary Incoming track.
+    await store.finish(row_id, SENT if arrived else CANCELLED)
+    supervisor.wake()
+
+
+async def discard(row_id: int, unverified_id: int) -> None:
+    """Delete an Unverified download. Discarding the last one of a request that has nothing more
+    to try fails it."""
+    row, unverified = await _unfinished_with(row_id, unverified_id)
+    await store.delete_unverified(unverified)
+    if row.state == RAN_OUT and not await store.unverified_downloads(row_id):
+        reason = row.error or "Nothing more to try."
+        if await store.finish(row_id, FAILED, reason):
+            await download_requests.record_failure(row.download_request_id, reason)

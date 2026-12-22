@@ -55,6 +55,18 @@ export default function DownloaderSettings() {
         <p role="status" className={`min-w-0 break-words text-sm ${tone}`}>
           {text}
         </p>
+        {connection?.verification === false && (
+          <>
+            <p className="text-sm font-semibold">Checking downloads</p>
+            <p
+              className="min-w-0 break-words text-sm text-warning"
+              title="Set ACOUSTID_API_KEY to have each file checked by what it sounds like."
+            >
+              Downloads aren’t checked: every Soulseek file goes to the importer as it is, even when it’s
+              the wrong song.
+            </p>
+          </>
+        )}
       </div>
       <NumberSettings />
     </section>

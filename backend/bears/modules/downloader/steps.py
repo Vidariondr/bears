@@ -6,7 +6,7 @@ from pathlib import Path
 
 from bears.core.library import download_requests
 from bears.modules.downloader import store
-from bears.modules.downloader.models import CANCELLED
+from bears.modules.downloader.models import CANCELLED, FINISHED
 from bears.modules.downloader.store import Target
 
 
@@ -28,13 +28,14 @@ SourceResult = Downloaded | RanOut
 
 
 class Cancelled(Exception):
-    """The request was cancelled (from the Downloader page, or its Library target went)."""
+    """The request was cancelled (from the Downloader page, or its Library target went), or ended
+    meanwhile another way (an Unverified download was let through): its step stops."""
 
 
 async def check_cancelled(target: Target) -> None:
-    """Raise `Cancelled` when the request was cancelled meanwhile."""
+    """Raise `Cancelled` when the request was cancelled, or ended, meanwhile."""
     if await download_requests.is_cancelled(target.download_request_id):
         raise Cancelled
     row = await store.get(target.id)
-    if row is None or row.state == CANCELLED:
+    if row is None or row.state == CANCELLED or row.state in FINISHED:
         raise Cancelled

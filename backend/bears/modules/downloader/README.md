@@ -22,11 +22,19 @@ Router prefix: `/api/downloader`.
   5 attempts, skipping files an earlier request for the same target tried. Each attempt finishes into its own folder,
   `<downloads>/bears-<request>-<attempt>/`, because slskd's replies don't give a finished file's
   local path.
+- `verification.py`: each finished Soulseek file is fingerprinted (fpcalc, swappable with
+  `set_fingerprinter`) and looked up on AcoustID; confirmed by the recording MBID or the artist
+  + title. A file that isn't stays in its folder as an Unverified download (`downloader_unverified`)
+  and the transfer loop tries the next file. Let through sends one and ends the request; Discard
+  deletes it. Ending a request any way deletes its leftovers (`store.finish`). When every source
+  runs out with some left, the request waits in state `ran-out` (no slot) until the user decides;
+  the last Discard fails it. No AcoustID key: nothing is checked.
 - `steps.py`: what a source's step returns, and the cancellation check (`is_cancelled`, or
   Cancel on the page) made between calls and on each progress poll.
 - `clock.py`: the injectable clock (`set_clock`), for the polls' waits and the stuck timeout.
 - `models.py`: the tables (requests, attempts, Unverified downloads) and the request states.
-- `service.py`: the Downloader page's sections and Cancel.
+- `service.py`: the Downloader page's sections, the nav badge's Needs you count, Cancel, Try
+  again, Let through and Discard.
 
 ## slskd
 

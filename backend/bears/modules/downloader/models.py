@@ -15,11 +15,16 @@ QUEUED_REMOTE = "queued-remote"  # in the peer's upload queue
 DOWNLOADING = "downloading"
 VERIFYING = "verifying"
 WAITING_FOR_PICK = "waiting-for-pick"  # reached YouTube; holds no slot
+# Every source ran out with Unverified downloads left: waits (holding no slot) until the user Lets
+# one through or Discards them all (then it fails with `error`, the sources' reasons).
+RAN_OUT = "ran-out"
 SENT = "sent"  # moved into the import folder (record_arrival)
 FAILED = "failed"
 CANCELLED = "cancelled"
 
 RUNNING = (SEARCHING, QUEUED_REMOTE, DOWNLOADING, VERIFYING)
+# Waiting for the user: never started by the supervisor.
+WAITING = (WAITING_FOR_PICK, RAN_OUT)
 FINISHED = (SENT, FAILED, CANCELLED)
 
 # Where a request came from, read off its core Download request.
