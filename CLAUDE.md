@@ -74,7 +74,9 @@ YouTube ones don't). Stub: `audio_editor`. Later Discovery slices (Deezer playli
 are still to be grilled.
 
 What's pending (issues to triage or build, and what's built but not yet tried by hand):
-`scripts/issues`. Next step: triage the `needs-triage` backlog, Discovery's manual-test bugs
+`scripts/issues`. Next step: the downloader is on branch `downloader`, not yet in `main`: run
+`/manual-test` on it, then merge it into `main`. After that, triage the `needs-triage` backlog
+(housekeeping 07: the production compose ships only Bears), Discovery's manual-test bugs
 first (`.scratch/discovery-backlog/`: In Library, previews). Real-world importer feedback lands in
 `.scratch/importer-backlog/` and takes priority when the user reports it.
 
