@@ -29,6 +29,15 @@ Raw exception text is technical detail too: log it, and give the user a plain me
 - Exception: a `GLOSSARY.md` term marked `_UI label_: yes` (decided with the maintainer, e.g. "Separate artists") is the label to use.
 - Exception: cover tiles and cover captions name the service a cover comes from ("From iTunes", "Cover Art Archive") on purpose; the user asked to see each cover's source.
 
+## A tightened matching rule names its real pair
+
+A finding that makes a matching or normalising rule stricter (fewer things match) quotes a real
+pair it stops matching wrongly, from `test_music/` or a live service response, and the pair it
+keeps matching. A spec line read strictly is not enough on its own. Discovery's review made the
+recording MBIDs decide whenever both sides had one, from the spec's wording alone; the same song
+carries different MBIDs in the user's files and in ListenBrainz, so their own tracks stopped
+showing "In Library".
+
 ## The PID check sees what gets written
 
 A Navidrome PID verdict (`bears.core.pid`, `replacement_pid_impact`, the Library's PID prompt) is

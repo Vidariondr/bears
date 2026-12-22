@@ -36,7 +36,12 @@ Issues and specs for this repo live as markdown files in `.scratch/`.
   moved with it. And issue 18's sighting, filed as the same bug, had another cause (issue 32)
 - A brief that defines a matching or normalising rule lists near-misses that must *not* match,
   next to the cases that must. Issue 01's "drop bracketed or dashed suffixes" named "Doolittle
-  Live" but not "Vol. 1" against "Vol. 2"; its rule matched those, caught only in review. A brief
+  Live" but not "Vol. 1" against "Vol. 2"; its rule matched those, caught only in review. The
+  rule is also run against real pairs before the issue is `ready-for-agent`: tracks from
+  `test_music/` against the live service's entry for the same song, with each hit and miss
+  quoted in the brief. Discovery's "In Library" rule ("recording MBID first, otherwise artist +
+  title") missed the user's own "Without You": the file's MBID `5e4fa98a…` and ListenBrainz's
+  `079ee901…` differ for the same song, found only at `/manual-test`. A brief
   that constrains tests says whether it means its own tests or the whole suite: issue 24's "tests
   never read the developer's real `.env`" was kept for its new tests, while the rest of the suite
   started reading it
