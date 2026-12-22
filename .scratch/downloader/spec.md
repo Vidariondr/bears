@@ -1,6 +1,6 @@
 # Spec: Downloader — Soulseek and YouTube
 
-Status: ready-for-agent
+Status: resolved (implemented 2026-12-22; manual check pending)
 
 ## Problem Statement
 
