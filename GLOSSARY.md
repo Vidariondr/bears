@@ -86,8 +86,9 @@ _Avoid_: re-fetch, replace download, upgrade
 _UI label_: yes
 
 **Download request**:
-The Library asking for one track to be downloaded: a Redownload of a Library track, or a
-Missing track. What arrives is reviewed in the importer like any Incoming track.
+Asking for one track to be downloaded: from the Library, a Redownload of a Library track or a
+Missing track; from Discovery, a track the user picked that isn't in the Library. What arrives
+is reviewed in the importer like any Incoming track.
 _Avoid_: download job, fetch request, wishlist
 
 ### Importing
@@ -157,6 +158,26 @@ _Avoid_: library match, fit candidate, album suggestion
 The Candidate a Redownload gives the file it brings in: accepting it replaces that Library
 track's audio and keeps the track's tags. Sorted above every other Candidate.
 _Avoid_: redownload candidate, swap
+
+### Discovery
+
+**Discovery**:
+The screen for finding music the user doesn't have yet: playlists made by outside services,
+each track playable as a preview and marked when it's already in the Library, with tracks
+picked there becoming Download requests.
+_Avoid_: recommendations page, explore, candidate queue
+_UI label_: yes
+
+**Playlist series**:
+A recurring kind of playlist an outside service makes for the user, such as ListenBrainz's
+Weekly Exploration or Daily Jams. Each new edition adds a Playlist to it; the older ones stay.
+_Avoid_: playlist type, feed, source
+
+**Playlist**:
+One dated edition of a Playlist series: a fixed list of tracks. Bears keeps it after the
+service drops it, until the user deletes it.
+_Avoid_: edition, issue, snapshot
+_UI label_: yes
 
 ### Loudness
 
