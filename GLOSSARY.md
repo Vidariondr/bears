@@ -91,6 +91,49 @@ Missing track; from Discovery, a track the user picked that isn't in the Library
 is reviewed in the importer like any Incoming track.
 _Avoid_: download job, fetch request, wishlist
 
+### Downloading
+
+**Download source**:
+Where the downloader looks for a track: Soulseek (through slskd) or YouTube. The user puts them
+in order, and each Download request tries the next source only when the current one runs out.
+_Avoid_: downloader, provider, backend
+
+**Verification**:
+Checking, by its audio (AcoustID), that a downloaded file is the track that was asked for,
+before it goes to the importer. A file the user picked by hand isn't checked.
+_Avoid_: validation, fingerprint check, match
+
+**Unverified download**:
+A downloaded file that Verification didn't confirm: AcoustID says it's another song, or doesn't
+know it. It waits for the user to Let it through or Discard it.
+_Avoid_: rejected download, failed download, mismatch
+
+**Let through**:
+Sending an Unverified download to the importer anyway, where it is reviewed like any Incoming
+track.
+_Avoid_: approve, accept, override
+_UI label_: yes
+
+**YouTube option**:
+A YouTube video offered as the source for a Download request, with a link to watch it there.
+_Avoid_: search result, candidate, suggestion
+
+**Waiting for a pick**:
+A Download request that has reached YouTube and waits for the user to Pick a YouTube option,
+paste a link of their own, or Let through one of its Unverified downloads.
+_Avoid_: needs approval, pending, awaiting choice
+_UI label_: yes
+
+**Pick**:
+Choosing the YouTube option (or pasted link) to download for a Download request.
+_Avoid_: approve, select, accept
+_UI label_: yes
+
+**Discard**:
+Throwing away an Unverified download.
+_Avoid_: reject, delete
+_UI label_: yes
+
 ### Importing
 
 **Incoming track**:
