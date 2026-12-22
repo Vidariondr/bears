@@ -154,3 +154,34 @@ def reply(request: httpx.Request) -> httpx.Response:
         if path == f"/1/playlist/{playlist.mbid}":
             return httpx.Response(200, json={"playlist": _playlist(playlist, with_tracks=True)})
     return httpx.Response(404, json={"code": 404, "error": "Not found"})
+
+
+# --- Deezer's track search, for the Playlist page's Preview ------------------------------------
+
+# Where `server.py` serves the fake Deezer previews (one generated tone for every track), and the
+# server's own URL, which `server.py` sets before it starts: the browser may not leave the machine.
+PREVIEWS_PATH = "/smoke-deezer-preview"
+PUBLIC_URL = ""
+# The one Playlist track Deezer has nothing for: its row shows "No preview found".
+NO_PREVIEW = EXPLORATION_TRACKS[2]
+
+
+def deezer_search_track(request: httpx.Request) -> httpx.Response:
+    """`api.deezer.com/search/track`: the Playlist track whose "artist title" is the query, with
+    a preview on this server, or nothing."""
+    query = request.url.params.get("q")
+    found = [
+        {
+            "id": int(track.recording_mbid[-6:]),
+            "title": track.title,
+            "title_short": track.title,
+            "duration": track.seconds,
+            "preview": f"{PUBLIC_URL}{PREVIEWS_PATH}/{track.recording_mbid}.mp3",
+            "artist": {"name": track.artist},
+            "album": {"title": track.album},
+        }
+        for playlist in PLAYLISTS
+        for track in playlist.tracks
+        if track != NO_PREVIEW and query == f"{track.artist} {track.title}"
+    ][:1]
+    return httpx.Response(200, json={"data": found, "total": len(found)})

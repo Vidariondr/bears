@@ -83,6 +83,17 @@ export function refresh(): Promise<{ job_id: string; started: boolean }> {
   return apiPost('/discovery/refresh')
 }
 
+/** An In Library Playlist track's Library file, streamed for the preview player. */
+export function trackAudioUrl(trackId: number): string {
+  return `/api/discovery/tracks/${trackId}/audio`
+}
+
+/** Deezer's 30-second clip of a Playlist track, looked up now (its URL expires). Rejects with
+ * an `ApiError` of status 404 when Deezer has none that fits. */
+export async function findPreview(trackId: number): Promise<string> {
+  return (await apiGet<{ url: string }>(`/discovery/tracks/${trackId}/preview`)).url
+}
+
 export function getPlaylist(id: number): Promise<PlaylistPage> {
   return apiGet<PlaylistPage>(`/discovery/playlists/${id}`)
 }

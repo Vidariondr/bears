@@ -167,6 +167,55 @@ def check_playlist_page(run: SmokeRun, browser: Browser) -> None:
         pg.context.close()
 
 
+def check_preview(run: SmokeRun, browser: Browser) -> None:
+    """Plays from the first Weekly Exploration: its In Library track from the Library, another
+    from the fake Deezer (`fake_listenbrainz.deezer_search_track`), and one Deezer lacks."""
+    with run.group("discovery preview"):
+        pg = run.new_page(browser, 1440, 900, "light")
+        pg.goto(f"{run.base_url}/discovery")
+        pg.get_by_role("region", name="Weekly Exploration").get_by_role("link").first.click()
+        in_library, from_deezer = fake_listenbrainz.EXPLORATION_TRACKS[:2]
+        missing = fake_listenbrainz.NO_PREVIEW
+        player = pg.get_by_role("region", name="Preview player")
+        playing = (
+            "(src) => { const a = [...document.querySelectorAll('audio')];"
+            " return a.length === 1 && a[0].src.includes(src) && a[0].currentTime > 0 }"
+        )
+
+        def one_player(what: str) -> None:
+            run.check(
+                pg.evaluate("document.querySelectorAll('audio').length") == 1,
+                f"one audio player while {what} plays",
+                pg,
+            )
+
+        run.step("an In Library track plays its Library file")
+        pg.get_by_role("button", name=f"Play {in_library.title}").click()
+        expect(player).to_contain_text(in_library.title)
+        pg.wait_for_function(playing, arg="/api/discovery/tracks/")
+        one_player("the Library file")
+
+        run.step("another track plays Deezer's 30-second clip in the same player")
+        pg.get_by_role("button", name=f"Play {from_deezer.title}").click()
+        expect(player).to_contain_text(from_deezer.title)
+        expect(player).to_contain_text("30-second preview")
+        pg.wait_for_function(playing, arg=fake_listenbrainz.PREVIEWS_PATH)
+        one_player("the Deezer clip")
+
+        run.step("a track Deezer has nothing for shows No preview found instead of ▶")
+        row = pg.locator("main tbody tr").filter(has_text=missing.title)
+        with run.expect_http_errors(404):
+            row.get_by_role("button", name=f"Play {missing.title}").click()
+            expect(row).to_contain_text("No preview found")
+        expect(row.get_by_role("button", name=f"Play {missing.title}")).to_have_count(0)
+        expect(player).to_contain_text(from_deezer.title)
+        one_player("the Deezer clip")
+
+        player.get_by_role("button", name="Close player").click()
+        expect(player).to_be_hidden()
+        pg.context.close()
+
+
 def check_empty_state(run: SmokeRun, browser: Browser) -> None:
     with run.group("discovery without a username"):
         pg = run.new_page(browser, 390, 844, "dark")

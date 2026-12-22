@@ -135,6 +135,7 @@ def _run_checks(run: SmokeRun, library_dir: Path) -> None:
         checks_discovery.check_rows(run, browser)
         checks_discovery.check_edit_rows(run, browser)
         checks_discovery.check_playlist_page(run, browser)
+        checks_discovery.check_preview(run, browser)
         checks_discovery.check_empty_state(run, browser)
         checks_library.check_album_table(run, browser)
         checks_library.check_preview_player(run, browser)

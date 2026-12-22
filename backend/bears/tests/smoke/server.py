@@ -4,8 +4,8 @@ Cover downloads go to the fakes' `fetch_cover`, and cover search to the fake cov
 sources, the same way. MusicBrainz and Deezer (Find Release) and ListenBrainz (Discovery) are
 answered at the HTTP transport by `fake_releases.py`, which lets every other request through.
 Cover search results have to be http links, so this launcher also serves their images itself, at
-`SEARCH_COVERS_PATH`, and Discovery's Cover Art Archive images at
-`fake_listenbrainz.COVERS_PATH`.
+`SEARCH_COVERS_PATH`, Discovery's Cover Art Archive images at `fake_listenbrainz.COVERS_PATH`,
+and the fake Deezer previews (a tone generated at startup) at `fake_listenbrainz.PREVIEWS_PATH`.
 
 Run as its own process (`python -m bears.tests.smoke.server <port>`) by `bears.tests.smoke`,
 which sets the BEARS_* env vars first: `bears.config` reads them once, at import. Production
@@ -16,10 +16,12 @@ code knows nothing about this; the swap goes through the importer's replaceable 
 """
 
 import argparse
+import tempfile
+from pathlib import Path
 
 import uvicorn
 from fastapi import HTTPException
-from fastapi.responses import Response
+from fastapi.responses import FileResponse, Response
 from fastapi.routing import APIRoute
 
 from bears.core import http
@@ -29,7 +31,7 @@ from bears.core.library.download_requests import DOWNLOAD_JOB
 from bears.core.metadata_apis import coverartarchive
 from bears.main import app
 from bears.modules.importer.candidate_sources import set_candidate_sources
-from bears.tests.smoke import fake_listenbrainz
+from bears.tests.smoke import fake_listenbrainz, scenario
 from bears.tests.smoke.fake_releases import release_transport
 from bears.tests.smoke.fake_sources import (
     SEARCH_COVERS,
@@ -56,6 +58,14 @@ async def _archive_cover(release: str, name: str) -> Response:
     return Response(content=SEARCH_COVERS["archive.png"], media_type="image/png")
 
 
+def _deezer_previews(tone: Path):
+    async def preview(name: str) -> FileResponse:
+        """The fake Deezer preview: the same generated tone for every track."""
+        return FileResponse(tone, media_type="audio/mpeg")
+
+    return preview
+
+
 def main() -> None:
     parser = argparse.ArgumentParser()
     parser.add_argument("port", type=int)
@@ -78,7 +88,15 @@ def main() -> None:
     app.router.routes.insert(
         0, APIRoute(f"{fake_listenbrainz.COVERS_PATH}/release/{{release}}/{{name}}", _archive_cover)
     )
-    uvicorn.run(app, host=args.host, port=args.port, log_level="warning")
+    fake_listenbrainz.PUBLIC_URL = public_url
+    with tempfile.TemporaryDirectory(prefix="bears-smoke-previews-") as previews:
+        tone = Path(previews) / "preview.mp3"
+        scenario.make_track(scenario.Track(tone.name, 660), tone)
+        app.router.routes.insert(
+            0,
+            APIRoute(f"{fake_listenbrainz.PREVIEWS_PATH}/{{name}}", _deezer_previews(tone)),
+        )
+        uvicorn.run(app, host=args.host, port=args.port, log_level="warning")
 
 
 if __name__ == "__main__":
