@@ -63,6 +63,9 @@ class Settings(BaseSettings):
     # Seconds between Library scans of the music folder (one also runs at startup); 0: none
     # after the startup scan, only on request.
     library_scan_interval: float = 3600
+    # Seconds between checks of ListenBrainz for new Discovery Playlists (one also runs at
+    # startup); 0: none after the startup check, only on Refresh.
+    discovery_check_interval: float = 86400
 
     module_discovery_enabled: bool = True
     module_downloader_enabled: bool = True

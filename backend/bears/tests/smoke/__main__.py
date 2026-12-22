@@ -20,7 +20,14 @@ from pathlib import Path
 
 from playwright.sync_api import sync_playwright
 
-from bears.tests.smoke import checks_app, checks_importer, checks_library, scenario
+from bears.tests.smoke import (
+    checks_app,
+    checks_discovery,
+    checks_importer,
+    checks_library,
+    fake_listenbrainz,
+    scenario,
+)
 from bears.tests.smoke.harness import SmokeRun
 
 REPO = Path(__file__).resolve().parents[4]
@@ -34,8 +41,11 @@ def _free_port() -> int:
         return s.getsockname()[1]
 
 
-def _request(url: str, method: str = "GET") -> bytes:
-    with urllib.request.urlopen(urllib.request.Request(url, method=method), timeout=5) as resp:
+def _request(url: str, method: str = "GET", body: dict | None = None) -> bytes:
+    data = json.dumps(body).encode() if body is not None else None
+    headers = {"Content-Type": "application/json"} if body is not None else {}
+    request = urllib.request.Request(url, method=method, data=data, headers=headers)
+    with urllib.request.urlopen(request, timeout=5) as resp:
         return resp.read()
 
 
@@ -87,6 +97,27 @@ def _wait_until_matched(base_url: str, server: subprocess.Popen) -> None:
     raise RuntimeError(f"the Incoming tracks weren't all matched within {STARTUP_TIMEOUT_S}s")
 
 
+def _listen_on_listenbrainz(base_url: str) -> None:
+    """Set the fake ListenBrainz user and wait until Discovery has stored its Playlists (the
+    startup check ran with no username)."""
+    _request(
+        f"{base_url}/api/settings/discovery.listenbrainz_username",
+        "PUT",
+        {"value": fake_listenbrainz.USERNAME},
+    )
+    _request(f"{base_url}/api/discovery/refresh", "POST")
+    deadline = time.monotonic() + STARTUP_TIMEOUT_S
+    while time.monotonic() < deadline:
+        home = json.loads(_request(f"{base_url}/api/discovery/rows"))
+        stored = sum(len(row["playlists"]) for row in home["rows"])
+        if not home["checking"] and stored == len(fake_listenbrainz.SHOWN):
+            return
+        if not home["checking"] and home["notice"]:
+            raise RuntimeError(f"the ListenBrainz check failed: {home['notice']}")
+        time.sleep(0.25)
+    raise RuntimeError(f"Discovery didn't store the fake Playlists within {STARTUP_TIMEOUT_S}s")
+
+
 def _run_checks(run: SmokeRun, library_dir: Path) -> None:
     with sync_playwright() as p:
         # Full Chromium in headless mode: the flake ships nixpkgs' Chromium-only browser set,
@@ -101,6 +132,8 @@ def _run_checks(run: SmokeRun, library_dir: Path) -> None:
         checks_app.check_replaygain_setting(run, browser)
         checks_app.check_recently_handled_modal_closing(run, browser)
         checks_app.check_phone_band(run, browser)
+        checks_discovery.check_rows(run, browser)
+        checks_discovery.check_empty_state(run, browser)
         checks_library.check_album_table(run, browser)
         checks_library.check_preview_player(run, browser)
         checks_library.check_track_modal(run, browser)
@@ -155,6 +188,7 @@ def main() -> int:
         server = _start_server(work, port)
         try:
             _wait_until_matched(base_url, server)
+            _listen_on_listenbrainz(base_url)
             _run_checks(run, work / "library")
         except Exception as exc:
             run.fail(f"stopped: {exc}")

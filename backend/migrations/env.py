@@ -10,6 +10,7 @@ from bears.config import settings
 # but that also starts routers/watchers, which a migration run shouldn't need.
 from bears.core.library.models import LibraryTrack  # noqa: F401
 from bears.core.models import Base
+from bears.modules.discovery.models import DiscoveryPlaylist  # noqa: F401
 from bears.modules.importer.models import PendingImport  # noqa: F401
 
 config = context.config

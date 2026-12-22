@@ -73,6 +73,18 @@ SHAPES: dict[str, tuple[str | None, tuple[str, ...]]] = {
         None,
         _RECORDING_LOOKUP,
     ),
+    # The list's entries carry no tracks; each Playlist's tracks come from `playlist`.
+    "listenbrainz/createdfor": ("playlists", ("playlist.identifier", "playlist.date")),
+    "listenbrainz/playlist": (
+        None,
+        (
+            "playlist.track.0.title",
+            "playlist.track.0.creator",
+            "playlist.track.0.album",
+            "playlist.track.0.duration",
+            "playlist.track.0.identifier.0",
+        ),
+    ),
     "acoustid/lookup": (
         "results",
         (

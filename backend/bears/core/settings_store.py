@@ -18,6 +18,8 @@ DEFAULTS: dict[str, str] = {
     # ReplayGain (GLOSSARY.md): "on" = Accept measures the track and writes its track gain/peak;
     # "off" = Accept leaves any ReplayGain tags in the file as they are.
     "library.replaygain": "on",
+    # Whose ListenBrainz playlists Discovery shows; "" = none (its home asks for one).
+    "discovery.listenbrainz_username": "",
 }
 
 # key -> the only values it may take; keys not listed take any string.

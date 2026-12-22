@@ -16,6 +16,7 @@ from bears.core.library import register_scan_job, scan_on_schedule
 from bears.core.library.download_requests import register_download_requests
 from bears.core.settings_router import router as settings_router
 from bears.modules.audio_editor.router import router as audio_editor_router
+from bears.modules.discovery.playlists import refresh_on_schedule, register_refresh_job
 from bears.modules.discovery.router import router as discovery_router
 from bears.modules.downloader.router import router as downloader_router
 from bears.modules.importer.matcher import run_match_job
@@ -29,6 +30,8 @@ job_queue.register("importer.match", run_match_job)
 register_scan_job(job_queue)
 if settings.module_library_enabled:  # any module can be fully turned off
     register_link_all_job(job_queue)
+if settings.module_discovery_enabled:
+    register_refresh_job(job_queue)
 # The downloader (once built) registers the `download.request` handler; failures mark requests.
 register_download_requests(job_queue)
 import_watcher = ImportWatcher(job_queue)
@@ -44,12 +47,17 @@ async def lifespan(app: FastAPI):
     # Library edits: Pending moves from before a restart carry on; old set-aside files go.
     await library_edits.resume_pending_moves()
     set_aside_purge = asyncio.create_task(library_edits.purge_on_schedule())
+    tasks = [library_scans, set_aside_purge]
+    if settings.module_discovery_enabled:
+        tasks.append(
+            asyncio.create_task(refresh_on_schedule(job_queue, settings.discovery_check_interval))
+        )
     if settings.module_importer_enabled:
         import_watcher.start()
     yield
     if settings.module_importer_enabled:
         await import_watcher.stop()
-    for task in (library_scans, set_aside_purge):
+    for task in tasks:
         task.cancel()
         with suppress(asyncio.CancelledError):
             await task

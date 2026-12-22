@@ -6,15 +6,16 @@ Whatever is searched, each source finds one Release of COVERLESS_LIBRARY_TRACK's
 its own track plus one more, so linking either adds exactly one Missing track (RELEASE_MISSING).
 MusicBrainz also answers a lookup of `scenario.LINKED_MBID`, the Release LINKED_TRACK's file
 names: its track plus LINKED_MISSING, whose recording LIBRARY_CANDIDATE carries.
-Every other request goes out as before (the smoke run's Navidrome is unreachable; the manual
-environment's `--offline` Bears still talks to its real Navidrome).
+ListenBrainz is answered by `fake_listenbrainz.py`. Every other request goes out as before (the
+smoke run's Navidrome is unreachable; the manual environment's `--offline` Bears still talks
+to its real Navidrome).
 """
 
 import re
 
 import httpx
 
-from bears.tests.smoke import scenario
+from bears.tests.smoke import fake_listenbrainz, scenario
 
 MBID = "00000000-0000-4000-8000-00000000f00d"
 DEEZER_ID = "4242"
@@ -146,6 +147,8 @@ def _reply(request: httpx.Request) -> httpx.Response | None:
         if re.fullmatch(r"/album/\d+(/tracks)?", path):
             return httpx.Response(200, json={"error": {"message": "no data"}})
         return httpx.Response(404)
+    if host == "api.listenbrainz.org":
+        return fake_listenbrainz.reply(request)
     return None
 
 
