@@ -6,7 +6,7 @@ from pathlib import Path
 
 from bears.core.library import download_requests
 from bears.modules.downloader import store
-from bears.modules.downloader.models import CANCELLED, FINISHED
+from bears.modules.downloader.models import FINISHED
 from bears.modules.downloader.store import Target
 
 
@@ -45,5 +45,5 @@ async def check_cancelled(target: Target) -> None:
     if await download_requests.is_cancelled(target.download_request_id):
         raise Cancelled
     row = await store.get(target.id)
-    if row is None or row.state == CANCELLED or row.state in FINISHED:
+    if row is None or row.state in FINISHED:
         raise Cancelled

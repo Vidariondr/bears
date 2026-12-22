@@ -72,3 +72,8 @@ Other notes:
 - The Library's tests use the real handler now; Discovery's keep their fake, since they check
   what each job carries and a failed job (the request side).
 - `docker-compose.manual.yml` still has no slskd, so the manual case can only run with one added.
+- Review fix (2026-12-22): slskd out of reach no longer fails the request with "Couldn't reach
+  slskd.". No `BEARS_SLSKD_URL`, or slskd unreachable for a search, means Soulseek has run out
+  ("Soulseek isn't set up (see Settings)." / "Couldn't reach Soulseek (see Settings).") and the
+  request moves on to the next source (YouTube under the default order). Every search is deleted
+  from slskd however it ends, and a cancel stops a running search.

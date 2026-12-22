@@ -6,14 +6,17 @@ user Lets it through or Discards it. Without an AcoustID key nothing is checked.
 slskd is the fake in `conftest.py`; fingerprinting is injected (`verification.set_fingerprinter`)
 and AcoustID answers through `http_wire` from the recorded lookups."""
 
+import asyncio
 import copy
 import re
+import threading
 
 import httpx
 import pytest
 
 from bears.config import settings
-from bears.modules.downloader import verification
+from bears.modules.downloader import store, verification
+from bears.modules.downloader.supervisor import Supervisor
 from bears.tests.http_wire import recorded
 from bears.tests.modules.downloader.helpers import (
     FIRST_FILE,
@@ -302,21 +305,96 @@ async def test_cancelling_deletes_the_leftover_unverified_downloads(
     assert done["unverified"] == []
 
 
+def hold_fingerprinting(acoustid) -> threading.Event:
+    """Files wait to be fingerprinted until the returned event is set."""
+    held = threading.Event()
+    verification.set_fingerprinter(lambda path: held.wait(5) and acoustid.fingerprint(path))
+    return held
+
+
+async def test_cancel_while_a_file_is_being_checked_leaves_nothing_behind(
+    client, queue, http_wire, slskd, supervisor, folders, acoustid
+):
+    request = await unverified_then_trying(client, queue, http_wire, slskd, acoustid)
+    held = hold_fingerprinting(acoustid)
+    slskd.finish(latest(slskd))
+    await in_section(client, "needs_you", state="verifying")
+
+    response = await client.post(f"/api/downloader/requests/{request['id']}/cancel")
+    assert response.status_code == 204
+    held.set()
+
+    await until(lambda: acoustid.fingerprinted == [PEERS_FILE, PEERS_FILE])
+    await until(lambda: downloads(folders) == [])
+    (done,) = await in_section(client, "finished", state="cancelled")
+    assert done["unverified"] == []
+
+
+async def test_let_through_while_another_file_is_being_checked_leaves_nothing_behind(
+    client, queue, http_wire, slskd, supervisor, folders, acoustid
+):
+    request = await unverified_then_trying(client, queue, http_wire, slskd, acoustid)
+    held = hold_fingerprinting(acoustid)
+    slskd.finish(latest(slskd))
+    await in_section(client, "needs_you", state="verifying")
+    (unverified,) = request["unverified"]
+
+    response = await client.post(
+        f"/api/downloader/requests/{request['id']}/unverified/{unverified['id']}/let-through"
+    )
+    assert response.status_code == 204, response.text
+    held.set()
+
+    await until(lambda: acoustid.fingerprinted == [PEERS_FILE, PEERS_FILE])
+    await until(lambda: downloads(folders) == [])
+    (done,) = await in_section(client, "finished", state="sent")
+    assert done["unverified"] == []
+    assert imported(folders) == [PEERS_FILE]
+
+
+async def test_a_stop_right_after_a_file_was_kept_doesnt_keep_it_twice(
+    client, queue, http_wire, slskd, supervisor, folders, acoustid, monkeypatch
+):
+    acoustid.replies = ["lookup"]  # another recording, every time
+    slskd.responses = many_peers(3)
+    await discovery_request(client, queue, http_wire, slskd)
+    await in_section(client, "active", state="queued-remote")
+    real_update = store.update_attempt
+
+    async def the_app_stops_before_the_outcome(attempt_id, **values):
+        if str(values.get("outcome")).startswith("it sounds like"):
+            await asyncio.Event().wait()  # never returns: the supervisor is stopped here
+        await real_update(attempt_id, **values)
+
+    monkeypatch.setattr(store, "update_attempt", the_app_stops_before_the_outcome)
+    slskd.finish(slskd.only_transfer())
+    await in_section(client, "needs_you")  # the file waits as an Unverified download
+    await supervisor.stop()
+    monkeypatch.setattr(store, "update_attempt", real_update)
+
+    restarted = Supervisor()
+    restarted.start()
+    try:
+        request = await attempts_made(client, slskd, 2, section="needs_you")
+    finally:
+        await restarted.stop()
+
+    assert len(request["unverified"]) == 1
+    assert request["attempts"][0]["outcome"] == "it sounds like “Nine Inch Nails – 999,999”"
+
+
 async def test_a_failure_deletes_the_leftover_unverified_downloads(
     client, queue, http_wire, slskd, supervisor, folders, acoustid
 ):
     await unverified_then_trying(client, queue, http_wire, slskd, acoustid)
-    answer = slskd.handle
 
-    def slskd_gone(request: httpx.Request) -> httpx.Response:
-        if "/transfers/" in request.url.path:
-            raise httpx.ConnectError("slskd went away", request=request)
-        return answer(request)
+    def broken(request: httpx.Request) -> bool:
+        raise RuntimeError("a bug")  # anything but slskd going away (that only moves on)
 
-    http_wire.respond(slskd_gone)
+    slskd.unreachable = broken
 
     (done,) = await in_section(client, "finished", state="failed")
-    assert done["error"] == "Couldn't reach slskd."
+    assert done["error"] == "Something went wrong while downloading."
     assert done["unverified"] == []
     assert downloads(folders) == []
 

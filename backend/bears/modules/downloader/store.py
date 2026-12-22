@@ -5,7 +5,7 @@ from dataclasses import dataclass
 from datetime import datetime
 from pathlib import Path
 
-from sqlalchemy import and_, delete, false, func, or_, select, update
+from sqlalchemy import and_, delete, exists, false, func, insert, literal, or_, select, update
 
 from bears.core import db
 from bears.core.library.models import DownloadRequest
@@ -92,12 +92,36 @@ async def _delete_leftovers(row_id: int) -> None:
         await delete_unverified(unverified)
 
 
-async def add_unverified(row_id: int, **values) -> UnverifiedDownload:
+async def add_unverified(row_id: int, attempt_id: int, outcome: str, **values) -> bool:
+    """Keep an attempt's file as an Unverified download and store the attempt's `outcome`, in one
+    go (a stop between the two would leave the attempt running, to be tried again after a
+    restart, with a second row for the same file). One row per attempt. False when the request
+    has ended meanwhile (Let through or Cancel while it was being checked): nothing is stored and
+    the file is the caller's to delete. The row is only added while the request is unfinished,
+    checked in the same statement, so an ending's clean-up (`finish`) never misses it."""
+    columns = {
+        "request_id": row_id,
+        "attempt_id": attempt_id,
+        "created_at": now(),
+        **values,
+    }
+    table = UnverifiedDownload.__table__
+    rows = select(*(literal(v, table.c[k].type).label(k) for k, v in columns.items())).where(
+        exists().where(DownloaderRequest.id == row_id, DownloaderRequest.state.not_in(FINISHED)),
+        ~exists().where(UnverifiedDownload.attempt_id == attempt_id),
+    )
     async with db.async_session() as session:
-        unverified = UnverifiedDownload(request_id=row_id, created_at=now(), **values)
-        session.add(unverified)
+        await session.execute(insert(UnverifiedDownload).from_select(list(columns), rows))
+        kept = await session.scalar(
+            select(UnverifiedDownload.id).where(UnverifiedDownload.attempt_id == attempt_id)
+        )
+        await session.execute(
+            update(DownloaderAttempt)
+            .where(DownloaderAttempt.id == attempt_id)
+            .values(outcome=outcome)
+        )
         await session.commit()
-    return unverified
+    return kept is not None
 
 
 async def unverified_downloads(row_id: int) -> list[UnverifiedDownload]:

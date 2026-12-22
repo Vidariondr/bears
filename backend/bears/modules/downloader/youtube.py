@@ -17,7 +17,7 @@ from bears.config import settings
 from bears.core.library import download_requests
 from bears.modules.downloader import store, user_settings
 from bears.modules.downloader.models import DOWNLOADING, QUEUED, SEARCHING, WAITING_FOR_PICK
-from bears.modules.downloader.soulseek_search import search_text
+from bears.modules.downloader.search_text import search_text
 from bears.modules.downloader.steps import Cancelled, Downloaded, Waiting, check_cancelled
 from bears.modules.downloader.store import Target
 from bears.modules.downloader.youtube_port import YouTubeFailed, YouTubeOption, youtube

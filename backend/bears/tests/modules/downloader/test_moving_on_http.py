@@ -68,7 +68,7 @@ async def test_a_turned_down_transfer_moves_on_to_the_next_file(
         ("Completed, Errored", "the transfer broke off"),
         ("Completed, Aborted", "the transfer broke off"),
         ("Completed, TimedOut", "timed out"),
-        ("Completed, Cancelled", "cancelled in slskd"),
+        ("Completed, Cancelled", "cancelled outside Bears"),
     ],
 )
 async def test_a_transfer_that_breaks_off_moves_on(

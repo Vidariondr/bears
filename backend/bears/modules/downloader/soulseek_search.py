@@ -17,13 +17,23 @@ the same album; then a free upload slot; then upload speed; then length closer t
 
 import logging
 import re
-import unicodedata
+from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
 
 from bears.modules.downloader import clock, quality, slskd, store, user_settings
+from bears.modules.downloader.search_text import (
+    clean_artist,
+    clean_title,
+    search_text,
+    without_credits,
+    words,
+)
 from bears.modules.downloader.store import Target
 
 log = logging.getLogger(__name__)
+
+# Run on each poll of a running search; raises to stop it (the request's cancellation check).
+Poll = Callable[[], Awaitable[None]]
 
 # How often to ask slskd whether the search is done, and how long to wait at most.
 _POLL_S = 1.0
@@ -91,47 +101,6 @@ class Candidate:
         return kind
 
 
-# --- Words ---------------------------------------------------------------------------------------
-
-
-def _fold(text: str) -> str:
-    """Lower case without accents: "Café" -> "cafe"."""
-    decomposed = unicodedata.normalize("NFKD", text.casefold())
-    return "".join(c for c in decomposed if not unicodedata.combining(c))
-
-
-def _words(text: str) -> list[str]:
-    return re.findall(r"[^\W_]+", _fold(text))
-
-
-_CREDIT_IN_BRACKETS = re.compile(
-    r"[(\[{]\s*(?:feat\.?|ft\.?|featuring|with)\s[^)\]}]*[)\]}]?", re.I
-)
-_CREDIT = re.compile(r"\b(?:feat\.?|ft\.?|featuring)\s.*?(?=[()\[\]{}]|\s[-–—]\s|$)", re.I)
-_BRACKETS = re.compile(r"\([^)]*\)?|\[[^\]]*\]?|\{[^}]*\}?")
-_DASHED_SUFFIX = re.compile(r"\s+[-–—]\s.*$")
-
-
-def _without_credits(text: str) -> str:
-    return _CREDIT.sub(" ", _CREDIT_IN_BRACKETS.sub(" ", text))
-
-
-def clean_title(title: str) -> str:
-    """The title without credits, bracketed parts or a dashed suffix: "Song (feat. X) [Live] -
-    2011 Remaster" -> "Song". The title as it was when nothing would be left."""
-    cleaned = _DASHED_SUFFIX.sub("", _BRACKETS.sub(" ", _without_credits(title)))
-    cleaned = " ".join(cleaned.split())
-    return cleaned if _words(cleaned) else " ".join(title.split())
-
-
-def clean_artist(artist: str) -> str:
-    return " ".join(_without_credits(artist).split()) or artist
-
-
-def search_text(target: Target) -> str:
-    return f"{clean_artist(target.artist)} {clean_title(target.title)}"
-
-
 # --- Which files qualify ----------------------------------------------------------------------
 
 # Web addresses and @tags sharers add to file names.
@@ -147,19 +116,19 @@ def names_the_song(stem: str, target: Target) -> bool:
     addresses and @tags are left out first. And it carries no near-miss word the title doesn't
     have, nor lacks one the title has."""
     stem = stem.replace("_", " ")  # "i_wanna_love_you_(remix)_(with_snoop_dogg)"
-    title_words = set(_words(target.title))
-    name_words = set(_words(stem))
+    title_words = set(words(target.title))
+    name_words = set(words(stem))
     if (name_words ^ title_words) & NEAR_MISS_WORDS:
         return False
-    needed = set(_words(clean_title(target.title)))
+    needed = set(words(clean_title(target.title)))
     allowed = (
-        title_words | set(_words(target.artist)) | set(_words(target.album or "")) | HARMLESS_WORDS
+        title_words | set(words(target.artist)) | set(words(target.album or "")) | HARMLESS_WORDS
     )
-    segments = re.split(r"[-–—]", _URL.sub(" ", _without_credits(stem)))
+    segments = re.split(r"[-–—]", _URL.sub(" ", without_credits(stem)))
     for start in range(len(segments)):
         for end in range(start + 1, len(segments) + 1):
-            words = _words(" ".join(segments[start:end]))
-            if needed <= set(words) and all(w in allowed or w.isdigit() for w in words):
+            stretch = words(" ".join(segments[start:end]))
+            if needed <= set(stretch) and all(w in allowed or w.isdigit() for w in stretch):
                 return True
     return False
 
@@ -170,8 +139,8 @@ def by_the_artist(path: str, target: Target) -> bool:
     matches every word against the path); a search with the title alone finds every song
     called that: "Hello" brought Adele's and Eldredge Jackson's "04 - Hello" (both ~5 min)."""
     first = re.split(r",|&|;|\s(?:x|vs\.?|and)\s", clean_artist(target.artist), maxsplit=1)[0]
-    needed = set(_words(first)) - {"the"}
-    return needed <= set(_words(path.replace("_", " ")))
+    needed = set(words(first)) - {"the"}
+    return needed <= set(words(path.replace("_", " ")))
 
 
 @dataclass(frozen=True)
@@ -242,22 +211,35 @@ def _candidates(responses: list[dict]) -> list[Candidate]:
     return found
 
 
-async def search(text: str) -> list[Candidate]:
-    """Every file slskd found for `text` (the search is deleted from slskd afterwards)."""
+async def search(text: str, on_poll: Poll | None = None) -> list[Candidate]:
+    """Every file slskd found for `text`. The search is deleted from slskd afterwards, however
+    it ended; `on_poll` runs each time slskd is asked whether it's done, and may raise to stop
+    it."""
     started = await slskd.start_search(text)
     search_id = started["id"]
-    waited = 0.0
-    while not (await slskd.get_search(search_id)).get("isComplete") and waited < _LONGEST_S:
-        await clock.sleep(_POLL_S)
-        waited += _POLL_S
-    responses = await slskd.search_responses(search_id)
-    await slskd.delete_search(search_id)
+    try:
+        waited = 0.0
+        while True:
+            if on_poll is not None:
+                await on_poll()
+            if (await slskd.get_search(search_id)).get("isComplete") or waited >= _LONGEST_S:
+                break
+            await clock.sleep(_POLL_S)
+            waited += _POLL_S
+        responses = await slskd.search_responses(search_id)
+    finally:
+        try:
+            await slskd.delete_search(search_id)
+        except Exception:  # slskd keeps it; nothing else depends on it
+            log.warning("Couldn't delete the slskd search %s", search_id, exc_info=True)
     return _candidates(responses)
 
 
-async def find_candidates(target: Target, tried: set[tuple[str, str]]) -> list[Candidate]:
+async def find_candidates(
+    target: Target, tried: set[tuple[str, str]], on_poll: Poll | None = None
+) -> list[Candidate]:
     """The files worth downloading for `target`, best first, leaving out the ones in `tried`
-    (peer, filename)."""
+    (peer, filename); `on_poll` as for `search`."""
     floor, ceiling = await user_settings.quality_range()
     quality_range = QualityRange(floor, ceiling)
     texts = [search_text(target)]
@@ -265,7 +247,7 @@ async def find_candidates(target: Target, tried: set[tuple[str, str]]) -> list[C
         texts.append(title_alone)
     usable: list[Candidate] = []
     for text in texts:
-        found = await search(text)
+        found = await search(text, on_poll)
         usable = [
             c
             for c in found

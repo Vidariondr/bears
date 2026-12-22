@@ -312,7 +312,8 @@ async def let_through(row_id: int, unverified_id: int) -> None:
         raise FileGone(unverified_id)
     if not await store.delete_unverified(unverified, keep_file=True):
         raise NotFound(unverified_id)  # let through or discarded just now
-    destination = delivery.move_to_import_folder(path)
+    destination = delivery.import_destination(path)
+    delivery.move_to(path, destination)
     arrived = await download_requests.record_arrival(row.download_request_id, destination)
     # Cancelled just now: the file stays in the import folder as an ordinary Incoming track.
     await store.finish(row_id, SENT if arrived else CANCELLED)

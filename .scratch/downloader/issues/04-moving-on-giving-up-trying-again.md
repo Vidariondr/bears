@@ -28,3 +28,10 @@ from the Downloader page or its Library/Discovery row. The user sees what was tr
 - [x] Tests at the seam: each failure kind moves on; stuck while queued and stuck mid-transfer;
       the 5th failure fails the request; Try again from the page and from a Library row skips
       tried files; downloads-at-once setting respected when raised and lowered.
+
+## Comments
+
+- Review fix (2026-12-22): slskd not answering about a running transfer counts as that attempt
+  failing ("couldn't reach Soulseek"): the transfer is cancelled best-effort, its folder removed,
+  and the next file is tried. Outcomes no longer name slskd: "cancelled outside Bears" (was
+  "cancelled in slskd"), "the download went missing" (was "slskd lost the download").

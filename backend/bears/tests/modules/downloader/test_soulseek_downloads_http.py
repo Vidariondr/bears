@@ -5,9 +5,9 @@ arrival; the Downloader page shows each request while it runs and after it ends.
 slskd is the fake in `conftest.py`, answering from the recorded replies; a test moves a transfer
 on (`slskd.finish(...)` writes the file where slskd would)."""
 
-import httpx
 import pytest
 
+from bears.config import settings
 from bears.core.library import scan as scan_module
 from bears.modules.downloader.supervisor import Supervisor
 from bears.tests.http_wire import recorded
@@ -16,12 +16,14 @@ from bears.tests.modules.downloader.helpers import (
     ARTISTS,
     FIRST_FILE,
     FIRST_PEER,
+    attempts_made,
     discovery_request,
     discovery_status,
     four_requests,
     in_section,
     library_request,
     library_status,
+    many_peers,
     sections,
     until,
     without_lengths,
@@ -129,16 +131,84 @@ async def test_accents_and_case_dont_stop_a_file_from_qualifying(
     assert active["attempt"]["file"] == FIRST_FILE
 
 
-async def test_slskd_out_of_reach_fails_the_request(client, queue, http_wire, slskd, supervisor):
+async def test_slskd_out_of_reach_fails_the_request_when_soulseek_is_the_only_source(
+    client, queue, http_wire, slskd, supervisor, soulseek_only
+):
+    slskd.unreachable = lambda request: True
     playlist_id = await discovery_request(client, queue, http_wire, slskd)
-    await in_section(client, "active", state="queued-remote")
 
-    http_wire.respond(lambda request: httpx.Response(503))
     (failed,) = await in_section(client, "finished")
 
-    assert failed["error"] == "Couldn't reach slskd."
-    http_wire.respond(slskd.handle)
+    assert failed["error"] == "Couldn't reach Soulseek (see Settings). YouTube is turned off."
     assert (await discovery_status(client, playlist_id))["status"] == "failed"
+
+
+async def test_slskd_out_of_reach_moves_the_request_on_to_youtube(
+    client, queue, http_wire, slskd, youtube, supervisor
+):
+    slskd.unreachable = lambda request: True
+    await discovery_request(client, queue, http_wire, slskd)
+
+    (waiting,) = await in_section(client, "needs_you", state="waiting-for-pick")
+
+    assert waiting["source"] == "youtube"
+    assert len(waiting["youtube_options"]) == 5
+
+
+async def test_without_a_slskd_address_soulseek_is_skipped(
+    client, queue, http_wire, slskd, supervisor, soulseek_only, monkeypatch
+):
+    monkeypatch.setattr(settings, "slskd_url", "")
+    await discovery_request(client, queue, http_wire, slskd)
+
+    (failed,) = await in_section(client, "finished")
+
+    assert failed["error"] == "Soulseek isn't set up (see Settings). YouTube is turned off."
+    assert slskd.searches == []
+
+
+async def test_slskd_going_away_mid_transfer_abandons_that_file_and_tries_the_next(
+    client, queue, http_wire, slskd, supervisor, folders
+):
+    slskd.responses = many_peers(2)
+    await discovery_request(client, queue, http_wire, slskd)
+    await in_section(client, "active", state="queued-remote")
+    first = slskd.only_transfer()
+    (folders["downloads"] / slskd.destinations[first]).mkdir()  # slskd had started on it
+
+    # Asking about the first transfer fails; the rest of slskd still answers.
+    slskd.unreachable = lambda r: r.method == "GET" and r.url.path.endswith(f"/{first}")
+    request = await attempts_made(client, slskd, 2)
+
+    assert request["attempts"][0]["outcome"] == "couldn't reach Soulseek"
+    assert slskd.cancelled == [first]
+    assert not (folders["downloads"] / slskd.destinations[first]).exists()
+
+
+async def test_any_other_trouble_fails_the_request_without_blaming_soulseek(
+    client, queue, http_wire, slskd, supervisor
+):
+    def broken(request) -> bool:
+        raise RuntimeError("a bug")
+
+    slskd.unreachable = broken
+    await discovery_request(client, queue, http_wire, slskd)
+
+    (failed,) = await in_section(client, "finished")
+
+    assert failed["error"] == "Something went wrong while downloading."
+
+
+async def test_a_search_is_deleted_from_slskd_even_when_reading_it_fails(
+    client, queue, http_wire, slskd, youtube, supervisor
+):
+    slskd.unreachable = lambda request: request.url.path.endswith("/responses")
+    await discovery_request(client, queue, http_wire, slskd)
+
+    await in_section(client, "needs_you", state="waiting-for-pick")
+
+    assert slskd.searches == ["a-ha Take On Me"]
+    assert slskd.deleted_searches == 1
 
 
 # --- Cancelled ----------------------------------------------------------------------------------
@@ -160,6 +230,22 @@ async def test_a_library_track_removed_cancels_its_running_download(
     assert cancelled["state"] == "cancelled"
     assert slskd.cancelled == [transfer]
     assert list(folders["downloads"].iterdir()) == []
+
+
+async def test_cancel_during_a_search_stops_it_and_deletes_it_from_slskd(
+    client, queue, http_wire, slskd, supervisor
+):
+    slskd.searching = True  # still collecting responses
+    await discovery_request(client, queue, http_wire, slskd)
+    (active,) = await in_section(client, "active", state="searching")
+    await until(lambda: slskd.searches)
+
+    response = await client.post(f"/api/downloader/requests/{active['id']}/cancel")
+
+    assert response.status_code == 204
+    await until(lambda: slskd.deleted_searches == 1)
+    await in_section(client, "finished", state="cancelled")
+    assert not [r for r in http_wire.requests if r.url.path.endswith("/responses")]
 
 
 async def test_cancel_on_the_page_stops_the_transfer_and_frees_the_track(

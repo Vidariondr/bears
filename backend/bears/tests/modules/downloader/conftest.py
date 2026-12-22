@@ -7,6 +7,7 @@ import copy
 import json
 import re
 import shutil
+from collections.abc import Callable
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
@@ -143,6 +144,10 @@ class FakeSlskd:
         # Answers for particular search texts (the others get `responses`).
         self.responses_for: dict[str, list[dict]] = {}
         self.searches: list[str] = []
+        # How many searches were deleted from slskd (every one should be, once read).
+        self.deleted_searches = 0
+        # Searches keep collecting responses (never complete) while this is set.
+        self.searching = False
         self.transfers: dict[str, dict] = {}  # id -> the transfer as slskd reports it
         self.destinations: dict[str, str] = {}
         self.cancelled: list[str] = []
@@ -150,23 +155,30 @@ class FakeSlskd:
         # Every transfer finishes as soon as it's asked about.
         self.finish_at_once = False
         self.other = None  # a handler for any other service's requests
+        # Which requests can't reach slskd: none unless a test says otherwise.
+        self.unreachable: Callable[[httpx.Request], bool] = lambda request: False
 
     def handle(self, request: httpx.Request) -> httpx.Response:
         if not str(request.url).startswith(SLSKD_URL):
             assert self.other is not None, f"unexpected request {request.url}"
             return self.other(request)
         path, method = request.url.path, request.method
+        if self.unreachable(request):
+            raise httpx.ConnectError("slskd isn't there", request=request)
         if path == "/api/v0/searches" and method == "POST":
             self.searches.append(json.loads(request.content)["searchText"])
-            return httpx.Response(200, json=recorded("slskd/search_started"))
-        if re.fullmatch(r"/api/v0/searches/[^/]+", path):
+            # Each search its own id (the n-th search's index), as slskd gives.
+            started = recorded("slskd/search_started") | {"id": str(len(self.searches) - 1)}
+            return httpx.Response(200, json=started)
+        if match := re.fullmatch(r"/api/v0/searches/([^/]+)", path):
             if method == "DELETE":
+                self.deleted_searches += 1
                 return httpx.Response(204)
-            return httpx.Response(200, json=recorded("slskd/search_complete"))
-        if re.fullmatch(r"/api/v0/searches/[^/]+/responses", path):
-            return httpx.Response(
-                200, json=self.responses_for.get(self.searches[-1], self.responses)
-            )
+            reply = recorded("slskd/search_started" if self.searching else "slskd/search_complete")
+            return httpx.Response(200, json=reply | {"id": match.group(1)})
+        if match := re.fullmatch(r"/api/v0/searches/([^/]+)/responses", path):
+            text = self.searches[int(match.group(1))]
+            return httpx.Response(200, json=self.responses_for.get(text, self.responses))
         if path == "/api/v0/transfers/downloads/batches" and method == "POST":
             return self._enqueue(request)
         if match := re.fullmatch(r"/api/v0/transfers/downloads/([^/]+)/([^/]+)", path):

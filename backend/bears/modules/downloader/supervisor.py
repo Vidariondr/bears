@@ -19,7 +19,6 @@ import logging
 from collections.abc import Awaitable, Callable
 from contextlib import suppress
 
-import httpx
 from sqlalchemy import case, select
 
 from bears.core import db
@@ -140,9 +139,6 @@ class Supervisor:
             await _run_sources(target, row.source_index)
         except Cancelled:
             await store.finish(row_id, CANCELLED)
-        except httpx.HTTPError as exc:
-            log.warning("Download %s: slskd failed: %s", row_id, exc)
-            await _fail(target, "Couldn't reach slskd.")
         except Exception:
             log.exception("Download %s failed", row_id)
             await _fail(target, "Something went wrong while downloading.")
@@ -180,7 +176,8 @@ async def _send(target: Target, downloaded: Downloaded) -> None:
         downloaded.path.unlink(missing_ok=True)
         delivery.remove_download_folder(downloaded.path)
         raise
-    path = delivery.move_to_import_folder(downloaded.path)
+    path = delivery.import_destination(downloaded.path)
+    delivery.move_to(downloaded.path, path)
     arrived = await download_requests.record_arrival(target.download_request_id, path)
     # Cancelled just now: the file stays in the import folder as an ordinary Incoming track.
     await store.finish(target.id, SENT if arrived else CANCELLED)
