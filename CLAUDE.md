@@ -67,7 +67,8 @@ the check, and a failing hook leaves nothing committed.
 Built: the `core` kernel, the `importer` (`docs/importer.md`, cover art included), the Library
 (`.scratch/library/spec.md`) and Discovery slice 1, ListenBrainz Playlists
 (`.scratch/discovery/spec.md`). Stubs: `downloader` and `audio_editor`, so nothing fulfils the
-Download requests the Library and Discovery make. Later Discovery slices (Deezer
+Download requests the Library and Discovery make; the downloader's spec is written and
+ready to build (`.scratch/downloader/spec.md`, Soulseek + YouTube). Later Discovery slices (Deezer
 playlists/m3u, charts) are still to be grilled.
 
 What's pending (issues to triage or build, and what's built but not yet tried by hand):
