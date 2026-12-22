@@ -81,8 +81,8 @@ issues. After changing `Dockerfile`, `docker-compose.yml` or `docker-entrypoint.
 
 ## Current state / next steps
 
-**`importer` and `library` are implemented for real; discovery, downloader and audio_editor are
-still stubs.**
+**`importer`, `library` and Discovery slice 1 are implemented for real; downloader and
+audio_editor are still stubs.**
 
 - Built: the `core` kernel (`docs/architecture.md`), the `importer` (`docs/importer.md`) with
   cover art, and the Library (spec `.scratch/library/spec.md`, build issues `12`–`33`, plus the
@@ -92,14 +92,18 @@ still stubs.**
   frontend has its final look.
 - Tried by hand against real downloads/Navidrome: the importer, except cover art. The Library
   in one `/manual-test` run (its backlog: issues 34–35).
-- Specced, not built: Discovery slice 1, ListenBrainz Playlists (`.scratch/discovery/spec.md`,
-  issues 01–06 `ready-for-agent`; layout = variant A of the throwaway branch
-  `prototype/discovery-ui`). Deezer playlists/m3u and charts are later slices, each still to be
-  grilled.
+- Built, not yet tried by hand: Discovery slice 1, ListenBrainz Playlists
+  (`.scratch/discovery/spec.md`, issues 01–06, plus the code review's fixes): the home's rows of
+  Weekly Exploration / Weekly Jams / Daily Jams kept as history by a daily check, a Playlist
+  page with In Library marks, previews (Library file or Deezer clip), delete, Edit rows, and
+  picking tracks into Download requests (offered only once something fulfils them). Open
+  question for the user: old Playlists stay after a username change. Deezer playlists/m3u and
+  charts are later slices, each still to be grilled.
 
-**Next step**: every `ready-for-agent` backlog issue is built and on `main` (importer
+**Next step**: `/manual-test` Discovery slice 1 (needs a real ListenBrainz username with
+Playlists). Every `ready-for-agent` backlog issue is built and on `main` (importer
 backlog 01, 12, 23, 24, 26, 30, 31, 34, 35, 36; housekeeping 04, 05, 06) and `/manual-test`ed
-(2026-12-21: all passed but the "Accept" case, issue 38). Next: `/manual-test` the built
+(2026-12-21: all passed but the "Accept" case, issue 38). Also: `/manual-test` the built
 `.scratch/manual-test-no-resets/` spec (one run, no reset), then triage importer backlog 37, 38
 and 39 and library-backlog 01–05 (`needs-triage`); importer 02 is `ready-for-human`. The
 manual env seeds from real music (spec `.scratch/manual-env-real-music/`, not yet
