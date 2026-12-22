@@ -214,7 +214,7 @@ class DownloadRequest(Base):
     album_key: Mapped[str | None] = mapped_column(String, nullable=True, index=True)
     release_track_id: Mapped[str | None] = mapped_column(String, nullable=True)
     # A Discovery request (neither target set): the track's recording MBID, if it has one, and
-    # its normalised artist + title (`download_requests.match_key`). Every Playlist row of the
+    # its normalised artist + title (`same_track.match_key`). Every Playlist row of the
     # same track shows the request by either.
     recording_id: Mapped[str | None] = mapped_column(String, nullable=True, index=True)
     match_key: Mapped[str | None] = mapped_column(String, nullable=True, index=True)

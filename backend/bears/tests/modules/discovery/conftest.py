@@ -8,7 +8,7 @@ from bears.core.jobs import JobQueue
 from bears.core.library import download_requests
 from bears.core.models import Base
 from bears.main import app
-from bears.modules.discovery import playlists as playlists_module
+from bears.modules.discovery import listenbrainz_check
 
 
 @pytest.fixture
@@ -17,7 +17,7 @@ async def session_maker(monkeypatch, tmp_path):
     async with engine.begin() as conn:
         await conn.run_sync(Base.metadata.create_all)
     maker = async_sessionmaker(engine, expire_on_commit=False)
-    for module in (jobs_module, playlists_module):
+    for module in (jobs_module, listenbrainz_check):
         monkeypatch.setattr(module, "async_session", maker)
     yield maker
     await engine.dispose()
@@ -26,7 +26,7 @@ async def session_maker(monkeypatch, tmp_path):
 @pytest.fixture
 def queue():
     fresh = JobQueue()
-    playlists_module.register_refresh_job(fresh)
+    listenbrainz_check.register_refresh_job(fresh)
     # Not monkeypatch: Starlette's State keeps its attributes in a dict monkeypatch can't restore.
     before = app.state.job_queue
     app.state.job_queue = fresh

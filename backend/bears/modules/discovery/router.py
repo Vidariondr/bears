@@ -7,19 +7,18 @@ from bears.config import settings
 from bears.core.db import get_session
 from bears.core.library import download_requests
 from bears.core.tags import audio_media_type
-from bears.modules.discovery import playlists, preview
+from bears.modules.discovery import listenbrainz_check, playlists, preview
+from bears.modules.discovery.series import InvalidRows
 
 router = APIRouter(prefix="/api/discovery", tags=["discovery"])
 
 _GONE = "This playlist isn't in Bears any more."
+_TRACK_GONE = "This track isn't in Bears any more."
 
 
 @router.get("/status")
 async def status() -> dict[str, str]:
     return {"module": "discovery", "status": "ok"}
-
-
-_TRACK_GONE = "This track isn't in Bears any more."
 
 
 @router.get("/tracks/{track_id}/audio")
@@ -45,7 +44,7 @@ async def track_preview(track_id: int, session: AsyncSession = Depends(get_sessi
         raise HTTPException(status_code=404, detail=_TRACK_GONE) from None
     except preview.PreviewFailed:
         raise HTTPException(
-            status_code=502, detail="Deezer didn't answer. Try again in a moment."
+            status_code=502, detail="Couldn't load a preview. Try again in a moment."
         ) from None
     if url is None:
         raise HTTPException(status_code=404, detail="No preview found")
@@ -71,8 +70,8 @@ async def edit_rows(
     Returns the home as `GET /rows` does."""
     queue = request.app.state.job_queue
     try:
-        await playlists.save_row_layout(session, queue, body.order, body.hidden)
-    except playlists.InvalidRows as exc:
+        await playlists.edit_rows(session, queue, body.order, body.hidden)
+    except InvalidRows as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
     return await playlists.home_rows(session, queue)
 
@@ -93,7 +92,7 @@ async def delete_opened(
 @router.post("/refresh", status_code=202)
 async def refresh(request: Request) -> dict:
     """Check ListenBrainz for new Playlists now (Refresh, or a changed username)."""
-    job_id, started = await playlists.request_refresh(request.app.state.job_queue)
+    job_id, started = await listenbrainz_check.request_refresh(request.app.state.job_queue)
     return {"job_id": job_id, "started": started}
 
 

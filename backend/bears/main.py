@@ -16,7 +16,7 @@ from bears.core.library import register_scan_job, scan_on_schedule
 from bears.core.library.download_requests import register_download_requests
 from bears.core.settings_router import router as settings_router
 from bears.modules.audio_editor.router import router as audio_editor_router
-from bears.modules.discovery.playlists import refresh_on_schedule, register_refresh_job
+from bears.modules.discovery.listenbrainz_check import refresh_on_schedule, register_refresh_job
 from bears.modules.discovery.router import router as discovery_router
 from bears.modules.downloader.router import router as downloader_router
 from bears.modules.importer.matcher import run_match_job

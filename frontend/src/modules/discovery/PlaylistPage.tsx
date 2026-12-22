@@ -3,6 +3,8 @@ import { Link, useNavigate, useParams } from 'react-router'
 import { ApiError } from '../../shared/api'
 import { BUTTON_PRIMARY, BUTTON_SECONDARY } from '../../shared/controls'
 import { CoverArt } from '../../shared/CoverArt'
+import { DownloadStatus } from '../../shared/DownloadStatus'
+import { downloadStateLabel } from '../../shared/downloadState'
 import { errorDetail } from '../../shared/errorDetail'
 import { FloatingPlayer, type PreviewTrack } from '../../shared/FloatingPlayer'
 import { trackLength } from '../../shared/trackLength'
@@ -15,12 +17,11 @@ import {
   trackAudioUrl,
   type PlaylistPage as Page,
   type PlaylistTrack,
-  type RequestState,
 } from './api'
 import { ConfirmDelete } from './ConfirmDelete'
 import { deletePlaylistQuestion, playlistTitle, trackCounts } from './labels'
 import { Mosaic } from './Mosaic'
-import { downloadButtonLabel, pickable, requestLabel } from './picks'
+import { downloadButtonLabel, pickable } from './picks'
 
 /**
  * A Playlist's own page (`/discovery/playlists/:id`): its header, then its tracks with the ones
@@ -336,32 +337,13 @@ function TrackRow({ track, preview, picks }: { track: PlaylistTrack; preview: Pr
         {inLibrary ? (
           <span className="rounded border border-line px-1.5 py-0.5 whitespace-nowrap text-muted">In Library</span>
         ) : (
-          track.request && <RequestStatus state={track.request} />
+          track.request && (
+            <DownloadStatus state={track.request} label={downloadStateLabel(track.request.status, 'Requested')} />
+          )
         )}
       </td>
     </tr>
   )
-}
-
-/** A track's Download request: requested, in the importer (a link there), or failed. */
-function RequestStatus({ state }: { state: RequestState }) {
-  const label = requestLabel(state.status)
-  const pill = 'inline-flex items-center rounded-full border px-2 py-px text-[0.6875rem] whitespace-nowrap'
-  if (state.status === 'arrived') {
-    return (
-      <Link to="/importer" className={`${pill} border-accent/60 text-fg hover:bg-fg/5`}>
-        {label} →
-      </Link>
-    )
-  }
-  if (state.status === 'failed') {
-    return (
-      <span title={state.error ?? undefined} className={`${pill} border-danger/60 text-danger`}>
-        {label}
-      </span>
-    )
-  }
-  return <span className={`${pill} border-line text-muted`}>{label}</span>
 }
 
 /** ▶ for the track, or a dash once Deezer turned out to have no preview of it. */

@@ -8,22 +8,16 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from bears.core.library import LibraryTrack
-from bears.core.library.grouping import normalised
-
-
-def name_key(artist: str | None, title: str | None) -> tuple[str, str]:
-    """A track's artist + title as Discovery compares them (`normalised`): "Song" and "song"
-    agree; "Song" and "Song (Live)", or "Song" by another artist, don't."""
-    return normalised(artist), normalised(title)
+from bears.core.library.same_track import match_key
 
 
 @dataclass(frozen=True)
 class LibraryIndex:
-    """The Library's tracks by recording MBID and by artist + title (`name_key`), each pointing
+    """The Library's tracks by recording MBID and by artist + title (`match_key`), each pointing
     at a Library track id (the lowest, when several files are the same track)."""
 
     by_mbid: dict[str, int]
-    by_name: dict[tuple[str, str], int]
+    by_name: dict[str, int]
 
     def match(
         self, recording_mbid: str | None, artist: str | None, title: str | None
@@ -32,12 +26,12 @@ class LibraryIndex:
         title. None: not in the Library."""
         if recording_mbid and recording_mbid in self.by_mbid:
             return self.by_mbid[recording_mbid]
-        return self.by_name.get(name_key(artist, title))
+        return self.by_name.get(match_key(artist, title))
 
 
 async def library_index(session: AsyncSession) -> LibraryIndex:
     by_mbid: dict[str, int] = {}
-    by_name: dict[tuple[str, str], int] = {}
+    by_name: dict[str, int] = {}
     rows = await session.execute(
         select(
             LibraryTrack.id,
@@ -50,5 +44,5 @@ async def library_index(session: AsyncSession) -> LibraryIndex:
         if mbid:
             by_mbid.setdefault(mbid, track_id)
         if title:
-            by_name.setdefault(name_key(artist, title), track_id)
+            by_name.setdefault(match_key(artist, title), track_id)
     return LibraryIndex(by_mbid, by_name)

@@ -1,5 +1,6 @@
 import { apiDelete, apiGet, apiPatch, apiPost, apiPut, apiPutForm } from '../../shared/api'
 import type { CoverSearchAnswer, LinkPick } from '../../shared/covers'
+import type { DownloadState } from '../../shared/downloadState'
 
 export type LibraryAlbum = {
   id: number
@@ -86,13 +87,6 @@ export type AlbumDetail = LibraryAlbum & {
 /** 'find_download': Find download, Find all missing and their Retry; 'redownload': Retry of a
  * track's failed Redownload. */
 export type AlbumAction = 'find_download' | 'redownload'
-
-/** A Download request's state on its row: requested, waiting in import, or failed (with Retry). */
-export type DownloadState = {
-  id: number
-  status: 'requested' | 'arrived' | 'failed'
-  error: string | null
-}
 
 export type ReleaseLink = {
   source: ReleaseSource

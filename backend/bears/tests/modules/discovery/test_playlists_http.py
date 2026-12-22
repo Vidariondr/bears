@@ -5,82 +5,15 @@ import copy
 
 import httpx
 import pytest
-from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 
-from bears.core import jobs as jobs_module
-from bears.core.db import get_session
-from bears.core.jobs import JobQueue
-from bears.core.models import Base
-from bears.main import app
-from bears.modules.discovery import playlists as playlists_module
 from bears.tests.http_wire import recorded
+from bears.tests.modules.discovery.helpers import check, listen_as, listenbrainz, rows
 
-USERNAME_KEY = "discovery.listenbrainz_username"
 CREATED_FOR = recorded("listenbrainz/createdfor")
 PLAYLIST = recorded("listenbrainz/playlist")
 DAILY_JAMS = "ff1a1044-f7ba-473d-ada2-e4dff230ca66"
 WEEKLY_EXPLORATION = "55f2a01f-3974-46ca-8461-a8a84886eba4"
 WEEKLY_JAMS = "54cc305b-f68e-4ab8-a2b9-3188727a3b5b"
-
-
-@pytest.fixture
-async def session_maker(monkeypatch, tmp_path):
-    engine = create_async_engine(f"sqlite+aiosqlite:///{tmp_path / 'bears.db'}")
-    async with engine.begin() as conn:
-        await conn.run_sync(Base.metadata.create_all)
-    maker = async_sessionmaker(engine, expire_on_commit=False)
-    for module in (jobs_module, playlists_module):
-        monkeypatch.setattr(module, "async_session", maker)
-    yield maker
-    await engine.dispose()
-
-
-@pytest.fixture
-def queue():
-    fresh = JobQueue()
-    playlists_module.register_refresh_job(fresh)
-    # Not monkeypatch: Starlette's State keeps its attributes in a dict monkeypatch can't restore.
-    before = app.state.job_queue
-    app.state.job_queue = fresh
-    yield fresh
-    app.state.job_queue = before
-
-
-@pytest.fixture
-async def client(session_maker, queue):
-    async def _session():
-        async with session_maker() as s:
-            yield s
-
-    app.dependency_overrides[get_session] = _session
-    transport = httpx.ASGITransport(app=app)
-    async with httpx.AsyncClient(transport=transport, base_url="http://test") as c:
-        yield c
-    app.dependency_overrides.pop(get_session, None)
-
-
-def listenbrainz(created_for=CREATED_FOR):
-    """A ListenBrainz answering the playlist list and any playlist's tracks."""
-
-    def reply(request: httpx.Request) -> httpx.Response:
-        if request.url.path.endswith("/playlists/createdfor"):
-            return httpx.Response(200, json=created_for)
-        return httpx.Response(200, json=PLAYLIST)
-
-    return reply
-
-
-async def check(client, queue) -> None:
-    response = await client.post("/api/discovery/refresh")
-    assert response.status_code == 202
-    while await queue._run_once():
-        pass
-
-
-async def rows(client) -> dict:
-    response = await client.get("/api/discovery/rows")
-    assert response.status_code == 200
-    return response.json()
 
 
 def mbids(body: dict) -> dict[str, list[str]]:
@@ -99,8 +32,8 @@ async def test_without_a_username_the_home_has_empty_rows_and_nothing_is_checked
 
 
 async def test_a_check_stores_the_three_series_and_skips_the_others(client, queue, http_wire):
-    http_wire.respond(listenbrainz())
-    await client.put(f"/api/settings/{USERNAME_KEY}", json={"value": "rob"})
+    http_wire.respond(listenbrainz(CREATED_FOR, PLAYLIST))
+    await listen_as(client)
 
     await check(client, queue)
 
@@ -121,8 +54,8 @@ async def test_a_check_stores_the_three_series_and_skips_the_others(client, queu
 
 
 async def test_rows_carry_each_playlists_card(client, queue, http_wire):
-    http_wire.respond(listenbrainz())
-    await client.put(f"/api/settings/{USERNAME_KEY}", json={"value": "rob"})
+    http_wire.respond(listenbrainz(CREATED_FOR, PLAYLIST))
+    await listen_as(client)
 
     await check(client, queue)
 
@@ -150,8 +83,8 @@ async def test_rows_list_a_series_newest_first(client, queue, http_wire):
     entry["playlist"]["identifier"] = "https://listenbrainz.org/playlist/older-weekly-jams"
     entry["playlist"]["date"] = "2026-08-16T22:07:13.829812+00:00"
     older["playlists"].insert(0, entry)
-    http_wire.respond(listenbrainz(older))
-    await client.put(f"/api/settings/{USERNAME_KEY}", json={"value": "rob"})
+    http_wire.respond(listenbrainz(older, PLAYLIST))
+    await listen_as(client)
 
     await check(client, queue)
 
@@ -159,8 +92,8 @@ async def test_rows_list_a_series_newest_first(client, queue, http_wire):
 
 
 async def test_a_second_check_fetches_and_stores_nothing_already_stored(client, queue, http_wire):
-    http_wire.respond(listenbrainz())
-    await client.put(f"/api/settings/{USERNAME_KEY}", json={"value": "rob"})
+    http_wire.respond(listenbrainz(CREATED_FOR, PLAYLIST))
+    await listen_as(client)
     await check(client, queue)
     first = await rows(client)
     http_wire.requests.clear()
@@ -174,8 +107,8 @@ async def test_a_second_check_fetches_and_stores_nothing_already_stored(client, 
 async def test_a_listenbrainz_error_keeps_what_is_stored_and_shows_a_notice(
     client, queue, http_wire
 ):
-    http_wire.respond(listenbrainz())
-    await client.put(f"/api/settings/{USERNAME_KEY}", json={"value": "rob"})
+    http_wire.respond(listenbrainz(CREATED_FOR, PLAYLIST))
+    await listen_as(client)
     await check(client, queue)
     stored = mbids(await rows(client))
     assert (await rows(client))["notice"] is None
@@ -188,19 +121,19 @@ async def test_a_listenbrainz_error_keeps_what_is_stored_and_shows_a_notice(
     assert body["notice"].startswith("Couldn't reach ListenBrainz")
 
     # The next good check clears it.
-    http_wire.respond(listenbrainz())
+    http_wire.respond(listenbrainz(CREATED_FOR, PLAYLIST))
     await check(client, queue)
     assert (await rows(client))["notice"] is None
 
 
 async def test_rows_say_while_a_check_is_running(client, queue, http_wire):
-    await client.put(f"/api/settings/{USERNAME_KEY}", json={"value": "rob"})
+    await listen_as(client)
 
     await client.post("/api/discovery/refresh")
     await client.post("/api/discovery/refresh")  # a no-op while one is queued
 
     assert (await rows(client))["checking"] is True
-    http_wire.respond(listenbrainz())
+    http_wire.respond(listenbrainz(CREATED_FOR, PLAYLIST))
     assert await queue._run_once()
     assert not await queue._run_once()
     assert (await rows(client))["checking"] is False
@@ -213,8 +146,8 @@ async def edit_rows(client, order: list[str], hidden: list[str]) -> httpx.Respon
 async def test_edited_rows_come_back_in_their_order_without_the_hidden_ones(
     client, queue, http_wire
 ):
-    http_wire.respond(listenbrainz())
-    await client.put(f"/api/settings/{USERNAME_KEY}", json={"value": "rob"})
+    http_wire.respond(listenbrainz(CREATED_FOR, PLAYLIST))
+    await listen_as(client)
     await check(client, queue)
 
     response = await edit_rows(
@@ -236,8 +169,8 @@ ROW_ORDER = ["weekly-exploration", "weekly-jams", "daily-jams"]
 
 
 async def test_a_check_fetches_and_stores_nothing_of_a_hidden_series(client, queue, http_wire):
-    http_wire.respond(listenbrainz())
-    await client.put(f"/api/settings/{USERNAME_KEY}", json={"value": "rob"})
+    http_wire.respond(listenbrainz(CREATED_FOR, PLAYLIST))
+    await listen_as(client)
     await edit_rows(client, ROW_ORDER, ["daily-jams"])
 
     await check(client, queue)
@@ -252,8 +185,8 @@ async def test_a_check_fetches_and_stores_nothing_of_a_hidden_series(client, que
 async def test_showing_a_hidden_series_checks_and_brings_back_its_stored_playlists(
     client, queue, http_wire
 ):
-    http_wire.respond(listenbrainz())
-    await client.put(f"/api/settings/{USERNAME_KEY}", json={"value": "rob"})
+    http_wire.respond(listenbrainz(CREATED_FOR, PLAYLIST))
+    await listen_as(client)
     await check(client, queue)
     await edit_rows(client, ROW_ORDER, ["daily-jams"])
     assert (await rows(client))["checking"] is False
@@ -265,7 +198,7 @@ async def test_showing_a_hidden_series_checks_and_brings_back_its_stored_playlis
 
 
 async def test_hiding_a_series_or_reordering_starts_no_check(client, queue, http_wire):
-    await client.put(f"/api/settings/{USERNAME_KEY}", json={"value": "rob"})
+    await listen_as(client)
 
     await edit_rows(client, list(reversed(ROW_ORDER)), ["weekly-jams"])
 

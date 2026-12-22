@@ -7,7 +7,7 @@ import pytest
 from bears.core.library import LibraryTrack, register_file
 from bears.core.library import scan as scan_module
 from bears.core.tags import TrackTags, write_tags
-from bears.tests.modules.discovery.test_playlist_page_http import lb_track, page, store_playlist
+from bears.tests.modules.discovery.helpers import lb_track, page, store_playlist
 
 PREVIEW = "https://cdnt-preview.dzcdn.net/api/1/a.mp3?hdnea=exp=1~hmac=signed"
 

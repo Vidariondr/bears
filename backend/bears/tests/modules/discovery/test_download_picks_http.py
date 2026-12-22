@@ -1,20 +1,16 @@
 """Picking Playlist tracks to download: once something fulfils Download requests, each picked track
 becomes one Download request, and every Playlist with the same track shows its state."""
 
-from bears.tests.modules.discovery.test_playlist_page_http import (
+from bears.tests.modules.discovery.helpers import (
     add_to_library,
     lb_track,
     page,
+    run_jobs,
     store_playlist,
 )
 
 EMERALD = "4b8ac19a-3333-4261-9f81-fe5efd5383a0"
 LATER_PLAYLIST = "8f2c0d7e-0000-4000-8000-000000000002"
-
-
-async def run_jobs(queue) -> None:
-    while await queue._run_once():
-        pass
 
 
 async def download(client, playlist_id, *track_ids):

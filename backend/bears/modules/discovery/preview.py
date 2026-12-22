@@ -8,11 +8,11 @@ from pathlib import Path
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from bears.config import settings
 from bears.core import http
-from bears.core.library import LibraryTrack
+from bears.core.library.audio import track_file
+from bears.core.library.same_track import match_key
 from bears.core.metadata_apis import deezer
-from bears.modules.discovery.in_library import library_index, name_key
+from bears.modules.discovery.in_library import library_index
 from bears.modules.discovery.models import DiscoveryPlaylistTrack
 
 logger = logging.getLogger(__name__)
@@ -45,23 +45,15 @@ async def library_audio(session: AsyncSession, track_id: int) -> Path | None:
     library_id = (await library_index(session)).match(
         track.recording_mbid, track.artist, track.title
     )
-    if library_id is None:
-        return None
-    library_track = await session.get(LibraryTrack, library_id)
-    if library_track is None:
-        return None
-    path = Path(library_track.path).resolve()
-    if not path.is_relative_to(settings.library_dir.resolve()) or not path.is_file():
-        return None
-    return path
+    return None if library_id is None else await track_file(session, library_id)
 
 
 def best_preview(results: list[dict], artist: str, title: str, duration: int | None) -> str | None:
     """The `preview` URL of the Deezer result that is this track: the same artist and title
-    once normalised (`name_key`; Deezer's `title_short` counts, it drops "(Remastered)"-style
+    once normalised (`match_key`; Deezer's `title_short` counts, it drops "(Remastered)"-style
     versions), and within `DURATION_TOLERANCE_S` of `duration` when both have one. Among
     several, the closest in length. None: nothing fits."""
-    wanted = name_key(artist, title)
+    wanted = match_key(artist, title)
     fits: list[tuple[int, str]] = []
     for result in results:
         preview = result.get("preview")
@@ -69,7 +61,7 @@ def best_preview(results: list[dict], artist: str, title: str, duration: int | N
             continue
         result_artist = (result.get("artist") or {}).get("name")
         titles = {result.get("title"), result.get("title_short")}
-        if not any(name_key(result_artist, t) == wanted for t in titles if t):
+        if not any(match_key(result_artist, t) == wanted for t in titles if t):
             continue
         result_duration = result.get("duration")
         gap = 0

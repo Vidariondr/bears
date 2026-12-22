@@ -1,69 +1,48 @@
 """Deleting a Playlist, or a row's opened ones: permanent, and a later check that still sees it
 in ListenBrainz's list doesn't bring it back."""
 
-import httpx
 from sqlalchemy import func, select
 
 from bears.modules.discovery.models import DiscoveryPlaylistTrack
-
-USERNAME_KEY = "discovery.listenbrainz_username"
+from bears.tests.modules.discovery.helpers import (
+    check,
+    created_for,
+    entry,
+    listen_as,
+    listenbrainz,
+    rows,
+    run_jobs,
+    with_tracks,
+)
 
 
 def mbid(n: int) -> str:
     return f"8f2c0d7e-0000-4000-8000-{n:012d}"
 
 
-def entry(n: int, series: str, day: int) -> dict:
-    return {
-        "playlist": {
-            "identifier": f"https://listenbrainz.org/playlist/{mbid(n)}",
-            "date": f"2026-12-{day:02d}T22:13:00.000000+00:00",
-            "title": f"{series} for rob",
-            "track": [],
-            "extension": {
-                "https://musicbrainz.org/doc/jspf#playlist": {
-                    "additional_metadata": {"algorithm_metadata": {"source_patch": series}}
-                }
-            },
-        }
-    }
-
-
 # Three Weekly Exploration Playlists and one Daily Jams, each of two tracks.
-LISTED = [
-    entry(1, "weekly-exploration", 20),
-    entry(2, "weekly-exploration", 13),
-    entry(3, "weekly-exploration", 6),
-    entry(4, "daily-jams", 21),
-]
+LISTED = created_for(
+    entry(mbid(1), "weekly-exploration", "2026-12-20T22:13:00.000000+00:00"),
+    entry(mbid(2), "weekly-exploration", "2026-12-13T22:13:00.000000+00:00"),
+    entry(mbid(3), "weekly-exploration", "2026-12-06T22:13:00.000000+00:00"),
+    entry(mbid(4), "daily-jams", "2026-12-21T22:13:00.000000+00:00"),
+)
 TRACKS = [
     {"title": "Emerald Rush", "creator": "Jon Hopkins", "duration": 336_000},
     {"title": "Spoken", "creator": "Hidden Orchestra", "duration": 344_640},
 ]
 
 
-def listenbrainz(request: httpx.Request) -> httpx.Response:
-    if request.url.path.endswith("/playlists/createdfor"):
-        return httpx.Response(200, json={"count": len(LISTED), "offset": 0, "playlists": LISTED})
-    return httpx.Response(200, json={"playlist": {"track": TRACKS}})
-
-
-async def check(client, queue) -> None:
-    assert (await client.post("/api/discovery/refresh")).status_code == 202
-    while await queue._run_once():
-        pass
-
-
 async def store_all(client, queue, http_wire) -> dict[str, int]:
     """Let a check store every LISTED Playlist; returns their ids by MBID."""
-    http_wire.respond(listenbrainz)
-    await client.put(f"/api/settings/{USERNAME_KEY}", json={"value": "rob"})
+    http_wire.respond(listenbrainz(LISTED, with_tracks(TRACKS)))
+    await listen_as(client)
     await check(client, queue)
     return {p["mbid"]: p["id"] for p in await cards(client)}
 
 
 async def cards(client) -> list[dict]:
-    body = (await client.get("/api/discovery/rows")).json()
+    body = await rows(client)
     return [p for row in body["rows"] for p in row["playlists"]]
 
 
@@ -143,8 +122,7 @@ async def test_download_requests_made_from_a_deleted_playlist_go_on(
     )
 
     await client.delete(f"/api/discovery/playlists/{ids[mbid(2)]}")
-    while await queue._run_once():
-        pass
+    await run_jobs(queue)
 
     assert [p["title"] for p in downloader.payloads] == ["Emerald Rush"]
     # The same track in another Playlist still shows the request.

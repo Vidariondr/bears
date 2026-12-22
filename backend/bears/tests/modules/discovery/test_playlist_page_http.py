@@ -1,96 +1,14 @@
 """A Playlist's own page: its tracks, each marked when the Library already has it, and the
 "N in Library" count its card shows too."""
 
-from datetime import UTC, datetime
-
-import httpx
-
-from bears.core.library import LibraryTrack
-
-USERNAME_KEY = "discovery.listenbrainz_username"
-PLAYLIST_MBID = "8f2c0d7e-0000-4000-8000-000000000001"
-COVER_RELEASE = "2763165d-02a2-414f-a26c-0362cc537baf"
-
-
-def lb_track(title, artist, *, mbid=None, album="An Album", duration=200_000, caa_id=None):
-    """One ListenBrainz playlist track, shaped like `fixtures/http/listenbrainz/playlist.json`."""
-    metadata = {"artists": [{"artist_credit_name": artist, "join_phrase": ""}]}
-    if caa_id is not None:
-        metadata |= {"caa_id": caa_id, "caa_release_mbid": COVER_RELEASE}
-    return {
-        "album": album,
-        "creator": artist,
-        "duration": duration,
-        "title": title,
-        "identifier": [f"https://musicbrainz.org/recording/{mbid or 'no-library-' + title}"],
-        "extension": {"https://musicbrainz.org/doc/jspf#track": {"additional_metadata": metadata}},
-    }
-
-
-def listenbrainz(tracks, playlist_mbid=PLAYLIST_MBID):
-    """A ListenBrainz with one Weekly Exploration Playlist made of `tracks`."""
-    entry = {
-        "playlist": {
-            "identifier": f"https://listenbrainz.org/playlist/{playlist_mbid}",
-            "date": "2026-12-20T22:13:00.000000+00:00",
-            "title": "Weekly Exploration for rob, week of 2026-12-21 Mon",
-            "track": [],
-            "extension": {
-                "https://musicbrainz.org/doc/jspf#playlist": {
-                    "additional_metadata": {
-                        "algorithm_metadata": {"source_patch": "weekly-exploration"}
-                    }
-                }
-            },
-        }
-    }
-
-    def reply(request: httpx.Request) -> httpx.Response:
-        if request.url.path.endswith("/playlists/createdfor"):
-            return httpx.Response(200, json={"count": 1, "offset": 0, "playlists": [entry]})
-        return httpx.Response(200, json={"playlist": {"track": tracks}})
-
-    return reply
-
-
-async def store_playlist(client, queue, http_wire, tracks, playlist_mbid=PLAYLIST_MBID) -> int:
-    """Let a check store one Playlist of `tracks`; returns its id (the only one stored)."""
-    http_wire.respond(listenbrainz(tracks, playlist_mbid))
-    await client.put(f"/api/settings/{USERNAME_KEY}", json={"value": "rob"})
-    assert (await client.post("/api/discovery/refresh")).status_code == 202
-    while await queue._run_once():
-        pass
-    return (await card(client))["id"]
-
-
-async def card(client) -> dict:
-    body = (await client.get("/api/discovery/rows")).json()
-    [playlist] = next(r for r in body["rows"] if r["series"] == "weekly-exploration")["playlists"]
-    return playlist
-
-
-async def page(client, playlist_id) -> dict:
-    response = await client.get(f"/api/discovery/playlists/{playlist_id}")
-    assert response.status_code == 200
-    return response.json()
-
-
-async def add_to_library(session_maker, title, artist, *, mbid=None) -> int:
-    async with session_maker() as session:
-        track = LibraryTrack(
-            path=f"/music/{artist}/{title}.mp3",
-            size=1,
-            mtime_ns=1,
-            title=title,
-            artist=artist,
-            musicbrainz_trackid=mbid,
-            format="mp3",
-            album_key=f"tags:{artist}",
-            scanned_at=datetime.now(UTC),
-        )
-        session.add(track)
-        await session.commit()
-        return track.id
+from bears.tests.modules.discovery.helpers import (
+    COVER_RELEASE,
+    add_to_library,
+    card,
+    lb_track,
+    page,
+    store_playlist,
+)
 
 
 async def test_a_playlist_page_shows_its_header_and_tracks_in_order(client, queue, http_wire):

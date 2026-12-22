@@ -1,9 +1,9 @@
 import { useEffect, useState } from 'react'
-import { Link } from 'react-router'
 import { ChangeCover } from '../../shared/ChangeCover'
 import { getCoverArtMode, type CoverArtMode, type LinkPick } from '../../shared/covers'
 import { errorDetail } from '../../shared/errorDetail'
 import { BUTTON_SECONDARY } from '../../shared/controls'
+import { DownloadStatus } from '../../shared/DownloadStatus'
 import {
   changeAlbumCover,
   findDownload,
@@ -20,7 +20,6 @@ import {
   type AlbumEdited,
   type AlbumProposal,
   type AlbumRelease,
-  type DownloadState,
   type EditDone,
   type LibraryAlbum,
   type PlayableTrack,
@@ -444,7 +443,8 @@ export function AlbumTracks({
                     {m.download ? (
                       <DownloadStatus
                         state={m.download}
-                        row="missing"
+                        label={downloadLabel(m.download.status, 'missing')}
+                        className="ml-2"
                         onRetry={
                           canFind && m.release_track_id !== null
                             ? () => requestDownloads(() => findDownload(album.id, [m.release_track_id!]))
@@ -522,7 +522,8 @@ export function AlbumTracks({
                   {t.download && (
                     <DownloadStatus
                       state={t.download}
-                      row="track"
+                      label={downloadLabel(t.download.status, 'track')}
+                      className="ml-2"
                       onRetry={
                         album.actions.includes('redownload')
                           ? () => requestDownloads(() => redownloadTrack(t.id))
@@ -547,50 +548,4 @@ export function AlbumTracks({
       </table>
     </div>
   )
-}
-
-/** A row's Download request: requested, waiting in import (a link to the importer), or failed
- * with Retry. Clicks stay off the row, which would open the track modal. */
-function DownloadStatus({
-  state,
-  row,
-  onRetry,
-}: {
-  state: DownloadState
-  row: 'track' | 'missing'
-  onRetry: (() => void) | null
-}) {
-  const label = downloadLabel(state.status, row)
-  const pill = 'ml-2 inline-flex items-center gap-1 rounded-full border px-2 py-px text-[0.6875rem] whitespace-nowrap not-italic'
-  if (state.status === 'arrived') {
-    return (
-      <Link
-        to="/importer"
-        onClick={(e) => e.stopPropagation()}
-        className={`${pill} border-accent/60 text-fg hover:bg-fg/5`}
-      >
-        {label} →
-      </Link>
-    )
-  }
-  if (state.status === 'failed') {
-    return (
-      <span title={state.error ?? undefined} className={`${pill} border-danger/60 text-danger`}>
-        {label}
-        {onRetry && (
-          <button
-            type="button"
-            onClick={(e) => {
-              e.stopPropagation()
-              onRetry()
-            }}
-            className="underline hover:text-fg"
-          >
-            Retry
-          </button>
-        )}
-      </span>
-    )
-  }
-  return <span className={`${pill} border-line text-muted`}>{label}</span>
 }

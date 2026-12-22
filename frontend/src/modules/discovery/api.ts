@@ -1,4 +1,5 @@
 import { apiDelete, apiGet, apiPost, apiPut } from '../../shared/api'
+import type { DownloadState } from '../../shared/downloadState'
 
 /** A Playlist series: `series` is its key ("weekly-exploration", "weekly-jams", "daily-jams"). */
 export type SeriesInfo = {
@@ -60,14 +61,7 @@ export type PlaylistTrack = {
   /** The Library track it is; null: not in the Library. */
   library_track_id: number | null
   /** Its latest Download request (the same track's, from any Playlist); null: none to show. */
-  request: RequestState | null
-}
-
-/** A Download request's state, as a track row shows it. */
-export type RequestState = {
-  id: number
-  status: 'requested' | 'arrived' | 'failed'
-  error: string | null
+  request: DownloadState | null
 }
 
 /** A Playlist's own page: its card, its series' name and its tracks in order. */

@@ -27,10 +27,10 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from bears.core.db import async_session
 from bears.core.jobs import JobQueue
-from bears.core.library.grouping import normalised
 from bears.core.library.matching import ReleaseTrack, match_tracks
 from bears.core.library.models import DownloadRequest, LibraryAlbum, LibraryTrack
 from bears.core.library.releases import cached_tracklist
+from bears.core.library.same_track import match_key
 from bears.core.models import Job
 
 DOWNLOAD_JOB = "download.request"
@@ -176,13 +176,6 @@ async def request_missing(
             )
         )
     return requests
-
-
-def match_key(artist: str | None, title: str | None) -> str:
-    """A Discovery request's artist + title as every Playlist compares them (`normalised`, like
-    Discovery's In Library): "Song" and "song" agree; "Song (Live)", or "Song" by another
-    artist, don't."""
-    return f"{normalised(artist)}\n{normalised(title)}"
 
 
 def _discovery_match(recording_id: str | None, key: str):
