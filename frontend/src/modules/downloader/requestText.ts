@@ -1,5 +1,5 @@
 import { trackLength } from '../../shared/trackLength'
-import type { DownloadRequest, RequestSource, Sections } from './api'
+import type { DownloadRequest, RequestSource, Sections, TriedFile } from './api'
 
 const SOURCE_LABELS: Record<RequestSource, string> = {
   redownload: 'Redownload',
@@ -22,7 +22,7 @@ export function stateText(request: DownloadRequest): string {
     case 'queued-remote':
       return request.attempt?.peer ? `In ${request.attempt.peer}’s queue` : 'In the peer’s queue'
     case 'downloading':
-      return 'Downloading'
+      return request.attempts.length > 1 ? `Downloading, try ${request.attempts.length}` : 'Downloading'
     case 'verifying':
       return 'Checking the file'
     case 'waiting-for-pick':
@@ -47,6 +47,12 @@ export function lengthDifference(
   if (Math.abs(off) <= 2) return { text: 'same length', close: true }
   const amount = Math.abs(off) < 60 ? `${Math.abs(off)} s` : trackLength(Math.abs(off))
   return { text: `${amount} ${off > 0 ? 'longer' : 'shorter'}`, close: false }
+}
+
+/** One line of "What was tried": where the file came from, its quality, and how it went. */
+export function triedText(tried: TriedFile): string {
+  const from = tried.source === 'youtube' ? 'YouTube' : tried.peer
+  return [from, tried.quality, tried.outcome ?? 'trying now'].filter(Boolean).join(' · ')
 }
 
 /** "1.4 MB/s", "350 kB/s"; blank when unknown. */

@@ -24,8 +24,7 @@ from bears.core.library import scan as scan_module
 from bears.core.models import Base
 from bears.main import app
 from bears.modules.discovery import listenbrainz_check
-from bears.modules.downloader import clock, youtube_port
-from bears.modules.downloader import settings as downloader_settings
+from bears.modules.downloader import clock, user_settings, youtube_port
 from bears.modules.downloader.admit import register_download_job
 from bears.modules.downloader.supervisor import Supervisor
 from bears.modules.downloader.youtube_port import YouTubeFailed, YouTubeOption
@@ -317,4 +316,4 @@ def youtube(_no_real_youtube):
 @pytest.fixture
 async def soulseek_only(session_maker):
     """YouTube left out of the source order: a request Soulseek can't fill fails."""
-    await downloader_settings.set_source_order(["soulseek"])
+    await user_settings.set_source_order(["soulseek"])

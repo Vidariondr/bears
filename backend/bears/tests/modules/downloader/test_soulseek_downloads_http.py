@@ -217,38 +217,6 @@ async def test_accents_and_case_dont_stop_a_file_from_qualifying(
     assert active["attempt"]["file"] == FIRST_FILE
 
 
-async def test_a_transfer_the_peer_turns_down_fails_the_request(
-    client, queue, http_wire, slskd, supervisor, soulseek_only, folders
-):
-    playlist_id = await discovery_request(client, queue, http_wire, slskd)
-    await in_section(client, "active", state="queued-remote")
-
-    slskd.reject(slskd.only_transfer())
-    (failed,) = await in_section(client, "finished")
-
-    assert failed["state"] == "failed"
-    assert failed["error"] == (
-        "The Soulseek download from BigBob22 didn't work out: turned down by the peer."
-        " YouTube is turned off."
-    )
-    assert (await discovery_status(client, playlist_id))["status"] == "failed"
-    assert list(folders["import"].iterdir()) == []
-
-
-async def test_a_peer_that_isnt_online_fails_the_request(
-    client, queue, http_wire, slskd, supervisor, soulseek_only
-):
-    slskd.offline.add("BigBob22")
-
-    await discovery_request(client, queue, http_wire, slskd)
-    (failed,) = await in_section(client, "finished")
-
-    assert failed["error"] == (
-        "The Soulseek download from BigBob22 didn't work out: BigBob22 isn't online."
-        " YouTube is turned off."
-    )
-
-
 async def test_slskd_out_of_reach_fails_the_request(client, queue, http_wire, slskd, supervisor):
     playlist_id = await discovery_request(client, queue, http_wire, slskd)
     await in_section(client, "active", state="queued-remote")

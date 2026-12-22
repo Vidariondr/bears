@@ -55,6 +55,17 @@ export type CurrentAttempt = {
   quality: string | null
 }
 
+/** One file tried for a request, for "What was tried". */
+export type TriedFile = {
+  source: 'soulseek' | 'youtube'
+  peer: string | null
+  /** The file name, without the peer's folders. */
+  file: string
+  quality: string | null
+  /** How it ended, written by the backend; null while it runs. */
+  outcome: string | null
+}
+
 export type DownloadRequest = {
   id: number
   artist: string
@@ -67,6 +78,8 @@ export type DownloadRequest = {
   /** The source it's on; null once past the last. */
   source: Source | null
   attempt: CurrentAttempt | null
+  /** Every attempt, oldest first. */
+  attempts: TriedFile[]
   /** 0..1, while downloading. */
   progress: number | null
   /** Bytes per second, while downloading. */
@@ -100,7 +113,17 @@ export function pickRequest(id: number, pick: { option_id: string } | { url: str
   return apiPost<void>(`/downloader/requests/${id}/pick`, pick)
 }
 
+/** A new request for a failed one's track, skipping the files it tried. */
+export function tryAgain(id: number): Promise<void> {
+  return apiPost<void>(`/downloader/requests/${id}/try-again`)
+}
+
+/** The Settings page's Downloader settings. */
 export type DownloaderSettings = {
+  /** 1..10 */
+  downloads_at_once: number
+  /** 1..120 */
+  stuck_timeout_minutes: number
   /** The Download sources, in the order requests try them. */
   source_order: Source[]
 }
@@ -109,6 +132,6 @@ export function getDownloaderSettings(): Promise<DownloaderSettings> {
   return apiGet<DownloaderSettings>('/downloader/settings')
 }
 
-export function saveDownloaderSettings(change: Partial<DownloaderSettings>): Promise<DownloaderSettings> {
-  return apiPut<DownloaderSettings>('/downloader/settings', change)
+export function saveDownloaderSettings(values: Partial<DownloaderSettings>): Promise<DownloaderSettings> {
+  return apiPut<DownloaderSettings>('/downloader/settings', values)
 }

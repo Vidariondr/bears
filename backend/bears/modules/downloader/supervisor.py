@@ -1,10 +1,11 @@
-"""The downloader supervisor: runs the admitted requests, up to `DOWNLOADS_AT_ONCE` at a time.
+"""The downloader supervisor: runs the admitted requests, up to the Downloads at once setting at a
+time (read each round, so a change applies as soon as a slot frees).
 
 The job queue runs one job at a time per lane, so the `download.request` handler only admits a
 request (`admit.py`) and this loop, started with the app, does the downloading. Each request
 tries the Download sources in the order the setting gives (`SOURCES`,
-`settings.source_order`), moving to the next when one runs out, and ends sent (the file is in the
-import folder), failed or cancelled. A request that reaches YouTube waits for the user's Pick
+`user_settings.source_order`), moving to the next when one runs out, and ends sent (the file is
+in the import folder), failed or cancelled. A request that reaches YouTube waits for the user's Pick
 without holding a slot; the Pick queues it again.
 
 The state lives in the downloader's tables, so after a restart every unfinished request picks up
@@ -23,7 +24,7 @@ from sqlalchemy import case, select
 
 from bears.core import db
 from bears.core.library import download_requests
-from bears.modules.downloader import clock, delivery, soulseek, store, youtube
+from bears.modules.downloader import clock, delivery, soulseek, store, user_settings, youtube
 from bears.modules.downloader.models import (
     CANCELLED,
     FAILED,
@@ -33,7 +34,6 @@ from bears.modules.downloader.models import (
     WAITING_FOR_PICK,
     DownloaderRequest,
 )
-from bears.modules.downloader.settings import YOUTUBE, source_order
 from bears.modules.downloader.steps import (
     Cancelled,
     Downloaded,
@@ -45,8 +45,6 @@ from bears.modules.downloader.store import Target
 
 log = logging.getLogger(__name__)
 
-# How many requests download at once (ticket 04 makes it a setting, read each time a slot frees).
-DOWNLOADS_AT_ONCE = 3
 # How often the loop looks for new or cancelled requests when nothing wakes it.
 _IDLE_S = 2.0
 
@@ -108,6 +106,7 @@ class Supervisor:
             self._wake.clear()
 
     async def _tick(self) -> None:
+        at_once = await user_settings.downloads_at_once()
         waiting = await _waiting_rows()
         for row in waiting:
             if row.id in self._running:
@@ -115,7 +114,7 @@ class Supervisor:
             if await download_requests.is_cancelled(row.download_request_id):
                 await store.finish(row.id, CANCELLED)
                 continue
-            if row.state == WAITING_FOR_PICK or len(self._running) >= DOWNLOADS_AT_ONCE:
+            if row.state == WAITING_FOR_PICK or len(self._running) >= at_once:
                 continue
             task = asyncio.create_task(self._run(row.id))
             self._running[row.id] = task
@@ -129,7 +128,9 @@ class Supervisor:
 
     async def _run(self, row_id: int) -> None:
         row = await store.get(row_id)
-        if row is None:
+        # Finished or waiting for a pick meanwhile: the round's rows were read before a running
+        # one ended (a waiting one would otherwise start over on the current source order).
+        if row is None or row.state in FINISHED or row.state == WAITING_FOR_PICK:
             return
         target = store.target(row)
         try:
@@ -146,7 +147,7 @@ class Supervisor:
 
 
 async def _run_sources(target: Target, index: int) -> None:
-    order = await source_order()
+    order = await user_settings.source_order()
     reasons = []
     while index < len(order):
         result = await SOURCES[order[index]](target)
@@ -158,7 +159,7 @@ async def _run_sources(target: Target, index: int) -> None:
         reasons.append(result.reason)
         index += 1
         await store.update_request(target.id, source_index=index)
-    if YOUTUBE not in order:
+    if user_settings.YOUTUBE not in order:
         reasons.append("YouTube is turned off.")
     await _fail(target, " ".join(reasons))
 

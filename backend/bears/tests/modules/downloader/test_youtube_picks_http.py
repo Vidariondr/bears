@@ -328,15 +328,13 @@ async def test_cancelling_a_waiting_request_frees_its_track(
 
 
 async def test_the_source_order_defaults_to_soulseek_then_youtube_and_is_kept(client):
-    assert (await client.get("/api/downloader/settings")).json() == {
-        "source_order": ["soulseek", "youtube"]
-    }
+    order = (await client.get("/api/downloader/settings")).json()["source_order"]
+    assert order == ["soulseek", "youtube"]
 
     await set_source_order(client, ["youtube", "soulseek"])
 
-    assert (await client.get("/api/downloader/settings")).json() == {
-        "source_order": ["youtube", "soulseek"]
-    }
+    order = (await client.get("/api/downloader/settings")).json()["source_order"]
+    assert order == ["youtube", "soulseek"]
 
 
 @pytest.mark.parametrize(
@@ -348,11 +346,11 @@ async def test_the_source_order_defaults_to_soulseek_then_youtube_and_is_kept(cl
     ],
 )
 async def test_a_source_order_without_a_source_is_refused(client, order, message):
-    response = await client.put("/api/downloader/settings", json={"source_order": order})
+    response = await client.put(
+        "/api/downloader/settings", json={"source_order": order, "downloads_at_once": 5}
+    )
 
-    assert response.status_code == 422
+    assert response.status_code == 400
     assert response.json()["detail"] == message
-    assert (await client.get("/api/downloader/settings")).json()["source_order"] == [
-        "soulseek",
-        "youtube",
-    ]
+    kept = (await client.get("/api/downloader/settings")).json()
+    assert (kept["source_order"], kept["downloads_at_once"]) == (["soulseek", "youtube"], 3)

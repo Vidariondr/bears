@@ -6,11 +6,20 @@ import {
   cancelRequest,
   getRequests,
   pickRequest,
+  tryAgain,
   type DownloadRequest,
   type Sections,
   type YouTubeOption,
 } from './api'
-import { anythingActive, lengthDifference, parseUtc, sourceLabel, speedText, stateText } from './requestText'
+import {
+  anythingActive,
+  lengthDifference,
+  parseUtc,
+  sourceLabel,
+  speedText,
+  stateText,
+  triedText,
+} from './requestText'
 
 const POLL_INTERVAL_MS = 2000
 
@@ -40,14 +49,16 @@ export default function DownloaderPage() {
     return () => clearInterval(interval)
   }, [polling, refresh])
 
-  async function cancel(id: number) {
+  async function act(action: () => Promise<void>) {
     try {
-      await cancelRequest(id)
+      await action()
     } catch (err) {
       setError(errorDetail(err))
     }
     await refresh()
   }
+  const cancel = (id: number) => act(() => cancelRequest(id))
+  const retry = (id: number) => act(() => tryAgain(id))
 
   /** Pick a video (or a pasted link); a refused link is the caller's to show, so it throws. */
   async function pick(id: number, choice: { option_id: string } | { url: string }) {
@@ -100,7 +111,7 @@ export default function DownloaderPage() {
           <Section title="Finished in the last 7 days" count={sections.finished.length}>
             <List>
               {sections.finished.map((r) => (
-                <Row key={r.id}>
+                <Row key={r.id} below={<WhatWasTried request={r} />}>
                   <TrackName request={r} />
                   <span
                     className={`min-w-0 text-xs md:max-w-[50%] md:text-right ${r.state === 'failed' ? 'text-danger' : 'text-muted'}`}
@@ -108,6 +119,16 @@ export default function DownloaderPage() {
                     {stateText(r)}
                     {r.finished_at && <span className="text-muted"> · {when(r.finished_at)}</span>}
                   </span>
+                  {r.state === 'failed' && (
+                    <button
+                      type="button"
+                      className={`${BUTTON_SECONDARY} self-start md:self-auto`}
+                      aria-label={`Try ${r.title} again`}
+                      onClick={() => void retry(r.id)}
+                    >
+                      Try again
+                    </button>
+                  )}
                 </Row>
               ))}
             </List>
@@ -137,11 +158,32 @@ function List({ children }: { children: ReactNode }) {
   return <ul className="divide-y divide-line rounded-lg border border-line bg-raised">{children}</ul>
 }
 
-function Row({ children }: { children: ReactNode }) {
+function Row({ children, below }: { children: ReactNode; below?: ReactNode }) {
   return (
-    <li className="flex flex-col gap-2 px-4 py-2 md:flex-row md:items-center md:justify-between md:gap-4">
-      {children}
+    <li className="px-4 py-2">
+      <div className="flex flex-col gap-2 md:flex-row md:items-center md:justify-between md:gap-4">
+        {children}
+      </div>
+      {below}
     </li>
+  )
+}
+
+/** The files a request tried, collapsed; nothing when it tried none. */
+function WhatWasTried({ request }: { request: DownloadRequest }) {
+  if (request.attempts.length === 0) return null
+  return (
+    <details className="mt-1 text-xs">
+      <summary className="cursor-pointer text-muted">What was tried ({request.attempts.length})</summary>
+      <ol className="mt-1 list-decimal space-y-0.5 pl-5">
+        {request.attempts.map((tried, i) => (
+          <li key={i} className="min-w-0 break-words">
+            <span className="font-medium">{tried.file}</span>
+            <span className={tried.outcome ? 'text-muted' : 'text-fg'}> · {triedText(tried)}</span>
+          </li>
+        ))}
+      </ol>
+    </details>
   )
 }
 
@@ -164,7 +206,7 @@ function ActiveRow({ request, onCancel }: { request: DownloadRequest; onCancel: 
   const attempt = request.attempt
   const where = [request.state === 'queued-remote' ? null : attempt?.peer, attempt?.quality].filter(Boolean)
   return (
-    <Row>
+    <Row below={<WhatWasTried request={request} />}>
       <TrackName request={request} />
       <div className="min-w-0 text-xs md:flex-1">
         <div className="mb-1 flex justify-between gap-2 text-muted">
@@ -256,6 +298,7 @@ function NeedsYouCard({
       ) : (
         <p className="text-xs text-muted">{stateText(request)}</p>
       )}
+      <WhatWasTried request={request} />
     </li>
   )
 }

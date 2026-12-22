@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { DownloadRequest, Sections } from './api'
-import { anythingActive, lengthDifference, parseUtc, speedText, stateText } from './requestText'
+import { anythingActive, lengthDifference, parseUtc, speedText, stateText, triedText } from './requestText'
 
 function request(overrides: Partial<DownloadRequest> = {}): DownloadRequest {
   return {
@@ -13,6 +13,7 @@ function request(overrides: Partial<DownloadRequest> = {}): DownloadRequest {
     state: 'queued',
     source: 'soulseek',
     attempt: null,
+    attempts: [],
     progress: null,
     speed: null,
     error: null,
@@ -35,6 +36,36 @@ describe('stateText', () => {
     expect(stateText(request({ state: 'failed', error: 'Nothing found on Soulseek.' }))).toBe(
       'Nothing found on Soulseek.',
     )
+  })
+})
+
+describe('stateText while downloading', () => {
+  const tried = { source: 'soulseek' as const, peer: 'p', file: 'f.mp3', quality: null, outcome: null }
+
+  it('counts the tries once the first one failed', () => {
+    expect(stateText(request({ state: 'downloading', attempts: [tried] }))).toBe('Downloading')
+    const failed = { ...tried, outcome: 'turned down by the peer' }
+    expect(stateText(request({ state: 'downloading', attempts: [failed, tried] }))).toBe('Downloading, try 2')
+  })
+})
+
+describe('triedText', () => {
+  it('names the peer, the quality and how it went', () => {
+    expect(
+      triedText({
+        source: 'soulseek',
+        peer: 'BigBob22',
+        file: '01 - Take On Me.mp3',
+        quality: 'MP3 320',
+        outcome: 'turned down by the peer',
+      }),
+    ).toBe('BigBob22 · MP3 320 · turned down by the peer')
+  })
+
+  it('says an attempt still running is being tried', () => {
+    expect(
+      triedText({ source: 'soulseek', peer: 'BigBob22', file: 'x.flac', quality: null, outcome: null }),
+    ).toBe('BigBob22 · trying now')
   })
 })
 

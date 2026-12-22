@@ -1,17 +1,22 @@
 import { useEffect, useState } from 'react'
+import { BUTTON_PRIMARY, INPUT } from '../../shared/controls'
 import { errorDetail } from '../../shared/errorDetail'
 import {
   getConnection,
   getDownloaderSettings,
   saveDownloaderSettings,
   type Connection,
+  type DownloaderSettings as Settings,
   type Source,
 } from './api'
 import { SOURCE_ORDERS, sourceOrderValue } from './sourceOrder'
 
+type Numbers = Omit<Settings, 'source_order'>
+
 /** The Settings page's Downloader section: whether slskd is reachable and logged in to
- * Soulseek, and the order of the Download sources. Loads on its own, so a slow or failing check
- * never holds up the other settings; the order is saved as soon as it's chosen. */
+ * Soulseek, and the downloader's own settings (the source order and its numbers, saved with
+ * their own button). Loads on its own, so a slow or failing check never holds up the other
+ * settings. */
 export default function DownloaderSettings() {
   const [connection, setConnection] = useState<Connection | null>(null)
   const [error, setError] = useState<string | null>(null)
@@ -56,80 +61,165 @@ export default function DownloaderSettings() {
           {text}
         </p>
       </div>
-      <SourceOrder />
+      <NumberSettings />
     </section>
   )
 }
 
-function SourceOrder() {
-  const [order, setOrder] = useState<Source[] | null>(null)
-  const [state, setState] = useState<{ error: string | null; saved: boolean }>({ error: null, saved: false })
+const FIELDS: { key: keyof Numbers; label: string; hint: string; min: number; max: number; unit: string }[] = [
+  {
+    key: 'downloads_at_once',
+    label: 'Downloads at once',
+    hint: 'How many tracks download side by side; the rest wait their turn.',
+    min: 1,
+    max: 10,
+    unit: '',
+  },
+  {
+    key: 'stuck_timeout_minutes',
+    label: 'Give up on a stuck download after',
+    hint: 'When no data arrives for this long, Bears tries the next file.',
+    min: 1,
+    max: 120,
+    unit: 'minutes',
+  },
+]
+
+function NumberSettings() {
+  const [values, setValues] = useState<Record<keyof Numbers, string> | null>(null)
+  const [order, setOrder] = useState<Source[]>(['soulseek', 'youtube'])
+  const [loadError, setLoadError] = useState<string | null>(null)
+  const [saving, setSaving] = useState(false)
+  const [saved, setSaved] = useState(false)
+  const [saveError, setSaveError] = useState<string | null>(null)
 
   useEffect(() => {
     let cancelled = false
     getDownloaderSettings()
       .then((data) => {
-        if (!cancelled) setOrder(data.source_order)
+        if (cancelled) return
+        setValues(asText(data))
+        setOrder(data.source_order)
       })
       .catch((err) => {
-        if (!cancelled) setState({ error: `Couldn't load the order: ${errorDetail(err)}`, saved: false })
+        if (!cancelled) setLoadError(errorDetail(err))
       })
     return () => {
       cancelled = true
     }
   }, [])
 
-  async function choose(value: string) {
-    const chosen = SOURCE_ORDERS.find((o) => sourceOrderValue(o.order) === value)
-    if (!chosen) return
-    const before = order
-    setOrder(chosen.order)
+  if (loadError !== null) {
+    return (
+      <p role="alert" className="px-4 pb-4 text-sm text-danger">
+        Couldn't load the downloader settings: {loadError}
+      </p>
+    )
+  }
+  if (values === null) return <p className="px-4 pb-4 text-sm text-muted">Loading…</p>
+
+  async function save() {
+    if (values === null) return
+    setSaving(true)
+    setSaved(false)
+    setSaveError(null)
     try {
-      setOrder((await saveDownloaderSettings({ source_order: chosen.order })).source_order)
-      setState({ error: null, saved: true })
+      const stored = await saveDownloaderSettings({
+        downloads_at_once: Number(values.downloads_at_once),
+        stuck_timeout_minutes: Number(values.stuck_timeout_minutes),
+        source_order: order,
+      })
+      setValues(asText(stored))
+      setOrder(stored.source_order)
+      setSaved(true)
     } catch (err) {
-      setOrder(before)
-      setState({ error: `Couldn't save the order: ${errorDetail(err)}`, saved: false })
+      setSaveError(errorDetail(err))
+    } finally {
+      setSaving(false)
     }
   }
 
   return (
-    <div className="grid border-t border-line gap-x-6 gap-y-2 px-4 py-4 md:grid-cols-[13rem_minmax(0,1fr)]">
-      <div className="space-y-1">
-        <label className="block text-sm font-semibold" htmlFor="source-order">
-          Where to look
-        </label>
-        <p className="text-xs text-muted">
-          A download tries the next place only when the one before finds nothing. On YouTube you
-          pick the video yourself. Saved as soon as you choose.
-        </p>
+    <div className="space-y-4 px-4 pb-4">
+      <div className="grid gap-x-6 gap-y-2 md:grid-cols-[13rem_minmax(0,1fr)]">
+        <div className="space-y-1">
+          <label className="block text-sm font-semibold" htmlFor="downloader-source-order">
+            Where to look
+          </label>
+          <p className="text-xs text-muted">
+            A download tries the next place only when the one before finds nothing. On YouTube you
+            pick the video yourself.
+          </p>
+        </div>
+        <div className="min-w-0">
+          <select
+            id="downloader-source-order"
+            className={`${INPUT} max-w-full`}
+            value={sourceOrderValue(order)}
+            onChange={(e) => {
+              const chosen = SOURCE_ORDERS.find((o) => sourceOrderValue(o.order) === e.target.value)
+              if (!chosen) return
+              setSaved(false)
+              setOrder(chosen.order)
+            }}
+          >
+            {SOURCE_ORDERS.map((o) => (
+              <option key={o.label} value={sourceOrderValue(o.order)}>
+                {o.label}
+              </option>
+            ))}
+          </select>
+        </div>
       </div>
-      <div className="min-w-0 space-y-1">
-        <select
-          id="source-order"
-          className="w-full rounded border border-line bg-surface px-2 py-1.5 text-sm text-fg md:w-auto"
-          value={order ? sourceOrderValue(order) : ''}
-          disabled={order === null}
-          onChange={(e) => void choose(e.target.value)}
-        >
-          {order === null && <option value="">Loading…</option>}
-          {SOURCE_ORDERS.map((o) => (
-            <option key={o.label} value={sourceOrderValue(o.order)}>
-              {o.label}
-            </option>
-          ))}
-        </select>
-        {state.error !== null && (
-          <p role="alert" className="text-xs text-danger">
-            {state.error}
-          </p>
-        )}
-        {state.saved && (
-          <p role="status" className="text-xs text-success">
+      {FIELDS.map((field) => (
+        <div key={field.key} className="grid gap-x-6 gap-y-2 md:grid-cols-[13rem_minmax(0,1fr)]">
+          <div className="space-y-1">
+            <label className="block text-sm font-semibold" htmlFor={`downloader-${field.key}`}>
+              {field.label}
+            </label>
+            <p className="text-xs text-muted">{field.hint}</p>
+          </div>
+          <div className="flex items-center gap-2 text-sm">
+            <input
+              id={`downloader-${field.key}`}
+              type="number"
+              inputMode="numeric"
+              min={field.min}
+              max={field.max}
+              step={1}
+              className={`${INPUT} w-20`}
+              value={values[field.key]}
+              onChange={(e) => {
+                setSaved(false)
+                setValues({ ...values, [field.key]: e.target.value })
+              }}
+            />
+            {field.unit && <span className="text-muted">{field.unit}</span>}
+          </div>
+        </div>
+      ))}
+      <div className="flex flex-wrap items-center gap-3">
+        <button type="button" className={BUTTON_PRIMARY} disabled={saving} onClick={() => void save()}>
+          {saving ? 'Saving…' : 'Save downloader settings'}
+        </button>
+        {saved && (
+          <span role="status" className="text-sm text-success">
             Saved
-          </p>
+          </span>
+        )}
+        {saveError !== null && (
+          <span role="alert" className="min-w-0 break-words text-sm text-danger">
+            {saveError}
+          </span>
         )}
       </div>
     </div>
   )
+}
+
+function asText(numbers: Numbers): Record<keyof Numbers, string> {
+  return {
+    downloads_at_once: String(numbers.downloads_at_once),
+    stuck_timeout_minutes: String(numbers.stuck_timeout_minutes),
+  }
 }

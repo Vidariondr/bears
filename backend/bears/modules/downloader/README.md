@@ -13,13 +13,14 @@ Router prefix: `/api/downloader`.
 - `admit.py`: the `download.request` job handler (registered in `main.py` behind the module
   flag). It only stores a `downloader_requests` row in state `queued`; registering it is what
   makes the Library and Discovery offer downloads.
-- `supervisor.py`: started and stopped with the app; runs up to `DOWNLOADS_AT_ONCE` requests at
-  once, each through the Download sources in the order the setting gives (`SOURCES`,
-  `settings.source_order`), then sends the file (`delivery.py`: into the import folder,
-  `record_arrival`) or fails it (`record_failure`). A request that reaches YouTube waits for a
-  Pick without a slot. Unfinished requests pick up again after a restart.
+- `supervisor.py`: started and stopped with the app; runs as many requests at once as the
+  Downloads at once setting says, each through the Download sources in the order the setting
+  gives (`SOURCES`, `user_settings.source_order`), then sends the file (`delivery.py`: into the
+  import folder, `record_arrival`) or fails it (`record_failure`). A request that reaches
+  YouTube waits for a Pick without a slot. Unfinished requests pick up again after a restart.
 - `soulseek_search.py`: search slskd, keep the qualifying files, best first.
-- `soulseek.py`: the transfer loop over those files. Each attempt finishes into its own folder,
+- `soulseek.py`: the transfer loop over those files, moving on when one fails or is stuck, up to
+  5 attempts, skipping files an earlier request for the same target tried. Each attempt finishes into its own folder,
   `<downloads>/bears-<request>-<attempt>/`, because slskd's replies don't give a finished file's
   local path.
 - `youtube.py`: the YouTube step. On reaching YouTube: search YouTube Music, top up from plain
@@ -29,8 +30,6 @@ Router prefix: `/api/downloader`.
   waiting with the error. `youtube_port.py` is the port (`set_youtube` swaps it in tests);
   `ytdlp.py` the real one, yt-dlp as a library (needs deno, which the image and dev shell have).
 - `search_text.py`: the search text, `artist title` without "feat." credits and suffixes.
-- `settings.py`: the Downloader's settings (`GET`/`PUT /api/downloader/settings`), kept in the
-  core settings store.
 - `steps.py`: what a source's step returns, and the cancellation check (`is_cancelled`, or
   Cancel on the page) made between calls and on each progress poll.
 - `clock.py`: the injectable clock (`set_clock`), for the polls' waits and the stuck timeout.
