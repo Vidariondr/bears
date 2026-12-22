@@ -1,16 +1,26 @@
-"""The Soulseek search: search slskd, keep the files that qualify for the request, best first.
+"""The Soulseek search: search slskd, keep the files that qualify for the request, best first
+(spec "Soulseek search and choice").
 
-Deliberately simple for now (ticket 02): search `artist title`; a file qualifies when its name
-(without folder and extension) contains every word of the title, ignoring case and accents, and
-its length, when slskd reports one and the request has a duration, is within 10 s of it. Files
-are kept in slskd's order. Ticket 03 replaces the rules and the ranking."""
+The search text is `artist title` with credits ("feat. X") and bracketed or dashed suffixes taken
+out of the title; when no file qualifies, one more search with the title alone (the Soulseek
+server answers some artists' names with nothing at all: "Adele Hello" got no responses, "Hello"
+250).
+
+A file qualifies when it's an audio file within the quality floor and ceiling, wasn't tried yet,
+its length (when slskd reports one and the request has a duration) is within 10 s, its name
+names the requested song (`names_the_song`) and its path names the artist (`by_the_artist`).
+The rule was checked against real search results for three `test_music/` tracks: ticket 03's
+`## Comments`.
+
+Qualifying files are ranked by quality; then the same peer and folder as an earlier request of
+the same album; then a free upload slot; then upload speed; then length closer to the duration."""
 
 import logging
 import re
 import unicodedata
 from dataclasses import dataclass
 
-from bears.modules.downloader import clock, slskd
+from bears.modules.downloader import clock, downloader_settings, quality, slskd, store
 from bears.modules.downloader.store import Target
 
 log = logging.getLogger(__name__)
@@ -22,6 +32,17 @@ LENGTH_TOLERANCE_S = 10
 # What a downloaded track can be; anything else (cover images, .lrc, .cue, .m3u...) is ignored.
 AUDIO_EXTENSIONS = {
     "flac", "mp3", "m4a", "aac", "alac", "ogg", "opus", "wav", "aiff", "aif", "wma", "ape", "wv",
+}  # fmt: skip
+# Words that mark another version of a song: a file carrying one is ruled out unless the
+# requested title has it too (and a title that has one wants a file that has it).
+NEAR_MISS_WORDS = {"live", "remix", "instrumental", "acoustic", "karaoke", "cover", "edit"}
+# Words a file name may carry besides the title, the artist and numbers (track numbers, years)
+# without being another song: "Hey [2004 remaster]" is still "Hey", "Hyperballad (Brodsky
+# Quartet)" isn't "Hyperballad". "Clean" (a censored version) isn't one of them.
+HARMLESS_WORDS = {
+    "remaster", "remastered", "explicit", "dirty", "uncensored", "album", "single", "original",
+    "version", "mix", "mono", "stereo", "deluxe", "edition", "bonus", "track", "disc", "cd",
+    "digital", "flac", "mp3", "kbps", "hq",
 }  # fmt: skip
 
 
@@ -48,6 +69,16 @@ class Candidate:
         return re.split(r"[\\/]", self.filename)[-1]
 
     @property
+    def folder(self) -> str:
+        """The peer's folder the file is in."""
+        return self.filename[: len(self.filename) - len(self.name)]
+
+    @property
+    def position(self) -> int:
+        """Its place on the quality scale (0 = best)."""
+        return quality.place(self.extension, self.bit_rate, self.bit_depth, self.variable_bit_rate)
+
+    @property
     def quality(self) -> str:
         """The quality in words, e.g. "FLAC 16-bit", "MP3 320", "MP3 VBR"."""
         kind = self.extension.upper() or "?"
@@ -60,6 +91,9 @@ class Candidate:
         return kind
 
 
+# --- Words ---------------------------------------------------------------------------------------
+
+
 def _fold(text: str) -> str:
     """Lower case without accents: "Café" -> "cafe"."""
     decomposed = unicodedata.normalize("NFKD", text.casefold())
@@ -67,19 +101,117 @@ def _fold(text: str) -> str:
 
 
 def _words(text: str) -> list[str]:
-    return re.findall(r"\w+", _fold(text))
+    return re.findall(r"[^\W_]+", _fold(text))
 
 
-def qualifies(candidate: Candidate, target: Target) -> bool:
+_CREDIT_IN_BRACKETS = re.compile(
+    r"[(\[{]\s*(?:feat\.?|ft\.?|featuring|with)\s[^)\]}]*[)\]}]?", re.I
+)
+_CREDIT = re.compile(r"\b(?:feat\.?|ft\.?|featuring)\s.*?(?=[()\[\]{}]|\s[-–—]\s|$)", re.I)
+_BRACKETS = re.compile(r"\([^)]*\)?|\[[^\]]*\]?|\{[^}]*\}?")
+_DASHED_SUFFIX = re.compile(r"\s+[-–—]\s.*$")
+
+
+def _without_credits(text: str) -> str:
+    return _CREDIT.sub(" ", _CREDIT_IN_BRACKETS.sub(" ", text))
+
+
+def clean_title(title: str) -> str:
+    """The title without credits, bracketed parts or a dashed suffix: "Song (feat. X) [Live] -
+    2011 Remaster" -> "Song". The title as it was when nothing would be left."""
+    cleaned = _DASHED_SUFFIX.sub("", _BRACKETS.sub(" ", _without_credits(title)))
+    cleaned = " ".join(cleaned.split())
+    return cleaned if _words(cleaned) else " ".join(title.split())
+
+
+def clean_artist(artist: str) -> str:
+    return " ".join(_without_credits(artist).split()) or artist
+
+
+def search_text(target: Target) -> str:
+    return f"{clean_artist(target.artist)} {clean_title(target.title)}"
+
+
+# --- Which files qualify ----------------------------------------------------------------------
+
+# Web addresses and @tags sharers add to file names.
+_URL = re.compile(r"\bwww\.\S+|\S+\.(?:com|org|net)\b|@\S+", re.I)
+
+
+def names_the_song(stem: str, target: Target) -> bool:
+    """Whether a file name (without folder and extension) names the requested song.
+
+    Some stretch of it between dashes holds every word of the cleaned title and nothing else
+    but the title's own words (bracketed ones too: "Belly Dancer (Bananza)" names "Bananza
+    (Belly Dancer)"), the artist's, the album's, numbers and `HARMLESS_WORDS`; credits, web
+    addresses and @tags are left out first. And it carries no near-miss word the title doesn't
+    have, nor lacks one the title has."""
+    stem = stem.replace("_", " ")  # "i_wanna_love_you_(remix)_(with_snoop_dogg)"
+    title_words = set(_words(target.title))
+    name_words = set(_words(stem))
+    if (name_words ^ title_words) & NEAR_MISS_WORDS:
+        return False
+    needed = set(_words(clean_title(target.title)))
+    allowed = (
+        title_words | set(_words(target.artist)) | set(_words(target.album or "")) | HARMLESS_WORDS
+    )
+    segments = re.split(r"[-–—]", _URL.sub(" ", _without_credits(stem)))
+    for start in range(len(segments)):
+        for end in range(start + 1, len(segments) + 1):
+            words = _words(" ".join(segments[start:end]))
+            if needed <= set(words) and all(w in allowed or w.isdigit() for w in words):
+                return True
+    return False
+
+
+def by_the_artist(path: str, target: Target) -> bool:
+    """Whether the file's full path (folders included) has the words of the request's first
+    artist ("The" aside). A search with the artist already only finds such files (Soulseek
+    matches every word against the path); a search with the title alone finds every song
+    called that: "Hello" brought Adele's and Eldredge Jackson's "04 - Hello" (both ~5 min)."""
+    first = re.split(r",|&|;|\s(?:x|vs\.?|and)\s", clean_artist(target.artist), maxsplit=1)[0]
+    needed = set(_words(first)) - {"the"}
+    return needed <= set(_words(path.replace("_", " ")))
+
+
+@dataclass(frozen=True)
+class QualityRange:
+    floor: str
+    ceiling: str
+
+
+def qualifies(candidate: Candidate, target: Target, quality_range: QualityRange) -> bool:
     if candidate.extension not in AUDIO_EXTENSIONS:
         return False
-    stem = candidate.name.rsplit(".", 1)[0]
-    name_words = set(_words(stem))
-    if not all(word in name_words for word in _words(target.title)):
+    if not quality.within(candidate.position, quality_range.floor, quality_range.ceiling):
         return False
-    if candidate.length is not None and target.duration is not None:
-        return abs(candidate.length - target.duration) <= LENGTH_TOLERANCE_S
-    return True
+    lengths = (candidate.length, target.duration)
+    if None not in lengths and abs(lengths[0] - lengths[1]) > LENGTH_TOLERANCE_S:
+        return False
+    stem = candidate.name.rsplit(".", 1)[0]
+    return names_the_song(stem, target) and by_the_artist(candidate.filename, target)
+
+
+def rank(
+    candidates: list[Candidate], target: Target, album_sources: set[tuple[str, str]]
+) -> list[Candidate]:
+    """Best first. `album_sources`: (peer, folder) pairs earlier requests of the same album
+    downloaded from."""
+
+    def key(c: Candidate):
+        off_by = abs(c.length - target.duration) if c.length and target.duration else 1e9
+        return (
+            c.position,
+            (c.peer, c.folder) not in album_sources,
+            not c.free_upload_slot,
+            -c.upload_speed,
+            off_by,
+        )
+
+    return sorted(candidates, key=key)
+
+
+# --- Searching --------------------------------------------------------------------------------
 
 
 def _candidates(responses: list[dict]) -> list[Candidate]:
@@ -126,7 +258,24 @@ async def search(text: str) -> list[Candidate]:
 async def find_candidates(target: Target, tried: set[tuple[str, str]]) -> list[Candidate]:
     """The files worth downloading for `target`, best first, leaving out the ones in `tried`
     (peer, filename)."""
-    found = await search(f"{target.artist} {target.title}")
-    usable = [c for c in found if (c.peer, c.filename) not in tried and qualifies(c, target)]
-    log.info("Soulseek: %d of %d files qualify for %r", len(usable), len(found), target.title)
-    return usable
+    floor, ceiling = await downloader_settings.quality_range()
+    quality_range = QualityRange(floor, ceiling)
+    texts = [search_text(target)]
+    if (title_alone := clean_title(target.title)) != texts[0]:
+        texts.append(title_alone)
+    usable: list[Candidate] = []
+    for text in texts:
+        found = await search(text)
+        usable = [
+            c
+            for c in found
+            if (c.peer, c.filename) not in tried and qualifies(c, target, quality_range)
+        ]
+        log.info("Soulseek: %d of %d files for %r qualify", len(usable), len(found), text)
+        if usable:
+            break
+    album_sources = {
+        (peer, file[: len(file) - len(re.split(r"[\\/]", file)[-1])])
+        for peer, file in await store.album_sources(target)
+    }
+    return rank(usable, target, album_sources)

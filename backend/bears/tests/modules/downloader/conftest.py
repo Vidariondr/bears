@@ -119,6 +119,8 @@ class FakeSlskd:
     def __init__(self, downloads: Path) -> None:
         self.downloads = downloads
         self.responses: list[dict] = recorded("slskd/search_responses")
+        # Answers for particular search texts (the others get `responses`).
+        self.responses_for: dict[str, list[dict]] = {}
         self.searches: list[str] = []
         self.transfers: dict[str, dict] = {}  # id -> the transfer as slskd reports it
         self.destinations: dict[str, str] = {}
@@ -141,7 +143,9 @@ class FakeSlskd:
                 return httpx.Response(204)
             return httpx.Response(200, json=recorded("slskd/search_complete"))
         if re.fullmatch(r"/api/v0/searches/[^/]+/responses", path):
-            return httpx.Response(200, json=self.responses)
+            return httpx.Response(
+                200, json=self.responses_for.get(self.searches[-1], self.responses)
+            )
         if path == "/api/v0/transfers/downloads/batches" and method == "POST":
             return self._enqueue(request)
         if match := re.fullmatch(r"/api/v0/transfers/downloads/([^/]+)/([^/]+)", path):

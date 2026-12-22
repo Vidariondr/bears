@@ -2,7 +2,7 @@ from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel
 
 from bears.config import settings
-from bears.modules.downloader import service
+from bears.modules.downloader import downloader_settings, quality, service
 from bears.modules.downloader.slskd import SlskdState, slskd_status
 
 router = APIRouter(prefix="/api/downloader", tags=["downloader"])
@@ -30,6 +30,47 @@ async def cancel(row_id: int) -> None:
         raise HTTPException(404, "This download isn't there any more.") from None
     except service.AlreadyFinished:
         raise HTTPException(409, "This download has already ended.") from None
+
+
+class QualityChoice(BaseModel):
+    id: str
+    label: str
+
+
+class QualitySettings(BaseModel):
+    """Soulseek files outside `floor`..`ceiling` (ids on `scale`, best first) are ignored."""
+
+    quality_floor: str
+    quality_ceiling: str
+    quality_scale: list[QualityChoice]
+
+
+class QualitySettingsUpdate(BaseModel):
+    quality_floor: str
+    quality_ceiling: str
+
+
+async def _quality_settings() -> QualitySettings:
+    floor, ceiling = await downloader_settings.quality_range()
+    return QualitySettings(
+        quality_floor=floor,
+        quality_ceiling=ceiling,
+        quality_scale=[QualityChoice(id=r.id, label=r.label) for r in quality.SCALE],
+    )
+
+
+@router.get("/settings/quality")
+async def quality_settings() -> QualitySettings:
+    return await _quality_settings()
+
+
+@router.put("/settings/quality")
+async def update_quality_settings(body: QualitySettingsUpdate) -> QualitySettings:
+    try:
+        await downloader_settings.set_quality_range(body.quality_floor, body.quality_ceiling)
+    except downloader_settings.InvalidSettings as exc:
+        raise HTTPException(422, str(exc)) from exc  # exc-text-ok: written for the user
+    return await _quality_settings()
 
 
 @router.get("/connection")

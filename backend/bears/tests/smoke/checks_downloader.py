@@ -18,3 +18,35 @@ def check_settings_status(run: SmokeRun, browser: Browser) -> None:
         expected = f"slskd isn't reachable at {SLSKD_URL}."
         run.check(shown == expected, f"slskd status reads {shown!r}, not {expected!r}", pg)
         pg.context.close()
+
+
+def check_quality_range(run: SmokeRun, browser: Browser) -> None:
+    """The Soulseek quality range: a floor above the ceiling is flagged, a good one is saved
+    and kept. Puts the defaults back at the end."""
+    with run.group("downloader quality range"):
+        pg = run.new_page(browser, 390, 844, "dark")
+        pg.goto(f"{run.base_url}/settings")
+        section = pg.get_by_role("region", name="Downloader")
+        lowest = section.get_by_label("Lowest")
+        expect(lowest).to_have_value("mp3-v0")
+        expect(section.get_by_label("Best")).to_have_value("flac-16")
+
+        lowest.select_option("flac-24")
+        expect(section.get_by_role("alert")).to_have_text(
+            "The lowest quality can't be better than the highest quality."
+        )
+        lowest.select_option("mp3-320")
+        expect(section.get_by_role("alert")).to_have_count(0)
+        pg.get_by_role("button", name="Save").click()
+        expect(pg.get_by_role("status").filter(has_text="Saved")).to_be_visible()
+
+        pg.reload()
+        lowest = pg.get_by_role("region", name="Downloader").get_by_label("Lowest")
+        expect(lowest).to_have_value("mp3-320")
+        run.check(pg.evaluate("document.documentElement.scrollWidth <= innerWidth"),
+                  "the Settings page scrolls sideways at phone width", pg)  # fmt: skip
+
+        lowest.select_option("mp3-v0")
+        pg.get_by_role("button", name="Save").click()
+        expect(pg.get_by_role("status").filter(has_text="Saved")).to_be_visible()
+        pg.context.close()

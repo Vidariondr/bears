@@ -4,11 +4,13 @@ steps run side by side and outlive any one request)."""
 from dataclasses import dataclass
 from datetime import datetime
 
-from sqlalchemy import select, update
+from sqlalchemy import func, select, update
 
 from bears.core import db
 from bears.modules.downloader import clock
 from bears.modules.downloader.models import (
+    CANCELLED,
+    FAILED,
     FINISHED,
     DownloaderAttempt,
     DownloaderRequest,
@@ -115,3 +117,33 @@ async def current_attempt(row_id: int) -> DownloaderAttempt | None:
             return None
         attempt = await session.get(DownloaderAttempt, row.current_attempt_id)
         return attempt if attempt is not None and attempt.outcome is None else None
+
+
+async def album_sources(target: Target) -> list[tuple[str, str]]:
+    """(peer, file) of the Soulseek files other requests of the same album got, or are getting:
+    the same album key, or for requests without one (Discovery) the same artist and album
+    text."""
+    if target.album_key is not None:
+        same_album = DownloaderRequest.album_key == target.album_key
+    elif target.album:
+        same_album = (
+            DownloaderRequest.album_key.is_(None)
+            & (func.lower(DownloaderRequest.artist) == target.artist.lower())
+            & (func.lower(DownloaderRequest.album) == target.album.lower())
+        )
+    else:
+        return []
+    async with db.async_session() as session:
+        rows = await session.execute(
+            select(DownloaderAttempt.peer, DownloaderAttempt.file)
+            .join(DownloaderRequest, DownloaderRequest.id == DownloaderAttempt.request_id)
+            .where(
+                same_album,
+                DownloaderRequest.id != target.id,
+                DownloaderRequest.state.not_in((FAILED, CANCELLED)),
+                DownloaderAttempt.source == "soulseek",
+                DownloaderAttempt.outcome.is_(None),
+                DownloaderAttempt.peer.is_not(None),
+            )
+        )
+        return [(peer, file) for peer, file in rows]

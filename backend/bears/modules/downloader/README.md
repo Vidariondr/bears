@@ -17,7 +17,11 @@ Router prefix: `/api/downloader`.
   once, each through the Download sources in order (`SOURCES`, `source_order`), then sends the
   file (`delivery.py`: into the import folder, `record_arrival`) or fails it (`record_failure`).
   Unfinished requests pick up again after a restart.
-- `soulseek_search.py`: search slskd, keep the qualifying files, best first.
+- `soulseek_search.py`: search slskd (then the title alone when nothing qualifies), keep the
+  files that qualify (name, near-miss versions, length, quality range, artist in the path) and
+  rank them. `quality.py`: the quality scale a file is placed on. `downloader_settings.py`: the
+  downloader's settings (`downloader.*` keys in the core settings store), validated; the
+  quality range is `GET/PUT /api/downloader/settings/quality`.
 - `soulseek.py`: the transfer loop over those files. Each attempt finishes into its own folder,
   `<downloads>/bears-<request>-<attempt>/`, because slskd's replies don't give a finished file's
   local path.
