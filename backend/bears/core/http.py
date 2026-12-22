@@ -1,9 +1,9 @@
 """Outbound HTTP: the one place Bears makes an httpx client for a service it calls (MusicBrainz,
-AcoustID, iTunes, Deezer, Discogs, cover image downloads, Navidrome, ListenBrainz).
+AcoustID, iTunes, Deezer, Discogs, cover image downloads, Navidrome, ListenBrainz, slskd).
 
 Each service's settings live here (timeout, redirects, the Bears User-Agent MusicBrainz and
-Discogs ask for), so a client function only says which service it's calling:
-`async with http.client("deezer") as c: ...`.
+Discogs ask for, and for slskd its configured address and API key header), so a client function
+only says which service it's calling: `async with http.client("deezer") as c: ...`.
 
 Tests replace the transport with `set_transport` (an `httpx.MockTransport`), which every client
 made afterwards uses; that's how the suite sees the exact request a client sends and how it stays
@@ -13,7 +13,7 @@ Calls to the rate-limited metadata services (MusicBrainz, AcoustID, iTunes, Deez
 paced here, process-wide, at or under each one's published limit (`DEFAULT_PACING`), and retried
 once on a timeout or a busy answer. Calls made inside `user_waiting()` (the review page's
 searches) go ahead of background matching and give up after a few seconds rather than hang.
-Cover image downloads and Navidrome aren't limited."""
+Cover image downloads, Navidrome and slskd aren't limited."""
 
 import asyncio
 import heapq
@@ -30,7 +30,15 @@ import httpx
 from bears.config import settings
 
 Service = Literal[
-    "musicbrainz", "acoustid", "itunes", "deezer", "discogs", "covers", "navidrome", "listenbrainz"
+    "musicbrainz",
+    "acoustid",
+    "itunes",
+    "deezer",
+    "discogs",
+    "covers",
+    "navidrome",
+    "listenbrainz",
+    "slskd",
 ]
 
 
@@ -42,6 +50,11 @@ class _ServiceConfig:
     # MusicBrainz's API etiquette and Discogs' API terms ask for a descriptive User-Agent with
     # contact info.
     bears_user_agent: bool = False
+    # A service at an address the user configures: the `Settings` field holding its base URL,
+    # used when the call doesn't pass its own `base_url`.
+    base_url_setting: str | None = None
+    # (header, `Settings` field holding the key): sent on every call when the key is set.
+    api_key_header: tuple[str, str] | None = None
 
 
 # Every service's client settings, in one place (pacing and retry: `Pacing` below).
@@ -56,6 +69,12 @@ _SERVICES: dict[Service, _ServiceConfig] = {
     "navidrome": _ServiceConfig(),
     # Not paced: a check makes a handful of calls a day.
     "listenbrainz": _ServiceConfig(),
+    # The sibling slskd container: X-API-Key is its API key header, for the key set on slskd as
+    # SLSKD_API_KEY. A short timeout: it's on the same Docker network, and the Settings page
+    # waits on its status.
+    "slskd": _ServiceConfig(
+        timeout_s=5, base_url_setting="slskd_url", api_key_header=("X-API-Key", "slskd_api_key")
+    ),
 }
 
 _transport: httpx.AsyncBaseTransport | None = None
@@ -281,12 +300,22 @@ def musicbrainz_user_agent() -> str:
 
 def client(service: Service, *, base_url: str = "") -> httpx.AsyncClient:
     """A client for `service`, to use as `async with`. `base_url` is for a service whose address
-    is configured (Navidrome); the public APIs are called with full URLs."""
+    is configured (Navidrome; slskd's comes from its setting when not given); the public APIs
+    are called with full URLs."""
     config = _SERVICES[service]
+    if not base_url and config.base_url_setting:
+        base_url = getattr(settings, config.base_url_setting)
+    headers: dict[str, str] = {}
+    if config.bears_user_agent:
+        headers["User-Agent"] = musicbrainz_user_agent()
+    if config.api_key_header:
+        header, key_setting = config.api_key_header
+        if key := getattr(settings, key_setting):
+            headers[header] = key
     options: dict[str, Any] = {
         "base_url": base_url,
         "timeout": config.timeout_s,
-        "headers": {"User-Agent": musicbrainz_user_agent()} if config.bears_user_agent else None,
+        "headers": headers or None,
         "follow_redirects": config.follow_redirects,
         "transport": _transport,
     }

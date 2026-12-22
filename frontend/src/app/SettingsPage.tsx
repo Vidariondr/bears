@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { refresh as checkListenBrainz, USERNAME_SETTING } from '../modules/discovery/api'
+import DownloaderSettings from '../modules/downloader/DownloaderSettings'
 import { apiGet, apiPut } from '../shared/api'
 import { errorDetail } from '../shared/errorDetail'
 import { useEnabledModules } from '../shared/modules'
@@ -218,6 +219,8 @@ export default function SettingsPage() {
               />
             </div>
           </div>
+
+          {modules?.downloader && <DownloaderSettings />}
 
           <div className="flex items-center justify-end gap-3 border-t border-line px-4 py-2">
             {saveError !== null && (

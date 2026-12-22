@@ -9,12 +9,13 @@ from bears.startup_check import write_problem
 
 @pytest.fixture
 def folders(tmp_path):
-    for name in ("state", "import", "library"):
+    for name in ("state", "import", "library", "downloads"):
         (tmp_path / name).mkdir()
     return Settings(
         db_path=tmp_path / "state" / "bears.db",
         import_dir=tmp_path / "import",
         library_dir=tmp_path / "library",
+        downloads_dir=tmp_path / "downloads",
     )
 
 
@@ -38,7 +39,7 @@ def test_unwritable_state_folder_names_owner_uid_and_chown_fix(folders):
     )
 
 
-@pytest.mark.parametrize("field", ["import_dir", "library_dir"])
+@pytest.mark.parametrize("field", ["import_dir", "library_dir", "downloads_dir"])
 def test_unwritable_music_folder_suggests_matching_puid_never_chown(folders, field):
     folder = getattr(folders, field)
     folder.chmod(0o555)

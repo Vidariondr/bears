@@ -14,19 +14,21 @@ def also_unprefixed(name: str, default: str = ""):
 class Settings(BaseSettings):
     """App configuration. Every field is read from its BEARS_* name, in the environment or a
     `.env` in the working directory. The credentials `.env.example` names without the prefix
-    (NAVIDROME_USERNAME, NAVIDROME_PASSWORD, ACOUSTID_API_KEY, APP_CONTACT, DISCOGS_TOKEN) are
-    also read under that unprefixed name, so a local run picks up the same `.env` Compose uses.
-    When both names are set in the same place, the BEARS_ one wins; as for every setting, the
-    environment overrides `.env`. Compose's and slskd's own names (PUID, PGID, DATA_DIR,
-    SOULSEEK_*) are never read."""
+    (NAVIDROME_USERNAME, NAVIDROME_PASSWORD, ACOUSTID_API_KEY, APP_CONTACT, DISCOGS_TOKEN,
+    SLSKD_API_KEY) are also read under that unprefixed name, so a local run picks up the same
+    `.env` Compose uses. When both names are set in the same place, the BEARS_ one wins; as for
+    every setting, the environment overrides `.env`. Compose's and slskd's own names (PUID, PGID,
+    DATA_DIR, SOULSEEK_*) are never read."""
 
     model_config = SettingsConfigDict(
         env_prefix="BEARS_", env_file=".env", extra="ignore", populate_by_name=True
     )
 
-    # The two Docker mounts.
+    # The Docker mounts.
     import_dir: Path = Path("/data/import")
     library_dir: Path = Path("/data/library")
+    # The downloader's own folder, also slskd's downloads folder; the importer doesn't watch it.
+    downloads_dir: Path = Path("/data/downloads")
 
     # Deliberately outside the import/library mounts: this is Bears' own internal state,
     # not part of the music library the user curates.
@@ -41,6 +43,11 @@ class Settings(BaseSettings):
     navidrome_url: str = "http://navidrome:4533"
     navidrome_username: str = also_unprefixed("NAVIDROME_USERNAME")
     navidrome_password: str = also_unprefixed("NAVIDROME_PASSWORD")
+
+    # The sibling slskd (Soulseek), and the API key set on it as SLSKD_API_KEY. With no URL the
+    # downloader has no Soulseek.
+    slskd_url: str = ""
+    slskd_api_key: str = also_unprefixed("SLSKD_API_KEY")
 
     acoustid_api_key: str = also_unprefixed("ACOUSTID_API_KEY")
     # Used in the MusicBrainz User-Agent header per their API etiquette.
