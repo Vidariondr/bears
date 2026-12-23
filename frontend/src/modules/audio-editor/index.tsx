@@ -13,6 +13,7 @@ import {
   type CloseUpWindow,
   type Cut,
   dragCutPoint,
+  dragFade,
   isChanged,
   moveBox,
   setField,
@@ -20,7 +21,7 @@ import {
   wholeTrack,
 } from './cut'
 import { fetchPeaks, PEAKS_PER_SECOND } from './peaks'
-import { formatTime, parseTime } from './time'
+import { formatFade, formatTime, parseFade, parseTime } from './time'
 import { trackMeta } from './trackMeta'
 import { previewUrl, usePreview } from './usePreview'
 import { type Box, Waveform } from './Waveform'
@@ -354,7 +355,7 @@ function Editor({
             {formatTime(preview.time)} / {trackLength(length)}
           </span>
           <span className="ml-auto hidden text-xs text-muted sm:inline">
-            Drag a box to move its cut point and close-up; fine-tune in the close-ups.
+            Drag a box to move its cut point and close-up; fine-tune and fade in the close-ups.
           </span>
         </div>
       </div>
@@ -464,12 +465,12 @@ function useLeaveWarning(changed: boolean): { discard: () => void; stay: () => v
 }
 
 const EDGE = {
-  start: { title: 'Start', play: '▶ Play the start', closeUp: 'Close-up of the start' },
-  end: { title: 'End', play: '▶ Play the end', closeUp: 'Close-up of the end' },
+  start: { title: 'Start', play: '▶ Play the start', closeUp: 'Close-up of the start', fade: 'fadeIn', fadeTitle: 'Fade in' },
+  end: { title: 'End', play: '▶ Play the end', closeUp: 'Close-up of the end', fade: 'fadeOut', fadeTitle: 'Fade out' },
 } as const
 
 /** The Start or End panel: its audition button, the close-up of its box's window (where the cut
- * points drag, stopping at its edges) and the cut point's field. */
+ * points and fade knobs drag, stopping at its edges), the cut point's field and its fade's. */
 function EdgePanel({
   edge,
   peaks,
@@ -511,7 +512,13 @@ function EdgePanel({
           label={text.closeUp}
           kind="close-up"
           cut={cut}
-          onDragCut={(dragged, t) => onChange(dragCutPoint(cut, dragged, t, view, length))}
+          onDragCut={(dragged, t) =>
+            onChange(
+              dragged === 'fadeIn' || dragged === 'fadeOut'
+                ? dragFade(cut, dragged, t, view, length)
+                : dragCutPoint(cut, dragged, t, view, length),
+            )
+          }
           playhead={playhead}
           onSeek={onSeek}
         />
@@ -521,24 +528,45 @@ function EdgePanel({
         value={cut[edge]}
         onChange={(v) => onChange(setField(cut, edge, v, length))}
       />
+      <TimeField
+        label={text.fadeTitle}
+        value={cut[text.fade]}
+        onChange={(v) => onChange(setField(cut, text.fade, v, length))}
+        format={formatFade}
+        parse={parseFade}
+      />
     </div>
   )
 }
 
-/** A cut point typed as m:ss.cc, with −/+ nudges of 0.1 s; the cut rules keep it in bounds. A
- * value that isn't a time goes back to the current one. */
-function TimeField({ label, value, onChange }: { label: string; value: number; onChange: (v: number) => void }) {
-  const shown = formatTime(value)
+/** A cut point typed as m:ss.cc (or a fade's length in seconds, with `format`/`parse`), with −/+
+ * nudges of 0.1 s; the cut rules keep it in bounds. A value that isn't a time goes back to the
+ * current one. */
+function TimeField({
+  label,
+  value,
+  onChange,
+  format = formatTime,
+  parse = parseTime,
+}: {
+  label: string
+  value: number
+  onChange: (v: number) => void
+  format?: (v: number) => string
+  parse?: (text: string) => number | null
+}) {
+  const shown = format(value)
+  const id = `cut-${label.toLowerCase().replace(/\s+/g, '-')}`
   const [text, setText] = useState<string | null>(null)
   const commit = () => {
-    const v = text === null ? null : parseTime(text)
+    const v = text === null ? null : parse(text)
     if (v !== null) onChange(v)
     setText(null)
   }
   const nudge = 'rounded border border-line px-2 py-0.5 text-sm text-muted hover:bg-fg/5 hover:text-fg'
   return (
     <div className="flex items-center justify-between gap-2">
-      <label htmlFor={`cut-${label}`} className="text-sm text-muted">
+      <label htmlFor={id} className="text-sm text-muted">
         {label}
       </label>
       <span className="flex items-center gap-1">
@@ -546,7 +574,7 @@ function TimeField({ label, value, onChange }: { label: string; value: number; o
           −
         </button>
         <input
-          id={`cut-${label}`}
+          id={id}
           className={`${INPUT} w-24 text-center font-mono tabular-nums`}
           value={text ?? shown}
           onChange={(e) => setText(e.target.value)}

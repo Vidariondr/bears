@@ -7,16 +7,16 @@ sees them on the waveforms and hears them live. Spec: `.scratch/audio-editor/spe
 
 **Blocked by:** 03
 
-**Status:** ready-for-agent
+**Status:** resolved (implemented 2026-12-23; manual check pending)
 
-- [ ] In each close-up, a round yellow knob on the fade curve (arrow pointing the way that
+- [x] In each close-up, a round yellow knob on the fade curve (arrow pointing the way that
       lengthens the fade) drags the fade length; the faded stretch is tinted; the knob grows and
       shows "Fade in 3.0 s" on hover/drag; dragging clamps to the close-up.
-- [ ] Each panel has a fade-length field (seconds) with −/+ 0.1 s nudges.
-- [ ] `fadeIn + fadeOut ≤ end − start` holds for every drag, typed value and nudge, without an
+- [x] Each panel has a fade-length field (seconds) with −/+ 0.1 s nudges.
+- [x] `fadeIn + fadeOut ≤ end − start` holds for every drag, typed value and nudge, without an
       error message.
-- [ ] Every waveform draws the kept audio as it will sound (fades shrink it).
-- [ ] Playback applies the fades through the gain node with one quarter-sine curve, the same as
+- [x] Every waveform draws the kept audio as it will sound (fades shrink it).
+- [x] Playback applies the fades through the gain node with one quarter-sine curve, the same as
       ffmpeg's `afade curve=qsin`. From the prototype:
 
       ```ts
@@ -28,7 +28,7 @@ sees them on the waveforms and hears them live. Spec: `.scratch/audio-editor/spe
         return g
       }
       ```
-- [ ] "Play the start" / "Play the end" include the fades.
-- [ ] If 05 has landed: saving a Trim with fades works end to end (the backend already renders
-      them).
-- [ ] Vitest: the fade limits; `gainAt`.
+- [x] "Play the start" / "Play the end" include the fades.
+- [x] If 05 has landed: saving a Trim with fades works end to end (the backend already renders
+      them). (Checked at the merge: `test_save_trim_http.py` saves fades over `/trim` on every lossless format.)
+- [x] Vitest: the fade limits; `gainAt`.

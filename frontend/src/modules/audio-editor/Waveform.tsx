@@ -1,13 +1,13 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { tokenColor, useThemeKey } from './canvasColors'
-import { type Cut, gainAt } from './cut'
+import { type Cut, type CutField, gainAt } from './cut'
 import { columns } from './peaks'
-import { formatTime, timeAt } from './time'
+import { formatFade, formatTime, timeAt } from './time'
 
 /** A close-up's box on the whole-track waveform: where it looks, dragged by `onMove(left)`. */
 export type Box = { from: number; to: number; label: string; onMove: (left: number) => void }
 
-type Edge = 'start' | 'end'
+type Fade = 'fadeIn' | 'fadeOut'
 
 type Props = {
   peaks: Int8Array
@@ -20,11 +20,12 @@ type Props = {
   /** Drawn as it will sound (`gainAt`), the cut-away parts faded. */
   cut?: Cut
   /** "overview": the cut as thin markers, with the close-ups' `boxes` to drag. "close-up": the cut
-   * points as thick lines with grip tabs, dragged through `onDragCut`. */
+   * points as thick lines with grip tabs and the fades as tinted stretches under the gain curve,
+   * each with a knob, all dragged through `onDragCut`. */
   kind?: 'overview' | 'close-up'
   boxes?: readonly Box[]
-  /** A cut point dragged to track time `t` (not yet kept within anything). */
-  onDragCut?: (edge: Edge, t: number) => void
+  /** A cut point, or a fade's knob, dragged to track time `t` (not yet kept within anything). */
+  onDragCut?: (field: CutField, t: number) => void
   /** Track seconds; drawn as a line when within [from, to]. */
   playhead?: number
   /** A click on the waveform (not on a handle, and a box press that didn't travel). */
@@ -33,7 +34,7 @@ type Props = {
 }
 
 type Grab =
-  | { kind: 'cut'; edge: Edge }
+  | { kind: 'cut'; field: CutField }
   | { kind: 'box'; index: number; grabT: number; base: number; downX: number; moved: boolean }
 
 const CLICK_SLOP = 4 // px a press on a box may wander and still count as a click (seek)
@@ -42,7 +43,11 @@ const BOX_GRIP_H = 34
 const TAB_W = 14 // a cut line's grip tab, on the kept side
 const TAB_H = 28
 const GRAB = 12 // px either side of a cut line that grabs it
-const LABEL: Record<Edge, string> = { start: 'Start', end: 'End' }
+const KNOB_R = 8 // a fade's knob, on the gain curve's top
+const KNOB_Y = KNOB_R + 3
+const KNOB_GRAB = KNOB_R + 5
+const LABEL: Record<CutField, string> = { start: 'Start', end: 'End', fadeIn: 'Fade in', fadeOut: 'Fade out' }
+const isFade = (h: unknown): h is Fade => h === 'fadeIn' || h === 'fadeOut'
 
 /** A stretch of the track's waveform on a canvas, in the colour tokens only, redrawn when it is
  * resized or the theme changes, with the cut, the playhead and click-to-seek. */
@@ -64,9 +69,9 @@ export function Waveform({
   const [width, setWidth] = useState(0)
   const themeKey = useThemeKey()
   const drag = useRef<Grab | null>(null)
-  // A cut point, or a box by index, under the pointer / being dragged.
-  const [hover, setHover] = useState<Edge | number | null>(null)
-  const [dragging, setDragging] = useState<Edge | number | null>(null)
+  // A cut point or fade knob, or a box by index, under the pointer / being dragged.
+  const [hover, setHover] = useState<CutField | number | null>(null)
+  const [dragging, setDragging] = useState<CutField | number | null>(null)
   const active = dragging ?? hover
 
   useEffect(() => {
@@ -94,6 +99,7 @@ export function Waveform({
 
   const xOf = (t: number) => ((t - from) / (to - from)) * width
   const tOf = (x: number) => timeAt(x, width, from, to)
+  const knobX = (f: Fade) => (cut ? xOf(f === 'fadeIn' ? cut.start + cut.fadeIn : cut.end - cut.fadeOut) : 0)
 
   useEffect(() => {
     const el = canvas.current
@@ -173,6 +179,28 @@ export function Waveform({
         }
       }
     })
+    if (cut && kind === 'close-up') {
+      // The fades tinted, and the gain curve over the cut (its top is where the knobs sit).
+      g.fillStyle = colors.accent
+      g.globalAlpha = 0.16
+      if (cut.fadeIn > 0) g.fillRect(x(cut.start), 0, x(cut.start + cut.fadeIn) - x(cut.start), height)
+      if (cut.fadeOut > 0) g.fillRect(x(cut.end - cut.fadeOut), 0, x(cut.end) - x(cut.end - cut.fadeOut), height)
+      g.globalAlpha = 1
+      const x0 = Math.max(0, Math.floor(x(cut.start)))
+      const x1 = Math.min(width, Math.ceil(x(cut.end)))
+      if (x1 > x0) {
+        g.strokeStyle = colors.accent
+        g.lineWidth = 2
+        g.beginPath()
+        for (let px = x0; px <= x1; px++) {
+          const t = Math.min(cut.end, Math.max(cut.start, from + (px / width) * (to - from)))
+          const y = height - 2 - gainAt(cut, t) * (height - 2 - KNOB_Y)
+          if (px === x0) g.moveTo(px, y)
+          else g.lineTo(px, y)
+        }
+        g.stroke()
+      }
+    }
     if (playhead !== undefined && playhead >= from && playhead <= to) {
       g.fillStyle = colors.fg
       g.fillRect(Math.min(width - 2, Math.max(0, x(playhead) - 1)), 0, 2, height)
@@ -203,14 +231,38 @@ export function Waveform({
         }
         g.globalAlpha = 1
       }
-      // The value of the cut point under the pointer / being dragged.
-      if (active === 'start' || active === 'end') {
-        const text = `${LABEL[active]} ${formatTime(cut[active])}`
+      // The fades' knobs, with an arrow the way that lengthens the fade.
+      for (const f of ['fadeIn', 'fadeOut'] as const) {
+        const kx = x(f === 'fadeIn' ? cut.start + cut.fadeIn : cut.end - cut.fadeOut)
+        if (kx < -KNOB_R || kx > width + KNOB_R) continue
+        g.beginPath()
+        g.arc(kx, KNOB_Y, active === f ? KNOB_R + 2 : KNOB_R, 0, Math.PI * 2)
+        g.fillStyle = colors.accent
+        g.fill()
+        g.lineWidth = 2
+        g.strokeStyle = colors.raised
+        g.stroke()
+        const d = f === 'fadeIn' ? 1 : -1
+        g.fillStyle = colors.accentFg
+        g.beginPath()
+        g.moveTo(kx + d * 4, KNOB_Y)
+        g.lineTo(kx - d * 2, KNOB_Y - 3.5)
+        g.lineTo(kx - d * 2, KNOB_Y + 3.5)
+        g.fill()
+      }
+      // The value of the cut point or fade under the pointer / being dragged.
+      if (active !== null && typeof active !== 'number') {
+        const fade = isFade(active)
+        const text = `${LABEL[active]} ${fade ? formatFade(cut[active]) : formatTime(cut[active])}`
         g.font = '600 12px system-ui, sans-serif'
         const lw = g.measureText(text).width + 10
-        const cx = x(cut[active])
-        const lx = Math.max(2, Math.min(width - lw - 2, active === 'start' ? cx + TAB_W + 4 : cx - TAB_W - 4 - lw))
-        const ly = height - 22
+        const cx = fade
+          ? x(active === 'fadeIn' ? cut.start + cut.fadeIn : cut.end - cut.fadeOut)
+          : x(cut[active])
+        const gap = fade ? KNOB_R + 6 : TAB_W + 4
+        const right = active === 'start' || active === 'fadeIn'
+        const lx = Math.max(2, Math.min(width - lw - 2, right ? cx + gap : cx - gap - lw))
+        const ly = fade ? KNOB_Y + KNOB_R + 4 : height - 22
         g.fillStyle = colors.fg
         g.beginPath()
         g.roundRect(lx, ly, lw, 18, 4)
@@ -233,9 +285,15 @@ export function Waveform({
     return best
   }
 
-  // A cut line is grabbed anywhere along it, a little further on its tab's side.
-  const hitCut = (px: number): Edge | null => {
+  // A fade's knob comes first (it sits on a cut line while the fade is 0); then a cut line,
+  // grabbed anywhere along it, a little further on its tab's side.
+  const hitCut = (px: number, py: number): CutField | null => {
     if (!cut || kind !== 'close-up' || !onDragCut) return null
+    const knob = (['fadeIn', 'fadeOut'] as const)
+      .map((f) => ({ f, d: Math.hypot(knobX(f) - px, KNOB_Y - py) }))
+      .filter((k) => k.d <= KNOB_GRAB)
+      .sort((a, b) => a.d - b.d)[0]
+    if (knob) return knob.f
     const xs = xOf(cut.start)
     const xe = xOf(cut.end)
     const inStart = px >= xs - GRAB && px <= xs + TAB_W + 4
@@ -244,14 +302,18 @@ export function Waveform({
     return inEnd ? 'end' : null
   }
 
-  const hit = (px: number): Edge | number | null => (kind === 'overview' ? hitBox(px) : hitCut(px))
+  const hit = (e: React.PointerEvent<HTMLCanvasElement>): CutField | number | null => {
+    const r = e.currentTarget.getBoundingClientRect()
+    const px = e.clientX - r.left
+    return kind === 'overview' ? hitBox(px) : hitCut(px, e.clientY - r.top)
+  }
 
   const localX = (e: React.PointerEvent<HTMLCanvasElement>) => e.clientX - e.currentTarget.getBoundingClientRect().left
 
   const onPointerDown = (e: React.PointerEvent<HTMLCanvasElement>) => {
     if (e.button !== 0) return
     const px = localX(e)
-    const h = hit(px)
+    const h = hit(e)
     if (h === null) {
       onSeek?.(tOf(px))
       return
@@ -260,7 +322,7 @@ export function Waveform({
     if (typeof h === 'number') {
       drag.current = { kind: 'box', index: h, grabT: tOf(px), base: boxes[h].from, downX: px, moved: false }
     } else {
-      drag.current = { kind: 'cut', edge: h }
+      drag.current = { kind: 'cut', field: h }
       setDragging(h)
     }
     e.currentTarget.setPointerCapture(e.pointerId)
@@ -270,11 +332,11 @@ export function Waveform({
     const px = localX(e)
     const d = drag.current
     if (!d) {
-      setHover(hit(px))
+      setHover(hit(e))
       return
     }
     if (d.kind === 'cut') {
-      onDragCut?.(d.edge, tOf(px))
+      onDragCut?.(d.field, tOf(px))
       return
     }
     if (!d.moved && Math.abs(px - d.downX) < CLICK_SLOP) return
