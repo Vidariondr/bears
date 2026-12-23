@@ -1,7 +1,8 @@
 """Download requests from the Library over HTTP: Redownload (track modal), Find download and Find
 all missing (an album's Missing tracks), the request's state on its row, Retry after a failure,
-and the request cancelled when its Missing track is filled another way. A fake `download.request`
-handler stands in for the downloader, which isn't built."""
+and the request cancelled when its Missing track is filled another way. The downloader's real
+`download.request` handler admits the requests (its own tests, `tests/modules/downloader/`, follow
+them to the import folder); no supervisor runs here, so they stay requested."""
 
 import json
 
@@ -10,6 +11,7 @@ import pytest
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 
+from bears.core import db
 from bears.core import jobs as jobs_module
 from bears.core.db import get_session
 from bears.core.jobs import JobQueue
@@ -18,6 +20,7 @@ from bears.core.library import scan as scan_module
 from bears.core.models import Base, Job
 from bears.core.tags import TrackTags, write_tags
 from bears.main import app
+from bears.modules.downloader.admit import register_download_job
 
 MBID = "0e8e6a4b-1b70-4c3e-8a5f-2d6c7f0b1a11"
 
@@ -28,23 +31,10 @@ async def session_maker(monkeypatch, tmp_path):
     async with engine.begin() as conn:
         await conn.run_sync(Base.metadata.create_all)
     maker = async_sessionmaker(engine, expire_on_commit=False)
-    for module in (jobs_module, scan_module, download_requests):
+    for module in (db, jobs_module, scan_module, download_requests):
         monkeypatch.setattr(module, "async_session", maker)
     yield maker
     await engine.dispose()
-
-
-class FakeDownloader:
-    """The `download.request` handler: remembers each payload; fails while `failing`."""
-
-    def __init__(self) -> None:
-        self.payloads: list[dict] = []
-        self.failing = False
-
-    async def __call__(self, payload: dict) -> None:
-        self.payloads.append(payload)
-        if self.failing:
-            raise RuntimeError("nothing found on Soulseek")
 
 
 @pytest.fixture
@@ -62,9 +52,8 @@ def queue(monkeypatch):
 
 @pytest.fixture
 def downloader(queue):
-    fake = FakeDownloader()
-    queue.register(download_requests.DOWNLOAD_JOB, fake)
-    return fake
+    """The downloader's real `download.request` handler on the queue."""
+    register_download_job(queue)
 
 
 @pytest.fixture
@@ -169,7 +158,11 @@ async def test_a_failed_job_shows_download_failed_and_retry_makes_a_new_request(
     track("pixies/01.mp3", title="Debaser", album="Doolittle", album_artist="Pixies")
     await scan_module.scan_library()
     track_id = (await _only_album(client))["tracks"][0]["id"]
-    downloader.failing = True
+
+    async def failing(payload: dict) -> None:
+        raise RuntimeError("nothing found on Soulseek")
+
+    queue.register(download_requests.DOWNLOAD_JOB, failing)
     first = (await client.post(f"/api/library/tracks/{track_id}/redownload")).json()
 
     await queue._run_once()

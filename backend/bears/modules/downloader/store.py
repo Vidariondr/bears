@@ -1,0 +1,337 @@
+"""Reading and writing the downloader's rows, each call in a session of its own (the supervisor's
+steps run side by side and outlive any one request)."""
+
+from dataclasses import dataclass
+from datetime import datetime
+from pathlib import Path
+
+from sqlalchemy import and_, delete, exists, false, func, insert, literal, or_, select, update
+
+from bears.core import db
+from bears.core.library.models import DownloadRequest
+from bears.core.library.same_track import same_track
+from bears.modules.downloader import clock, delivery
+from bears.modules.downloader.models import (
+    CANCELLED,
+    DISCOVERY,
+    FAILED,
+    FINISHED,
+    MISSING_TRACK,
+    QUEUED,
+    REDOWNLOAD,
+    WAITING_FOR_PICK,
+    DownloaderAttempt,
+    DownloaderRequest,
+    UnverifiedDownload,
+)
+
+
+def now() -> datetime:
+    """The clock's time as the tables keep it: naive UTC."""
+    return clock.now().replace(tzinfo=None)
+
+
+@dataclass(frozen=True)
+class Target:
+    """What a request asks for, as the steps read it."""
+
+    id: int  # the downloader row
+    download_request_id: int
+    artist: str
+    title: str
+    album: str | None
+    duration: float | None
+    recording_id: str | None
+    album_key: str | None
+
+
+def target(row: DownloaderRequest) -> Target:
+    return Target(
+        id=row.id,
+        download_request_id=row.download_request_id,
+        artist=row.artist,
+        title=row.title,
+        album=row.album,
+        duration=row.duration,
+        recording_id=row.recording_id,
+        album_key=row.album_key,
+    )
+
+
+async def get(row_id: int) -> DownloaderRequest | None:
+    async with db.async_session() as session:
+        return await session.get(DownloaderRequest, row_id)
+
+
+async def update_request(row_id: int, **values) -> bool:
+    """Change an unfinished request; False when it has finished meanwhile (cancelled from the
+    page, say), which then stays as it is."""
+    async with db.async_session() as session:
+        result = await session.execute(
+            update(DownloaderRequest)
+            .where(DownloaderRequest.id == row_id, DownloaderRequest.state.not_in(FINISHED))
+            .values(updated_at=now(), **values)
+        )
+        await session.commit()
+        return result.rowcount > 0
+
+
+async def finish(row_id: int, state: str, error: str | None = None) -> bool:
+    """End the request as `state` (sent, failed or cancelled), unless it already ended. Its
+    leftover Unverified downloads are deleted, however it ended."""
+    row = await get(row_id)
+    if row is None or row.state in FINISHED:
+        return False
+    # Before (so the page never shows an ended request with any) and after (one a running step
+    # added meanwhile).
+    await _delete_leftovers(row_id)
+    ended = await update_request(
+        row_id, state=state, error=error, finished_at=now(), speed=None, current_attempt_id=None
+    )
+    await _delete_leftovers(row_id)
+    return ended
+
+
+async def _delete_leftovers(row_id: int) -> None:
+    for unverified in await unverified_downloads(row_id):
+        await delete_unverified(unverified)
+
+
+async def add_unverified(row_id: int, attempt_id: int, outcome: str, **values) -> bool:
+    """Keep an attempt's file as an Unverified download and store the attempt's `outcome`, in one
+    go (a stop between the two would leave the attempt running, to be tried again after a
+    restart, with a second row for the same file). One row per attempt. False when the request
+    has ended meanwhile (Let through or Cancel while it was being checked): nothing is stored and
+    the file is the caller's to delete. The row is only added while the request is unfinished,
+    checked in the same statement, so an ending's clean-up (`finish`) never misses it."""
+    columns = {
+        "request_id": row_id,
+        "attempt_id": attempt_id,
+        "created_at": now(),
+        **values,
+    }
+    table = UnverifiedDownload.__table__
+    rows = select(*(literal(v, table.c[k].type).label(k) for k, v in columns.items())).where(
+        exists().where(DownloaderRequest.id == row_id, DownloaderRequest.state.not_in(FINISHED)),
+        ~exists().where(UnverifiedDownload.attempt_id == attempt_id),
+    )
+    async with db.async_session() as session:
+        await session.execute(insert(UnverifiedDownload).from_select(list(columns), rows))
+        kept = await session.scalar(
+            select(UnverifiedDownload.id).where(UnverifiedDownload.attempt_id == attempt_id)
+        )
+        await session.execute(
+            update(DownloaderAttempt)
+            .where(DownloaderAttempt.id == attempt_id)
+            .values(outcome=outcome)
+        )
+        await session.commit()
+    return kept is not None
+
+
+async def unverified_downloads(row_id: int) -> list[UnverifiedDownload]:
+    async with db.async_session() as session:
+        return list(
+            await session.scalars(
+                select(UnverifiedDownload)
+                .where(UnverifiedDownload.request_id == row_id)
+                .order_by(UnverifiedDownload.id)
+            )
+        )
+
+
+async def get_unverified(row_id: int, unverified_id: int) -> UnverifiedDownload | None:
+    async with db.async_session() as session:
+        unverified = await session.get(UnverifiedDownload, unverified_id)
+        return unverified if unverified is not None and unverified.request_id == row_id else None
+
+
+async def delete_unverified(unverified: UnverifiedDownload, keep_file: bool = False) -> bool:
+    """Forget an Unverified download and delete its file (unless `keep_file`: it was let
+    through). False when it was already gone."""
+    async with db.async_session() as session:
+        result = await session.execute(
+            delete(UnverifiedDownload).where(UnverifiedDownload.id == unverified.id)
+        )
+        await session.commit()
+    if not keep_file:
+        delivery.delete_download(Path(unverified.path))
+    return result.rowcount > 0
+
+
+async def add_attempt(row_id: int, **values) -> DownloaderAttempt:
+    async with db.async_session() as session:
+        attempt = DownloaderAttempt(request_id=row_id, created_at=now(), **values)
+        session.add(attempt)
+        await session.commit()
+    await update_request(
+        row_id,
+        current_attempt_id=attempt.id,
+        bytes_done=0,
+        progress=None,
+        speed=None,
+        progressed_at=now(),
+    )
+    return attempt
+
+
+async def update_attempt(attempt_id: int, **values) -> None:
+    async with db.async_session() as session:
+        await session.execute(
+            update(DownloaderAttempt).where(DownloaderAttempt.id == attempt_id).values(**values)
+        )
+        await session.commit()
+
+
+async def attempts(row_id: int) -> list[DownloaderAttempt]:
+    async with db.async_session() as session:
+        return list(
+            await session.scalars(
+                select(DownloaderAttempt)
+                .where(DownloaderAttempt.request_id == row_id)
+                .order_by(DownloaderAttempt.id)
+            )
+        )
+
+
+async def pick_attempt(row_id: int, **values) -> bool:
+    """Queue a request waiting for a pick again, with the picked video as its current attempt,
+    in one transaction; False (nothing stored) when it isn't waiting for a pick any more (picked
+    or cancelled just now)."""
+    async with db.async_session() as session:
+        claimed = await session.execute(
+            update(DownloaderRequest)
+            .where(DownloaderRequest.id == row_id, DownloaderRequest.state == WAITING_FOR_PICK)
+            .values(state=QUEUED, error=None, updated_at=now())
+        )
+        if claimed.rowcount == 0:
+            await session.rollback()
+            return False
+        attempt = DownloaderAttempt(request_id=row_id, created_at=now(), **values)
+        session.add(attempt)
+        await session.flush()
+        await session.execute(
+            update(DownloaderRequest)
+            .where(DownloaderRequest.id == row_id)
+            .values(
+                current_attempt_id=attempt.id,
+                bytes_done=0,
+                progress=None,
+                speed=None,
+                progressed_at=now(),
+            )
+        )
+        await session.commit()
+    return True
+
+
+async def current_attempt(row_id: int, running: bool = True) -> DownloaderAttempt | None:
+    """The attempt the request is on: while it hasn't ended (after a restart, say), or with
+    `running=False` also once it has an outcome (a YouTube fetch that finished)."""
+    async with db.async_session() as session:
+        row = await session.get(DownloaderRequest, row_id)
+        if row is None or row.current_attempt_id is None:
+            return None
+        attempt = await session.get(DownloaderAttempt, row.current_attempt_id)
+        if attempt is None or (running and attempt.outcome is not None):
+            return None
+        return attempt
+
+
+async def album_sources(target: Target) -> list[tuple[str, str]]:
+    """(peer, file) of the Soulseek files other requests of the same album got, or are getting:
+    the same album key, or for requests without one (Discovery) the same artist and album
+    text."""
+    if target.album_key is not None:
+        same_album = DownloaderRequest.album_key == target.album_key
+    elif target.album:
+        same_album = (
+            DownloaderRequest.album_key.is_(None)
+            & (func.lower(DownloaderRequest.artist) == target.artist.lower())
+            & (func.lower(DownloaderRequest.album) == target.album.lower())
+        )
+    else:
+        return []
+    async with db.async_session() as session:
+        rows = await session.execute(
+            select(DownloaderAttempt.peer, DownloaderAttempt.file)
+            .join(DownloaderRequest, DownloaderRequest.id == DownloaderAttempt.request_id)
+            .where(
+                same_album,
+                DownloaderRequest.id != target.id,
+                DownloaderRequest.state.not_in((FAILED, CANCELLED)),
+                DownloaderAttempt.source == "soulseek",
+                DownloaderAttempt.outcome.is_(None),
+                DownloaderAttempt.peer.is_not(None),
+            )
+        )
+        return [(peer, file) for peer, file in rows]
+
+
+def origin_of(request: DownloadRequest) -> str:
+    """Where a core Download request came from: a Library track (Redownload), an album's
+    Missing track, or Discovery."""
+    if request.track_id is not None:
+        return REDOWNLOAD
+    if request.album_key and request.release_track_id:
+        return MISSING_TRACK
+    return DISCOVERY
+
+
+def _same_target(request: DownloadRequest):
+    """The Download requests for the same target as `request`, in SQL (Discovery's are narrowed
+    further by `same_track`)."""
+    origin = origin_of(request)
+    if origin == REDOWNLOAD:
+        return DownloadRequest.track_id == request.track_id
+    if origin == MISSING_TRACK:
+        return and_(
+            DownloadRequest.album_key == request.album_key,
+            DownloadRequest.release_track_id == request.release_track_id,
+        )
+    by_recording = (
+        DownloadRequest.recording_id == request.recording_id if request.recording_id else false()
+    )
+    return and_(
+        DownloadRequest.track_id.is_(None),
+        DownloadRequest.release_track_id.is_(None),
+        or_(DownloadRequest.match_key == request.match_key, by_recording),
+    )
+
+
+async def tried_before(download_request_id: int, source: str) -> list[DownloaderAttempt]:
+    """The `source` attempts of earlier requests for the same target as the Download request
+    (Try again makes a new request): the same Library track, the same Missing track, or for
+    Discovery the same track by `same_track`."""
+    async with db.async_session() as session:
+        request = await session.get(DownloadRequest, download_request_id)
+        if request is None:
+            return []
+        earlier = list(
+            await session.scalars(
+                select(DownloadRequest).where(
+                    _same_target(request), DownloadRequest.id < request.id
+                )
+            )
+        )
+        if origin_of(request) == DISCOVERY:
+            earlier = [
+                r
+                for r in earlier
+                if same_track(
+                    request.recording_id, request.match_key or "", r.recording_id, r.match_key or ""
+                )
+            ]
+        if not earlier:
+            return []
+        return list(
+            await session.scalars(
+                select(DownloaderAttempt)
+                .join(DownloaderRequest, DownloaderAttempt.request_id == DownloaderRequest.id)
+                .where(
+                    DownloaderRequest.download_request_id.in_([r.id for r in earlier]),
+                    DownloaderAttempt.source == source,
+                )
+                .order_by(DownloaderAttempt.id)
+            )
+        )

@@ -56,14 +56,16 @@ and slskd):
 
 ```sh
 cp .env.example .env   # fill in credentials, and PUID/PGID from `id -u` / `id -g`
-mkdir -p data/{import,library,bears,navidrome,slskd/downloads}   # as yourself, not root; or under DATA_DIR
+mkdir -p data/{import,library,downloads,bears,navidrome,slskd}   # as yourself, not root; or under DATA_DIR
 docker compose up --build
 ```
 
 Every container runs as `PUID:PGID` from `.env`, never as root, and keeps everything in host
 folders under `DATA_DIR` (or edit the library mount to point at your real music folder). Create
 those folders yourself first: Docker would create missing ones owned by root, which no container
-can write. That includes `slskd/downloads`, the mount point of the import folder inside slskd's.
+can write. `downloads` is where Soulseek downloads land, shared by Bears and slskd; Bears moves
+each finished one into the import folder. `.env` needs a `SLSKD_API_KEY` (any 16 to 255
+characters), which Compose gives to both so Bears can talk to slskd.
 If you change `PUID` on an existing install, Bears refuses to start and prints the one command
 that fixes the ownership.
 

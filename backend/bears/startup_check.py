@@ -63,8 +63,8 @@ def _state_problem(path: Path, state_dir: Path) -> str:
 
 
 def _music_folder_problem(folder: Path) -> str:
-    """The user's real music folders: never suggest chowning them, suggest running as their
-    owner instead."""
+    """The user's real music folders, and the downloads folder slskd shares: never suggest
+    chowning them, suggest running as their owner instead."""
     if not folder.exists():
         return _missing(folder)
     st = folder.stat()
@@ -87,7 +87,10 @@ def write_problem(config: Settings) -> str | None:
         db_file = config.db_path.with_name(config.db_path.name + suffix)
         if db_file.exists() and not _can_write_file(db_file):
             return _state_problem(db_file, config.state_dir)
-    for folder in (config.import_dir, config.library_dir):
+    folders = [config.import_dir, config.library_dir]
+    if config.module_downloader_enabled:  # only the downloader uses the downloads folder
+        folders.append(config.downloads_dir)
+    for folder in folders:
         if not _can_write_folder(folder):
             return _music_folder_problem(folder)
     return None

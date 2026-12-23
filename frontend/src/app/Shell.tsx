@@ -1,5 +1,8 @@
 import type { ReactNode } from 'react'
 import { NavLink } from 'react-router'
+import { useNeedsYouCount } from '../modules/downloader/needsYou'
+import { badgeText } from '../modules/downloader/requestText'
+import { useEnabledModules } from '../shared/modules'
 import { ThemeToggle } from '../shared/ThemeToggle'
 import { Brand } from './Brand'
 import { type ModuleKey, MODULES } from './modules'
@@ -15,10 +18,12 @@ const ITEMS: { key: ModuleKey | 'settings'; label: string; path: string }[] = [
   { key: 'settings', label: 'Settings', path: '/settings' },
 ]
 
-function RailLink({ item, compact }: { item: (typeof ITEMS)[number]; compact?: boolean }) {
+function RailLink({ item, compact, badge = 0 }: { item: (typeof ITEMS)[number]; compact?: boolean; badge?: number }) {
+  const label = badge > 0 ? `${item.label}, ${badge} waiting for you` : undefined
   return (
     <NavLink
       to={item.path}
+      aria-label={label}
       className={({ isActive }) =>
         `group flex flex-col items-center gap-0.5 rounded text-center leading-tight ${
           compact ? 'min-w-0 flex-1 px-0.5 py-1 text-[0.625rem]' : 'w-full px-0.5 py-1 text-[0.6875rem]'
@@ -28,11 +33,19 @@ function RailLink({ item, compact }: { item: (typeof ITEMS)[number]; compact?: b
       {({ isActive }) => (
         <>
           <span
-            className={`flex h-7 w-10 items-center justify-center rounded-full ${
+            className={`relative flex h-7 w-10 items-center justify-center rounded-full ${
               isActive ? 'bg-accent text-accent-fg' : 'group-hover:bg-fg/5'
             }`}
           >
             <NavIcon name={item.key} />
+            {badge > 0 && (
+              <span
+                aria-hidden="true"
+                className="absolute -top-1 -right-1 flex h-4 min-w-4 items-center justify-center rounded-full bg-fg px-1 text-[0.625rem] font-semibold leading-none text-surface"
+              >
+                {badgeText(badge)}
+              </span>
+            )}
           </span>
           {/* Two-word labels wrap rather than truncate ("Audio / Editor"). */}
           <span className="max-w-full break-words">{item.label}</span>
@@ -45,13 +58,15 @@ function RailLink({ item, compact }: { item: (typeof ITEMS)[number]; compact?: b
 export function Shell({ children }: { children: ReactNode }) {
   const modules = ITEMS.slice(0, -1)
   const settings = ITEMS[ITEMS.length - 1]
+  const needsYou = useNeedsYouCount(useEnabledModules()?.downloader ?? false)
+  const badge = (key: (typeof ITEMS)[number]['key']) => (key === 'downloader' ? needsYou : 0)
   return (
     <div className="min-h-screen md:grid md:grid-cols-[5.25rem_minmax(0,1fr)]">
       <aside className="sticky top-0 hidden h-screen flex-col items-center gap-5 border-r border-line bg-raised px-1.5 py-4 md:flex">
         <Brand hideName markClassName="size-8" />
         <nav aria-label="Modules" className="flex w-full flex-col gap-2">
           {modules.map((item) => (
-            <RailLink key={item.key} item={item} />
+            <RailLink key={item.key} item={item} badge={badge(item.key)} />
           ))}
         </nav>
         <div className="mt-auto flex w-full flex-col items-center gap-3">
@@ -72,7 +87,7 @@ export function Shell({ children }: { children: ReactNode }) {
         className="fixed inset-x-0 bottom-0 z-20 flex border-t border-line bg-raised px-1 pt-1 pb-[max(0.25rem,env(safe-area-inset-bottom))] md:hidden"
       >
         {ITEMS.map((item) => (
-          <RailLink key={item.key} item={item} compact />
+          <RailLink key={item.key} item={item} compact badge={badge(item.key)} />
         ))}
       </nav>
     </div>

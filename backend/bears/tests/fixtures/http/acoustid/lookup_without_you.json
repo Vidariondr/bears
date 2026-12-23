@@ -1,0 +1,164 @@
+{
+  "results": [
+    {
+      "id": "951eab9e-8c8e-44db-bf0d-15750d7d6a49",
+      "recordings": [
+        {
+          "artists": [
+            {
+              "id": "c85cfd6b-b1e9-4a50-bd55-eb725f04f7d5",
+              "joinphrase": " feat. ",
+              "name": "Avicii"
+            },
+            {
+              "id": "ed1853e2-bc47-4b74-b440-4e656c06b04a",
+              "name": "Sandro Cavazza"
+            }
+          ],
+          "duration": 181.673,
+          "id": "079ee901-df42-4b44-b32d-7973bad674c3",
+          "releasegroups": [
+            {
+              "artists": [
+                {
+                  "id": "89ad4ac3-39f7-470e-963a-56509c546377",
+                  "name": "Various Artists"
+                }
+              ],
+              "id": "e86b0a81-4bd4-43f9-be92-ae9e9ec6298a",
+              "secondarytypes": [
+                "Compilation"
+              ],
+              "title": "Virgin Radio 2018",
+              "type": "Album"
+            },
+            {
+              "artists": [
+                {
+                  "id": "c85cfd6b-b1e9-4a50-bd55-eb725f04f7d5",
+                  "name": "Avicii"
+                }
+              ],
+              "id": "b0c450cd-e2bf-43dd-860a-aa584c850f36",
+              "title": "AVĪCI (01)",
+              "type": "EP"
+            },
+            {
+              "artists": [
+                {
+                  "id": "89ad4ac3-39f7-470e-963a-56509c546377",
+                  "name": "Various Artists"
+                }
+              ],
+              "id": "12e91590-4ab8-40d0-a16c-42893d5b030c",
+              "secondarytypes": [
+                "Compilation"
+              ],
+              "title": "Fancy Beats 2",
+              "type": "Album"
+            }
+          ],
+          "title": "Without You"
+        },
+        {
+          "artists": [
+            {
+              "id": "c85cfd6b-b1e9-4a50-bd55-eb725f04f7d5",
+              "joinphrase": " feat. ",
+              "name": "Avicii"
+            },
+            {
+              "id": "ed1853e2-bc47-4b74-b440-4e656c06b04a",
+              "name": "Sandro Cavazza"
+            }
+          ],
+          "duration": 184.24,
+          "id": "0a382c91-09f5-49c2-8eb8-9582f20c3de4",
+          "releasegroups": [
+            {
+              "artists": [
+                {
+                  "id": "c85cfd6b-b1e9-4a50-bd55-eb725f04f7d5",
+                  "joinphrase": " feat. ",
+                  "name": "Avicii"
+                },
+                {
+                  "id": "ed1853e2-bc47-4b74-b440-4e656c06b04a",
+                  "name": "Sandro Cavazza"
+                }
+              ],
+              "id": "1fb320cd-1455-4c39-978a-95fdc0e085e4",
+              "secondarytypes": [
+                "Remix"
+              ],
+              "title": "Without You (remixes)",
+              "type": "EP"
+            }
+          ],
+          "title": "Without You (Rob Adans remix)"
+        },
+        {
+          "artists": [
+            {
+              "id": "8e4e1dff-978a-482f-8d18-30d7998dd209",
+              "joinphrase": " feat. ",
+              "name": "Prinz Pi"
+            },
+            {
+              "id": "ba8fe46e-af81-4fcd-8581-59d6920d5d55",
+              "name": "Bosse"
+            }
+          ],
+          "duration": 187.72,
+          "id": "35587d1f-607e-4bfb-ac72-1bcb3d51a82a",
+          "releasegroups": [
+            {
+              "artists": [
+                {
+                  "id": "8e4e1dff-978a-482f-8d18-30d7998dd209",
+                  "name": "Prinz Pi"
+                }
+              ],
+              "id": "404a4f4e-6029-4023-ba87-7b0d803efe5a",
+              "title": "Nichts war umsonst",
+              "type": "Album"
+            },
+            {
+              "artists": [
+                {
+                  "id": "89ad4ac3-39f7-470e-963a-56509c546377",
+                  "name": "Various Artists"
+                }
+              ],
+              "id": "cb487e7c-284b-427e-9d01-a6d665889d0b",
+              "secondarytypes": [
+                "Compilation"
+              ],
+              "title": "Megahits 2017: Die Dritte",
+              "type": "Album"
+            },
+            {
+              "artists": [
+                {
+                  "id": "8e4e1dff-978a-482f-8d18-30d7998dd209",
+                  "joinphrase": " & ",
+                  "name": "Prinz Pi"
+                },
+                {
+                  "id": "ba8fe46e-af81-4fcd-8581-59d6920d5d55",
+                  "name": "Bosse"
+                }
+              ],
+              "id": "3bb5ded6-2c95-4c7a-a785-b7925e7d37e4",
+              "title": "Hellrot",
+              "type": "Single"
+            }
+          ],
+          "title": "Hellrot"
+        }
+      ],
+      "score": 0.99248415
+    }
+  ],
+  "status": "ok"
+}

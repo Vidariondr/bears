@@ -1,0 +1,250 @@
+{
+  "results": [
+    {
+      "id": "ad1e5f17-181c-4d1b-9f37-6506cf048182",
+      "recordings": [
+        {
+          "artists": [
+            {
+              "id": "7364dea6-ca9a-48e3-be01-b44ad0d19897",
+              "name": "a‐ha"
+            }
+          ],
+          "duration": 227.0,
+          "id": "1002235f-43ec-4c1f-abdb-a7ecc9f90f44",
+          "releasegroups": [
+            {
+              "artists": [
+                {
+                  "id": "7364dea6-ca9a-48e3-be01-b44ad0d19897",
+                  "name": "a‐ha"
+                }
+              ],
+              "id": "050dccd1-21be-4430-9cc2-1ba7efb9c86a",
+              "secondarytypes": [
+                "Live"
+              ],
+              "title": "On Tour in Brazil",
+              "type": "Album"
+            }
+          ],
+          "title": "Take On Me"
+        },
+        {
+          "artists": [
+            {
+              "id": "7364dea6-ca9a-48e3-be01-b44ad0d19897",
+              "name": "a‐ha"
+            }
+          ],
+          "duration": 227.0,
+          "id": "12f65dca-de8f-43fe-a65d-f12a02aaadf3",
+          "releasegroups": [
+            {
+              "artists": [
+                {
+                  "id": "89ad4ac3-39f7-470e-963a-56509c546377",
+                  "name": "Various Artists"
+                }
+              ],
+              "id": "6bac10bd-a256-4616-996c-c20adbb485f7",
+              "secondarytypes": [
+                "Compilation"
+              ],
+              "title": "Party All Night",
+              "type": "Album"
+            },
+            {
+              "artists": [
+                {
+                  "id": "89ad4ac3-39f7-470e-963a-56509c546377",
+                  "name": "Various Artists"
+                }
+              ],
+              "id": "1ee4c3d0-766d-3250-aa7d-fddc5c1a6ef7",
+              "secondarytypes": [
+                "Compilation"
+              ],
+              "title": "100% Hits Summer Party!",
+              "type": "Album"
+            },
+            {
+              "artists": [
+                {
+                  "id": "89ad4ac3-39f7-470e-963a-56509c546377",
+                  "name": "Various Artists"
+                }
+              ],
+              "id": "068ed447-1df5-4d4a-a0fa-f6a5247fb749",
+              "secondarytypes": [
+                "Compilation"
+              ],
+              "title": "Classic 80s Pop",
+              "type": "Album"
+            }
+          ],
+          "title": "Take On Me"
+        },
+        {
+          "id": "156ef81d-39db-449f-b25c-5c7af38ef149"
+        }
+      ],
+      "score": 0.9873088
+    },
+    {
+      "id": "304019ab-d0b6-4e38-a854-f82668075809",
+      "recordings": [
+        {
+          "artists": [
+            {
+              "id": "7364dea6-ca9a-48e3-be01-b44ad0d19897",
+              "name": "a‐ha"
+            }
+          ],
+          "duration": 227.0,
+          "id": "12f65dca-de8f-43fe-a65d-f12a02aaadf3",
+          "releasegroups": [
+            {
+              "artists": [
+                {
+                  "id": "89ad4ac3-39f7-470e-963a-56509c546377",
+                  "name": "Various Artists"
+                }
+              ],
+              "id": "6bac10bd-a256-4616-996c-c20adbb485f7",
+              "secondarytypes": [
+                "Compilation"
+              ],
+              "title": "Party All Night",
+              "type": "Album"
+            },
+            {
+              "artists": [
+                {
+                  "id": "89ad4ac3-39f7-470e-963a-56509c546377",
+                  "name": "Various Artists"
+                }
+              ],
+              "id": "1ee4c3d0-766d-3250-aa7d-fddc5c1a6ef7",
+              "secondarytypes": [
+                "Compilation"
+              ],
+              "title": "100% Hits Summer Party!",
+              "type": "Album"
+            },
+            {
+              "artists": [
+                {
+                  "id": "89ad4ac3-39f7-470e-963a-56509c546377",
+                  "name": "Various Artists"
+                }
+              ],
+              "id": "068ed447-1df5-4d4a-a0fa-f6a5247fb749",
+              "secondarytypes": [
+                "Compilation"
+              ],
+              "title": "Classic 80s Pop",
+              "type": "Album"
+            }
+          ],
+          "title": "Take On Me"
+        },
+        {
+          "artists": [
+            {
+              "id": "7364dea6-ca9a-48e3-be01-b44ad0d19897",
+              "name": "a‐ha"
+            }
+          ],
+          "duration": 224.213,
+          "id": "1744ca1d-4f9a-4926-8c6e-324d75678167",
+          "releasegroups": [
+            {
+              "artists": [
+                {
+                  "id": "7364dea6-ca9a-48e3-be01-b44ad0d19897",
+                  "name": "a‐ha"
+                }
+              ],
+              "id": "af7347df-ef5a-3c41-826d-d884f8916c17",
+              "title": "Hunting High and Low",
+              "type": "Album"
+            },
+            {
+              "artists": [
+                {
+                  "id": "89ad4ac3-39f7-470e-963a-56509c546377",
+                  "name": "Various Artists"
+                }
+              ],
+              "id": "091cb20e-6218-49f0-848b-47eae51242ad",
+              "secondarytypes": [
+                "Compilation"
+              ],
+              "title": "Solid Gold Hits",
+              "type": "Album"
+            }
+          ],
+          "title": "Take on Me (video version)"
+        },
+        {
+          "artists": [
+            {
+              "id": "2e229823-0fc2-438b-aacb-5de02bd0b9b7",
+              "name": "Deborah Harry"
+            }
+          ],
+          "duration": 250.44,
+          "id": "1f442d98-8bfc-4cd1-86d7-e2968f04a213",
+          "releasegroups": [
+            {
+              "artists": [
+                {
+                  "id": "89ad4ac3-39f7-470e-963a-56509c546377",
+                  "name": "Various Artists"
+                }
+              ],
+              "id": "c1c3548b-09c8-355a-a6f0-dae042826bef",
+              "secondarytypes": [
+                "Compilation"
+              ],
+              "title": "Best of the Eighties",
+              "type": "Album"
+            },
+            {
+              "artists": [
+                {
+                  "id": "89ad4ac3-39f7-470e-963a-56509c546377",
+                  "name": "Various Artists"
+                }
+              ],
+              "id": "8ec0ff0d-2a0a-31ab-9183-9237d5d08690",
+              "secondarytypes": [
+                "Compilation"
+              ],
+              "title": "Now That’s What I Call Music 8",
+              "type": "Album"
+            },
+            {
+              "artists": [
+                {
+                  "id": "89ad4ac3-39f7-470e-963a-56509c546377",
+                  "name": "Various Artists"
+                }
+              ],
+              "id": "b345a70d-a054-372f-9a17-f41dea8cc131",
+              "secondarytypes": [
+                "Compilation"
+              ],
+              "title": "Top of the Pops 1986",
+              "type": "Album"
+            }
+          ],
+          "title": "French Kissin’ in the USA"
+        }
+      ],
+      "score": 0.96106935
+    }
+  ],
+  "status": "ok"
+}

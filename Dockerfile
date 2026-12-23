@@ -19,6 +19,8 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     && rm -rf /var/lib/apt/lists/*
 
 COPY --from=ghcr.io/astral-sh/uv:latest /uv /uvx /usr/local/bin/
+# deno: the JavaScript runtime yt-dlp (with yt-dlp-ejs) needs to download from YouTube.
+COPY --from=denoland/deno:bin-2.5.6 /deno /usr/local/bin/deno
 
 WORKDIR /app
 
@@ -33,8 +35,8 @@ COPY --from=frontend-build /app/frontend/dist frontend/dist
 # Runs as whatever uid/gid docker-compose.yml sets (PUID/PGID), never as root: the folders it
 # writes are world-writable with the sticky bit instead of chowned to a baked-in uid.
 RUN chmod +x docker-entrypoint.sh \
-    && mkdir -p /app/state /data/import /data/library \
-    && chmod 1777 /app/state /data/import /data/library
+    && mkdir -p /app/state /data/import /data/library /data/downloads \
+    && chmod 1777 /app/state /data/import /data/library /data/downloads
 
 USER 1000:1000
 
@@ -44,11 +46,13 @@ ENV PATH="/app/.venv/bin:$PATH" \
     PYTHONUNBUFFERED=1 \
     BEARS_DB_PATH=/app/state/bears.db \
     BEARS_IMPORT_DIR=/data/import \
-    BEARS_LIBRARY_DIR=/data/library
+    BEARS_LIBRARY_DIR=/data/library \
+    BEARS_DOWNLOADS_DIR=/data/downloads
 
-# The two mounts Bears actually needs from the host: an import folder and the Navidrome
-# library folder. Internal app state (/app/state) is not meant to be user-managed.
-VOLUME ["/data/import", "/data/library"]
+# The mounts Bears needs from the host: an import folder, the Navidrome library folder and the
+# downloads folder it shares with slskd. Internal app state (/app/state) is not meant to be
+# user-managed.
+VOLUME ["/data/import", "/data/library", "/data/downloads"]
 
 EXPOSE 8000
 

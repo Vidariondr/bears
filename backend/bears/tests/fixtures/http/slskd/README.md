@@ -1,0 +1,39 @@
+# slskd REST API (slskd 0.26.2.0)
+
+Recorded 2026-12-22 through Bears' own client (`bears.modules.downloader.slskd`) with
+`BEARS_SLSKD_URL` pointing at a throwaway slskd container (`slskd/slskd:0.26.2`, API key set,
+`SLSKD_DOWNLOADS_DIR=/data/downloads`).
+
+`server_logged_out.json` came from a slskd with no Soulseek account (ticket 01); the rest from one
+logged in to Soulseek with a throwaway account (ticket 02), searching for a `test_music/` track,
+"a-ha Take On Me".
+
+| File | Request |
+|---|---|
+| `server_logged_out.json` | `get_server_state()`: `GET /api/v0/server` |
+| `search_started.json` | `start_search("a-ha Take On Me")`: `POST /api/v0/searches` |
+| `search_complete.json` | `get_search(id)` once `isComplete` (8 s later; 250 responses) |
+| `search_responses.json` | `search_responses(id)`: `GET /api/v0/searches/{id}/responses`, trimmed to the first 3 responses and each one's first 3 files |
+| `enqueue_batch.json` | `POST /api/v0/transfers/downloads/batches` with `{username, files: [{filename, size}], options: {destination}}`, the body `enqueue_download` sends (sent with curl: `enqueue_download` returns only the transfer) |
+| `transfer_queued_remotely.json` | `get_transfer(username, id)`: `GET /api/v0/transfers/downloads/{username}/{id}`, waiting in the peer's queue |
+| `transfer_inprogress.json` | the same transfer, started |
+| `transfer_completed_succeeded.json` | the same transfer, finished (28 MB in 2 s) |
+| `search_responses_akon_bananza.json` | ticket 03: `search_responses(id)` for "Akon Bananza" (250 responses, 707 files), trimmed to 6 peers' files chosen for the rule's cases (the album version, a remix, an instrumental, a "Clean Edit", an "Xtendz" extended mix, an "@carepear" tag) |
+| `search_responses_i_wanna_love_you.json` | ticket 03: for "Akon, Snoop Dogg I Wanna Love You" (200 responses, 642 files), trimmed to 3 peers: the "(remix)" FLAC, a karaoke file, the original with and without a length |
+| `search_responses_hello.json` | ticket 03: for "Hello" (250 responses, 7564 files), trimmed to 3 peers: Adele's "Hello" in two folders, Klaypex's and Eldredge Jackson's |
+| `search_responses_adele_hello.json` | ticket 03: for "Adele Hello": no responses at all (`[]`; twice, `Completed, TimedOut`) |
+| `transfer_completed_rejected.json` | another peer's transfer, turned down by the peer (`exception`: "Transfer rejected: Too many megabytes") |
+
+Seen for real, not saved as files:
+- A missing or wrong key: `401` with an empty body.
+- A finished transfer's file lands at `<SLSKD_DOWNLOADS_DIR>/<options.destination>/<the remote
+  file name>` (e.g. `bears-1-1/01 - Take On Me.mp3`). No transfer reply says so: the
+  Transfer has no local path field in 0.26.2.
+- Another failure: `"Completed, Aborted"` with `exception` "Transfer aborted: the remote size of
+  9227049 does not match expected size 9867102", after 2 minutes in `"Queued, Remotely"`.
+- Enqueueing from a user who isn't online: `404` with the body
+  `"User nobodyhere-zz81731 appears to be offline"`.
+- `DELETE /api/v0/transfers/downloads/{username}/{id}?remove=true`: the transfer then still
+  answers `GET`, with `"removed": true`. `DELETE /api/v0/searches/{id}` a second time: `404`.
+- A file's `extension` is often `""` (the file name still has one), and `bitRate`/`bitDepth`/
+  `length` are left out when the peer's client doesn't report them.

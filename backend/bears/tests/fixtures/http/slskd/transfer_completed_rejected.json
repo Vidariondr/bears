@@ -1,0 +1,20 @@
+{
+  "batchId": "e523783b-4eee-43c3-86f5-3d14fae5d444",
+  "id": "e07403fb-f025-4a2c-937b-4dff326a3473",
+  "username": "paper",
+  "direction": "Download",
+  "filename": "Music\\a‐ha\\Hunting High and Low\\01 Take On Me.flac",
+  "size": 158607613,
+  "state": "Completed, Rejected",
+  "requestedAt": "2026-12-22T19:23:25.7906413",
+  "startedAt": "2026-12-22T19:23:26.6382856Z",
+  "endedAt": "2026-12-22T19:23:26.6382856Z",
+  "bytesTransferred": 0,
+  "averageSpeed": 0,
+  "exception": "Transfer rejected: Too many megabytes",
+  "attempts": 1,
+  "removed": false,
+  "bytesRemaining": 158607613,
+  "elapsedTime": "00:00:00",
+  "percentComplete": 0
+}

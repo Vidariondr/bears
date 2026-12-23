@@ -23,6 +23,7 @@ from playwright.sync_api import sync_playwright
 from bears.tests.smoke import (
     checks_app,
     checks_discovery,
+    checks_downloader,
     checks_importer,
     checks_library,
     fake_listenbrainz,
@@ -33,6 +34,8 @@ from bears.tests.smoke.harness import SmokeRun
 REPO = Path(__file__).resolve().parents[4]
 DIST = REPO / "frontend" / "dist"
 STARTUP_TIMEOUT_S = 60
+# Port 9 refuses at once: slskd unreachable, the way the Downloader has to cope with it.
+SLSKD_URL = checks_downloader.SLSKD_URL
 
 
 def _free_port() -> int:
@@ -66,6 +69,9 @@ def _start_server(work: Path, port: int) -> subprocess.Popen:
         # The BEARS_ name wins over an exported unprefixed one (DISCOGS_TOKEN, APP_CONTACT).
         "BEARS_APP_CONTACT": "",
         "BEARS_DISCOGS_TOKEN": "",
+        "BEARS_DOWNLOADS_DIR": str(work / "downloads"),
+        "BEARS_SLSKD_URL": SLSKD_URL,
+        "BEARS_SLSKD_API_KEY": "",
     }
     log = (work / "server.log").open("w")
     return subprocess.Popen(
@@ -132,6 +138,8 @@ def _run_checks(run: SmokeRun, library_dir: Path) -> None:
         checks_app.check_replaygain_setting(run, browser)
         checks_app.check_recently_handled_modal_closing(run, browser)
         checks_app.check_phone_band(run, browser)
+        checks_downloader.check_settings_status(run, browser)
+        checks_downloader.check_quality_range(run, browser)
         checks_discovery.check_rows(run, browser)
         checks_discovery.check_edit_rows(run, browser)
         checks_discovery.check_playlist_page(run, browser)
@@ -188,6 +196,7 @@ def main() -> int:
     with tempfile.TemporaryDirectory(prefix="bears-smoke-") as tmp:
         work = Path(tmp)
         scenario.generate(work / "import", work / "library")
+        (work / "downloads").mkdir()
         port = _free_port()
         base_url = f"http://127.0.0.1:{port}"
         run = SmokeRun(base_url)

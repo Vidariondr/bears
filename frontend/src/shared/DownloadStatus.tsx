@@ -1,8 +1,8 @@
 import { Link } from 'react-router'
 import type { DownloadState } from './downloadState'
 
-/** A row's Download request pill: requested, waiting in import (a link to the importer), or
- * failed (its error as the tooltip), with Retry when `onRetry` is given. Clicks stay off the
+/** A row's Download request pill: requested, waiting for a pick (a link to the Downloader page),
+ * waiting in import (a link to the importer), or failed (its error as the tooltip), with Retry when `onRetry` is given. Clicks stay off the
  * row, which may open something of its own (the Library's track modal). */
 export function DownloadStatus({
   state,
@@ -16,10 +16,10 @@ export function DownloadStatus({
   className?: string
 }) {
   const pill = `${className} inline-flex items-center gap-1 rounded-full border px-2 py-px text-[0.6875rem] whitespace-nowrap not-italic`
-  if (state.status === 'arrived') {
+  if (state.status === 'arrived' || state.status === 'waiting') {
     return (
       <Link
-        to="/importer"
+        to={state.status === 'arrived' ? '/importer' : '/downloader'}
         onClick={(e) => e.stopPropagation()}
         className={`${pill} border-accent/60 text-fg hover:bg-fg/5`}
       >

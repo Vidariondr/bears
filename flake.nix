@@ -19,6 +19,7 @@
           pnpm
           ffmpeg
           chromaprint # provides fpcalc, needed by pyacoustid
+          deno # the JavaScript runtime yt-dlp (with yt-dlp-ejs) needs for YouTube
           sqlite
           jq
           ruff # nixpkgs build: the pip wheel `uv run ruff` installs can't run on NixOS
