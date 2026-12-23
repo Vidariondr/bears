@@ -14,7 +14,9 @@ The Library's track modal links to `/audio-editor?track=<library track id>` (onl
 module is enabled; `GET /api/modules` says so). The editor asks
 `bears.core.library_edits.track_for_editing(track_id)` for the file: its path, and `editable`
 false with a `reason` ("Waiting for Navidrome to rescan") while the track has a Pending move, so
-the editor opens it read-only; None for an unknown id. To save, it writes the trimmed audio to a
+the editor shows the reason instead of opening it (and the modal's link is disabled); None for
+an unknown id (`GET /tracks/{id}` is 404). The waveform comes from `GET /tracks/{id}/peaks`:
+min, max pairs of signed bytes at 100 per second, channels folded into one, decoded by ffmpeg. To save, it writes the trimmed audio to a
 file of its own (same format, outside the music folder) and calls
 `replace_track_audio(track_id, new_file, label="Trim")`: a Library edit through the edit
 engine's audio replacement. The file takes the track's path, the track's tags are written onto
