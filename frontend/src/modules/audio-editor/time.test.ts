@@ -1,5 +1,21 @@
 import { describe, expect, it } from 'vitest'
-import { formatTime, parseTime, timeAt } from './time'
+import { formatFade, formatTime, parseFade, parseTime, timeAt } from './time'
+
+describe('fade lengths', () => {
+  it('show as seconds to a tenth', () => {
+    expect(formatFade(3)).toBe('3.0 s')
+    expect(formatFade(0.25)).toBe('0.3 s')
+    expect(formatFade(0)).toBe('0.0 s')
+  })
+
+  it('are typed as seconds, with or without the unit', () => {
+    expect(parseFade('2.5')).toBe(2.5)
+    expect(parseFade('3.0 s')).toBe(3)
+    expect(parseFade(' 4s ')).toBe(4)
+    expect(parseFade('0:02')).toBe(2)
+    expect(parseFade('loud')).toBeNull()
+  })
+})
 
 describe('parseTime', () => {
   it('reads m:ss.cc, m:ss and plain seconds', () => {

@@ -2,10 +2,10 @@
 the Library's floating player), with its header and the whole-track waveform redrawn in the
 other theme; Play/Pause plays it through the editor's one player, the playhead moves and a click
 on the waveform seeks; the cut is set by typing, nudging and dragging in a close-up, heard live,
-reset, and leaving with it unsaved asks first; the page without a track, and with an unknown
-one, points back to the Library. Saving a Trim (of the seeded FLAC) shows the "Trimmed" notice
-and reloads on the new length; its Undo puts the original bytes back, so the library ends as it
-started.
+reset, and leaving with it unsaved asks first; the fades are typed, nudged and dragged by their
+knobs, always fitting what's kept; the page without a track, and with an unknown one, points
+back to the Library. Saving a Trim (of the seeded FLAC) shows the "Trimmed" notice and reloads
+on the new length; its Undo puts the original bytes back, so the library ends as it started.
 """
 
 import re
@@ -61,9 +61,11 @@ def check_open_track(run: SmokeRun, browser: Browser) -> None:
 
             run.step(f"{size}: the whole-track waveform is drawn, and redrawn in dark")
             expect(pg.get_by_role("img", name="Waveform of the whole track")).to_be_visible()
+            # A canvas is 300 px wide before it is sized and drawn, so wait for the drawing itself.
             pg.wait_for_function(
                 "(() => { const c = document.querySelector('main canvas');"
-                " return c && c.width > 0 })()"
+                f" return c && !({_CENTRE_PIXEL})(c).endsWith(',0') }})()",
+                timeout=5000,
             )
             light = _centre(pg)
             run.check(light.split(",")[3] != "0", "the waveform is drawn", pg)
@@ -240,6 +242,76 @@ def check_cut(run: SmokeRun, browser: Browser) -> None:
         start.press("Enter")
         main.get_by_role("link", name="Back (discard changes)").click()
         main.get_by_role("button", name="Discard").click()
+        expect(pg).to_have_url(re.compile(r"/library$"))
+        pg.context.close()
+
+
+def _seconds(time: str) -> float:
+    minutes, seconds = time.split(":")
+    return int(minutes) * 60 + float(seconds)
+
+
+def check_fade(run: SmokeRun, browser: Browser) -> None:
+    with run.group("audio editor: fade in and out"):
+        pg = run.new_page(browser, 1440, 900, "light")
+        _open_in_editor(run, pg)
+        main = pg.locator("main")
+        start = main.get_by_role("textbox", name="Start", exact=True)
+        end = main.get_by_role("textbox", name="End", exact=True)
+        fade_in = main.get_by_role("textbox", name="Fade in", exact=True)
+        fade_out = main.get_by_role("textbox", name="Fade out", exact=True)
+        pg.wait_for_function("document.querySelectorAll('main canvas').length === 3")
+        length = _seconds(end.input_value())
+
+        run.step("each panel has a fade, none to begin with")
+        expect(fade_in).to_have_value("0.0 s")
+        expect(fade_out).to_have_value("0.0 s")
+
+        run.step("the fades fit in what's kept, typed or nudged, without an error")
+        for field, value in ((start, "1"), (end, "4")):
+            field.fill(value)
+            field.press("Enter")
+        fade_in.fill("2")
+        fade_in.press("Enter")
+        expect(fade_in).to_have_value("2.0 s")
+        fade_out.fill("5 s")
+        fade_out.press("Enter")
+        expect(fade_out).to_have_value("1.0 s")
+        main.get_by_role("button", name="Fade out +0.1 s").click()
+        main.get_by_role("button", name="Fade in +0.1 s").click()
+        expect(fade_out).to_have_value("1.0 s")
+        expect(fade_in).to_have_value("2.0 s")
+        main.get_by_role("button", name="Fade in −0.1 s").click()
+        expect(fade_in).to_have_value("1.9 s")
+        run.check(main.get_by_role("alert").count() == 0, "no error shown at the limits", pg)
+
+        run.step("the fade-in knob drags, and stops where the fade out begins")
+        closeup = main.get_by_role("img", name="Close-up of the start")
+        box = closeup.bounding_box()
+        assert box is not None
+        # The close-up of a short track shows all of it; the knob sits on the curve's top.
+        left, width, y = box["x"], box["width"], box["y"] + 11
+
+        def x_of(t: float) -> float:
+            return left + width * t / length
+
+        pg.mouse.move(x_of(2.9), y)
+        pg.mouse.down()
+        pg.mouse.move(x_of(2.2), y, steps=4)
+        pg.mouse.move(x_of(1.5), y, steps=4)
+        pg.mouse.up()
+        expect(fade_in).to_have_value("0.5 s")
+        pg.mouse.move(x_of(1.5), y)
+        pg.mouse.down()
+        pg.mouse.move(left + width + 40, y, steps=6)
+        pg.mouse.up()
+        expect(fade_in).to_have_value("2.0 s")
+
+        run.step("Reset takes the fades away too")
+        main.get_by_role("button", name="Reset").click()
+        expect(fade_in).to_have_value("0.0 s")
+        expect(fade_out).to_have_value("0.0 s")
+        main.get_by_role("link", name="Back to the Library").click()
         expect(pg).to_have_url(re.compile(r"/library$"))
         pg.context.close()
 

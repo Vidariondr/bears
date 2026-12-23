@@ -4,6 +4,7 @@ import {
   centredBoxes,
   closeUpWidth,
   dragCutPoint,
+  dragFade,
   gainAt,
   isChanged,
   moveBox,
@@ -128,6 +129,29 @@ describe('dragCutPoint', () => {
   it('keeps the 1 s minimum', () => {
     const cut = { start: 0, end: 25, fadeIn: 0, fadeOut: 0 }
     expect(dragCutPoint(cut, 'start', 29, window, LENGTH).start).toBe(24)
+  })
+})
+
+describe('dragFade', () => {
+  const window = { from: 15, to: 25 }
+  const cut = { start: 18, end: 40, fadeIn: 0, fadeOut: 0 }
+
+  it('lengthens a fade in to the pointer, a fade out back from the end', () => {
+    expect(dragFade(cut, 'fadeIn', 21, window, LENGTH).fadeIn).toBe(3)
+    expect(dragFade(cut, 'fadeOut', 36.5, { from: 35, to: 45 }, LENGTH).fadeOut).toBe(3.5)
+  })
+
+  it('stops at the edges of what the close-up shows', () => {
+    expect(dragFade(cut, 'fadeIn', 31, window, LENGTH).fadeIn).toBe(7)
+  })
+
+  it('never goes below nothing', () => {
+    expect(dragFade({ ...cut, fadeIn: 2 }, 'fadeIn', 16, window, LENGTH).fadeIn).toBe(0)
+  })
+
+  it('leaves room for the other fade', () => {
+    const short = { start: 18, end: 22, fadeIn: 0, fadeOut: 3 }
+    expect(dragFade(short, 'fadeIn', 24, window, LENGTH)).toEqual({ ...short, fadeIn: 1 })
   })
 })
 
