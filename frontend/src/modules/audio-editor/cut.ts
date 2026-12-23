@@ -70,6 +70,14 @@ export function dragCutPoint(cut: Cut, edge: 'start' | 'end', t: number, view: C
   return setField(cut, edge, clamp(t, view.from, view.to), length)
 }
 
+/** A fade's knob dragged in a close-up to track time `t`: the fade in runs from the start to it,
+ * the fade out from it to the end. It stops at the close-up's edges and leaves room for the
+ * other fade. */
+export function dragFade(cut: Cut, fade: 'fadeIn' | 'fadeOut', t: number, view: CloseUpWindow, length: number): Cut {
+  const at = clamp(t, view.from, view.to)
+  return setField(cut, fade, fade === 'fadeIn' ? at - cut.start : cut.end - at, length)
+}
+
 /** Seconds a close-up shows: 10, or the whole of a shorter track. */
 export const CLOSE_UP = 10
 

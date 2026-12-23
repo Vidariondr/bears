@@ -17,6 +17,16 @@ export function parseTime(text: string): number | null {
   return (m[1] !== undefined ? Number(m[1]) * 60 : 0) + seconds
 }
 
+/** A fade's length as "3.0 s". */
+export function formatFade(seconds: number): string {
+  return `${Math.max(0, seconds).toFixed(1)} s`
+}
+
+/** A typed fade length in seconds ("2.5", "3.0 s", or a time like "0:02"), or null. */
+export function parseFade(text: string): number | null {
+  return parseTime(text.replace(/\s*s\s*$/, ''))
+}
+
 /** The track time at `x` CSS pixels across a waveform `width` wide that shows [from, to],
  * kept within what it shows. */
 export function timeAt(x: number, width: number, from: number, to: number): number {

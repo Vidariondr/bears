@@ -163,6 +163,7 @@ def _run_checks(run: SmokeRun, library_dir: Path) -> None:
         checks_audio_editor.check_open_track(run, browser)
         checks_audio_editor.check_listen(run, browser)
         checks_audio_editor.check_cut(run, browser)
+        checks_audio_editor.check_fade(run, browser)
         checks_audio_editor.check_no_track(run, browser)
         checks_importer.check_library_candidate(run, browser)
         checks_importer.check_states(run, browser)
