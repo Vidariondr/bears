@@ -21,3 +21,11 @@ export type EditorTrack = {
 export function getEditorTrack(trackId: number): Promise<EditorTrack> {
   return apiGet<EditorTrack>(`/audio-editor/tracks/${trackId}`)
 }
+
+/** Trim silence's suggestion: where the audio actually begins and ends, in seconds (the whole
+ * track when there's no silence to cut). */
+export type Silence = { start: number; end: number }
+
+export function getSilence(trackId: number): Promise<Silence> {
+  return apiGet<Silence>(`/audio-editor/tracks/${trackId}/silence`)
+}

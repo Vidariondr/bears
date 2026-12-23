@@ -9,6 +9,7 @@ import {
   moveBox,
   playFrom,
   setField,
+  trimTo,
   wholeTrack,
 } from './cut'
 
@@ -192,5 +193,35 @@ describe('moveBox', () => {
   it('shortens a fade the moved cut point leaves no room for', () => {
     const faded = { start: 20, end: 40, fadeIn: 2, fadeOut: 17 }
     expect(moveBox(faded, boxes, 'start', 17, LENGTH).cut).toEqual({ start: 22, end: 40, fadeIn: 1, fadeOut: 17 })
+  })
+})
+
+describe('trimTo (Trim silence)', () => {
+  it('moves both cut points to the suggestion', () => {
+    const cut = { start: 0, end: 60, fadeIn: 0, fadeOut: 0 }
+    expect(trimTo(cut, 0.95, 57.05, LENGTH)).toEqual({ start: 0.95, end: 57.05, fadeIn: 0, fadeOut: 0 })
+  })
+
+  it('gives back the whole track, unchanged, when the suggestion is the whole track', () => {
+    const length = 6.0342857
+    const cut = { start: 1.5, end: length, fadeIn: 0, fadeOut: 0 }
+    expect(isChanged(trimTo(cut, 0, length, length), length)).toBe(false)
+  })
+
+  it('works even when the suggestion lies beyond the current cut', () => {
+    const cut = { start: 0, end: 5, fadeIn: 0, fadeOut: 0 }
+    expect(trimTo(cut, 10, 50, LENGTH)).toMatchObject({ start: 10, end: 50 })
+  })
+
+  it('keeps the fades, shortened only if they no longer fit', () => {
+    expect(trimTo({ start: 0, end: 60, fadeIn: 2, fadeOut: 3 }, 1, 59, LENGTH)).toMatchObject({ fadeIn: 2, fadeOut: 3 })
+    expect(trimTo({ start: 0, end: 60, fadeIn: 2, fadeOut: 3 }, 30, 34, LENGTH)).toMatchObject({ fadeIn: 1, fadeOut: 3 })
+  })
+
+  it('keeps the result at least 1 s long and within the track', () => {
+    const cut = { start: 0, end: 60, fadeIn: 0, fadeOut: 0 }
+    expect(trimTo(cut, 30, 30.4, LENGTH)).toMatchObject({ start: 30, end: 31 })
+    expect(trimTo(cut, 59.8, 61, LENGTH)).toMatchObject({ start: 59, end: 60 })
+    expect(trimTo(cut, -1, 70, LENGTH)).toMatchObject({ start: 0, end: 60 })
   })
 })

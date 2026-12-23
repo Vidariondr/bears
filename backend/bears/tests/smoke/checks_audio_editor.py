@@ -238,6 +238,35 @@ def check_cut(run: SmokeRun, browser: Browser) -> None:
         pg.context.close()
 
 
+def check_trim_silence(run: SmokeRun, browser: Browser) -> None:
+    """The seeded tone has no silence, so Trim silence suggests the whole track. Saves nothing."""
+    with run.group("audio editor: trim silence"):
+        pg = run.new_page(browser, 1440, 900, "light")
+        _open_in_editor(run, pg)
+        main = pg.locator("main")
+        start = main.get_by_role("textbox", name="Start", exact=True)
+        end = main.get_by_role("textbox", name="End", exact=True)
+        length = end.input_value()
+
+        run.step("on a track without silence it suggests the whole track, and says so")
+        start.fill("0:01.50")
+        start.press("Enter")
+        expect(main.get_by_role("button", name="Reset")).to_be_visible()
+        main.get_by_role("button", name="Trim silence").click()
+        expect(main.get_by_role("status")).to_have_text("No silence at either end.")
+        expect(start).to_have_value("0:00.00")
+        expect(end).to_have_value(length)
+        expect(main.get_by_role("button", name="Reset")).to_have_count(0)
+
+        run.step("the note goes once the cut changes")
+        main.get_by_role("button", name="Start +0.1 s").click()
+        expect(main.get_by_role("status")).to_have_count(0)
+        main.get_by_role("button", name="Reset").click()
+        main.get_by_role("link", name="Back to the Library").click()
+        expect(pg).to_have_url(re.compile(r"/library$"))
+        pg.context.close()
+
+
 def check_no_track(run: SmokeRun, browser: Browser) -> None:
     with run.group("audio editor: no track, an unknown track"):
         pg = run.new_page(browser, 1440, 900, "light")

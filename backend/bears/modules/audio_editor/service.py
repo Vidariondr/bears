@@ -2,6 +2,7 @@
 waveform's peaks, decoded with ffmpeg."""
 
 import hashlib
+import re
 import subprocess
 import threading
 from array import array
@@ -140,3 +141,62 @@ def preview_file(path: Path, state_dir: Path) -> Path:
             )
         partial.replace(target)
         return target
+
+
+# Trim silence: audio below this level is silence; each suggested cut point is padded this far
+# into the silence so the music's first and last moments are kept.
+SILENCE_DB = -50
+SILENCE_PADDING = 0.05
+_SILENCE_MIN_SECONDS = 0.05  # shorter dips aren't silence (silencedetect's `d`)
+_SILENCE_TIMEOUT_SECONDS = 300
+_SILENCE_EDGE = 0.1  # how near a track's end a silence must reach to be the trailing silence
+_SILENCE_LINE = re.compile(r"silence_(start|end): (-?[\d.]+)")
+
+
+class SilenceError(Exception):
+    """ffmpeg couldn't decode the file to find its silence."""
+
+
+def silence(path: Path) -> tuple[float, float]:
+    """Trim silence's suggestion, (start, end) in seconds: where the audio first and last rises
+    above SILENCE_DB, padded by SILENCE_PADDING and kept within the track. The whole track when
+    there's no silence at either end (or nothing but silence). Raises SilenceError."""
+    length = audio_info(path).length
+    if length is None:
+        raise SilenceError("its length can't be read")
+    try:
+        result = subprocess.run(
+            [
+                "ffmpeg", "-nostdin", "-hide_banner", "-nostats", "-i", str(path),
+                "-map", "0:a:0",
+                "-af", f"silencedetect=noise={SILENCE_DB}dB:d={_SILENCE_MIN_SECONDS}",
+                "-f", "null", "-",
+            ],
+            capture_output=True,
+            timeout=_SILENCE_TIMEOUT_SECONDS,
+        )  # fmt: skip
+    except FileNotFoundError as exc:
+        raise SilenceError("ffmpeg isn't installed") from exc
+    except subprocess.TimeoutExpired as exc:
+        raise SilenceError(f"ffmpeg took over {_SILENCE_TIMEOUT_SECONDS} s to decode it") from exc
+    stderr = result.stderr.decode(errors="replace")
+    if result.returncode != 0:
+        detail = stderr.strip().splitlines()[-1:] or ["no output"]
+        raise SilenceError(f"ffmpeg couldn't decode it: {detail[0]}")
+    # (start, end) of each silence; an end is None when the silence runs off the end unreported.
+    spans: list[list[float | None]] = []
+    for kind, value in _SILENCE_LINE.findall(stderr):
+        if kind == "start":
+            spans.append([float(value), None])
+        elif spans:
+            spans[-1][1] = float(value)
+    # A point that doesn't move stays exactly 0 or the track's length (unrounded), so the editor
+    # can tell there's nothing to cut; a moved one is rounded to the millisecond.
+    start, end = 0.0, length
+    if spans and (spans[0][0] or 0.0) <= _SILENCE_EDGE and spans[0][1] is not None:
+        start = max(0.0, round(spans[0][1] - SILENCE_PADDING, 3))
+    if spans and (spans[-1][1] is None or spans[-1][1] >= length - _SILENCE_EDGE):
+        end = min(length, round((spans[-1][0] or 0.0) + SILENCE_PADDING, 3))
+    if end <= start:  # nothing but silence: nothing sensible to suggest
+        return 0.0, length
+    return start, end

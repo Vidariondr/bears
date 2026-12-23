@@ -61,6 +61,15 @@ export function setField(cut: Cut, field: CutField, value: number, length: numbe
   }
 }
 
+/** Both cut points moved at once (Trim silence's suggestion), kept within the rules; the fades
+ * stay, the fade-in giving way first if they no longer fit. */
+export function trimTo(cut: Cut, start: number, end: number, length: number): Cut {
+  const s = clamp(ms(start), 0, Math.max(0, ms(length - MIN_LENGTH)))
+  // The track's own end stays exact (unrounded), so a whole-track suggestion counts as no change.
+  const e = end >= length ? length : clamp(ms(end), ms(s + MIN_LENGTH), length)
+  return fitFades({ ...cut, start: s, end: e }, 'fadeIn')
+}
+
 /** Track seconds a close-up shows, [from, to]. */
 export type CloseUpWindow = { from: number; to: number }
 

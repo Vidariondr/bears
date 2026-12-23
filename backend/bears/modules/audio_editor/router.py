@@ -89,3 +89,23 @@ async def get_audio(track_id: int, session: AsyncSession = Depends(get_session))
         # exc-text-ok: PreviewError messages are written for the user
         raise HTTPException(status_code=500, detail=str(exc)) from exc
     return FileResponse(playable, media_type=audio_media_type(playable))
+
+
+class SilenceOut(BaseModel):
+    start: float  # seconds
+    end: float
+
+
+@router.get("/tracks/{track_id}/silence")
+async def get_silence(track_id: int, session: AsyncSession = Depends(get_session)) -> SilenceOut:
+    """Trim silence's suggestion: where the audio actually begins and ends (the whole track when
+    there's no silence to cut). Only a suggestion: nothing is saved."""
+    path = await track_file(session, track_id)
+    if path is None:
+        raise HTTPException(status_code=404, detail=_GONE)
+    try:
+        start, end = await asyncio.to_thread(service.silence, path)
+    except service.SilenceError as exc:
+        # exc-text-ok: SilenceError messages are written for the user
+        raise HTTPException(status_code=500, detail=str(exc)) from exc
+    return SilenceOut(start=start, end=end)

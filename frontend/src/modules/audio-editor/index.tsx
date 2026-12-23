@@ -4,7 +4,7 @@ import { ApiError } from '../../shared/api'
 import { BUTTON_PRIMARY, BUTTON_SECONDARY, INPUT } from '../../shared/controls'
 import { errorDetail } from '../../shared/errorDetail'
 import { trackLength } from '../../shared/trackLength'
-import { type EditorTrack, getEditorTrack } from './api'
+import { type EditorTrack, getEditorTrack, getSilence } from './api'
 import {
   audition,
   type Boxes,
@@ -16,6 +16,7 @@ import {
   isChanged,
   moveBox,
   setField,
+  trimTo,
   wholeTrack,
 } from './cut'
 import { fetchPeaks, PEAKS_PER_SECOND } from './peaks'
@@ -135,6 +136,27 @@ function Editor({ track }: { track: EditorTrack }) {
     setEdited(moved.cut)
     setPlacedBoxes(moved.boxes)
   }
+
+  // Trim silence: asks where the audio begins and ends, and suggests that cut (saves nothing).
+  // Its note shows until the cut changes again (`for` is the cut it was written about).
+  const [findingSilence, setFindingSilence] = useState(false)
+  const [silenceNote, setSilenceNote] = useState<{ text: string; error: boolean; for: Cut | null } | null>(null)
+  const trimSilence = async () => {
+    setFindingSilence(true)
+    try {
+      const { start, end } = await getSilence(track.id)
+      const next = trimTo(cut, start, end, length)
+      recentre(next)
+      const none = start <= 0 && end >= length
+      setSilenceNote(none ? { text: 'No silence at either end.', error: false, for: next } : null)
+    } catch (err) {
+      setSilenceNote({ text: `Couldn't find the silence: ${errorDetail(err)}`, error: true, for: edited })
+    } finally {
+      setFindingSilence(false)
+    }
+  }
+  const note = silenceNote && silenceNote.for === edited ? silenceNote : null
+
   const overviewBoxes: Box[] = [
     { ...boxWindow(boxes, 'start', length), label: 'Start close-up', onMove: moveTo('start') },
     { ...boxWindow(boxes, 'end', length), label: 'End close-up', onMove: moveTo('end') },
@@ -235,8 +257,21 @@ function Editor({ track }: { track: EditorTrack }) {
             <span className="text-sm text-muted tabular-nums">
               {formatTime(length)} → <span className="font-semibold text-fg">{formatTime(cut.end - cut.start)}</span>
             </span>
+            {note && (
+              <span role={note.error ? 'alert' : 'status'} className={`text-sm ${note.error ? 'text-danger' : 'text-muted'}`}>
+                {note.text}
+              </span>
+            )}
+            <button
+              type="button"
+              className={`${BUTTON_SECONDARY} ml-auto px-3 py-1.5 text-sm`}
+              onClick={trimSilence}
+              disabled={findingSilence || length <= 0}
+            >
+              {findingSilence ? 'Finding silence…' : 'Trim silence'}
+            </button>
             {changed && (
-              <button type="button" className={`${BUTTON_SECONDARY} ml-auto px-3 py-1.5 text-sm`} onClick={() => recentre(null)}>
+              <button type="button" className={`${BUTTON_SECONDARY} px-3 py-1.5 text-sm`} onClick={() => recentre(null)}>
                 Reset
               </button>
             )}
