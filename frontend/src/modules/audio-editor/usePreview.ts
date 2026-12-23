@@ -3,8 +3,11 @@ import { type Cut, gainAt, playFrom } from './cut'
 
 /** The preview stream of a track (`GET /api/audio-editor/tracks/{id}/audio`): Range-capable, and
  * FLAC in place of AIFF. */
-export function previewUrl(trackId: number): string {
-  return `/api/audio-editor/tracks/${trackId}/audio`
+export function previewUrl(trackId: number, version = 0): string {
+  // `version` counts the Trims saved since the page opened: a new URL so the browser doesn't
+  // play its cached copy of the old audio.
+  const url = `/api/audio-editor/tracks/${trackId}/audio`
+  return version ? `${url}?v=${version}` : url
 }
 
 type Graph = { context: AudioContext; gain: GainNode }

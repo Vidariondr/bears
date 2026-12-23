@@ -50,6 +50,7 @@ from bears.core.settings_store import get_setting
 from bears.core.tags import (
     TrackTags,
     UnsupportedTagFormatError,
+    has_tag_interface,
     read_tags,
     retag_pid_impact,
     write_tags,
@@ -276,9 +277,12 @@ def _result_tags(change: FileChange, current: TrackTags | None) -> TrackTags:
 
 
 def _read(path: Path) -> TrackTags | None:
+    """The file's tags; empty for WAV/AIFF, which Bears reads as untagged (like the scan)."""
     try:
         return read_tags(path)
-    except (UnsupportedTagFormatError, OSError):
+    except UnsupportedTagFormatError:
+        return None if has_tag_interface(path) else TrackTags()
+    except OSError:
         return None
 
 
@@ -519,7 +523,11 @@ def _write_file(written: _Written, folder: Callable[[], Path]) -> None:
         written.undo.append(lambda: atomic_move(aside, plan.path))
         atomic_move(change.audio, plan.here)
         written.undo.append(lambda: atomic_move(plan.here, change.audio))
-    if plan.preview.tags_change or change.audio is not None:
+    # Swapped-in audio gets the track's tags, unless it already carries them (a Trim copies the
+    # whole tag block; Undo brings back the set-aside file): rewriting would reorder its fields,
+    # so Undo wouldn't give back the same bytes. A WAV/AIFF reads as untagged, so its tag chunk
+    # is always left as it is.
+    if plan.preview.tags_change or (change.audio is not None and _read(plan.here) != plan.result):
         write_tags(plan.here, plan.result, exact=True)
         if plan.current is not None and change.audio is None:
             written.undo.append(lambda: write_tags(plan.here, plan.current, exact=True))

@@ -490,6 +490,29 @@ async def test_replacing_a_tracks_audio_keeps_its_path_and_tags_and_undo_restore
     assert await _track_id(path) == track_id
 
 
+@pytest.mark.parametrize("ext", ["wav", "aiff"])
+async def test_a_wav_or_aiff_tracks_audio_can_be_replaced_and_undone(
+    music, tone_file, tmp_path, ext
+):
+    # Bears has no tag interface for WAV/AIFF (the scan reads them as untagged), so the edit
+    # must leave whatever tag chunk the new file carries alone.
+    path = tone_file(ext, dest=music / f"Pixies/Doolittle/Debaser.{ext}")
+    await scan_library()
+    track_id = await register_file(path)
+    old_bytes = path.read_bytes()
+    trimmed = tone_file(ext, volume=0.5, dest=tmp_path / "trimmer" / f"trimmed.{ext}")
+    new_bytes = trimmed.read_bytes()
+
+    result = await replace_track_audio(track_id, trimmed)
+
+    assert path.read_bytes() == new_bytes
+
+    assert not (await library_edits.preview_undo(result.entry_id)).blocked
+    await undo(result.entry_id)
+
+    assert path.read_bytes() == old_bytes
+
+
 async def test_a_track_with_a_pending_move_opens_read_only_and_cant_be_replaced(
     album, navidrome, tone_file, tmp_path
 ):

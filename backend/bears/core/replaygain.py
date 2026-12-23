@@ -4,7 +4,7 @@
 Measurement is ffmpeg's `ebur128` filter (integrated loudness and true peak); the gain is
 relative to the ReplayGain 2.0 reference of -18 LUFS. Only track gain/peak are ever written:
 album gain depends on the whole album as it sits in the library, so any album gain a file brings
-along is removed rather than trusted.
+along is removed rather than trusted (a Trim, which keeps the file's album, keeps it).
 
 Tag names are the conventional ones per container, so Navidrome and players read them: Vorbis
 comments `REPLAYGAIN_TRACK_GAIN`/`_PEAK` (FLAC, Ogg Vorbis, Opus), ID3 `TXXX` frames of the same
@@ -22,6 +22,7 @@ import subprocess
 from dataclasses import dataclass
 from pathlib import Path
 
+import mutagen
 from mutagen.apev2 import APENoHeaderError, APEv2
 from mutagen.id3 import ID3, TXXX
 from mutagen.mp3 import MP3
@@ -31,6 +32,7 @@ from mutagen.oggopus import OggOpus
 from bears.core.tags import (
     MP4_FREEFORM_PREFIX,
     REPLAYGAIN_TAGS,
+    has_tag_interface,
     is_replaygain_id3_frame,
     is_replaygain_mp4_key,
     open_audio,
@@ -94,6 +96,11 @@ def measure_track_gain(path: Path) -> TrackGain:
 _TRACK_GAIN = "REPLAYGAIN_TRACK_GAIN"
 _TRACK_PEAK = "REPLAYGAIN_TRACK_PEAK"
 _R128_TRACK_GAIN = "R128_TRACK_GAIN"
+_TRACK_TAGS = frozenset({_TRACK_GAIN, _TRACK_PEAK, _R128_TRACK_GAIN})
+
+
+def _mp4_name(key: str) -> str:
+    return key.removeprefix(MP4_FREEFORM_PREFIX).upper()
 
 
 def _values(gain: TrackGain, opus: bool) -> dict[str, str]:
@@ -107,31 +114,40 @@ def _values(gain: TrackGain, opus: bool) -> dict[str, str]:
     return values
 
 
-def write_track_gain(path: Path, gain: TrackGain) -> None:
+def write_track_gain(
+    path: Path, gain: TrackGain, *, keep_album: bool = False, id3_chunk: bool = False
+) -> None:
     """Write `gain` as the file's ReplayGain track gain/peak (and, for Opus, R128 track gain),
-    replacing any already there and removing any album gain/peak. Nothing else in the file
-    changes. Raises UnsupportedTagFormatError (bears.core.tags) for a file mutagen can't read or
-    without tag support (WAV/AIFF)."""
-    audio = open_audio(path, easy=False)
+    replacing any already there and removing any album gain/peak, unless `keep_album` (a Trim:
+    the track changed, the album's gain stays as the file had it). Nothing else in the file
+    changes. With `id3_chunk`, a WAV/AIFF file gets them in its ID3 chunk (what Navidrome reads
+    there); without it, such a file is refused, as Accept leaves those untagged. Raises
+    UnsupportedTagFormatError (bears.core.tags) for a file mutagen can't read or without tag
+    support (WAV/AIFF, unless `id3_chunk`)."""
+    if id3_chunk and not has_tag_interface(path):
+        audio = mutagen.File(path)
+    else:
+        audio = open_audio(path, easy=False)
     if audio.tags is None:
         audio.add_tags()
     values = _values(gain, opus=isinstance(audio, OggOpus))
+    replaced = _TRACK_TAGS if keep_album else REPLAYGAIN_TAGS
     tags = audio.tags
     if isinstance(tags, ID3):
         for frame in tags.getall("TXXX"):
-            if is_replaygain_id3_frame(frame):
+            if is_replaygain_id3_frame(frame) and frame.desc.upper() in replaced:
                 del tags[frame.HashKey]
         for name, value in values.items():
             tags.add(TXXX(encoding=3, desc=name, text=[value]))
     elif isinstance(audio, MP4):
         for key in list(tags.keys()):
-            if is_replaygain_mp4_key(key):
+            if is_replaygain_mp4_key(key) and _mp4_name(key) in replaced:
                 del tags[key]
         for name, value in values.items():
             tags[MP4_FREEFORM_PREFIX + name.lower()] = [MP4FreeForm(value.encode())]
     else:
         # Vorbis comments (FLAC, Ogg Vorbis, Opus): mutagen matches their keys case-insensitively.
-        for name in REPLAYGAIN_TAGS:
+        for name in replaced:
             if name in tags:
                 del tags[name]
         for name, value in values.items():

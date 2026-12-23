@@ -136,6 +136,33 @@ def test_a_file_without_tag_support_is_refused(tone_file):
 
 
 @pytest.mark.parametrize("ext", ["mp3", "flac", "m4a", "ogg", "opus"])
+def test_album_gain_can_be_kept(tone_file, ext):
+    # A Trim re-measures the track but leaves the album's gain as the file had it.
+    path = tone_file(ext)
+    plant(path, {"replaygain_track_gain": "+9.00 dB", "replaygain_album_gain": "-1.00 dB"})
+
+    write_track_gain(path, TrackGain(gain_db=2.0, peak=0.5), keep_album=True)
+
+    tags = replaygain_tags(path)
+    assert tags["REPLAYGAIN_TRACK_GAIN"] == "+2.00 dB"
+    assert tags["REPLAYGAIN_ALBUM_GAIN"] == "-1.00 dB"
+
+
+@pytest.mark.parametrize("ext", ["wav", "aiff"])
+def test_a_wav_or_aiff_files_id3_chunk_can_take_track_gain(tone_file, ext):
+    path = tone_file(ext)
+    plant(path, {"replaygain_album_gain": "-1.00 dB"})
+
+    write_track_gain(path, TrackGain(gain_db=2.0, peak=0.5), keep_album=True, id3_chunk=True)
+
+    assert replaygain_tags(path) == {
+        "REPLAYGAIN_TRACK_GAIN": "+2.00 dB",
+        "REPLAYGAIN_TRACK_PEAK": "0.500000",
+        "REPLAYGAIN_ALBUM_GAIN": "-1.00 dB",
+    }
+
+
+@pytest.mark.parametrize("ext", ["mp3", "flac", "m4a", "ogg", "opus"])
 def test_read_replaygain_reads_back_what_was_written(tone_file, ext):
     path = tone_file(ext)
     write_track_gain(path, TrackGain(gain_db=-6.5234, peak=0.98855312))
