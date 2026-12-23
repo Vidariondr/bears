@@ -68,16 +68,14 @@ Built: the `core` kernel, the `importer` (`docs/importer.md`, cover art included
 (`.scratch/library/spec.md`), Discovery slice 1, ListenBrainz Playlists
 (`.scratch/discovery/spec.md`), and the `downloader` (`.scratch/downloader/spec.md`: Soulseek via
 slskd with Verification, YouTube picks via yt-dlp, the Downloader page and its settings), which
-fulfils the Library's and Discovery's Download requests. Manual-tested on 2026-12-23 except
-tickets 02 and 07's cases saved in `.scratch/downloader/manual-test.md`. The manual env's Bears
+fulfils the Library's and Discovery's Download requests. Merged into `main` 2026-12-23; manual-tested except
+the cases saved in `.scratch/downloader/manual-test.md` (tickets 02 and 07), skipped by choice. The manual env's Bears
 talks to a slskd the agent starts by hand behind the user's VPN container (`bears-manual-slskd`,
 `--network container:gluetun_slskd`). Stub: `audio_editor`. Later Discovery slices (Deezer playlists/m3u, charts)
 are still to be grilled.
 
 What's pending (issues to triage or build, and what's built but not yet tried by hand):
-`scripts/issues`. Next step: the downloader is on branch `downloader`, not yet in `main`: run
-`/manual-test` for the saved cases (`.scratch/downloader/manual-test.md`), then merge it into
-`main`. After that, triage the `needs-triage` backlog
+`scripts/issues`. Next step: triage the `needs-triage` backlog
 (housekeeping 07: the production compose ships only Bears), Discovery's manual-test bugs
 first (`.scratch/discovery-backlog/`: In Library, previews). Real-world importer feedback lands in
 `.scratch/importer-backlog/` and takes priority when the user reports it.
