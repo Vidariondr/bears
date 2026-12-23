@@ -3,7 +3,8 @@ file of the module's own, copying the track's whole tag block onto it, measuring
 again, and swapping it in through the Library's edit engine (`replace_track_audio`).
 
 Per-format encode settings live in one place, `_encode_args`: lossless formats keep their codec,
-sample format and bit depth. A lossy format (ticket 06) adds its branch there.
+sample format and bit depth; lossy ones (MP3, AAC, Vorbis, Opus) are re-encoded once with the
+same codec, sample rate and channels, at the source's bitrate in the source's bitrate mode.
 
 Navidrome PID rule: a Trim changes no PID-contributing tag (the tag block is copied unchanged)
 and doesn't move the file, and ReplayGain is exempt (docs/navidrome-pid.md), so there's no
@@ -13,6 +14,7 @@ and doesn't move the file, and ReplayGain is exempt (docs/navidrome-pid.md), so 
 import asyncio
 import json
 import shutil
+import struct
 import subprocess
 import tempfile
 from dataclasses import dataclass
@@ -21,7 +23,9 @@ from pathlib import Path
 import mutagen
 from mutagen.flac import FLAC
 from mutagen.id3 import ID3
+from mutagen.mp3 import MP3, BitrateMode
 from mutagen.mp4 import MP4
+from mutagen.ogg import OggPage
 
 from bears.core.library_edits import replace_track_audio
 from bears.core.replaygain import LoudnessMeasurementError, measure_track_gain, write_track_gain
@@ -130,6 +134,9 @@ class _Stream:
     channels: int
     sample_fmt: str
     bits: int | None  # bit depth, when the format has one
+    bitrate: int | None = None  # lossy: bits/s (CBR: exact; VBR: the average)
+    variable: bool = False  # lossy: whether the bitrate is variable
+    quality: float | None = None  # VBR MP3: the LAME -q:a that gives the source's bitrate
 
 
 def _probe(path: Path) -> _Stream:
@@ -145,8 +152,15 @@ def _probe(path: Path) -> _Stream:
     except (subprocess.TimeoutExpired, ValueError, KeyError, IndexError) as exc:
         raise RenderError("Couldn't read the track's audio format.") from exc
     bits = stream.get("bits_per_raw_sample") or stream.get("bits_per_sample")
+    codec = stream["codec_name"]
+    bitrate, variable, quality = None, False, None
+    if codec in _LOSSY_ENCODERS:
+        bitrate, variable, quality = _bitrate(path, codec)
     return _Stream(
-        codec=stream["codec_name"],
+        codec=codec,
+        bitrate=bitrate,
+        variable=variable,
+        quality=quality,
         sample_rate=str(stream["sample_rate"]),
         channels=int(stream["channels"]),
         sample_fmt=stream["sample_fmt"],
@@ -164,7 +178,149 @@ def _encode_args(stream: _Stream) -> list[str]:
         if stream.bits:
             args += ["-bits_per_raw_sample", str(stream.bits)]
         return args
-    raise RenderError("Trimming this format isn't supported yet.")
+    if stream.codec not in _LOSSY_ENCODERS:
+        raise RenderError("Trimming this format isn't supported yet.")
+    if stream.bitrate is None:
+        raise RenderError("Couldn't read the track's bitrate.")
+    rate = str(stream.bitrate)
+    args = ["-c:a", _LOSSY_ENCODERS[stream.codec], *common]
+    if stream.codec == "mp3":
+        # libmp3lame: -b:a is CBR. VBR is its quality mode, at the quality found to give the
+        # source's bitrate (its ABR mode, `-abr 1`, undershoots by up to ~20%).
+        if stream.variable and stream.quality is not None:
+            return args + ["-q:a", f"{stream.quality:.3f}"]
+        return args + ["-b:a", rate]
+    if stream.codec == "vorbis":
+        # libvorbis: min = max = -b:a is CBR. -b:a alone drops bitrate management and becomes a
+        # quality guess that undershoots (~15% on noise); a ceiling keeps the average managed.
+        ceiling = str(stream.bitrate * 2) if stream.variable else rate
+        floor = [] if stream.variable else ["-minrate", rate]
+        return args + ["-b:a", rate, *floor, "-maxrate", ceiling]
+    if stream.codec == "opus":
+        # libopus: `-vbr on` spends what the content needs (~25% under -b:a on noise);
+        # `constrained` stays variable but holds the average.
+        return args + ["-b:a", rate, "-vbr", "constrained" if stream.variable else "off"]
+    # aac: the native encoder's one bitrate mode, an average aimed at -b:a (its -q:a VBR is
+    # experimental and takes no bitrate).
+    return args + ["-b:a", rate]
+
+
+# Lossy codecs (ffprobe's name) and the encoder each is rendered with.
+_LOSSY_ENCODERS = {"mp3": "libmp3lame", "aac": "aac", "vorbis": "libvorbis", "opus": "libopus"}
+
+
+@dataclass(frozen=True)
+class _Packet:
+    size: int  # bytes
+    start: float  # seconds
+    seconds: float
+
+
+def _bitrate(path: Path, codec: str) -> tuple[int | None, bool, float | None]:
+    """The source's bitrate (bits/s), whether it's variable, and for a VBR MP3 the LAME quality
+    that matches it. CBR: the exact rate; VBR: the average. How each codec's mode is read:
+    - MP3: the Xing/VBRI/LAME header, through mutagen (`bitrate_mode`; no header means CBR).
+    - Vorbis: the identification header's bounds; upper == nominal == lower means CBR.
+    - Opus: the packets; one size throughout (the last aside) means CBR (`-vbr off`).
+    - AAC: no mode is read; the native encoder only aims at an average, as above.
+    """
+    if codec == "mp3":
+        info = MP3(path).info
+        if info.bitrate_mode not in (BitrateMode.VBR, BitrateMode.ABR):
+            return (info.bitrate or None), False, None
+        average, packets = _packets(path)
+        return average, True, _mp3_quality(path, packets)
+    if codec == "vorbis":
+        with path.open("rb") as file:
+            header = OggPage(file).packets[0]
+        upper, nominal, lower = struct.unpack("<3i", header[16:28])
+        if nominal > 0 and upper == nominal == lower:
+            return nominal, False, None
+        return _packets(path)[0], True, None
+    average, packets = _packets(path)
+    if codec == "opus" and len({p.size for p in packets[:-1]}) == 1:
+        return round(packets[0].size * 8 / packets[0].seconds), False, None
+    return average, True, None
+
+
+def _packets(path: Path) -> tuple[int | None, list[_Packet]]:
+    """The audio stream's average bitrate (its packets' bytes over its duration, so cover art
+    and tags don't count) and its packets."""
+    try:
+        result = subprocess.run(
+            ["ffprobe", "-v", "error", "-select_streams", "a:0",
+             "-show_entries", "packet=size,pts_time,duration_time:format=duration",
+             "-of", "json", str(path)],
+            capture_output=True, text=True, timeout=120,
+        )  # fmt: skip
+        data = json.loads(result.stdout)
+        packets = [
+            _Packet(int(p["size"]), float(p["pts_time"]), float(p["duration_time"]))
+            for p in data["packets"]
+            if float(p.get("duration_time", 0)) > 0 and "pts_time" in p
+        ]
+        duration = float(data["format"]["duration"])
+    except (subprocess.TimeoutExpired, ValueError, KeyError) as exc:
+        raise RenderError("Couldn't read the track's bitrate.") from exc
+    if not packets or duration <= 0:
+        return None, packets
+    return round(sum(p.size for p in packets) * 8 / duration), packets
+
+
+# Calibrating a VBR MP3's quality: on an excerpt this long from the middle, until within this
+# fraction of the source's bitrate there, at most this many encodes.
+_CALIBRATION_SECONDS = 30.0
+_CALIBRATION_TOLERANCE = 0.02
+_CALIBRATION_STEPS = 7
+
+
+def _mp3_quality(path: Path, packets: list[_Packet]) -> float | None:
+    """The LAME VBR quality (-q:a, 0 best .. 9.999) that encodes the source at its own bitrate.
+    The MP3 doesn't say which it was made with (ffmpeg's LAME header leaves it 0), so it's
+    bisected on an excerpt: quality decides bitrate per content, so the quality that gives the
+    excerpt's bitrate gives the whole track's too. None if the excerpt can't be encoded."""
+    if not packets:
+        return None
+    end = packets[-1].start + packets[-1].seconds
+    length = min(_CALIBRATION_SECONDS, end - packets[0].start)
+    start = packets[0].start + (end - packets[0].start - length) / 2
+    window = [p for p in packets if start <= p.start < start + length]
+    if not window:
+        return None
+    target = sum(p.size for p in window) * 8 / sum(p.seconds for p in window)
+    best, best_error = None, None
+    low, high = 0.0, 9.999  # bitrate falls as -q:a rises
+    for _ in range(_CALIBRATION_STEPS):
+        quality = (low + high) / 2
+        bitrate = _excerpt_bitrate(path, start, length, quality)
+        if bitrate is None:
+            return best
+        error = abs(bitrate - target) / target
+        if best_error is None or error < best_error:
+            best, best_error = quality, error
+        if error <= _CALIBRATION_TOLERANCE:
+            break
+        if bitrate > target:
+            low = quality
+        else:
+            high = quality
+    return best
+
+
+def _excerpt_bitrate(path: Path, start: float, length: float, quality: float) -> float | None:
+    try:
+        result = subprocess.run(
+            ["ffmpeg", "-nostdin", "-hide_banner", "-loglevel", "error",
+             "-ss", f"{start:.6f}", "-t", f"{length:.6f}", "-i", str(path), "-map", "0:a:0",
+             "-c:a", "libmp3lame", "-q:a", f"{quality:.3f}", "-write_xing", "0",
+             "-f", "mp3", "-"],
+            capture_output=True, timeout=RENDER_TIMEOUT_SECONDS,
+        )  # fmt: skip
+    except (FileNotFoundError, subprocess.TimeoutExpired):
+        return None
+    if result.returncode != 0 or not result.stdout:
+        return None
+    return len(result.stdout) * 8 / length
 
 
 def _filters(cut: Cut) -> str:
