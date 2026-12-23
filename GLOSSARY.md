@@ -85,6 +85,20 @@ like any Incoming track; the Library track keeps its tags and its place.
 _Avoid_: re-fetch, replace download, upgrade
 _UI label_: yes
 
+**Audio editor**:
+The screen for making a Trim of one Library track, showing its waveform and playing the result
+before it is saved. It only opens Library tracks; on its own it points the user to the Library.
+_Avoid_: trimmer, waveform editor
+_UI label_: yes
+
+**Trim**:
+A saved change to a Library track's audio made in the Audio editor: cutting from the start
+and/or the end, fading in from the new start and/or out to the new end. The format and quality
+stay the same, and so do the tags, apart from track gain, which is measured again. It can be
+undone like any edit.
+_Avoid_: cut, audio edit, crop
+_UI label_: yes
+
 **Download request**:
 Asking for one track to be downloaded: from the Library, a Redownload of a Library track or a
 Missing track; from Discovery, a track the user picked that isn't in the Library. What arrives
