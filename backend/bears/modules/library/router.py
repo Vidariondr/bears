@@ -761,11 +761,7 @@ class TrackPatch(BaseModel):
     confirm: str | None = None  # the preview's `confirm`, when its verdict isn't "unchanged"
 
 
-class EditPreviewOut(BaseModel):
-    verdict: Literal["unchanged", "changes", "unknown"]
-    messages: list[str]  # plain words: what the edit does to Navidrome's favorites and stars
-    blocked: list[str]  # plain words: why saving would be refused
-    confirm: str | None
+class EditPreviewOut(library_edits.EditPreviewOut):
     moves_to: str | None  # where the file goes, relative; None: it stays put
     move_waits: bool  # the move waits for Navidrome to rescan (a Pending move)
 
@@ -809,18 +805,6 @@ def _preview_out(preview: library_edits.EditPreview) -> EditPreviewOut:
     )
 
 
-def _refused(exc: Exception) -> JSONResponse:
-    """409 for an edit the engine refused (code `confirmation_needed` when it only wants the
-    preview's `confirm`), 500 for one whose write failed and was put back."""
-    if isinstance(exc, library_edits.ConfirmationNeeded):
-        status, code = 409, "confirmation_needed"
-    elif isinstance(exc, library_edits.EditRefused):
-        status, code = 409, "edit_refused"
-    else:
-        status, code = 500, "edit_failed"
-    return JSONResponse({"detail": str(exc)}, status_code=status, headers={"X-Error-Code": code})
-
-
 _EDIT_ERRORS = (library_edits.EditRefused, library_edits.EditFailed)
 _TRACK_GONE = "This track is no longer in your library."
 
@@ -854,7 +838,7 @@ async def edit_track(
             return _preview_out(await library_edits.preview(edit))
         await library_edits.apply(edit, confirm=body.confirm)
     except _EDIT_ERRORS as exc:
-        return _refused(exc)
+        return library_edits.refused(exc)
     track = await track_edits.get_track(session, track_id)
     if track is None:
         raise HTTPException(status_code=404, detail=_TRACK_GONE)
@@ -893,7 +877,7 @@ async def move_track_to_album(
             return MoveToAlbumPreviewOut(**preview.model_dump(), warnings=move.warnings)
         await library_edits.apply(move.edit, confirm=body.confirm)
     except _EDIT_ERRORS as exc:
-        return _refused(exc)
+        return library_edits.refused(exc)
     track = await track_edits.get_track(session, track_id)
     if track is None:
         raise HTTPException(status_code=404, detail=_TRACK_GONE)
@@ -940,7 +924,7 @@ async def undo_edit(
             return _preview_out(await library_edits.preview_undo(entry_id))
         result = await library_edits.undo(entry_id, confirm=body.confirm)
     except _EDIT_ERRORS as exc:
-        return _refused(exc)
+        return library_edits.refused(exc)
     return UndoneOut(entry_id=result.entry_id)
 
 
@@ -1096,7 +1080,7 @@ async def edit_album(
             )
         result = await library_edits.apply(edit, confirm=body.confirm)
     except _EDIT_ERRORS as exc:
-        return _refused(exc)
+        return library_edits.refused(exc)
     return AlbumEditedOut(
         entry_id=result.entry_id,
         album_id=await album_edits.album_of(session, edit.files[0].track_id),
@@ -1165,7 +1149,7 @@ async def rename_artist(
         status = 404 if str(exc) == renaming.NOTHING_CREDITED else 400
         raise HTTPException(status_code=status, detail=str(exc)) from exc
     except _EDIT_ERRORS as exc:
-        return _refused(exc)
+        return library_edits.refused(exc)
     if body.dry_run:
         moving = [f for f in plan.preview.files if f.new_path != f.path]
         return RenameArtistPreviewOut(
@@ -1194,7 +1178,7 @@ async def rename_artist(
     try:
         result = await library_edits.apply(plan.edit, confirm=body.confirm)
     except _EDIT_ERRORS as exc:
-        return _refused(exc)
+        return library_edits.refused(exc)
     return ArtistRenamedOut(entry_id=result.entry_id)
 
 
@@ -1240,7 +1224,7 @@ async def write_album_release(
             )
         result = await library_edits.apply(write.edit, confirm=body.confirm)
     except _EDIT_ERRORS as exc:
-        return _refused(exc)
+        return library_edits.refused(exc)
     return AlbumEditedOut(
         entry_id=result.entry_id,
         album_id=await album_edits.album_of(session, write.edit.files[0].track_id),

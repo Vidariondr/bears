@@ -1,5 +1,4 @@
 import asyncio
-from typing import Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Response
 from fastapi.responses import FileResponse, JSONResponse
@@ -69,7 +68,6 @@ async def get_peaks(track_id: int, session: AsyncSession = Depends(get_session))
     try:
         body = await asyncio.to_thread(service.peaks, path)
     except service.PeaksError as exc:
-        # exc-text-ok: PeaksError messages are written for the user
         raise HTTPException(status_code=500, detail=str(exc)) from exc
     return Response(
         body,
@@ -88,7 +86,6 @@ async def get_audio(track_id: int, session: AsyncSession = Depends(get_session))
     try:
         playable = await asyncio.to_thread(service.preview_file, path, settings.state_dir)
     except service.PreviewError as exc:
-        # exc-text-ok: PreviewError messages are written for the user
         raise HTTPException(status_code=500, detail=str(exc)) from exc
     return FileResponse(playable, media_type=audio_media_type(playable))
 
@@ -108,7 +105,6 @@ async def get_silence(track_id: int, session: AsyncSession = Depends(get_session
     try:
         start, end = await asyncio.to_thread(service.silence, path)
     except service.SilenceError as exc:
-        # exc-text-ok: SilenceError messages are written for the user
         raise HTTPException(status_code=500, detail=str(exc)) from exc
     return SilenceOut(start=start, end=end)
 
@@ -128,13 +124,6 @@ class TrimmedOut(BaseModel):
     length: float | None  # seconds: the trimmed track's length
 
 
-class EditPreviewOut(BaseModel):
-    verdict: Literal["unchanged", "changes", "unknown"]
-    messages: list[str]  # plain words: what the edit does to Navidrome's favorites and stars
-    blocked: list[str]  # plain words: why it would be refused
-    confirm: str | None
-
-
 class UndoRequest(BaseModel):
     dry_run: bool = False
     confirm: str | None = None
@@ -142,18 +131,6 @@ class UndoRequest(BaseModel):
 
 class UndoneOut(BaseModel):
     entry_id: int
-
-
-def _refused(exc: Exception) -> JSONResponse:
-    """409 for an edit the engine refused (code `confirmation_needed` when it only wants the
-    preview's `confirm`), 500 for one whose write failed and was put back. As the Library's."""
-    if isinstance(exc, library_edits.ConfirmationNeeded):
-        status, code = 409, "confirmation_needed"
-    elif isinstance(exc, library_edits.EditRefused):
-        status, code = 409, "edit_refused"
-    else:
-        status, code = 500, "edit_failed"
-    return JSONResponse({"detail": str(exc)}, status_code=status, headers={"X-Error-Code": code})
 
 
 _EDIT_ERRORS = (library_edits.EditRefused, library_edits.EditFailed)
@@ -169,7 +146,7 @@ async def save_trim(track_id: int, body: TrimRequest) -> TrimmedOut | JSONRespon
     if editing is None:
         raise HTTPException(status_code=404, detail=_GONE)
     if not editing.editable:
-        return _refused(library_edits.EditRefused(editing.reason or ""))
+        return library_edits.refused(library_edits.EditRefused(editing.reason or ""))
     info = await asyncio.to_thread(service.audio_info, editing.path)
     if info.length is None:
         raise HTTPException(status_code=500, detail="Couldn't read the track's length.")
@@ -184,10 +161,9 @@ async def save_trim(track_id: int, body: TrimRequest) -> TrimmedOut | JSONRespon
             track_id, editing.path, cut, trim.label(cut, info.length), settings.state_dir
         )
     except trim.RenderError as exc:
-        # exc-text-ok: RenderError messages are written for the user
         raise HTTPException(status_code=500, detail=str(exc)) from exc
     except _EDIT_ERRORS as exc:
-        return _refused(exc)
+        return library_edits.refused(exc)
     after = await asyncio.to_thread(service.audio_info, editing.path)
     return TrimmedOut(entry_id=entry_id, length=after.length)
 
@@ -195,7 +171,7 @@ async def save_trim(track_id: int, body: TrimRequest) -> TrimmedOut | JSONRespon
 @router.post("/edits/{entry_id}/undo", response_model=None)
 async def undo_edit(
     entry_id: int, body: UndoRequest | None = None
-) -> UndoneOut | EditPreviewOut | JSONResponse:
+) -> UndoneOut | library_edits.EditPreviewOut | JSONResponse:
     """The "Trimmed" notice's Undo, as the Library's Recent edits: with `dry_run`, its preview.
     409 when it can't be undone (code `edit_refused`) or wants the preview's `confirm` back (code
     `confirmation_needed`); 500 when a write failed."""
@@ -203,7 +179,7 @@ async def undo_edit(
     try:
         if body.dry_run:
             preview = await library_edits.preview_undo(entry_id)
-            return EditPreviewOut(
+            return library_edits.EditPreviewOut(
                 verdict=preview.verdict,
                 messages=preview.messages,
                 blocked=preview.blocked,
@@ -211,5 +187,5 @@ async def undo_edit(
             )
         result = await library_edits.undo(entry_id, confirm=body.confirm)
     except _EDIT_ERRORS as exc:
-        return _refused(exc)
+        return library_edits.refused(exc)
     return UndoneOut(entry_id=result.entry_id)

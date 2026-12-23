@@ -20,6 +20,9 @@ import { TRACK_FIELDS, formChanges, formFromTags, invalidFields, type TrackForm 
 
 const PREVIEW_DELAY_MS = 300
 /** Why "Send to audio editor" is off during a Pending move (the editor's own words for it). */
+// The audio editor's reason for a track with a Pending move (`WAITING` in
+// backend/bears/core/library_edits/audio.py): the Library's track sends only `pending_move`, not
+// the reason, so keep the two in step.
 const PENDING_MOVE_REASON = 'Waiting for Navidrome to rescan'
 
 type Props = {

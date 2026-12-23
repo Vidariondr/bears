@@ -2,14 +2,16 @@
 waveform's peaks, decoded with ffmpeg."""
 
 import hashlib
+import json
 import re
-import subprocess
 import threading
 from array import array
 from dataclasses import dataclass
 from pathlib import Path
 
 import mutagen
+
+from bears.modules.audio_editor import ffmpeg
 
 PEAKS_PER_SECOND = 100
 # Decoded at this rate so that one min/max pair covers a whole number of samples.
@@ -19,7 +21,10 @@ _PEAK_TIMEOUT_SECONDS = 300
 
 
 class PeaksError(Exception):
-    """ffmpeg couldn't decode the file into peaks."""
+    """The file couldn't be decoded into peaks; the message is for the user."""
+
+
+_UNREADABLE = "Couldn't read the track's audio."
 
 
 @dataclass(frozen=True)
@@ -31,13 +36,13 @@ class AudioInfo:
 
 
 def audio_info(path: Path) -> AudioInfo:
-    """The file's length, bitrate, sample rate and channels; all None when it can't be read.
-    Opus has no header bitrate, so it's the file's average."""
+    """The file's length (as it decodes: `decoded_length`), bitrate, sample rate and channels;
+    all None when it can't be read. Opus has no header bitrate, so it's the file's average."""
     try:
         info = mutagen.File(path).info
     except Exception:  # mutagen raises its own error per format, or None.info
         return AudioInfo(None, None, None, None)
-    length = getattr(info, "length", None) or None
+    length = decoded_length(path) or getattr(info, "length", None) or None
     bitrate = getattr(info, "bitrate", None) or None
     if bitrate is None and length:
         bitrate = round(path.stat().st_size * 8 / length)
@@ -46,40 +51,59 @@ def audio_info(path: Path) -> AudioInfo:
     )
 
 
+class _LengthUnknown(Exception):
+    pass
+
+
+def decoded_length(path: Path) -> float | None:
+    """How long the audio plays, in seconds; None when it can't be read. ffprobe's length, which
+    leaves out MP3 and AAC encoder delay and padding (mutagen counts them: a 2 s MP3 reads
+    2.04 s). For Opus ffprobe counts the pre-skip too (`initial_padding`, at 48 kHz), so that's
+    taken off."""
+    try:
+        result = ffmpeg.run(
+            [
+                "ffprobe", "-v", "error", "-select_streams", "a:0",
+                "-show_entries", "stream=codec_name,duration,initial_padding:format=duration",
+                "-of", "json", str(path),
+            ],
+            timeout=60,
+            error=_LengthUnknown,
+            failed="",
+        )  # fmt: skip
+        data = json.loads(result.stdout)
+        stream = data["streams"][0]
+        length = float(stream.get("duration") or data["format"]["duration"])
+    except (_LengthUnknown, ValueError, KeyError, IndexError):
+        return None
+    if stream.get("codec_name") == "opus":
+        length -= int(stream.get("initial_padding") or 0) / 48000
+    return length if length > 0 else None
+
+
 def peaks(path: Path) -> bytes:
     """The whole track's waveform: one (min, max) pair per 1/100 s, every channel folded into
     one, as signed bytes (-127..127) interleaved min, max, min, max... An hour is about 720 kB.
     Raises PeaksError."""
-    try:
-        process = subprocess.Popen(
-            [
-                "ffmpeg", "-nostdin", "-hide_banner", "-loglevel", "error", "-i", str(path),
-                "-map", "0:a:0", "-ac", "1", "-ar", str(_PEAK_RATE), "-f", "s16le", "-",
-            ],
-            stdout=subprocess.PIPE,
-            stderr=subprocess.PIPE,
-        )  # fmt: skip
-    except FileNotFoundError as exc:
-        raise PeaksError("ffmpeg isn't installed") from exc
     out = bytearray()
     chunk = _SAMPLES_PER_PEAK * 2 * 1000  # 1,000 pairs (10 s) of 16-bit samples per read
-    assert process.stdout is not None
-    while block := process.stdout.read(chunk):
-        if len(block) % 2:
-            block += process.stdout.read(1)
-        samples = array("h", block)
-        for i in range(0, len(samples), _SAMPLES_PER_PEAK):
-            window = samples[i : i + _SAMPLES_PER_PEAK]
-            out.append(_byte(min(window)))
-            out.append(_byte(max(window)))
-    try:
-        _, stderr = process.communicate(timeout=_PEAK_TIMEOUT_SECONDS)
-    except subprocess.TimeoutExpired as exc:
-        process.kill()
-        raise PeaksError(f"ffmpeg took over {_PEAK_TIMEOUT_SECONDS} s to decode it") from exc
-    if process.returncode != 0:
-        detail = stderr.decode(errors="replace").strip().splitlines()[-1:] or ["no output"]
-        raise PeaksError(f"ffmpeg couldn't decode it: {detail[0]}")
+    with ffmpeg.stream(
+        [
+            "ffmpeg", "-nostdin", "-hide_banner", "-loglevel", "error", "-i", str(path),
+            "-map", "0:a:0", "-ac", "1", "-ar", str(_PEAK_RATE), "-f", "s16le", "-",
+        ],
+        timeout=_PEAK_TIMEOUT_SECONDS,
+        error=PeaksError,
+        failed=_UNREADABLE,
+    ) as decoded:  # fmt: skip
+        while block := decoded.read(chunk):
+            if len(block) % 2:
+                block += decoded.read(1)
+            samples = array("h", block)
+            for i in range(0, len(samples), _SAMPLES_PER_PEAK):
+                window = samples[i : i + _SAMPLES_PER_PEAK]
+                out.append(_byte(min(window)))
+                out.append(_byte(max(window)))
     return bytes(out)
 
 
@@ -95,7 +119,8 @@ _preview_lock = threading.Lock()
 
 
 class PreviewError(Exception):
-    """ffmpeg couldn't make the preview copy of a file browsers can't play."""
+    """The preview copy of a file browsers can't play couldn't be made; the message is for the
+    user."""
 
 
 def preview_file(path: Path, state_dir: Path) -> Path:
@@ -116,29 +141,17 @@ def preview_file(path: Path, state_dir: Path) -> Path:
         for old in folder.iterdir():
             old.unlink(missing_ok=True)
         partial = folder / f"{key}.partial{suffix}"
-        try:
-            result = subprocess.run(
-                [
-                    "ffmpeg", "-nostdin", "-hide_banner", "-loglevel", "error", "-y",
-                    "-i", str(path), "-map", "0:a:0", "-map_metadata", "-1", "-c:a", "flac",
-                    str(partial),
-                ],
-                capture_output=True,
-                timeout=_PREVIEW_TIMEOUT_SECONDS,
-            )  # fmt: skip
-        except FileNotFoundError as exc:
-            raise PreviewError("ffmpeg isn't installed") from exc
-        except subprocess.TimeoutExpired as exc:
-            partial.unlink(missing_ok=True)
-            raise PreviewError(
-                f"ffmpeg took over {_PREVIEW_TIMEOUT_SECONDS} s to convert it for the preview"
-            ) from exc
-        if result.returncode != 0:
-            partial.unlink(missing_ok=True)
-            detail = result.stderr.decode(errors="replace").strip().splitlines()[-1:]
-            raise PreviewError(
-                f"ffmpeg couldn't convert it for the preview: {(detail or ['no output'])[0]}"
-            )
+        ffmpeg.run(
+            [
+                "ffmpeg", "-nostdin", "-hide_banner", "-loglevel", "error", "-y",
+                "-i", str(path), "-map", "0:a:0", "-map_metadata", "-1", "-c:a", "flac",
+                str(partial),
+            ],
+            timeout=_PREVIEW_TIMEOUT_SECONDS,
+            error=PreviewError,
+            failed="Couldn't convert the track for the preview.",
+            output=partial,
+        )  # fmt: skip
         partial.replace(target)
         return target
 
@@ -154,7 +167,7 @@ _SILENCE_LINE = re.compile(r"silence_(start|end): (-?[\d.]+)")
 
 
 class SilenceError(Exception):
-    """ffmpeg couldn't decode the file to find its silence."""
+    """The file couldn't be decoded to find its silence; the message is for the user."""
 
 
 def silence(path: Path) -> tuple[float, float]:
@@ -163,26 +176,19 @@ def silence(path: Path) -> tuple[float, float]:
     there's no silence at either end (or nothing but silence). Raises SilenceError."""
     length = audio_info(path).length
     if length is None:
-        raise SilenceError("its length can't be read")
-    try:
-        result = subprocess.run(
-            [
-                "ffmpeg", "-nostdin", "-hide_banner", "-nostats", "-i", str(path),
-                "-map", "0:a:0",
-                "-af", f"silencedetect=noise={SILENCE_DB}dB:d={_SILENCE_MIN_SECONDS}",
-                "-f", "null", "-",
-            ],
-            capture_output=True,
-            timeout=_SILENCE_TIMEOUT_SECONDS,
-        )  # fmt: skip
-    except FileNotFoundError as exc:
-        raise SilenceError("ffmpeg isn't installed") from exc
-    except subprocess.TimeoutExpired as exc:
-        raise SilenceError(f"ffmpeg took over {_SILENCE_TIMEOUT_SECONDS} s to decode it") from exc
+        raise SilenceError("Couldn't read the track's length.")
+    result = ffmpeg.run(
+        [
+            "ffmpeg", "-nostdin", "-hide_banner", "-nostats", "-i", str(path),
+            "-map", "0:a:0",
+            "-af", f"silencedetect=noise={SILENCE_DB}dB:d={_SILENCE_MIN_SECONDS}",
+            "-f", "null", "-",
+        ],
+        timeout=_SILENCE_TIMEOUT_SECONDS,
+        error=SilenceError,
+        failed=_UNREADABLE,
+    )  # fmt: skip
     stderr = result.stderr.decode(errors="replace")
-    if result.returncode != 0:
-        detail = stderr.strip().splitlines()[-1:] or ["no output"]
-        raise SilenceError(f"ffmpeg couldn't decode it: {detail[0]}")
     # (start, end) of each silence; an end is None when the silence runs off the end unreported.
     spans: list[list[float | None]] = []
     for kind, value in _SILENCE_LINE.findall(stderr):

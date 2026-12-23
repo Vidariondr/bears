@@ -72,3 +72,13 @@ async def test_peaks_of_an_unknown_track_are_404(client):
     response = await client.get("/api/audio-editor/tracks/999/peaks")
 
     assert response.status_code == 404
+
+
+async def test_peaks_of_a_file_that_cant_be_decoded_say_so_in_plain_words(client, song):
+    track_id, path = await song("flac")
+    path.write_bytes(b"fLaC" + b"not audio" * 100)
+
+    response = await client.get(f"/api/audio-editor/tracks/{track_id}/peaks")
+
+    assert response.status_code == 500
+    assert response.json()["detail"] == "Couldn't read the track's audio."

@@ -271,6 +271,10 @@ async def test_a_lossy_trim_keeps_codec_bitrate_mode_and_tags_and_undo_restores_
     response = await client.post(f"/api/audio-editor/tracks/{track_id}/trim", json=_trim())
 
     assert response.status_code == 200, response.text
+    # The decoded length, without the encoder's delay and padding (a 2 s MP3 isn't 2.04 s).
+    assert response.json()["length"] == pytest.approx(2.0, abs=0.005)
+    opened = (await client.get(f"/api/audio-editor/tracks/{track_id}")).json()
+    assert opened["length"] == pytest.approx(2.0, abs=0.005)
     after = _probe(path)
     assert after["length"] == pytest.approx(2.0, abs=frame)
     same = ("codec", "sample_rate", "channels")
@@ -313,13 +317,22 @@ async def test_a_track_gets_trimmed_again_as_a_new_edit(client, lossless):
         _trim(-0.5, 2.0, 0, 0),  # out of range
         _trim(0.0, _LENGTH + 1, 0, 0),
         _trim(0.0, 2.0, -1, 0),
+        _trim(float("nan"), 2.0, 0, 0),  # not a number
+        _trim(0.0, float("nan"), 0, 0),
+        _trim(0.0, 2.0, float("nan"), 0),
+        _trim(0.0, 2.0, 0, float("inf")),
     ],
 )
 async def test_a_cut_that_breaks_the_rules_is_refused(client, lossless, cut):
     track_id, path = await lossless("flac")
     old_bytes = path.read_bytes()
 
-    response = await client.post(f"/api/audio-editor/tracks/{track_id}/trim", json=cut)
+    # json.dumps writes NaN and Infinity as bare literals, which httpx's json= refuses to send.
+    response = await client.post(
+        f"/api/audio-editor/tracks/{track_id}/trim",
+        content=json.dumps(cut),
+        headers={"Content-Type": "application/json"},
+    )
 
     assert response.status_code == 422
     assert path.read_bytes() == old_bytes

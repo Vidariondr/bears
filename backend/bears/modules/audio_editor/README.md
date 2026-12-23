@@ -1,10 +1,14 @@
 # audio_editor
 
-Lets the user trim excess (dead air, false starts, bad splices) from a track with ffmpeg, then
-writes the result back via `bears.core.files`. Shares the PID-safety rule with `library`:
-trimming rewrites the audio stream but shouldn't need to touch any PID-contributing tag, so it's
-normally safe — but it must still run through `bears.core.pid.check_pid_impact` if it's bundled
-with any tag change (e.g. re-deriving duration-dependent tags).
+Lets the user trim excess (dead air, false starts, bad splices) from a Library track with
+ffmpeg, and swaps the result in as an undoable Library edit. A Trim is exempt from the Navidrome
+PID rule (tags copied unchanged, no move, ReplayGain exempt): recorded in
+`docs/navidrome-pid.md`, "A Trim is exempt". Anything that ever changes a tag beyond ReplayGain,
+or moves the file, must run `bears.core.pid.check_pid_impact` for that change.
+
+ffmpeg and ffprobe run only through `ffmpeg.py` (`run`, `stream`): a failure's output goes to
+the log, and the user gets a plain message that names no tool. Lengths (`service.audio_info`,
+`decoded_length`) are ffprobe's, so MP3 and AAC encoder delay and padding don't count.
 
 Router prefix: `/api/audio-editor`.
 
@@ -22,8 +26,8 @@ Saving (`POST /tracks/{id}/trim`, `trim.py`) checks the cut (422: under 1 s left
 don't fit, out of range, nothing changed), then renders it with ffmpeg into a scratch file under
 `<state>/audio-editor/render/` (outside the music folder; removed whatever happens): same
 container and extension, sample-accurate `atrim`, `afade curve=qsin` fades, no ffmpeg metadata,
-and the same codec, sample rate, channels and bit depth (`_encode_args` holds every format's
-settings; lossless only so far). The original's whole tag block is copied onto it, every frame,
+the same codec, sample rate and channels, and lossless formats' sample format and bit depth or
+lossy formats' bitrate and bitrate mode (`_encode_args` holds every format's settings). The original's whole tag block is copied onto it, every frame,
 field and picture in the format's own container (ID3, also WAV/AIFF's ID3 chunk; Vorbis
 comments and FLAC pictures; MP4 atoms), since the edit engine only writes Bears' own fields.
 Track gain is measured again and written with `bears.core.replaygain` (album gain stays as

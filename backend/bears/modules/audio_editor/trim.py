@@ -13,9 +13,9 @@ and doesn't move the file, and ReplayGain is exempt (docs/navidrome-pid.md), so 
 
 import asyncio
 import json
+import math
 import shutil
 import struct
-import subprocess
 import tempfile
 from dataclasses import dataclass
 from pathlib import Path
@@ -29,6 +29,7 @@ from mutagen.ogg import OggPage
 
 from bears.core.library_edits import replace_track_audio
 from bears.core.replaygain import LoudnessMeasurementError, measure_track_gain, write_track_gain
+from bears.modules.audio_editor import ffmpeg
 
 MIN_LENGTH = 1.0  # seconds: the shortest result a Trim may leave
 # Float slack: the page's values are rounded to the millisecond, so `end - start` at the limit
@@ -58,6 +59,8 @@ class RenderError(Exception):
 def check_cut(cut: Cut, length: float) -> None:
     """Raises CutRefused unless `cut` keeps the rules for a track `length` seconds long and
     changes something."""
+    if not all(map(math.isfinite, (cut.start, cut.end, cut.fade_in, cut.fade_out))):
+        raise CutRefused("The cut goes outside the track.")
     if cut.start < 0 or cut.end > length + _SLACK or cut.fade_in < 0 or cut.fade_out < 0:
         raise CutRefused("The cut goes outside the track.")
     kept = cut.end - cut.start
@@ -139,28 +142,27 @@ class _Stream:
     quality: float | None = None  # VBR MP3: the LAME -q:a that gives the source's bitrate
 
 
+_UNKNOWN_FORMAT = "Couldn't read the track's audio format."
+
+
 def _probe(path: Path) -> _Stream:
+    result = ffmpeg.run(
+        ["ffprobe", "-v", "error", "-select_streams", "a:0", "-show_streams",
+         "-of", "json", str(path)],
+        timeout=60, error=RenderError, failed=_UNKNOWN_FORMAT,
+    )  # fmt: skip
     try:
-        result = subprocess.run(
-            ["ffprobe", "-v", "error", "-select_streams", "a:0", "-show_streams",
-             "-of", "json", str(path)],
-            capture_output=True, text=True, timeout=60,
-        )  # fmt: skip
         stream = json.loads(result.stdout)["streams"][0]
-    except FileNotFoundError as exc:
-        raise RenderError("ffprobe isn't installed") from exc
-    except (subprocess.TimeoutExpired, ValueError, KeyError, IndexError) as exc:
-        raise RenderError("Couldn't read the track's audio format.") from exc
+    except (ValueError, KeyError, IndexError) as exc:
+        raise RenderError(_UNKNOWN_FORMAT) from exc
     bits = stream.get("bits_per_raw_sample") or stream.get("bits_per_sample")
     codec = stream["codec_name"]
-    bitrate, variable, quality = None, False, None
-    if codec in _LOSSY_ENCODERS:
-        bitrate, variable, quality = _bitrate(path, codec)
+    rate = _bitrate(path, codec) if codec in _LOSSY_ENCODERS else _Bitrate(None)
     return _Stream(
         codec=codec,
-        bitrate=bitrate,
-        variable=variable,
-        quality=quality,
+        bitrate=rate.bitrate,
+        variable=rate.variable,
+        quality=rate.quality,
         sample_rate=str(stream["sample_rate"]),
         channels=int(stream["channels"]),
         sample_fmt=stream["sample_fmt"],
@@ -216,9 +218,16 @@ class _Packet:
     seconds: float
 
 
-def _bitrate(path: Path, codec: str) -> tuple[int | None, bool, float | None]:
-    """The source's bitrate (bits/s), whether it's variable, and for a VBR MP3 the LAME quality
-    that matches it. CBR: the exact rate; VBR: the average. How each codec's mode is read:
+@dataclass(frozen=True)
+class _Bitrate:
+    bitrate: int | None  # bits/s (CBR: exact; VBR: the average)
+    variable: bool = False
+    quality: float | None = None  # VBR MP3: the LAME -q:a that matches it
+
+
+def _bitrate(path: Path, codec: str) -> _Bitrate:
+    """The source's bitrate, whether it's variable, and for a VBR MP3 the LAME quality that
+    matches it. How each codec's mode is read:
     - MP3: the Xing/VBRI/LAME header, through mutagen (`bitrate_mode`; no header means CBR).
     - Vorbis: the identification header's bounds; upper == nominal == lower means CBR.
     - Opus: the packets; one size throughout (the last aside) means CBR (`-vbr off`).
@@ -227,32 +236,33 @@ def _bitrate(path: Path, codec: str) -> tuple[int | None, bool, float | None]:
     if codec == "mp3":
         info = MP3(path).info
         if info.bitrate_mode not in (BitrateMode.VBR, BitrateMode.ABR):
-            return (info.bitrate or None), False, None
+            return _Bitrate(info.bitrate or None)
         average, packets = _packets(path)
-        return average, True, _mp3_quality(path, packets)
+        return _Bitrate(average, True, _mp3_quality(path, packets))
     if codec == "vorbis":
         with path.open("rb") as file:
             header = OggPage(file).packets[0]
         upper, nominal, lower = struct.unpack("<3i", header[16:28])
         if nominal > 0 and upper == nominal == lower:
-            return nominal, False, None
-        return _packets(path)[0], True, None
+            return _Bitrate(nominal)
+        return _Bitrate(_packets(path)[0], True)
     average, packets = _packets(path)
     if codec == "opus" and len({p.size for p in packets[:-1]}) == 1:
-        return round(packets[0].size * 8 / packets[0].seconds), False, None
-    return average, True, None
+        return _Bitrate(round(packets[0].size * 8 / packets[0].seconds))
+    return _Bitrate(average, True)
 
 
 def _packets(path: Path) -> tuple[int | None, list[_Packet]]:
     """The audio stream's average bitrate (its packets' bytes over its duration, so cover art
     and tags don't count) and its packets."""
+    unreadable = "Couldn't read the track's bitrate."
+    result = ffmpeg.run(
+        ["ffprobe", "-v", "error", "-select_streams", "a:0",
+         "-show_entries", "packet=size,pts_time,duration_time:format=duration",
+         "-of", "json", str(path)],
+        timeout=120, error=RenderError, failed=unreadable,
+    )  # fmt: skip
     try:
-        result = subprocess.run(
-            ["ffprobe", "-v", "error", "-select_streams", "a:0",
-             "-show_entries", "packet=size,pts_time,duration_time:format=duration",
-             "-of", "json", str(path)],
-            capture_output=True, text=True, timeout=120,
-        )  # fmt: skip
         data = json.loads(result.stdout)
         packets = [
             _Packet(int(p["size"]), float(p["pts_time"]), float(p["duration_time"]))
@@ -260,8 +270,8 @@ def _packets(path: Path) -> tuple[int | None, list[_Packet]]:
             if float(p.get("duration_time", 0)) > 0 and "pts_time" in p
         ]
         duration = float(data["format"]["duration"])
-    except (subprocess.TimeoutExpired, ValueError, KeyError) as exc:
-        raise RenderError("Couldn't read the track's bitrate.") from exc
+    except (ValueError, KeyError) as exc:
+        raise RenderError(unreadable) from exc
     if not packets or duration <= 0:
         return None, packets
     return round(sum(p.size for p in packets) * 8 / duration), packets
@@ -309,16 +319,16 @@ def _mp3_quality(path: Path, packets: list[_Packet]) -> float | None:
 
 def _excerpt_bitrate(path: Path, start: float, length: float, quality: float) -> float | None:
     try:
-        result = subprocess.run(
+        result = ffmpeg.run(
             ["ffmpeg", "-nostdin", "-hide_banner", "-loglevel", "error",
              "-ss", f"{start:.6f}", "-t", f"{length:.6f}", "-i", str(path), "-map", "0:a:0",
              "-c:a", "libmp3lame", "-q:a", f"{quality:.3f}", "-write_xing", "0",
              "-f", "mp3", "-"],
-            capture_output=True, timeout=RENDER_TIMEOUT_SECONDS,
+            timeout=RENDER_TIMEOUT_SECONDS, error=RenderError, failed="",
         )  # fmt: skip
-    except (FileNotFoundError, subprocess.TimeoutExpired):
+    except RenderError:
         return None
-    if result.returncode != 0 or not result.stdout:
+    if not result.stdout:
         return None
     return len(result.stdout) * 8 / length
 
@@ -338,26 +348,18 @@ def render(path: Path, cut: Cut, dest: Path) -> None:
     cut on the decoded audio, quarter-sine fades, no metadata of ffmpeg's own. Raises
     RenderError and leaves no `dest` behind."""
     args = _encode_args(_probe(path))
-    try:
-        result = subprocess.run(
-            [
-                "ffmpeg", "-nostdin", "-hide_banner", "-loglevel", "error", "-y",
-                "-i", str(path), "-map", "0:a:0", "-af", _filters(cut), *args,
-                "-map_metadata", "-1", "-map_chapters", "-1",
-                "-fflags", "+bitexact", "-flags:a", "+bitexact", str(dest),
-            ],
-            capture_output=True,
-            timeout=RENDER_TIMEOUT_SECONDS,
-        )  # fmt: skip
-    except FileNotFoundError as exc:
-        raise RenderError("ffmpeg isn't installed") from exc
-    except subprocess.TimeoutExpired as exc:
-        dest.unlink(missing_ok=True)
-        raise RenderError(f"ffmpeg took over {RENDER_TIMEOUT_SECONDS} s to render it") from exc
-    if result.returncode != 0:
-        dest.unlink(missing_ok=True)
-        detail = result.stderr.decode(errors="replace").strip().splitlines()[-1:]
-        raise RenderError(f"ffmpeg couldn't render the Trim: {(detail or ['no output'])[0]}")
+    ffmpeg.run(
+        [
+            "ffmpeg", "-nostdin", "-hide_banner", "-loglevel", "error", "-y",
+            "-i", str(path), "-map", "0:a:0", "-af", _filters(cut), *args,
+            "-map_metadata", "-1", "-map_chapters", "-1",
+            "-fflags", "+bitexact", "-flags:a", "+bitexact", str(dest),
+        ],
+        timeout=RENDER_TIMEOUT_SECONDS,
+        error=RenderError,
+        failed="Couldn't make the trimmed audio.",
+        output=dest,
+    )  # fmt: skip
 
 
 def copy_tag_block(src: Path, dst: Path) -> None:

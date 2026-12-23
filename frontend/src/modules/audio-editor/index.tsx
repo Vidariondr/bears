@@ -26,11 +26,15 @@ import { trackMeta } from './trackMeta'
 import { previewUrl, usePreview } from './usePreview'
 import { type Box, Waveform } from './Waveform'
 
-const BACK = (
-  <Link to="/library" className="text-sm text-muted underline hover:text-fg">
-    Back to the Library
-  </Link>
-)
+/** The way back to the Library; with unsaved changes it says they'll be dropped (leaving still
+ * asks first). */
+function Back({ changed = false }: { changed?: boolean }) {
+  return (
+    <Link to="/library" className="text-sm text-muted underline hover:text-fg">
+      {changed ? 'Back (discard changes)' : 'Back to the Library'}
+    </Link>
+  )
+}
 
 /** The Audio editor: opens one Library track (`?track=<id>`, from the track modal's "Send to
  * audio editor"). Without a track, or for one it can't open, it says why and links back. */
@@ -109,10 +113,11 @@ function TrackLoader({ trackId }: { trackId: number }) {
       track={track}
       version={version}
       onSave={save}
-      notice={
+      notice={(changed) =>
         trimmed && (
           <TrimmedNotice
             trimmed={trimmed}
+            changed={changed}
             onUndone={async () => {
               setTrimmed({ ...trimmed, undone: true })
               await reload()
@@ -127,9 +132,19 @@ function TrackLoader({ trackId }: { trackId: number }) {
 type TrimmedState = { entryId: number; length: number; undone: boolean }
 
 /** After a save: "Trimmed: now m:ss long" with Undo (the same warnings as Recent edits' Undo)
- * and the way back to the Library. */
-function TrimmedNotice({ trimmed, onUndone }: { trimmed: TrimmedState; onUndone: () => Promise<void> }) {
+ * and the way back to the Library. Undo reloads the editor, so with unsaved changes (`changed`)
+ * it asks to discard them first. */
+function TrimmedNotice({
+  trimmed,
+  changed,
+  onUndone,
+}: {
+  trimmed: TrimmedState
+  changed: boolean
+  onUndone: () => Promise<void>
+}) {
   const [busy, setBusy] = useState(false)
+  const [discarding, setDiscarding] = useState(false)
   const [confirming, setConfirming] = useState<UndoPreview | null>(null)
   const [refusal, setRefusal] = useState<string | null>(null)
 
@@ -153,6 +168,7 @@ function TrimmedNotice({ trimmed, onUndone }: { trimmed: TrimmedState; onUndone:
   }
 
   async function undo() {
+    setDiscarding(false)
     setBusy(true)
     setRefusal(null)
     let shown: UndoPreview
@@ -176,12 +192,32 @@ function TrimmedNotice({ trimmed, onUndone }: { trimmed: TrimmedState; onUndone:
           {trimmed.undone ? 'Trim undone.' : `Trimmed: now ${trackLength(trimmed.length)} long`}
         </p>
         {!trimmed.undone && (
-          <button type="button" disabled={busy} onClick={undo} className={`${BUTTON_SECONDARY} px-3 py-1.5 text-sm`}>
+          <button
+            type="button"
+            disabled={busy || discarding}
+            onClick={changed ? () => setDiscarding(true) : undo}
+            className={`${BUTTON_SECONDARY} px-3 py-1.5 text-sm`}
+          >
             {busy ? 'Undoing…' : 'Undo'}
           </button>
         )}
-        {BACK}
+        <Back changed={changed} />
       </div>
+      {discarding && (
+        <div role="alert" className="flex flex-wrap items-center gap-3 rounded border border-warning/60 bg-warning/10 p-2">
+          <p className="mr-auto">Discard your changes?</p>
+          <button type="button" onClick={undo} className={`${BUTTON_PRIMARY} px-3 py-1.5 text-sm`}>
+            Discard
+          </button>
+          <button
+            type="button"
+            onClick={() => setDiscarding(false)}
+            className={`${BUTTON_SECONDARY} px-3 py-1.5 text-sm`}
+          >
+            Keep editing
+          </button>
+        </div>
+      )}
       {refusal !== null && <p className="text-danger">{refusal}</p>}
       {confirming && (
         <div role="alert" className="space-y-2 rounded border border-warning/60 bg-warning/10 p-2">
@@ -209,7 +245,7 @@ function Notice({ title, alert = false, children }: { title: string; alert?: boo
       <p role={alert ? 'alert' : undefined} className="mb-4 text-sm text-muted">
         {children}
       </p>
-      {BACK}
+      <Back />
     </section>
   )
 }
@@ -225,7 +261,8 @@ function Editor({
   version: number
   /** Saves the Trim; throws when it couldn't, leaving the editor as it was. */
   onSave: (cut: Cut) => Promise<void>
-  notice: React.ReactNode
+  /** Shown under the header, told whether the cut has unsaved changes. */
+  notice: (changed: boolean) => React.ReactNode
 }) {
   const [peaks, setPeaks] = useState<Int8Array | null>(null)
   const [saving, setSaving] = useState(false)
@@ -313,11 +350,9 @@ function Editor({
             {trackMeta(track)}
           </p>
         </div>
-        <Link to="/library" className="text-sm text-muted underline hover:text-fg">
-          {changed ? 'Back (discard changes)' : 'Back to the Library'}
-        </Link>
+        <Back changed={changed} />
       </header>
-      {notice}
+      {notice(changed)}
       {/* The page's only player: the preview stream through a Web Audio gain node. */}
       <audio ref={preview.audioRef} src={previewUrl(track.id, version)} preload="metadata" />
       <div className="space-y-2">
