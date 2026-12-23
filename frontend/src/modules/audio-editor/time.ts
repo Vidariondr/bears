@@ -8,6 +8,15 @@ export function formatTime(seconds: number): string {
   return `${m}:${String(s).padStart(2, '0')}.${String(c).padStart(2, '0')}`
 }
 
+/** A typed time ("m:ss.cc", "m:ss" or plain seconds) in seconds, or null if it isn't one. */
+export function parseTime(text: string): number | null {
+  const m = /^\s*(?:(\d+):)?(\d+(?:\.\d*)?)\s*$/.exec(text)
+  if (!m) return null
+  const seconds = Number(m[2])
+  if (m[1] !== undefined && seconds >= 60) return null
+  return (m[1] !== undefined ? Number(m[1]) * 60 : 0) + seconds
+}
+
 /** The track time at `x` CSS pixels across a waveform `width` wide that shows [from, to],
  * kept within what it shows. */
 export function timeAt(x: number, width: number, from: number, to: number): number {

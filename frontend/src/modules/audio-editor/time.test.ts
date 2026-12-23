@@ -1,5 +1,26 @@
 import { describe, expect, it } from 'vitest'
-import { formatTime, timeAt } from './time'
+import { formatTime, parseTime, timeAt } from './time'
+
+describe('parseTime', () => {
+  it('reads m:ss.cc, m:ss and plain seconds', () => {
+    expect(parseTime('1:02.45')).toBeCloseTo(62.45, 6)
+    expect(parseTime('0:07')).toBe(7)
+    expect(parseTime('2.5')).toBe(2.5)
+    expect(parseTime(' 62:05.10 ')).toBeCloseTo(3725.1, 6)
+  })
+
+  it('reads what formatTime writes', () => {
+    expect(parseTime(formatTime(187.5))).toBe(187.5)
+  })
+
+  it('refuses anything else', () => {
+    expect(parseTime('')).toBeNull()
+    expect(parseTime('abc')).toBeNull()
+    expect(parseTime('1:75')).toBeNull()
+    expect(parseTime('-3')).toBeNull()
+    expect(parseTime('1:2:3')).toBeNull()
+  })
+})
 
 describe('formatTime', () => {
   it('shows minutes, seconds and hundredths', () => {

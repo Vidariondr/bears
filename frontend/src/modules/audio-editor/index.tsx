@@ -1,15 +1,28 @@
-import { useEffect, useState } from 'react'
-import { Link, useSearchParams } from 'react-router'
+import { useEffect, useMemo, useState } from 'react'
+import { Link, useBlocker, useSearchParams } from 'react-router'
 import { ApiError } from '../../shared/api'
-import { BUTTON_SECONDARY } from '../../shared/controls'
+import { BUTTON_PRIMARY, BUTTON_SECONDARY, INPUT } from '../../shared/controls'
 import { errorDetail } from '../../shared/errorDetail'
 import { trackLength } from '../../shared/trackLength'
 import { type EditorTrack, getEditorTrack } from './api'
-import { fetchPeaks } from './peaks'
-import { formatTime } from './time'
+import {
+  audition,
+  type Boxes,
+  boxWindow,
+  centredBoxes,
+  type CloseUpWindow,
+  type Cut,
+  dragCutPoint,
+  isChanged,
+  moveBox,
+  setField,
+  wholeTrack,
+} from './cut'
+import { fetchPeaks, PEAKS_PER_SECOND } from './peaks'
+import { formatTime, parseTime } from './time'
 import { trackMeta } from './trackMeta'
 import { previewUrl, usePreview } from './usePreview'
-import { Waveform } from './Waveform'
+import { type Box, Waveform } from './Waveform'
 
 const BACK = (
   <Link to="/library" className="text-sm text-muted underline hover:text-fg">
@@ -88,7 +101,6 @@ function Notice({ title, alert = false, children }: { title: string; alert?: boo
 function Editor({ track }: { track: EditorTrack }) {
   const [peaks, setPeaks] = useState<Int8Array | null>(null)
   const [peaksError, setPeaksError] = useState<string | null>(null)
-  const preview = usePreview()
 
   useEffect(() => {
     const abort = new AbortController()
@@ -100,11 +112,37 @@ function Editor({ track }: { track: EditorTrack }) {
     return () => abort.abort()
   }, [track.id])
 
-  const length = track.length ?? (peaks ? peaks.length / 2 / 100 : 0)
+  const length = track.length ?? (peaks ? peaks.length / 2 / PEAKS_PER_SECOND : 0)
+
+  // The cut and where the close-ups look; null = the whole track, with the boxes centred on its
+  // ends (as opened). The boxes move only when dragged, or when `recentre` sets a new cut.
+  const [edited, setEdited] = useState<Cut | null>(null)
+  const [placedBoxes, setPlacedBoxes] = useState<Boxes | null>(null)
+  const cut = useMemo(() => edited ?? wholeTrack(length), [edited, length])
+  const boxes = placedBoxes ?? centredBoxes(wholeTrack(length), length)
+  const changed = isChanged(cut, length)
+  const preview = usePreview(cut)
+  const leaving = useLeaveWarning(changed)
+
+  /** A new cut with both close-ups centred on it: Reset (null: the whole track), and later Trim
+   * silence and Save. */
+  const recentre = (next: Cut | null) => {
+    setEdited(next)
+    setPlacedBoxes(next && centredBoxes(next, length))
+  }
+  const moveTo = (edge: 'start' | 'end') => (left: number) => {
+    const moved = moveBox(cut, boxes, edge, left, length)
+    setEdited(moved.cut)
+    setPlacedBoxes(moved.boxes)
+  }
+  const overviewBoxes: Box[] = [
+    { ...boxWindow(boxes, 'start', length), label: 'Start close-up', onMove: moveTo('start') },
+    { ...boxWindow(boxes, 'end', length), label: 'End close-up', onMove: moveTo('end') },
+  ]
 
   return (
-    <section>
-      <header className="mb-4 flex flex-wrap items-start justify-between gap-x-4 gap-y-1">
+    <section className="space-y-4">
+      <header className="flex flex-wrap items-start justify-between gap-x-4 gap-y-1">
         <div className="min-w-0">
           <h1 className="text-2xl font-bold break-words text-fg">{track.title ?? 'Untitled track'}</h1>
           <p className="text-sm break-words text-muted">
@@ -113,7 +151,9 @@ function Editor({ track }: { track: EditorTrack }) {
             {trackMeta(track)}
           </p>
         </div>
-        {BACK}
+        <Link to="/library" className="text-sm text-muted underline hover:text-fg">
+          {changed ? 'Back (discard changes)' : 'Back to the Library'}
+        </Link>
       </header>
       {/* The page's only player: the preview stream through a Web Audio gain node. */}
       <audio ref={preview.audioRef} src={previewUrl(track.id)} preload="metadata" />
@@ -133,6 +173,8 @@ function Editor({ track }: { track: EditorTrack }) {
             to={length}
             height={96}
             label="Waveform of the whole track"
+            cut={cut}
+            boxes={overviewBoxes}
             playhead={preview.time}
             onSeek={preview.seek}
           />
@@ -149,8 +191,171 @@ function Editor({ track }: { track: EditorTrack }) {
           <span className="text-sm text-muted tabular-nums">
             {formatTime(preview.time)} / {trackLength(length)}
           </span>
+          <span className="ml-auto hidden text-xs text-muted sm:inline">
+            Drag a box to move its cut point and close-up; fine-tune in the close-ups.
+          </span>
         </div>
       </div>
+      {length > 0 && (
+        <div className="grid gap-4 md:grid-cols-2">
+          {(['start', 'end'] as const).map((edge) => (
+            <EdgePanel
+              key={edge}
+              edge={edge}
+              peaks={peaks}
+              length={length}
+              cut={cut}
+              view={boxWindow(boxes, edge, length)}
+              onChange={setEdited}
+              playhead={preview.time}
+              onSeek={preview.seek}
+              onPlay={() => {
+                const { from, until } = audition(cut, edge)
+                preview.playRange(from, until)
+              }}
+            />
+          ))}
+        </div>
+      )}
+      {/* Sticks to the bottom of the content column (not the window), so it never covers the side
+          rail; on phones it sits above the bottom navigation. */}
+      <div className="sticky bottom-[calc(4.5rem+env(safe-area-inset-bottom))] z-10 rounded border border-line bg-raised/95 px-4 py-3 shadow-lg backdrop-blur md:bottom-4">
+        {leaving ? (
+          <div role="alert" className="flex flex-wrap items-center gap-3 text-sm">
+            <p className="mr-auto">Discard your changes?</p>
+            <button type="button" className={`${BUTTON_PRIMARY} px-3 py-1.5 text-sm`} onClick={leaving.discard}>
+              Discard
+            </button>
+            <button type="button" className={`${BUTTON_SECONDARY} px-3 py-1.5 text-sm`} onClick={leaving.stay}>
+              Keep editing
+            </button>
+          </div>
+        ) : (
+          <div className="flex flex-wrap items-center gap-3">
+            <span className="text-sm text-muted tabular-nums">
+              {formatTime(length)} → <span className="font-semibold text-fg">{formatTime(cut.end - cut.start)}</span>
+            </span>
+            {changed && (
+              <button type="button" className={`${BUTTON_SECONDARY} ml-auto px-3 py-1.5 text-sm`} onClick={() => recentre(null)}>
+                Reset
+              </button>
+            )}
+          </div>
+        )}
+      </div>
     </section>
+  )
+}
+
+/** Asks before the page is left with unsaved changes: in-app navigation waits on the returned
+ * prompt (`discard` goes on, `stay` cancels); closing or reloading the tab gets the browser's
+ * own question. Null while nothing is waiting. */
+function useLeaveWarning(changed: boolean): { discard: () => void; stay: () => void } | null {
+  const blocker = useBlocker(changed)
+  useEffect(() => {
+    if (!changed) return
+    const warn = (e: BeforeUnloadEvent) => e.preventDefault()
+    window.addEventListener('beforeunload', warn)
+    return () => window.removeEventListener('beforeunload', warn)
+  }, [changed])
+  if (blocker.state !== 'blocked') return null
+  return { discard: () => blocker.proceed(), stay: () => blocker.reset() }
+}
+
+const EDGE = {
+  start: { title: 'Start', play: '▶ Play the start', closeUp: 'Close-up of the start' },
+  end: { title: 'End', play: '▶ Play the end', closeUp: 'Close-up of the end' },
+} as const
+
+/** The Start or End panel: its audition button, the close-up of its box's window (where the cut
+ * points drag, stopping at its edges) and the cut point's field. */
+function EdgePanel({
+  edge,
+  peaks,
+  length,
+  cut,
+  view,
+  onChange,
+  playhead,
+  onSeek,
+  onPlay,
+}: {
+  edge: 'start' | 'end'
+  peaks: Int8Array | null
+  length: number
+  cut: Cut
+  view: CloseUpWindow
+  onChange: (cut: Cut) => void
+  playhead: number
+  onSeek: (t: number) => void
+  onPlay: () => void
+}) {
+  const text = EDGE[edge]
+  return (
+    <div className="min-w-0 space-y-3 rounded border border-line bg-raised p-4">
+      <div className="flex items-center justify-between gap-2">
+        <h2 className="text-lg font-semibold text-fg">{text.title}</h2>
+        <button type="button" className={`${BUTTON_SECONDARY} px-3 py-1.5 text-sm`} onClick={onPlay}>
+          {text.play}
+        </button>
+      </div>
+      {peaks === null ? (
+        <div style={{ height: 150 }} className="rounded border border-line bg-surface" />
+      ) : (
+        <Waveform
+          peaks={peaks}
+          from={view.from}
+          to={view.to}
+          height={150}
+          label={text.closeUp}
+          kind="close-up"
+          cut={cut}
+          onDragCut={(dragged, t) => onChange(dragCutPoint(cut, dragged, t, view, length))}
+          playhead={playhead}
+          onSeek={onSeek}
+        />
+      )}
+      <TimeField
+        label={text.title}
+        value={cut[edge]}
+        onChange={(v) => onChange(setField(cut, edge, v, length))}
+      />
+    </div>
+  )
+}
+
+/** A cut point typed as m:ss.cc, with −/+ nudges of 0.1 s; the cut rules keep it in bounds. A
+ * value that isn't a time goes back to the current one. */
+function TimeField({ label, value, onChange }: { label: string; value: number; onChange: (v: number) => void }) {
+  const shown = formatTime(value)
+  const [text, setText] = useState<string | null>(null)
+  const commit = () => {
+    const v = text === null ? null : parseTime(text)
+    if (v !== null) onChange(v)
+    setText(null)
+  }
+  const nudge = 'rounded border border-line px-2 py-0.5 text-sm text-muted hover:bg-fg/5 hover:text-fg'
+  return (
+    <div className="flex items-center justify-between gap-2">
+      <label htmlFor={`cut-${label}`} className="text-sm text-muted">
+        {label}
+      </label>
+      <span className="flex items-center gap-1">
+        <button type="button" className={nudge} onClick={() => onChange(value - 0.1)} aria-label={`${label} −0.1 s`}>
+          −
+        </button>
+        <input
+          id={`cut-${label}`}
+          className={`${INPUT} w-24 text-center font-mono tabular-nums`}
+          value={text ?? shown}
+          onChange={(e) => setText(e.target.value)}
+          onBlur={commit}
+          onKeyDown={(e) => e.key === 'Enter' && commit()}
+        />
+        <button type="button" className={nudge} onClick={() => onChange(value + 0.1)} aria-label={`${label} +0.1 s`}>
+          +
+        </button>
+      </span>
+    </div>
   )
 }

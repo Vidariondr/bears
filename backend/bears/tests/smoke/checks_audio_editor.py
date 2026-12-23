@@ -1,8 +1,9 @@
 """Audio editor smoke checks: a Library track opens in the editor from its track modal (closing
 the Library's floating player), with its header and the whole-track waveform redrawn in the
 other theme; Play/Pause plays it through the editor's one player, the playhead moves and a click
-on the waveform seeks; the page without a track, and with an unknown one, points back to the
-Library. Nothing here changes the library.
+on the waveform seeks; the cut is set by typing, nudging and dragging in a close-up, heard live,
+reset, and leaving with it unsaved asks first; the page without a track, and with an unknown
+one, points back to the Library. Nothing here changes the library.
 """
 
 import re
@@ -81,14 +82,22 @@ def check_open_track(run: SmokeRun, browser: Browser) -> None:
             pg.context.close()  # the theme choice lives in this context's storage only
 
 
-# The alpha of the waveform's top row at a fraction across it: only the playhead reaches there.
-_TOP_ALPHA = """
+# The most opaque pixel of the waveform's middle row within 3 px of a fraction across it. The
+# waveform (drawn at 0.8 alpha) and the close-up boxes' light fill never reach full opacity
+# there; only the playhead does.
+_MID_ALPHA = """
 ([c, f]) => {
   const g = c.getContext('2d')
-  const x = Math.min(c.width - 1, Math.floor(c.width * f))
-  return g.getImageData(x, 1, 1, 1).data[3]
+  const x = Math.max(0, Math.min(c.width - 7, Math.floor(c.width * f) - 3))
+  const d = g.getImageData(x, Math.floor(c.height / 2), 7, 1).data
+  let most = 0
+  for (let i = 3; i < d.length; i += 4) most = Math.max(most, d[i])
+  return most
 }
 """
+_PLAYHEAD_AT_QUARTER = (
+    f"(c) => ({_MID_ALPHA})([c, 0.25]) === 255 && ({_MID_ALPHA})([c, 0.75]) < 255"
+)
 
 
 def _open_in_editor(run: SmokeRun, pg: Page) -> None:
@@ -142,12 +151,90 @@ def check_listen(run: SmokeRun, browser: Browser) -> None:
         run.check(
             pg.evaluate("document.querySelector('audio').paused"), "still paused after a seek", pg
         )
-        pg.wait_for_function(f"({_TOP_ALPHA})([document.querySelector('main canvas'), 0.25]) > 0")
-        run.check(
-            waveform.evaluate(f"c => ({_TOP_ALPHA})([c, 0.75])") == 0,
-            "the playhead is drawn only where it is",
-            pg,
+        pg.wait_for_function(f"({_PLAYHEAD_AT_QUARTER})(document.querySelector('main canvas'))")
+        pg.context.close()
+
+
+def check_cut(run: SmokeRun, browser: Browser) -> None:
+    with run.group("audio editor: cut the start and end"):
+        pg = run.new_page(browser, 1440, 900, "light")
+        _open_in_editor(run, pg)
+        main = pg.locator("main")
+        start = main.get_by_role("textbox", name="Start", exact=True)
+        end = main.get_by_role("textbox", name="End", exact=True)
+        footer = main.get_by_text(re.compile(r"^\d+:\d\d\.\d\d → \d+:\d\d\.\d\d$"))
+        pg.wait_for_function("document.querySelectorAll('main canvas').length === 3")
+
+        run.step("it opens on the whole track, with nothing to reset")
+        expect(start).to_have_value("0:00.00")
+        length = end.input_value()
+        expect(footer).to_have_text(f"{length} → {length}")
+        expect(main.get_by_role("button", name="Reset")).to_have_count(0)
+        expect(main.get_by_role("link", name="Back to the Library")).to_be_visible()
+
+        run.step("a typed start cuts it, and the footer and Back link say so")
+        start.fill("0:01.50")
+        start.press("Enter")
+        expect(start).to_have_value("0:01.50")
+        expect(footer).to_contain_text(f"{length} → ")
+        expect(footer).not_to_have_text(f"{length} → {length}")
+        expect(main.get_by_role("link", name="Back (discard changes)")).to_be_visible()
+
+        run.step("the end stops 1 s after the start, typed or nudged, without an error")
+        end.fill("0:02")
+        end.press("Enter")
+        expect(end).to_have_value("0:02.50")
+        main.get_by_role("button", name="End −0.1 s").click()
+        expect(end).to_have_value("0:02.50")
+        expect(footer).to_have_text(f"{length} → 0:01.00")
+        main.get_by_role("button", name="End +0.1 s").click()
+        expect(end).to_have_value("0:02.60")
+        run.check(main.get_by_role("alert").count() == 0, "no error shown at the limits", pg)
+
+        run.step("Play plays from the new start and stops at the new end")
+        pg.get_by_role("button", name="Play", exact=True).click()
+        pg.wait_for_function(
+            "(() => { const a = document.querySelector('audio');"
+            " return !a.paused && a.currentTime > 1.5 && a.currentTime < 2.5 })()"
         )
+        pg.wait_for_function("document.querySelector('audio').paused", timeout=5000)
+        expect(pg.get_by_role("button", name="Play", exact=True)).to_be_visible()
+        stopped = pg.evaluate("document.querySelector('audio').currentTime")
+        run.check(2.5 <= stopped <= 2.9, f"stopped at the new end ({stopped:.2f} s)", pg)
+
+        run.step("the start line drags in its close-up, stopping at the close-up's edge")
+        closeup = main.get_by_role("img", name="Close-up of the start")
+        box = closeup.bounding_box()
+        assert box is not None
+        y = box["y"] + box["height"] / 2
+        pg.mouse.move(box["x"] + box["width"] * 1.5 / 6.1, y)
+        pg.mouse.down()
+        pg.mouse.move(box["x"] + box["width"] * 0.5, y, steps=4)
+        pg.mouse.move(box["x"] - 40, y, steps=4)
+        pg.mouse.up()
+        expect(start).to_have_value("0:00.00")
+
+        run.step("leaving asks first; Keep editing stays")
+        pg.get_by_role("navigation", name="Modules").get_by_role("link", name="Library").click()
+        expect(main.get_by_role("alert")).to_contain_text("Discard your changes?")
+        main.get_by_role("button", name="Keep editing").click()
+        expect(pg).to_have_url(re.compile(r"/audio-editor\?track=\d+$"))
+        expect(start).to_have_value("0:00.00")
+
+        run.step("Reset puts back the whole track, and then leaving doesn't ask")
+        main.get_by_role("button", name="Reset").click()
+        expect(end).to_have_value(length)
+        expect(footer).to_have_text(f"{length} → {length}")
+        main.get_by_role("link", name="Back to the Library").click()
+        expect(pg).to_have_url(re.compile(r"/library$"))
+
+        run.step("Discard leaves with the changes")
+        _open_in_editor(run, pg)
+        start.fill("1")
+        start.press("Enter")
+        main.get_by_role("link", name="Back (discard changes)").click()
+        main.get_by_role("button", name="Discard").click()
+        expect(pg).to_have_url(re.compile(r"/library$"))
         pg.context.close()
 
 
