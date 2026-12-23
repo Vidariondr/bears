@@ -1,7 +1,9 @@
 """What the Audio editor reads from a track's file: its audio properties (for the header) and the
 waveform's peaks, decoded with ffmpeg."""
 
+import hashlib
 import subprocess
+import threading
 from array import array
 from dataclasses import dataclass
 from pathlib import Path
@@ -83,3 +85,58 @@ def peaks(path: Path) -> bytes:
 def _byte(sample: int) -> int:
     """A 16-bit sample as a signed byte (-127..127), stored unsigned for the bytearray."""
     return round(sample * 127 / 32768) & 0xFF
+
+
+# Formats browsers can't play, and what the preview sends instead.
+_PREVIEW_AS = {".aif": ".flac", ".aiff": ".flac"}
+_PREVIEW_TIMEOUT_SECONDS = 600
+_preview_lock = threading.Lock()
+
+
+class PreviewError(Exception):
+    """ffmpeg couldn't make the preview copy of a file browsers can't play."""
+
+
+def preview_file(path: Path, state_dir: Path) -> Path:
+    """The file to stream for the editor's preview: the track itself, or for AIFF a FLAC copy.
+    The copy is made once and kept in the module's folder under `state_dir` until another track
+    needs one (one track is open in the editor at a time). Raises PreviewError."""
+    suffix = _PREVIEW_AS.get(path.suffix.lower())
+    if suffix is None:
+        return path
+    folder = state_dir / "audio-editor" / "preview"
+    stat = path.stat()
+    key = hashlib.sha1(f"{path}\0{stat.st_size}\0{stat.st_mtime_ns}".encode()).hexdigest()
+    target = folder / f"{key}{suffix}"
+    with _preview_lock:  # the player's first Range requests arrive together
+        if target.exists():
+            return target
+        folder.mkdir(parents=True, exist_ok=True)
+        for old in folder.iterdir():
+            old.unlink(missing_ok=True)
+        partial = folder / f"{key}.partial{suffix}"
+        try:
+            result = subprocess.run(
+                [
+                    "ffmpeg", "-nostdin", "-hide_banner", "-loglevel", "error", "-y",
+                    "-i", str(path), "-map", "0:a:0", "-map_metadata", "-1", "-c:a", "flac",
+                    str(partial),
+                ],
+                capture_output=True,
+                timeout=_PREVIEW_TIMEOUT_SECONDS,
+            )  # fmt: skip
+        except FileNotFoundError as exc:
+            raise PreviewError("ffmpeg isn't installed") from exc
+        except subprocess.TimeoutExpired as exc:
+            partial.unlink(missing_ok=True)
+            raise PreviewError(
+                f"ffmpeg took over {_PREVIEW_TIMEOUT_SECONDS} s to convert it for the preview"
+            ) from exc
+        if result.returncode != 0:
+            partial.unlink(missing_ok=True)
+            detail = result.stderr.decode(errors="replace").strip().splitlines()[-1:]
+            raise PreviewError(
+                f"ffmpeg couldn't convert it for the preview: {(detail or ['no output'])[0]}"
+            )
+        partial.replace(target)
+        return target

@@ -1,10 +1,14 @@
 import { useEffect, useState } from 'react'
 import { Link, useSearchParams } from 'react-router'
 import { ApiError } from '../../shared/api'
+import { BUTTON_SECONDARY } from '../../shared/controls'
 import { errorDetail } from '../../shared/errorDetail'
+import { trackLength } from '../../shared/trackLength'
 import { type EditorTrack, getEditorTrack } from './api'
 import { fetchPeaks } from './peaks'
+import { formatTime } from './time'
 import { trackMeta } from './trackMeta'
+import { previewUrl, usePreview } from './usePreview'
 import { Waveform } from './Waveform'
 
 const BACK = (
@@ -84,6 +88,7 @@ function Notice({ title, alert = false, children }: { title: string; alert?: boo
 function Editor({ track }: { track: EditorTrack }) {
   const [peaks, setPeaks] = useState<Int8Array | null>(null)
   const [peaksError, setPeaksError] = useState<string | null>(null)
+  const preview = usePreview()
 
   useEffect(() => {
     const abort = new AbortController()
@@ -110,17 +115,42 @@ function Editor({ track }: { track: EditorTrack }) {
         </div>
         {BACK}
       </header>
-      {peaksError !== null ? (
-        <p role="alert" className="text-sm text-danger">
-          {peaksError}
-        </p>
-      ) : peaks === null ? (
-        <div style={{ height: 96 }} className="grid place-items-center rounded border border-line bg-raised text-sm text-muted">
-          Drawing the waveform…
+      {/* The page's only player: the preview stream through a Web Audio gain node. */}
+      <audio ref={preview.audioRef} src={previewUrl(track.id)} preload="metadata" />
+      <div className="space-y-2">
+        {peaksError !== null ? (
+          <p role="alert" className="text-sm text-danger">
+            {peaksError}
+          </p>
+        ) : peaks === null ? (
+          <div style={{ height: 96 }} className="grid place-items-center rounded border border-line bg-raised text-sm text-muted">
+            Drawing the waveform…
+          </div>
+        ) : (
+          <Waveform
+            peaks={peaks}
+            from={0}
+            to={length}
+            height={96}
+            label="Waveform of the whole track"
+            playhead={preview.time}
+            onSeek={preview.seek}
+          />
+        )}
+        <div className="flex items-center gap-3">
+          <button
+            type="button"
+            className={`${BUTTON_SECONDARY} w-20 py-1.5 text-sm`}
+            onClick={preview.toggle}
+            aria-label={preview.playing ? 'Pause' : 'Play'}
+          >
+            {preview.playing ? '❚❚ Pause' : '▶ Play'}
+          </button>
+          <span className="text-sm text-muted tabular-nums">
+            {formatTime(preview.time)} / {trackLength(length)}
+          </span>
         </div>
-      ) : (
-        <Waveform peaks={peaks} from={0} to={length} height={96} label="Waveform of the whole track" />
-      )}
+      </div>
     </section>
   )
 }

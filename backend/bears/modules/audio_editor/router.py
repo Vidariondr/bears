@@ -1,13 +1,16 @@
 import asyncio
 
 from fastapi import APIRouter, Depends, HTTPException, Response
+from fastapi.responses import FileResponse
 from pydantic import BaseModel
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from bears.config import settings
 from bears.core.db import get_session
 from bears.core.library.audio import track_file
 from bears.core.library.models import LibraryTrack
 from bears.core.library_edits import track_for_editing
+from bears.core.tags import audio_media_type
 from bears.modules.audio_editor import service
 
 router = APIRouter(prefix="/api/audio-editor", tags=["audio-editor"])
@@ -71,3 +74,18 @@ async def get_peaks(track_id: int, session: AsyncSession = Depends(get_session))
         media_type="application/octet-stream",
         headers={"X-Peaks-Per-Second": str(service.PEAKS_PER_SECOND)},
     )
+
+
+@router.get("/tracks/{track_id}/audio")
+async def get_audio(track_id: int, session: AsyncSession = Depends(get_session)) -> FileResponse:
+    """The preview stream, with Range support (206) so the player can seek. AIFF, which browsers
+    can't play, comes as FLAC; every other format is sent as is."""
+    path = await track_file(session, track_id)
+    if path is None:
+        raise HTTPException(status_code=404, detail=_GONE)
+    try:
+        playable = await asyncio.to_thread(service.preview_file, path, settings.state_dir)
+    except service.PreviewError as exc:
+        # exc-text-ok: PreviewError messages are written for the user
+        raise HTTPException(status_code=500, detail=str(exc)) from exc
+    return FileResponse(playable, media_type=audio_media_type(playable))
