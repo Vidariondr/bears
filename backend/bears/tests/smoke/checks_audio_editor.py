@@ -3,10 +3,13 @@ the Library's floating player), with its header and the whole-track waveform red
 other theme; Play/Pause plays it through the editor's one player, the playhead moves and a click
 on the waveform seeks; the cut is set by typing, nudging and dragging in a close-up, heard live,
 reset, and leaving with it unsaved asks first; the page without a track, and with an unknown
-one, points back to the Library. Nothing here changes the library.
+one, points back to the Library. Saving a Trim (of the seeded FLAC) shows the "Trimmed" notice
+and reloads on the new length; its Undo puts the original bytes back, so the library ends as it
+started.
 """
 
 import re
+from pathlib import Path
 
 from playwright.sync_api import Browser, Page, expect
 
@@ -100,8 +103,11 @@ _PLAYHEAD_AT_QUARTER = (
 )
 
 
-def _open_in_editor(run: SmokeRun, pg: Page) -> None:
-    tags = scenario.LIBRARY_TRACK.tags
+def _open_in_editor(
+    run: SmokeRun, pg: Page, track: scenario.Track = scenario.LIBRARY_TRACK
+) -> None:
+    tags = track.tags
+    assert tags is not None
     pg.goto(f"{run.base_url}/library")
     pg.get_by_role("button", name=tags.album).click()
     tracks = pg.get_by_role("table", name=f"Tracks of {tags.album}")
@@ -254,4 +260,53 @@ def check_no_track(run: SmokeRun, browser: Browser) -> None:
             expect(pg.get_by_role("alert")).to_contain_text("isn't in the Library")
         expect(pg.get_by_role("link", name="Back to the Library")).to_be_visible()
         expect(pg.get_by_role("img", name="Waveform of the whole track")).to_have_count(0)
+        pg.context.close()
+
+
+def check_save(run: SmokeRun, browser: Browser, library_dir: Path) -> None:
+    """Saves a Trim of the seeded FLAC, then undoes it from the notice: the file is back to its
+    original bytes, so the library ends as it started."""
+    track = scenario.TRIM_TRACK
+    path = library_dir / track.filename
+    original = path.read_bytes()
+    with run.group("audio editor: save a Trim, then undo it"):
+        pg = run.new_page(browser, 1440, 900, "light")
+        _open_in_editor(run, pg, track)
+        main = pg.locator("main")
+        start = main.get_by_role("textbox", name="Start", exact=True)
+        end = main.get_by_role("textbox", name="End", exact=True)
+        save = main.get_by_role("button", name="Save", exact=True)
+        readout = main.get_by_text(re.compile(r"^\d+:\d\d\.\d\d / \d+:\d\d$"))
+        pg.wait_for_function("document.querySelectorAll('main canvas').length === 3")
+
+        run.step("Save is disabled until the cut changes")
+        expect(save).to_be_disabled()
+        start.fill("0:01.00")
+        start.press("Enter")
+        end.fill("0:05.00")
+        end.press("Enter")
+        expect(save).to_be_enabled()
+
+        run.step("Save trims it: the notice, the new length, the cut back to the whole track")
+        save.click()
+        notice = main.get_by_role("status")
+        expect(notice).to_contain_text("Trimmed: now 0:04 long", timeout=30_000)
+        expect(readout).to_have_text("0:00.00 / 0:04")
+        expect(start).to_have_value("0:00.00")
+        expect(end).to_have_value("0:04.00")
+        expect(save).to_be_disabled()
+        expect(main.get_by_role("link", name="Back to the Library").first).to_be_visible()
+        run.check(path.read_bytes() != original, "the file was trimmed in place", pg)
+        run.check(
+            pg.evaluate("document.querySelectorAll('audio').length") == 1,
+            "still one audio player",
+            pg,
+        )
+        pg.wait_for_function("document.querySelector('main canvas')?.width > 0")
+
+        run.step("Undo in the notice puts the original back")
+        notice.get_by_role("button", name="Undo").click()
+        expect(notice).to_contain_text("Trim undone.")
+        expect(readout).to_have_text("0:00.00 / 0:06")
+        run.check(path.read_bytes() == original, "the original bytes are back", pg)
         pg.context.close()

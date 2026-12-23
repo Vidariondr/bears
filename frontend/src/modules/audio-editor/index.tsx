@@ -4,7 +4,7 @@ import { ApiError } from '../../shared/api'
 import { BUTTON_PRIMARY, BUTTON_SECONDARY, INPUT } from '../../shared/controls'
 import { errorDetail } from '../../shared/errorDetail'
 import { trackLength } from '../../shared/trackLength'
-import { type EditorTrack, getEditorTrack } from './api'
+import { type EditorTrack, getEditorTrack, previewUndo, saveTrim, type UndoPreview, undoEdit } from './api'
 import {
   audition,
   type Boxes,
@@ -50,6 +50,24 @@ export default function AudioEditorPage() {
 function TrackLoader({ trackId }: { trackId: number }) {
   const [track, setTrack] = useState<EditorTrack | null>(null)
   const [error, setError] = useState<string | null>(null)
+  // Trims saved (and undone) since the page opened: each remounts the editor on the new audio,
+  // with fresh peaks and the cut back to the whole track.
+  const [version, setVersion] = useState(0)
+  const [trimmed, setTrimmed] = useState<TrimmedState | null>(null)
+
+  const reload = async () => {
+    try {
+      setTrack(await getEditorTrack(trackId))
+      setVersion((v) => v + 1)
+    } catch (err) {
+      setError(`Couldn't open this track again: ${errorDetail(err)}`)
+    }
+  }
+  const save = async (cut: Cut) => {
+    const done = await saveTrim(trackId, cut)
+    setTrimmed({ entryId: done.entry_id, length: done.length ?? cut.end - cut.start, undone: false })
+    await reload()
+  }
 
   useEffect(() => {
     let live = true
@@ -83,7 +101,103 @@ function TrackLoader({ trackId }: { trackId: number }) {
       </Notice>
     )
   }
-  return <Editor track={track} />
+  return (
+    <Editor
+      key={version}
+      track={track}
+      version={version}
+      onSave={save}
+      notice={
+        trimmed && (
+          <TrimmedNotice
+            trimmed={trimmed}
+            onUndone={async () => {
+              setTrimmed({ ...trimmed, undone: true })
+              await reload()
+            }}
+          />
+        )
+      }
+    />
+  )
+}
+
+type TrimmedState = { entryId: number; length: number; undone: boolean }
+
+/** After a save: "Trimmed: now m:ss long" with Undo (the same warnings as Recent edits' Undo)
+ * and the way back to the Library. */
+function TrimmedNotice({ trimmed, onUndone }: { trimmed: TrimmedState; onUndone: () => Promise<void> }) {
+  const [busy, setBusy] = useState(false)
+  const [confirming, setConfirming] = useState<UndoPreview | null>(null)
+  const [refusal, setRefusal] = useState<string | null>(null)
+
+  async function run(confirm: string | null) {
+    setBusy(true)
+    setRefusal(null)
+    try {
+      await undoEdit(trimmed.entryId, confirm)
+      setConfirming(null)
+      await onUndone()
+    } catch (err) {
+      setConfirming(null)
+      if (err instanceof ApiError && err.code === 'confirmation_needed') {
+        setConfirming(await previewUndo(trimmed.entryId))
+      } else {
+        setRefusal(errorDetail(err))
+      }
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  async function undo() {
+    setBusy(true)
+    setRefusal(null)
+    let shown: UndoPreview
+    try {
+      shown = await previewUndo(trimmed.entryId)
+    } catch (err) {
+      setRefusal(errorDetail(err))
+      setBusy(false)
+      return
+    }
+    setBusy(false)
+    if (shown.blocked.length) setRefusal(shown.blocked[0])
+    else if (shown.verdict === 'unchanged') await run(null)
+    else setConfirming(shown)
+  }
+
+  return (
+    <div role="status" className="space-y-2 rounded border border-success/60 bg-success/10 px-4 py-3 text-sm">
+      <div className="flex flex-wrap items-center gap-3">
+        <p className="mr-auto font-semibold text-fg">
+          {trimmed.undone ? 'Trim undone.' : `Trimmed: now ${trackLength(trimmed.length)} long`}
+        </p>
+        {!trimmed.undone && (
+          <button type="button" disabled={busy} onClick={undo} className={`${BUTTON_SECONDARY} px-3 py-1.5 text-sm`}>
+            {busy ? 'Undoing…' : 'Undo'}
+          </button>
+        )}
+        {BACK}
+      </div>
+      {refusal !== null && <p className="text-danger">{refusal}</p>}
+      {confirming && (
+        <div role="alert" className="space-y-2 rounded border border-warning/60 bg-warning/10 p-2">
+          {confirming.messages.map((m) => (
+            <p key={m}>{m}</p>
+          ))}
+          <div className="flex gap-2">
+            <button type="button" disabled={busy} onClick={() => run(confirming.confirm)} className={BUTTON_PRIMARY}>
+              Undo anyway
+            </button>
+            <button type="button" onClick={() => setConfirming(null)} className={BUTTON_SECONDARY}>
+              Keep it
+            </button>
+          </div>
+        </div>
+      )}
+    </div>
+  )
 }
 
 function Notice({ title, alert = false, children }: { title: string; alert?: boolean; children: React.ReactNode }) {
@@ -98,8 +212,22 @@ function Notice({ title, alert = false, children }: { title: string; alert?: boo
   )
 }
 
-function Editor({ track }: { track: EditorTrack }) {
+function Editor({
+  track,
+  version,
+  onSave,
+  notice,
+}: {
+  track: EditorTrack
+  /** Trims saved since the page opened (the preview URL changes with it). */
+  version: number
+  /** Saves the Trim; throws when it couldn't, leaving the editor as it was. */
+  onSave: (cut: Cut) => Promise<void>
+  notice: React.ReactNode
+}) {
   const [peaks, setPeaks] = useState<Int8Array | null>(null)
+  const [saving, setSaving] = useState(false)
+  const [saveError, setSaveError] = useState<string | null>(null)
   const [peaksError, setPeaksError] = useState<string | null>(null)
 
   useEffect(() => {
@@ -135,6 +263,17 @@ function Editor({ track }: { track: EditorTrack }) {
     setEdited(moved.cut)
     setPlacedBoxes(moved.boxes)
   }
+  const save = async () => {
+    preview.audioRef.current?.pause()
+    setSaving(true)
+    setSaveError(null)
+    try {
+      await onSave(cut) // on success the editor is remounted on the trimmed track
+    } catch (err) {
+      setSaveError(`Couldn't save the Trim: ${errorDetail(err)}`)
+      setSaving(false)
+    }
+  }
   const overviewBoxes: Box[] = [
     { ...boxWindow(boxes, 'start', length), label: 'Start close-up', onMove: moveTo('start') },
     { ...boxWindow(boxes, 'end', length), label: 'End close-up', onMove: moveTo('end') },
@@ -155,8 +294,9 @@ function Editor({ track }: { track: EditorTrack }) {
           {changed ? 'Back (discard changes)' : 'Back to the Library'}
         </Link>
       </header>
+      {notice}
       {/* The page's only player: the preview stream through a Web Audio gain node. */}
-      <audio ref={preview.audioRef} src={previewUrl(track.id)} preload="metadata" />
+      <audio ref={preview.audioRef} src={previewUrl(track.id, version)} preload="metadata" />
       <div className="space-y-2">
         {peaksError !== null ? (
           <p role="alert" className="text-sm text-danger">
@@ -235,12 +375,38 @@ function Editor({ track }: { track: EditorTrack }) {
             <span className="text-sm text-muted tabular-nums">
               {formatTime(length)} → <span className="font-semibold text-fg">{formatTime(cut.end - cut.start)}</span>
             </span>
-            {changed && (
-              <button type="button" className={`${BUTTON_SECONDARY} ml-auto px-3 py-1.5 text-sm`} onClick={() => recentre(null)}>
-                Reset
+            <span className="ml-auto flex flex-wrap items-center gap-3">
+              {changed && (
+                <button
+                  type="button"
+                  className={`${BUTTON_SECONDARY} px-3 py-1.5 text-sm`}
+                  disabled={saving}
+                  onClick={() => recentre(null)}
+                >
+                  Reset
+                </button>
+              )}
+              <button
+                type="button"
+                className={`${BUTTON_PRIMARY} inline-flex items-center gap-2 px-3 py-1.5 text-sm`}
+                disabled={!changed || saving}
+                onClick={save}
+              >
+                {saving && (
+                  <span
+                    aria-hidden
+                    className="inline-block size-3 animate-spin rounded-full border-2 border-line border-t-accent"
+                  />
+                )}
+                {saving ? 'Saving…' : 'Save'}
               </button>
-            )}
+            </span>
           </div>
+        )}
+        {saveError !== null && (
+          <p role="alert" className="mt-2 text-sm text-danger">
+            {saveError}
+          </p>
         )}
       </div>
     </section>

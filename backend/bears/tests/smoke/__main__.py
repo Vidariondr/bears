@@ -164,6 +164,8 @@ def _run_checks(run: SmokeRun, library_dir: Path) -> None:
         checks_audio_editor.check_listen(run, browser)
         checks_audio_editor.check_cut(run, browser)
         checks_audio_editor.check_no_track(run, browser)
+        # Saves a Trim and undoes it: the library ends as it started.
+        checks_audio_editor.check_save(run, browser, library_dir)
         checks_importer.check_library_candidate(run, browser)
         checks_importer.check_states(run, browser)
         checks_importer.check_flows(run, browser, library_dir)

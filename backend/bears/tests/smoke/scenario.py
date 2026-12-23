@@ -57,6 +57,13 @@ COVERLESS_LIBRARY_TRACK = Track(
     TrackTags(title="Low Hum", artist="Quiet Room", album="Hum", track=1),
 )
 
+# A lossless library track the Audio editor saves a Trim of (and undoes it).
+TRIM_TRACK = Track(
+    "Edit Bay/Splices/01 - Long Splice.flac",
+    523,
+    TrackTags(title="Long Splice", artist="Edit Bay", album="Splices", track=1),
+)
+
 # A Scattered album: its two tracks sit in two sibling folders, so the Library offers Gather.
 SCATTERED_TRACKS = (
     Track(
@@ -154,7 +161,7 @@ INCOMING = (
 )
 
 # Every track seeded into the library.
-LIBRARY = (LIBRARY_TRACK, COVERLESS_LIBRARY_TRACK, *SCATTERED_TRACKS, LINKED_TRACK)
+LIBRARY = (LIBRARY_TRACK, COVERLESS_LIBRARY_TRACK, *SCATTERED_TRACKS, LINKED_TRACK, TRIM_TRACK)
 
 SECONDS = 6
 

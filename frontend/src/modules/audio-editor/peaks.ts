@@ -34,7 +34,8 @@ export function columns(peaks: Int8Array, from: number, to: number, width: numbe
 
 /** Fetches a track's peaks; the API helper only speaks JSON, so this reads the bytes itself. */
 export async function fetchPeaks(trackId: number, signal?: AbortSignal): Promise<Int8Array> {
-  const response = await fetch(`/api/audio-editor/tracks/${trackId}/peaks`, { signal })
+  // A Trim changes them under the same URL.
+  const response = await fetch(`/api/audio-editor/tracks/${trackId}/peaks`, { signal, cache: 'no-store' })
   if (!response.ok) throw new Error(`Couldn't load the waveform (${response.status}).`)
   return new Int8Array(await response.arrayBuffer())
 }

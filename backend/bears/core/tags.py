@@ -197,6 +197,15 @@ def open_audio(path: Path, *, easy: bool = True) -> Any:
     return audio
 
 
+def has_tag_interface(path: Path) -> bool:
+    """False for an audio file Bears reads as untagged (WAV/AIFF: `open_audio` refuses them, the
+    scan reads them as untagged); True for anything else, unreadable files included."""
+    try:
+        return not isinstance(mutagen.File(path), (WAVE, AIFF))
+    except Exception:  # mutagen raises its own error per format
+        return True
+
+
 def read_tags(path: Path) -> TrackTags:
     return tags_of(open_audio(path))
 
