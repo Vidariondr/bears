@@ -8,7 +8,7 @@ through, Discard.
 
 **Blocked by:** 04
 
-**Status:** resolved (implemented 2026-12-22; manual check pending)
+**Status:** resolved (implemented 2026-12-22)
 
 - [x] After a transfer, fingerprint the file (fpcalc, injectable as the importer's AcoustID
       source does it) and look it up through the core AcoustID client.

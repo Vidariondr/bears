@@ -8,7 +8,7 @@ YouTube option, Waiting for a pick, Pick.
 
 **Blocked by:** 02
 
-**Status:** resolved (implemented 2026-12-22; manual check pending)
+**Status:** resolved (implemented 2026-12-22)
 
 - [x] Settings: source order, a list of Soulseek and YouTube (default Soulseek then YouTube;
       either may be left out, not both). A request moves to the next source only when the

@@ -6,7 +6,7 @@ near-miss versions ruled out, a quality range set in Settings, and a sensible ra
 
 **Blocked by:** 02
 
-**Status:** resolved (implemented 2026-12-22; manual check pending)
+**Status:** resolved (implemented 2026-12-22)
 
 - [x] Search text drops "feat."/"ft."/"featuring" credits and bracketed or dashed suffixes. If no
       file qualifies, one more search with the title alone, before the request runs out.

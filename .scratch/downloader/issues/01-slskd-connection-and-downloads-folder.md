@@ -7,7 +7,7 @@ in to Soulseek. Nothing is downloaded yet. Spec: `.scratch/downloader/spec.md` (
 
 **Blocked by:** None (can start immediately)
 
-**Status:** resolved (implemented 2026-12-22; manual check pending)
+**Status:** resolved (implemented 2026-12-22)
 
 - [x] New setting `BEARS_DOWNLOADS_DIR` (default `/data/downloads`); the app creates nothing
       outside it and fails clearly at start if it can't write it, the way it treats the import

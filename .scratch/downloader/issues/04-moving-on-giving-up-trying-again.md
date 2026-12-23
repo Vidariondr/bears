@@ -8,7 +8,7 @@ from the Downloader page or its Library/Discovery row. The user sees what was tr
 
 **Blocked by:** 02
 
-**Status:** resolved (implemented 2026-12-22; manual check pending)
+**Status:** resolved (implemented 2026-12-22)
 
 - [x] Move to the next qualifying file when the transfer fails or is rejected, the peer is
       offline, or no bytes arrive for the stuck timeout — whether queued at the peer or
