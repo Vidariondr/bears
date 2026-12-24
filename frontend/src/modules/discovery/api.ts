@@ -1,5 +1,6 @@
 import { apiDelete, apiGet, apiPost, apiPut } from '../../shared/api'
 import type { DownloadState } from '../../shared/downloadState'
+import type { DeezerClip } from './previewSource'
 
 /** A Playlist series: `series` is its key ("weekly-exploration", "weekly-jams", "daily-jams"). */
 export type SeriesInfo = {
@@ -102,6 +103,13 @@ export function trackAudioUrl(trackId: number): string {
  * an `ApiError` of status 404 when Deezer has none that fits. */
 export async function findPreview(trackId: number): Promise<string> {
   return (await apiGet<{ url: string }>(`/discovery/tracks/${trackId}/preview`)).url
+}
+
+/** Deezer's 30-second clip, looked up now: by Playlist track, or by Deezer track id (the
+ * endpoint Search's ticket 02 adds). Rejects with an `ApiError` of status 404 when there's none. */
+export async function findClip(clip: DeezerClip): Promise<string> {
+  if (clip.kind === 'playlist-track') return findPreview(clip.id)
+  return (await apiGet<{ url: string }>(`/discovery/deezer/tracks/${clip.id}/preview`)).url
 }
 
 export function getPlaylist(id: number): Promise<PlaylistPage> {
