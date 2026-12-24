@@ -34,10 +34,11 @@ scripts/check-issue-status
 echo "pre-commit: oxlint + type-check + frontend unit tests"
 (cd frontend && pnpm --silent lint && pnpm --silent build >/dev/null && pnpm --silent test >/dev/null)
 
-# Tests the frontend/dist just built; only worth its ~20s when app code is part of the commit.
-if git diff --cached --name-only -- frontend backend | grep -q .; then
+# Tests the frontend/dist just built: only worth its minutes when app code is part of the commit.
+# The manual-env tools under backend/ aren't loaded by the app, so they don't count.
+if git diff --cached --name-only -- frontend backend ':!backend/bears/tests/manual_env' | grep -q .; then
   echo "pre-commit: browser smoke check"
   scripts/smoke-check
 else
-  echo "pre-commit: browser smoke check skipped (nothing staged under frontend/ or backend/)"
+  echo "pre-commit: browser smoke check skipped (no app code staged under frontend/ or backend/)"
 fi

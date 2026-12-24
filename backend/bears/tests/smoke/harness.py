@@ -1,7 +1,7 @@
 """What every smoke check shares: failures labelled by group, page and step; a watch for browser
-console errors, uncaught page errors, more than one audio player and any request that would leave
-the machine. A failure is recorded and the run goes on, so one run reports every broken check.
-No screenshots are ever taken.
+console errors (an HTTP error status named with its request), uncaught page errors, more than
+one audio player and any request that would leave the machine. A failure is recorded and the run
+goes on, so one run reports every broken check. No screenshots are ever taken.
 """
 
 import re
@@ -9,7 +9,7 @@ from collections.abc import Iterator
 from contextlib import contextmanager
 from urllib.parse import urlsplit
 
-from playwright.sync_api import Browser, BrowserContext, ConsoleMessage, Page, Route
+from playwright.sync_api import Browser, BrowserContext, ConsoleMessage, Page, Response, Route
 
 # Reports as soon as more than one <audio> element is on the page at once, however briefly it
 # lasts, and again only once the count drops back.
@@ -117,13 +117,31 @@ class SmokeRun:
             route.abort()
 
     def _watch_console(self, page: Page) -> None:
+        # Chromium's console line for an error status leaves out the request, so each one is
+        # matched to the earliest error response with its status not yet named.
+        error_responses: list[Response] = []
+
+        def on_response(response: Response) -> None:
+            if response.status >= 400:
+                error_responses.append(response)
+
         def on_console(msg: ConsoleMessage) -> None:
             if msg.type != "error":
                 return
             http = _HTTP_ERROR.search(msg.text)
-            if http and int(http.group(1)) in self._expected_http_errors:
-                return
+            if http:
+                status = int(http.group(1))
+                response = next((r for r in error_responses if r.status == status), None)
+                if response is not None:
+                    error_responses.remove(response)
+                if status in self._expected_http_errors:
+                    return
+                if response is not None:
+                    request = response.request
+                    self.fail(f"console error: {msg.text} ({request.method} {response.url})", page)
+                    return
             self.fail(f"console error: {msg.text}", page)
 
+        page.on("response", on_response)
         page.on("console", on_console)
         page.on("pageerror", lambda exc: self.fail(f"uncaught page error: {exc}", page))

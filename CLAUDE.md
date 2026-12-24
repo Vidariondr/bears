@@ -48,7 +48,7 @@ Production stack: README's production section (its folders must exist before
 `.githooks/pre-commit` (also run on merge commits; enable per clone with
 `git config core.hooksPath .githooks`) runs pytest, ruff (the nixpkgs one: `uv run ruff` can't
 run on NixOS), the frontend's lint/build/Vitest, the repo's own checks (`scripts/check-*`,
-color tokens), and the smoke check when `frontend/` or `backend/` is staged. To check finished work, commit it: the hook is
+color tokens), and the smoke check when app code under `frontend/` or `backend/` is staged. To check finished work, commit it: the hook is
 the check, and a failing hook leaves nothing committed.
 
 - Vitest is for pure logic only, as `*.test.ts` beside it: no DOM, no components.

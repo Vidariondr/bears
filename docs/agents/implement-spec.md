@@ -13,8 +13,9 @@ The Library build (`.scratch/library/`, 22 tickets) ran parallel implementers th
   tokens re-typing 300 lines of notes into the scratchpad. Each implementer also leaves `notes/<NN>.md` (its decisions, what later tickets
   must know), and the others read those before starting.
 - **Commit in the background.** Commits are SSH-signed and may wait on a prompt the user has to
-  answer. Wait for a background commit through its completion notification. Don't poll it with
-  `pgrep -f "<commit message>"`: that matches its own command line and never ends.
+  answer. Wait for a background commit through its completion notification, and stop one with
+  the task's stop tool. `pgrep -f`/`pkill -f` with a pattern from the command match their own
+  command line: `pgrep` never ends, `pkill` kills its own shell.
 - **Worktrees are locked and have no `.env`.** Remove a finished implementer's worktree with
   `git worktree unlock <path>` first; `git worktree remove --force` alone refuses. Live tests in
   a worktree skip without saying why, so point an implementer that needs a credential at the
@@ -32,3 +33,7 @@ The Library build (`.scratch/library/`, 22 tickets) ran parallel implementers th
   side by side. Their merge conflicts in `smoke/__main__.py`, `checks_<module>.py` and the module's
   `router.py`; give the merge straight to a merger agent with "keep both sides". Discovery
   slice 1 had two such merges out of five.
+- **A merger resolves conflicts with Edit**, and greps the files for `<<<<<<<` before
+  committing. A one-off script runs through `nix develop --quiet -c`: agent shells have no
+  `python3` or `jq`. The audio editor's ticket 04 merge ran a `python3` fix that never started,
+  and only the hook caught the markers it left.
