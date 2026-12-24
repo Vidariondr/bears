@@ -94,3 +94,4 @@ snapshot of what's built and the next step; pending work belongs in `.scratch` i
 - Domain docs: one `GLOSSARY.md` and `docs/adr/` at the repo root: `docs/agents/domain.md`.
 - Before an `/implement-spec` run (orchestrator and each implementer):
   `docs/agents/implement-spec.md`.
+- Before a `/prototype`: `docs/agents/prototype.md`.
