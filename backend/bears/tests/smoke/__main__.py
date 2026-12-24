@@ -22,6 +22,7 @@ from playwright.sync_api import sync_playwright
 
 from bears.tests.smoke import (
     checks_app,
+    checks_audio_editor,
     checks_discovery,
     checks_downloader,
     checks_importer,
@@ -159,6 +160,14 @@ def _run_checks(run: SmokeRun, library_dir: Path) -> None:
         checks_library.check_rename_artist(run, browser)
         checks_library.check_move_to_album(run, browser)
         checks_library.check_gather(run, browser)
+        checks_audio_editor.check_open_track(run, browser)
+        checks_audio_editor.check_listen(run, browser)
+        checks_audio_editor.check_cut(run, browser)
+        checks_audio_editor.check_fade(run, browser)
+        checks_audio_editor.check_trim_silence(run, browser)
+        checks_audio_editor.check_no_track(run, browser)
+        # Saves a Trim and undoes it: the library ends as it started.
+        checks_audio_editor.check_save(run, browser, library_dir)
         checks_importer.check_library_candidate(run, browser)
         checks_importer.check_states(run, browser)
         checks_importer.check_flows(run, browser, library_dir)

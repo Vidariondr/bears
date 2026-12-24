@@ -19,6 +19,11 @@ import { trackLength } from '../../shared/trackLength'
 import { TRACK_FIELDS, formChanges, formFromTags, invalidFields, type TrackForm } from './trackForm'
 
 const PREVIEW_DELAY_MS = 300
+/** Why "Send to audio editor" is off during a Pending move (the editor's own words for it). */
+// The audio editor's reason for a track with a Pending move (`WAITING` in
+// backend/bears/core/library_edits/audio.py): the Library's track sends only `pending_move`, not
+// the reason, so keep the two in step.
+const PENDING_MOVE_REASON = 'Waiting for Navidrome to rescan'
 
 type Props = {
   trackId: number
@@ -318,8 +323,14 @@ export function TrackModal({ trackId, onClose, onSaved, playingId, onPlay }: Pro
                   >
                     Move to album…
                   </button>
-                  {editorLink && (
-                    // The audio editor opens the track read-only while it has a Pending move.
+                  {editorLink && readOnly && (
+                    // The audio editor doesn't open a track while it has a Pending move: its
+                    // audio can't be replaced until Navidrome has rescanned.
+                    <button type="button" disabled title={PENDING_MOVE_REASON} className={BUTTON_SECONDARY}>
+                      Send to audio editor
+                    </button>
+                  )}
+                  {editorLink && !readOnly && (
                     <Link
                       to={editorLink}
                       onClick={(e) => {

@@ -30,6 +30,7 @@ from bears.core.library_edits.engine import (
     undo,
 )
 from bears.core.library_edits.moves import resume_pending_moves
+from bears.core.library_edits.responses import EditPreviewOut, refused
 
 logger = logging.getLogger(__name__)
 
@@ -49,6 +50,7 @@ __all__ = [
     "Edit",
     "EditFailed",
     "EditPreview",
+    "EditPreviewOut",
     "EditRefused",
     "EditResult",
     "EmbeddedCover",
@@ -67,6 +69,7 @@ __all__ = [
     "preview",
     "preview_undo",
     "purge_on_schedule",
+    "refused",
     "replace_track_audio",
     "resume_pending_moves",
     "set_aside",

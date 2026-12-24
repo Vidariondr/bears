@@ -8,29 +8,29 @@ server-side peaks. Nothing plays or edits yet. Spec: `.scratch/audio-editor/spec
 
 **Blocked by:** None (can start immediately)
 
-**Status:** ready-for-agent
+**Status:** resolved (implemented 2026-12-23)
 
-- [ ] `GET /api/audio-editor/tracks/{id}` returns title, artist, format, bitrate, sample rate,
+- [x] `GET /api/audio-editor/tracks/{id}` returns title, artist, format, bitrate, sample rate,
       channels, length (read from the file) and `editable` / `reason` from
       `bears.core.library_edits.track_for_editing`; 404 for a track not in the Library.
-- [ ] `GET /api/audio-editor/tracks/{id}/peaks`: min/max pairs at 100 per second of audio,
+- [x] `GET /api/audio-editor/tracks/{id}/peaks`: min/max pairs at 100 per second of audio,
       channels folded into one, decoded with ffmpeg, sent compactly (signed bytes or
       equivalent). An hour-long track stays under ~1 MB.
-- [ ] The page at `/audio-editor?track=<id>` shows the header (title, artist, format · bitrate,
+- [x] The page at `/audio-editor?track=<id>` shows the header (title, artist, format · bitrate,
       "Back to the Library") and the full-width whole-track waveform (about 96 px), drawn on a
       canvas in colour tokens only, redrawn when the theme changes.
-- [ ] `/audio-editor` with no track: a short pointer to open a track from the Library (link).
+- [x] `/audio-editor` with no track: a short pointer to open a track from the Library (link).
       Unknown track: a clear message and the link. A track that isn't editable: the reason
       ("Waiting for Navidrome to rescan") and the link, no editor.
-- [ ] The Library track modal's "Send to audio editor" link is disabled while the track has a
+- [x] The Library track modal's "Send to audio editor" link is disabled while the track has a
       Pending move, with the reason as its title. Its code comment, which today reads "The audio
       editor opens the track read-only while it has a Pending move.", is corrected.
-- [ ] Opening the editor closes the Library's floating preview player.
-- [ ] The module's backend imports only `bears.core` and itself (`test_module_boundaries.py`).
-- [ ] Backend HTTP tests (prior art: `tests/modules/library/test_track_audio_http.py`, the
+- [x] Opening the editor closes the Library's floating preview player.
+- [x] The module's backend imports only `bears.core` and itself (`test_module_boundaries.py`).
+- [x] Backend HTTP tests (prior art: `tests/modules/library/test_track_audio_http.py`, the
       `tone_file` fixture): opening an editable track, an unknown one (404), one with a Pending
       move (not editable, with the reason); peaks count ≈ 100 × seconds, and a louder tone gives
       larger peaks.
-- [ ] Vitest: down-sampling peaks for a given width.
-- [ ] Smoke scenario: open the editor on a seeded track; no console errors, no second audio
+- [x] Vitest: down-sampling peaks for a given width.
+- [x] Smoke scenario: open the editor on a seeded track; no console errors, no second audio
       player.

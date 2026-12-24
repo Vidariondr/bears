@@ -161,6 +161,15 @@ identity can't hinge on a value that changes whenever it's re-measured or re-enc
 writing or removing them (`bears.core.replaygain`, the importer's ReplayGain step on Accept)
 doesn't call `check_pid_impact`. Accept's PID check on the normal tags it writes is unchanged.
 
+## A Trim is exempt
+
+The audio editor's Trim (`bears/modules/audio_editor/`, its README's "Editing a Library track")
+replaces a track's audio and nothing a PID can see: the original's whole tag block is copied
+onto the trimmed file unchanged, the file keeps its path (no move), and the only tag it writes
+is its track gain, which is ReplayGain (exempt, above). The length changes, but that's the
+audio, not a tag. So `trim.save` doesn't call `check_pid_impact`. A Trim that ever changed a
+tag beyond ReplayGain, or moved the file, would have to run the check for that change.
+
 ## Why PID expressions are configurable in Bears, not hardcoded
 
 Rather than hardcode Navidrome's current default (which has already changed once, in v0.65,

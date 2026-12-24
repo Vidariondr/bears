@@ -6,12 +6,12 @@ and ends, as a suggestion the user can adjust before saving. Spec:
 
 **Blocked by:** 03
 
-**Status:** ready-for-agent
+**Status:** resolved (implemented 2026-12-23)
 
-- [ ] `GET /api/audio-editor/tracks/{id}/silence` returns `{start, end}`: where the audio first
+- [x] `GET /api/audio-editor/tracks/{id}/silence` returns `{start, end}`: where the audio first
       and last rises above −50 dBFS (ffmpeg `silencedetect`), padded by 0.05 s and kept within
       the track; the whole track when there's nothing to cut.
-- [ ] Trim silence in the footer bar sets the cut from it (fades kept, within the cut rules),
+- [x] Trim silence in the footer bar sets the cut from it (fades kept, within the cut rules),
       re-centres both close-ups, and saves nothing.
-- [ ] Backend HTTP tests: a tone with silence at both ends gives cut points just outside the
+- [x] Backend HTTP tests: a tone with silence at both ends gives cut points just outside the
       tone; a tone without silence gives the whole track.
