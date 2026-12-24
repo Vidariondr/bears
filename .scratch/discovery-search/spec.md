@@ -64,6 +64,32 @@ stored.
 - **Copy:** "Search" is a UI label; the placeholder reads "Search artists, albums, tracks".
   "Download request" stays internal (`scripts/check-glossary-copy`).
 
+## Layout (prototyped 2026-12-24)
+
+Variant A ("Pages") of the prototype on branch `prototype/discovery-search` (commit `2b720aa`,
+`frontend/src/modules/discovery/prototype-search/VariantA.tsx` + `shared.tsx` + `data.ts`; run
+it with `pnpm dev` on that branch, `/discovery?variant=A&q=pixies`). The user picked it over
+B ("Columns": Artists | Albums | Tracks side by side) and C ("Expand in place": inline rows with
+one basket of ticks across albums) on 2026-12-24. Fold it in by rewriting it, not by copying
+the prototype code (it fakes In Library and Download and calls Deezer from the browser).
+
+- **Results:** **Artists** as round pictures, then **Albums** as cover cards, each a
+  horizontally scrolling row of 6 that "Show more" turns into a wrapping grid of all results;
+  then **Tracks**, 8 rows, "Show more" for the rest. "In Library" sits under a card's name.
+- **Artist page:** "← Back", a header (round picture, name, release count, In Library), **Top
+  songs** (10 rows, no artist column), then **Albums**, **EPs**,
+  **Singles** as wrapping grids of cards (year under the title).
+- **Album page:** "← Back", the header (cover, record type, title, artist link, year, "N of M in
+  Library"), "Tick all not in Library", numbered rows without the album column.
+- **The Playlist shelves** stay on the Discovery home under the box; a search shows results in
+  their place, and clearing the box or Back brings them back.
+- **Discography order** is Deezer's, newest first, as is: remasters dated by their reissue year
+  and live releases sit among the albums (decided 2026-12-24, revisit after real use).
+- **The same song on several rows** (same normalised artist + title, for example "Here Comes
+  Your Man" on *Doolittle* and on *Death to the Pixies* in one result list): a tick or open
+  request on one copy disables the others' checkboxes on the page, and they show the same
+  request state.
+
 ## Deezer facts (checked 2026-12-24 against the live API, no key)
 
 - `GET /search/artist?q=pixies&limit=2` → `{"data": [...], "total": 300, "next": …}`. The first
@@ -89,7 +115,7 @@ stored.
 
 Searching MusicBrainz or the Library; search-as-you-type; search history or saved searches;
 Deezer compilations on artist pages; an album-level download action; looking up recording
-MBIDs from ISRCs; links from Playlist rows into Search; folding Deezer's duplicate editions
+MBIDs from ISRCs; links from Playlist rows into Search; a Live group or folding Deezer's editions
 (remaster/deluxe) into one card; Deezer playlists and charts (later Discovery slices).
 
 ## Testing
