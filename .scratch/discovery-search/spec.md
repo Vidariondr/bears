@@ -1,6 +1,6 @@
 # Spec: Discovery, Search — find artists, albums and tracks on Deezer
 
-Status: needs-triage (grilled 2026-12-24)
+Status: ready-for-agent (grilled and prototyped 2026-12-24; tickets in `issues/` 01-05)
 
 ## Problem Statement
 
