@@ -139,7 +139,11 @@ def _reply(request: httpx.Request) -> httpx.Response | None:
         return httpx.Response(404, json={"error": "Not Found"})
     if host == "api.deezer.com":
         if path == "/search/album":
-            return httpx.Response(200, json={"data": [_deezer_album()], "total": 1})
+            return fake_deezer.search_album(request) or httpx.Response(
+                200, json={"data": [_deezer_album()], "total": 1}
+            )
+        if (found := fake_deezer.album(path)) is not None:
+            return found
         if path == "/search/track":
             return fake_deezer.search_track(request) or fake_listenbrainz.deezer_search_track(
                 request

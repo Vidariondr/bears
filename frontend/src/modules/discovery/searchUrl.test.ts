@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { searchPath, searchQuery } from './searchUrl'
+import { albumPath, searchAlbumId, searchPath, searchQuery } from './searchUrl'
 
 describe('searchPath', () => {
   it('puts the trimmed query in the URL', () => {
@@ -27,5 +27,31 @@ describe('searchQuery', () => {
   it('is empty for a search URL without a query', () => {
     expect(searchQuery('/discovery/search', '')).toBe('')
     expect(searchQuery('/discovery/search', '?q=%20%20')).toBe('')
+  })
+})
+
+describe('albumPath', () => {
+  it('opens a Deezer album, keeping the query the box holds', () => {
+    expect(albumPath(106387, 'pixies & co')).toBe('/discovery/album/106387?q=pixies+%26+co')
+  })
+
+  it('has no query when the box is empty', () => {
+    expect(albumPath(106387, '  ')).toBe('/discovery/album/106387')
+  })
+})
+
+describe('on an album page', () => {
+  it('the box still holds the query', () => {
+    expect(searchQuery('/discovery/album/106387', '?q=pixies')).toBe('pixies')
+  })
+
+  it('the album is the Deezer id in the path', () => {
+    expect(searchAlbumId('/discovery/album/106387')).toBe(106387)
+  })
+
+  it('there is no album anywhere else', () => {
+    expect(searchAlbumId('/discovery/search')).toBeNull()
+    expect(searchAlbumId('/discovery/album/abc')).toBeNull()
+    expect(searchAlbumId('/discovery/playlists/3')).toBeNull()
   })
 })

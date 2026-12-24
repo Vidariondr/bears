@@ -33,6 +33,12 @@ export function playlistTitle(
   return WEEKLY_SERIES.includes(series.series) ? `${series.name}, week of ${day}` : `${series.name}, ${day}`
 }
 
+/** An album page's "12 of 15 in Library", counted from its rows. */
+export function inLibraryOf(rows: { library_track_id: number | null }[]): string {
+  const inLibrary = rows.filter((row) => row.library_track_id !== null).length
+  return `${inLibrary} of ${rows.length} in Library`
+}
+
 /** "50 tracks", plus " · 12 in Library" once that's known. */
 export function trackCounts(tracks: number, inLibrary?: number): string {
   const count = `${tracks} ${tracks === 1 ? 'track' : 'tracks'}`

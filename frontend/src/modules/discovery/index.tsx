@@ -8,8 +8,9 @@ import { ConfirmDelete } from './ConfirmDelete'
 import { EditRowsPanel } from './EditRowsPanel'
 import { deleteOpenedQuestion, deletePlaylistQuestion, playlistTitle } from './labels'
 import { PlaylistCard } from './PlaylistCard'
+import { AlbumPage } from './AlbumPage'
 import { SearchBox, SearchResults } from './Search'
-import { searchQuery } from './searchUrl'
+import { searchAlbumId, searchQuery } from './searchUrl'
 
 /** What the open delete confirm is about: one Playlist, or a row's opened ones. */
 type PendingDelete = { playlist: Card; row: SeriesRow } | { opened: SeriesRow }
@@ -18,10 +19,20 @@ type PendingDelete = { playlist: Card; row: SeriesRow } | { opened: SeriesRow }
 const CHECKING_POLL_MS = 1500
 
 /** Discovery's home: the Search box, then one row of Playlist cards per series ("Shelves"),
- * or a Search's results in their place (`/discovery/search?q=…`). */
+ * or a Search page in their place: results (`/discovery/search?q=…`) or an album
+ * (`/discovery/album/{deezerId}?q=…`). */
 export default function DiscoveryPage() {
   const location = useLocation()
   const query = searchQuery(location.pathname, location.search)
+  const albumId = searchAlbumId(location.pathname)
+  const searching = query !== '' || albumId !== null
+  // The Search page shown in place of the shelves (a sibling of the box: keys differ from its).
+  const searchPage =
+    albumId !== null ? (
+      <AlbumPage key={`album-${albumId}`} albumId={albumId} query={query} />
+    ) : query ? (
+      <SearchResults key={`results-${query}`} query={query} />
+    ) : null
   const [home, setHome] = useState<HomeRows | null>(null)
   const [loadError, setLoadError] = useState<string | null>(null)
   const [refreshError, setRefreshError] = useState<string | null>(null)
@@ -81,7 +92,7 @@ export default function DiscoveryPage() {
       <section>
         <h1 className="mb-6 text-2xl font-bold text-fg">Discovery</h1>
         <SearchBox key={`box-${query}`} query={query} />
-        {query ? <SearchResults key={`results-${query}`} query={query} /> : <EmptyState />}
+        {searchPage ?? <EmptyState />}
       </section>
     )
   }
@@ -90,7 +101,7 @@ export default function DiscoveryPage() {
     <section>
       <div className="mb-6 flex flex-wrap items-center justify-between gap-3">
         <h1 className="text-2xl font-bold text-fg">Discovery</h1>
-        <div className={`flex items-center gap-2 ${query ? 'hidden' : ''}`}>
+        <div className={`flex items-center gap-2 ${searching ? 'hidden' : ''}`}>
           {checking && (
             <span role="status" className="text-xs text-muted">
               Checking ListenBrainz…
@@ -113,9 +124,7 @@ export default function DiscoveryPage() {
 
       <SearchBox key={`box-${query}`} query={query} />
 
-      {query ? (
-        <SearchResults key={`results-${query}`} query={query} />
-      ) : (
+      {searchPage ?? (
         <>
           {editingRows && home !== null && (
             <EditRowsPanel layout={home.layout} onSaved={setHome} onDone={() => setEditingRows(false)} />

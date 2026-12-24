@@ -1,13 +1,15 @@
-"""In Library: whether the Library already has a Playlist track. Worked out on each read from the
-core Library tables (never stored, and never through the library module, which may be off), so a
-track Accepted after its Playlist was stored shows In Library on the next load."""
+"""In Library: whether the Library already has a Playlist or Search track, or a Search album.
+Worked out on each read from the core Library tables (never stored, and never through the library
+module, which may be off), so a track Accepted after its Playlist was stored shows In Library on
+the next load."""
 
 from dataclasses import dataclass
 
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from bears.core.library import LibraryTrack
+from bears.core.library import LibraryAlbum, LibraryTrack
+from bears.core.library.grouping import normalised
 from bears.core.library.same_track import match_key, same_track
 
 
@@ -60,3 +62,27 @@ async def library_index(session: AsyncSession) -> LibraryIndex:
         if title:
             by_name.setdefault(match_key(artist, title), []).append((track_id, mbid or None))
     return LibraryIndex(by_mbid, by_name, formats)
+
+
+@dataclass(frozen=True)
+class LibraryAlbums:
+    """The Library's albums by album artist + album title, and its album artists, normalised as
+    track matching is (`match_key`, `normalised`): what marks Search cards In Library without a
+    per-album Deezer call. Another edition's title ("Doolittle (Remastered)") doesn't match."""
+
+    albums: frozenset[str]
+    artists: frozenset[str]
+
+    def has_album(self, album_artist: str | None, title: str | None) -> bool:
+        return match_key(album_artist, title) in self.albums
+
+    def has_artist(self, name: str | None) -> bool:
+        return bool(normalised(name)) and normalised(name) in self.artists
+
+
+async def library_albums(session: AsyncSession) -> LibraryAlbums:
+    rows = (await session.execute(select(LibraryAlbum.album_artist, LibraryAlbum.album))).all()
+    return LibraryAlbums(
+        albums=frozenset(match_key(artist, album) for artist, album in rows if album),
+        artists=frozenset(normalised(artist) for artist, _ in rows if normalised(artist)),
+    )

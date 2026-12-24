@@ -151,6 +151,8 @@ def _run_checks(run: SmokeRun, library_dir: Path) -> None:
         checks_discovery.check_search_without_username(run, browser)
         # Leaves Search and Playlist tracks Requested: after every check that counts requests.
         checks_discovery.check_search_picks(run, browser)
+        # Leaves the album page's "Ramp" tracks Requested.
+        checks_discovery.check_search_album(run, browser)
         # Last of the Discovery checks: it deletes Playlists.
         checks_discovery.check_delete(run, browser)
         checks_library.check_album_table(run, browser)

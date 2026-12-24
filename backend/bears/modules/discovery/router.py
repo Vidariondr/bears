@@ -60,12 +60,25 @@ _NO_DOWNLOADS = "Downloads aren't available: the downloader is off."
 async def search_deezer(
     request: Request, q: str = Query(min_length=1), session: AsyncSession = Depends(get_session)
 ) -> dict:
-    """Search Deezer for `q`: its tracks as rows (`search.search`). 502 when Deezer can't be
-    reached or answers an error."""
+    """Search Deezer for `q`: its albums as cards and its tracks as rows (`search.search`). 502
+    when Deezer can't be reached or answers an error."""
     if not q.strip():
         raise HTTPException(status_code=422, detail="Type something to search for.")
     try:
         found = await search.search(session, q.strip())
+    except search.DeezerUnreachable:
+        raise HTTPException(status_code=502, detail=_NO_DEEZER) from None
+    return {**found, "downloads_available": _downloads(request)}
+
+
+@router.get("/albums/{deezer_id}")
+async def search_album_page(
+    deezer_id: int, request: Request, session: AsyncSession = Depends(get_session)
+) -> dict:
+    """A Search album page: the album and its tracks as rows (`search.album_page`). 502 when
+    Deezer can't be reached or answers an error (an unknown id too)."""
+    try:
+        found = await search.album_page(session, deezer_id)
     except search.DeezerUnreachable:
         raise HTTPException(status_code=502, detail=_NO_DEEZER) from None
     return {**found, "downloads_available": _downloads(request)}

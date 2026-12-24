@@ -1,0 +1,65 @@
+import { useState, type ReactNode } from 'react'
+import { Link } from 'react-router'
+import { CoverArt } from '../../shared/CoverArt'
+import type { SearchAlbum } from './api'
+import { albumPath } from './searchUrl'
+
+// How many cards a results group shows, in one scrolling row, before "Show more".
+const CARDS_SHOWN = 6
+
+/** The "In Library" mark under a card's name. */
+export function InLibraryMark() {
+  return (
+    <span className="rounded border border-line px-1.5 py-0.5 text-[0.6875rem] whitespace-nowrap text-muted">In Library</span>
+  )
+}
+
+/** A results group of cards (Artists, Albums): one horizontally scrolling row of the first few;
+ * "Show more" turns it into a wrapping grid of all of them. `id` labels the section. */
+export function CardGroup<T>({
+  id,
+  title,
+  items,
+  card,
+}: {
+  id: string
+  title: string
+  items: T[]
+  card: (item: T) => ReactNode
+}) {
+  const [more, setMore] = useState(false)
+  return (
+    <section aria-labelledby={id} className="mb-6">
+      <div className="mb-1 flex items-baseline justify-between">
+        <h2 id={id} className="text-lg font-semibold">
+          {title}
+        </h2>
+        {items.length > CARDS_SHOWN && (
+          <button type="button" className="text-xs text-muted hover:text-fg" onClick={() => setMore((open) => !open)}>
+            {more ? 'Show less' : 'Show more'}
+          </button>
+        )}
+      </div>
+      <ul className={`-mx-1 flex gap-3 px-1 pb-2 ${more ? 'flex-wrap' : 'overflow-x-auto'}`}>
+        {(more ? items : items.slice(0, CARDS_SHOWN)).map(card)}
+      </ul>
+    </section>
+  )
+}
+
+/** An album's cover card, opening its album page (carrying `query` for the box). Under the title:
+ * `sub` (the artist in results, the year on an artist page) and the In Library mark. */
+export function AlbumCard({ album, query, sub }: { album: SearchAlbum; query: string; sub: string }) {
+  return (
+    <li className="w-40 shrink-0">
+      <Link to={albumPath(album.deezer_id, query)} className="flex w-full flex-col gap-1 rounded p-1 text-left hover:bg-fg/5">
+        <CoverArt url={album.cover} size="card" />
+        <span className="line-clamp-2 text-sm font-semibold">{album.title}</span>
+        <span className="flex min-w-0 items-center gap-1.5 text-xs text-muted">
+          <span className="truncate">{sub}</span>
+          {album.in_library && <InLibraryMark />}
+        </span>
+      </Link>
+    </li>
+  )
+}

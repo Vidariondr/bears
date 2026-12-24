@@ -53,6 +53,7 @@ CALLS: dict[str, Callable[[], Awaitable[dict]]] = {
     "deezer/search_track": lambda: deezer.search_track("Pixies Wave of Mutilation"),
     "deezer/search_album": lambda: deezer.search_album("Pixies Doolittle"),
     "deezer/track": lambda: deezer.get_track(945382),
+    "deezer/album": lambda: deezer.get_album("106387"),
     "musicbrainz/search_recordings": lambda: musicbrainz.search_recordings(
         "Pixies Wave of Mutilation", 10
     ),

@@ -33,13 +33,14 @@ def deezer_track(deezer_id, title, artist, *, duration=200):
     }
 
 
-def deezer_search(*tracks):
-    """A Deezer whose track search answers `tracks`; anything else is a test failure."""
+def deezer_search(*tracks, albums=()):
+    """A Deezer whose track search answers `tracks` and whose album search answers `albums`;
+    anything else is a test failure."""
 
     def reply(request: httpx.Request) -> httpx.Response:
         assert request.url.host == "api.deezer.com"
-        assert request.url.path == "/search/track"
-        return httpx.Response(200, json={"data": list(tracks), "total": len(tracks)})
+        found = {"/search/track": list(tracks), "/search/album": list(albums)}[request.url.path]
+        return httpx.Response(200, json={"data": found, "total": len(found)})
 
     return reply
 
@@ -52,12 +53,19 @@ async def search(client, q) -> httpx.Response:
 
 
 async def test_search_shows_deezers_tracks_with_what_a_row_needs(client, http_wire):
-    http_wire.respond(recorded("deezer/search_track"))
+    http_wire.respond(
+        lambda request: httpx.Response(
+            200,
+            json=recorded("deezer/search_track")
+            if request.url.path == "/search/track"
+            else {"data": [], "total": 0},
+        )
+    )
 
     response = await search(client, "Pixies Wave of Mutilation")
 
     assert response.status_code == 200
-    assert http_wire.request.url.params["q"] == "Pixies Wave of Mutilation"
+    assert {r.url.params["q"] for r in http_wire.requests} == {"Pixies Wave of Mutilation"}
     body = response.json()
     assert body["query"] == "Pixies Wave of Mutilation"
     first = body["tracks"][0]
@@ -152,8 +160,8 @@ async def test_searching_again_asks_deezer_again(client, http_wire):
 
     await search(client, "song")
 
-    # Nothing is stored: no cache.
-    assert len(http_wire.requests) == 1
+    # Nothing is stored: no cache (one search asks for albums and tracks).
+    assert sorted(r.url.path for r in http_wire.requests) == ["/search/album", "/search/track"]
 
 
 # --- Preview -----------------------------------------------------------------------------------

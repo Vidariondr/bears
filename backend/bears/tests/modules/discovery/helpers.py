@@ -6,7 +6,7 @@ from datetime import UTC, datetime
 
 import httpx
 
-from bears.core.library import LibraryTrack
+from bears.core.library import LibraryAlbum, LibraryTrack
 from bears.modules.discovery.listenbrainz_check import USERNAME_KEY
 
 PLAYLIST_MBID = "8f2c0d7e-0000-4000-8000-000000000001"
@@ -135,3 +135,17 @@ async def add_to_library(session_maker, title, artist, *, mbid=None, fmt="mp3") 
         session.add(track)
         await session.commit()
         return track.id
+
+
+async def add_album_to_library(session_maker, album, album_artist) -> int:
+    """A bare Library album row (no tracks); returns its id."""
+    async with session_maker() as session:
+        row = LibraryAlbum(
+            key=f"tags:{album_artist}\n{album}",
+            album=album,
+            album_artist=album_artist,
+            track_count=1,
+        )
+        session.add(row)
+        await session.commit()
+        return row.id

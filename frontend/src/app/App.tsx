@@ -15,6 +15,7 @@ export default function App() {
         <Route path="/" element={<Navigate to="/discovery" replace />} />
         <Route path="/discovery" element={<DiscoveryPage />} />
         <Route path="/discovery/search" element={<DiscoveryPage />} />
+        <Route path="/discovery/album/:id" element={<DiscoveryPage />} />
         <Route path="/discovery/playlists/:id" element={<PlaylistPage />} />
         <Route path="/downloader" element={<DownloaderPage />} />
         <Route path="/importer" element={<ImporterPage />} />

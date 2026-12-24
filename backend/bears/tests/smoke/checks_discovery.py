@@ -415,6 +415,62 @@ def check_search(run: SmokeRun, browser: Browser) -> None:
         pg.context.close()
 
 
+def check_search_album(run: SmokeRun, browser: Browser) -> None:
+    """Opens an album from the results' Albums group (`fake_deezer.SEARCH_ALBUMS`): its In Library
+    card, "N of M in Library", a preview, Tick all not in Library and Download, then Back to the
+    results. Leaves the album's three "Ramp" tracks Requested (no other check uses them)."""
+    with run.group("discovery search album"):
+        pg = run.new_page(browser, 1440, 900, "light")
+        box = pg.get_by_role("searchbox", name="Search")
+        albums = pg.get_by_role("region", name="Albums")
+        cards = albums.get_by_role("listitem")
+        rows = pg.locator("main tbody tr")
+        bar = pg.get_by_role("region", name="Download picked tracks")
+        player = pg.get_by_role("region", name="Preview player")
+        not_in_library = len(fake_deezer.ALBUM_TRACKS) - 1
+
+        run.step("the results show Albums, the Library's album marked In Library")
+        pg.goto(f"{run.base_url}/discovery")
+        box.fill(fake_deezer.SEARCH_TERM)
+        box.press("Enter")
+        expect(cards).to_have_count(6)
+        expect(cards.filter(has_text="In Library")).to_have_count(1)
+        expect(cards.filter(has_text="In Library")).to_contain_text(fake_deezer.ALBUM_TITLE)
+        albums.get_by_role("button", name="Show more").click()
+        expect(cards).to_have_count(len(fake_deezer.SEARCH_ALBUMS))
+
+        run.step("a card opens the album page, the box keeping the query")
+        cards.first.get_by_role("link").click()
+        expect(pg).to_have_url(
+            re.compile(rf"/discovery/album/{fake_deezer.ALBUM_ID}\?q={fake_deezer.SEARCH_TERM}$")
+        )
+        expect(box).to_have_value(fake_deezer.SEARCH_TERM)
+        expect(pg.get_by_role("heading", name=fake_deezer.ALBUM_TITLE)).to_be_visible()
+        expect(pg.get_by_text(f"1 of {len(fake_deezer.ALBUM_TRACKS)} in Library")).to_be_visible()
+        expect(rows).to_have_count(len(fake_deezer.ALBUM_TRACKS))
+        expect(rows.first).to_contain_text("In Library")
+
+        run.step("a track plays Deezer's clip in the one player")
+        pg.get_by_role("button", name=f"Play {fake_deezer.ALBUM_TRACKS[1][1]}").click()
+        expect(player).to_contain_text("30-second preview")
+        run.check(pg.evaluate("document.querySelectorAll('audio').length") == 1, "one player", pg)
+        player.get_by_role("button", name="Close player").click()
+
+        run.step("Tick all not in Library, then Download: those rows read Requested")
+        pg.get_by_role("button", name="Tick all not in Library").click()
+        expect(bar).to_contain_text(f"{not_in_library} picked")
+        bar.get_by_role("button", name=f"Download {not_in_library} tracks").click()
+        expect(bar).to_have_count(0)
+        expect(rows.filter(has_text="Requested")).to_have_count(not_in_library)
+
+        run.step("Back returns to the results")
+        pg.get_by_role("button", name="← Back").click()
+        expect(pg).to_have_url(re.compile(rf"/discovery/search\?q={fake_deezer.SEARCH_TERM}$"))
+        expect(albums).to_be_visible()
+        expect(pg.get_by_role("region", name="Tracks").locator("tbody tr")).to_have_count(8)
+        pg.context.close()
+
+
 def check_search_without_username(run: SmokeRun, browser: Browser) -> None:
     with run.group("discovery search without a username"):
         pg = run.new_page(browser, 390, 844, "dark")

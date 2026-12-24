@@ -1,5 +1,16 @@
 import { describe, expect, it } from 'vitest'
-import { cardDate, deleteOpenedQuestion, deletePlaylistQuestion, playlistTitle, trackCounts } from './labels'
+import { cardDate, deleteOpenedQuestion, deletePlaylistQuestion, inLibraryOf, playlistTitle, trackCounts } from './labels'
+
+describe('inLibraryOf', () => {
+  it('counts the rows that are In Library', () => {
+    const rows = [{ library_track_id: 4 }, { library_track_id: null }, { library_track_id: 9 }]
+    expect(inLibraryOf(rows)).toBe('2 of 3 in Library')
+  })
+
+  it('reads the same with none', () => {
+    expect(inLibraryOf([{ library_track_id: null }])).toBe('0 of 1 in Library')
+  })
+})
 
 const NOW = new Date('2026-12-22T10:00:00Z')
 

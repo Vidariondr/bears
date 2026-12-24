@@ -24,8 +24,9 @@ async def get_playlist(playlist_id: str) -> dict:
 
 
 async def get_album(album_id: str) -> dict:
-    """An album's title, `release_date` and `record_type` (its embedded tracks stop at 25 and
-    lack ISRCs: use `get_album_tracks`)."""
+    """An album's title, `release_date`, `record_type`, `nb_tracks`, `artist`, `cover_*`, and
+    `tracks.data` in album order (those may stop short of `nb_tracks` and lack ISRCs, track
+    and disc numbers: use `get_album_tracks` for those)."""
     async with http.client("deezer") as client:
         response = await client.get(f"{DEEZER_BASE_URL}/album/{album_id}")
         response.raise_for_status()
@@ -49,10 +50,11 @@ async def get_album_tracks(album_id: str) -> list[dict]:
 
 
 async def search_album(query: str) -> dict:
+    """Deezer's first page of albums for `query` (`data`; raises `DeezerError` on an error body)."""
     async with http.client("deezer") as client:
         response = await client.get(f"{DEEZER_BASE_URL}/search/album", params={"q": query})
         response.raise_for_status()
-        return response.json()
+        return _checked(response.json())
 
 
 async def search_track(query: str) -> dict:

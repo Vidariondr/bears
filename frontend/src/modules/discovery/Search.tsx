@@ -2,15 +2,10 @@ import { useEffect, useState, type FormEvent } from 'react'
 import { useNavigate } from 'react-router'
 import { BUTTON_PRIMARY, BUTTON_SECONDARY, INPUT } from '../../shared/controls'
 import { FloatingPlayer } from '../../shared/FloatingPlayer'
-import {
-  downloadSearchTracks,
-  libraryAudioUrl,
-  searchDeezer,
-  type SearchResults as Results,
-  type SearchTrack,
-} from './api'
+import { downloadSearchTracks, searchDeezer, type SearchResults as Results } from './api'
 import { withRequests } from './picks'
-import { previewSource } from './previewSource'
+import { AlbumCard, CardGroup } from './SearchCards'
+import { searchRow } from './searchRow'
 import { searchPath } from './searchUrl'
 import { DownloadBar, TrackTable, useTrackPicks, useTrackPreview, type TrackPicks, type TrackRow } from './TrackRows'
 
@@ -62,7 +57,7 @@ export function SearchResults({ query }: { query: string }) {
   // Bumped by "Try again" to ask Deezer once more.
   const [attempt, setAttempt] = useState(0)
   const preview = useTrackPreview()
-  const rows = results === null ? [] : results.tracks.map(searchRow)
+  const rows = results === null ? [] : results.tracks.map((track) => searchRow(track, query))
   const picks = useTrackPicks(results === null ? null : `search-${query}`, rows, async (keys) => {
     const requested = await downloadSearchTracks(keys.map(Number))
     setResults((shown) => shown && { ...shown, tracks: withRequests(shown.tracks, requested) })
@@ -95,11 +90,21 @@ export function SearchResults({ query }: { query: string }) {
     )
   }
   if (results === null) return <p className="text-sm text-muted">Searching…</p>
-  if (results.tracks.length === 0) return <p className="text-muted">Nothing found for ‘{query}’.</p>
+  if (results.albums.length === 0 && results.tracks.length === 0) {
+    return <p className="text-muted">Nothing found for ‘{query}’.</p>
+  }
 
   return (
     <div className={preview.player ? 'pb-36 md:pb-28' : ''}>
-      <TracksGroup rows={rows} preview={preview} picks={canPick ? picks : null} />
+      {results.albums.length > 0 && (
+        <CardGroup
+          id="search-albums"
+          title="Albums"
+          items={results.albums}
+          card={(album) => <AlbumCard key={album.deezer_id} album={album} query={query} sub={album.artist.name} />}
+        />
+      )}
+      {rows.length > 0 && <TracksGroup rows={rows} preview={preview} picks={canPick ? picks : null} />}
       {canPick && picks.picked.size > 0 && <DownloadBar picks={picks} />}
       {preview.player && <FloatingPlayer track={preview.player} onClose={preview.close} />}
     </div>
@@ -131,24 +136,4 @@ function TracksGroup({
       <TrackTable rows={more ? rows : rows.slice(0, TRACKS_SHOWN)} preview={preview} picks={picks} empty="No tracks." />
     </section>
   )
-}
-
-function searchRow(track: SearchTrack): TrackRow {
-  return {
-    key: String(track.deezer_id),
-    song: track.match_key,
-    title: track.title,
-    artist: track.artist.name,
-    album: track.album.title,
-    duration: track.duration,
-    cover: track.album.cover,
-    library_track_id: track.library_track_id,
-    library_format: track.library_format,
-    request: track.request,
-    preview: previewSource(
-      track,
-      track.library_track_id === null ? '' : libraryAudioUrl(track.library_track_id),
-      { kind: 'deezer-track', id: track.deezer_id },
-    ),
-  }
 }

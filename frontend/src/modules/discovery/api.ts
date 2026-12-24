@@ -128,11 +128,42 @@ export type SearchTrack = {
   request: DownloadState | null
 }
 
+/** One album Search found on Deezer, as a card. `in_library`: the Library has an album of the
+ * same album artist + title. */
+export type SearchAlbum = {
+  deezer_id: number
+  title: string
+  artist: { id: number | null; name: string }
+  cover: string | null
+  /** Deezer's `album`, `ep`, `single` or `compile`. */
+  record_type: string | null
+  in_library: boolean
+}
+
 export type SearchResults = {
   query: string
   /** Something fulfils Download requests: tracks can be picked to download. */
   downloads_available: boolean
+  albums: SearchAlbum[]
   tracks: SearchTrack[]
+}
+
+/** A Search album page: the album, and its tracks in album order (a multi-disc album is one list). */
+export type SearchAlbumPage = {
+  deezer_id: number
+  title: string
+  artist: { id: number | null; name: string }
+  cover: string | null
+  record_type: string | null
+  year: number | null
+  downloads_available: boolean
+  tracks: SearchTrack[]
+}
+
+/** A Deezer album's page (through Bears). Rejects with an `ApiError` of status 502 when Deezer
+ * can't be reached (or doesn't know the album). */
+export function getSearchAlbum(deezerId: number): Promise<SearchAlbumPage> {
+  return apiGet<SearchAlbumPage>(`/discovery/albums/${deezerId}`)
 }
 
 /** Search Deezer (through Bears). Rejects with an `ApiError` of status 502 when Deezer can't be
