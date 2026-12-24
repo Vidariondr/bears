@@ -9,24 +9,24 @@ rows").
 
 **Blocked by:** 02
 
-**Status:** ready-for-agent
+**Status:** resolved (implemented 2026-12-24; manual check pending)
 
-- [ ] The request is the existing Discovery kind (`download_requests.request_discovery`): no
+- [x] The request is the existing Discovery kind (`download_requests.request_discovery`): no
       `track_id`, no `album_key`, `recording_id` NULL; artist, title, album and duration from
       Deezer. `album` is Deezer's album of the track on the results page (04 passes the open
       album's instead).
-- [ ] The browser sends Deezer track ids; the server reads each track from Deezer by id and
+- [x] The browser sends Deezer track ids; the server reads each track from Deezer by id and
       makes the requests from that, so the request text is Deezer's, not the page's.
-- [ ] A track In Library can't be requested (the server refuses with a message for the user, as
+- [x] A track In Library can't be requested (the server refuses with a message for the user, as
       `NotPickable` does for Playlists); a track with an open request (requested, waiting for a
       pick, arrived) keeps it instead of getting a second one.
-- [ ] Rows show the request state like Playlist rows (Requested / Waiting for a pick / Waiting
+- [x] Rows show the request state like Playlist rows (Requested / Waiting for a pick / Waiting
       in import / Download failed, from `discovery_request_states` by artist + title), and a
       failed one can be picked again.
-- [ ] The same song on several rows (same normalised artist + title): ticking one disables the
+- [x] The same song on several rows (same normalised artist + title): ticking one disables the
       other copies' checkboxes on the page, and an open request shows on every copy.
-- [ ] Picking is hidden while `downloads_available(queue)` is false, as on the Playlist page.
-- [ ] A request made from Search shows as Requested on a Playlist row of the same song, and the
+- [x] Picking is hidden while `downloads_available(queue)` is false, as on the Playlist page.
+- [x] A request made from Search shows as Requested on a Playlist row of the same song, and the
       other way round.
-- [ ] Smoke: with the no-op `download.request` handler, tick two tracks (one a duplicate of the
+- [x] Smoke: with the no-op `download.request` handler, tick two tracks (one a duplicate of the
       other's song is disabled), download, see Requested on both copies.

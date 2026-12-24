@@ -141,6 +141,15 @@ export function searchDeezer(query: string): Promise<SearchResults> {
   return apiGet<SearchResults>(`/discovery/search?${new URLSearchParams({ q: query }).toString()}`)
 }
 
+/** Download the picked Search tracks, by Deezer id: the server reads each from Deezer and makes
+ * one Download request per song (one on its way is kept). `album` (the album page's title)
+ * replaces each track's own Deezer album in the request. Resolves to those tracks as rows, with
+ * their request; rejects with an `ApiError` (409 In Library / no downloader, 502 no Deezer). */
+export async function downloadSearchTracks(deezerIds: number[], album?: string): Promise<SearchTrack[]> {
+  const body = album === undefined ? { deezer_ids: deezerIds } : { deezer_ids: deezerIds, album }
+  return (await apiPost<{ tracks: SearchTrack[] }>('/discovery/search/downloads', body)).tracks
+}
+
 /** A Library track's file, streamed for the preview player (an In Library Search row). */
 export function libraryAudioUrl(libraryTrackId: number): string {
   return `/api/discovery/library/${libraryTrackId}/audio`

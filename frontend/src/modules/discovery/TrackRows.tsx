@@ -9,7 +9,7 @@ import { errorDetail } from '../../shared/errorDetail'
 import type { PreviewTrack } from '../../shared/FloatingPlayer'
 import { trackLength } from '../../shared/trackLength'
 import { findClip } from './api'
-import { downloadButtonLabel, pickable } from './picks'
+import { downloadButtonLabel, pickable, sameSongTaken, tickable } from './picks'
 import type { PreviewSource } from './previewSource'
 
 /**
@@ -19,6 +19,9 @@ import type { PreviewSource } from './previewSource'
 export type TrackRow = {
   /** Unique in its list; what the ticks and the preview are keyed by. */
   key: string
+  /** The song (the server's normalised artist + title: Search rows): a tick on one copy of a
+   * song keeps the other copies on the page from being ticked. A Playlist row has none. */
+  song?: string
   title: string
   artist: string
   album: string | null
@@ -53,6 +56,8 @@ export function useTrackPicks(listKey: string | null, rows: TrackRow[], onDownlo
   const [downloading, setDownloading] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const picked: ReadonlySet<string> = listKey !== null && ticks?.listKey === listKey ? ticks.keys : new Set()
+  // Rows whose song is ticked on another row (all the page's rows, shown or not).
+  const taken = sameSongTaken(rows, picked)
 
   function set(keys: ReadonlySet<string>) {
     if (listKey !== null) setTicks({ listKey, keys })
@@ -66,7 +71,7 @@ export function useTrackPicks(listKey: string | null, rows: TrackRow[], onDownlo
   }
 
   function tickAll() {
-    set(new Set(rows.filter(pickable).map((row) => row.key)))
+    set(new Set(tickable(rows).map((row) => row.key)))
   }
 
   async function download() {
@@ -83,7 +88,7 @@ export function useTrackPicks(listKey: string | null, rows: TrackRow[], onDownlo
     }
   }
 
-  return { picked, downloading, error, toggle, tickAll, clear: () => set(new Set()), download }
+  return { picked, taken, downloading, error, toggle, tickAll, clear: () => set(new Set()), download }
 }
 
 /** "Tick all not in Library", and "Clear" while something is ticked. */
@@ -261,7 +266,7 @@ function Row({
             aria-label={`Pick ${row.title}`}
             className="size-4 accent-accent"
             checked={ticked}
-            disabled={!pickable(row) || picks.downloading}
+            disabled={!pickable(row) || picks.taken.has(row.key) || picks.downloading}
             onChange={() => picks.toggle(row.key)}
           />
         </td>

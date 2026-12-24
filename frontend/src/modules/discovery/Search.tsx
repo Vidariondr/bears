@@ -2,10 +2,17 @@ import { useEffect, useState, type FormEvent } from 'react'
 import { useNavigate } from 'react-router'
 import { BUTTON_PRIMARY, BUTTON_SECONDARY, INPUT } from '../../shared/controls'
 import { FloatingPlayer } from '../../shared/FloatingPlayer'
-import { libraryAudioUrl, searchDeezer, type SearchResults as Results, type SearchTrack } from './api'
+import {
+  downloadSearchTracks,
+  libraryAudioUrl,
+  searchDeezer,
+  type SearchResults as Results,
+  type SearchTrack,
+} from './api'
+import { withRequests } from './picks'
 import { previewSource } from './previewSource'
 import { searchPath } from './searchUrl'
-import { TrackTable, useTrackPreview, type TrackRow } from './TrackRows'
+import { DownloadBar, TrackTable, useTrackPicks, useTrackPreview, type TrackPicks, type TrackRow } from './TrackRows'
 
 // How many tracks show before "Show more".
 const TRACKS_SHOWN = 8
@@ -55,6 +62,12 @@ export function SearchResults({ query }: { query: string }) {
   // Bumped by "Try again" to ask Deezer once more.
   const [attempt, setAttempt] = useState(0)
   const preview = useTrackPreview()
+  const rows = results === null ? [] : results.tracks.map(searchRow)
+  const picks = useTrackPicks(results === null ? null : `search-${query}`, rows, async (keys) => {
+    const requested = await downloadSearchTracks(keys.map(Number))
+    setResults((shown) => shown && { ...shown, tracks: withRequests(shown.tracks, requested) })
+  })
+  const canPick = results?.downloads_available ?? false
 
   useEffect(() => {
     let current = true
@@ -86,13 +99,22 @@ export function SearchResults({ query }: { query: string }) {
 
   return (
     <div className={preview.player ? 'pb-36 md:pb-28' : ''}>
-      <TracksGroup rows={results.tracks.map(searchRow)} preview={preview} />
+      <TracksGroup rows={rows} preview={preview} picks={canPick ? picks : null} />
+      {canPick && picks.picked.size > 0 && <DownloadBar picks={picks} />}
       {preview.player && <FloatingPlayer track={preview.player} onClose={preview.close} />}
     </div>
   )
 }
 
-function TracksGroup({ rows, preview }: { rows: TrackRow[]; preview: ReturnType<typeof useTrackPreview> }) {
+function TracksGroup({
+  rows,
+  preview,
+  picks,
+}: {
+  rows: TrackRow[]
+  preview: ReturnType<typeof useTrackPreview>
+  picks: TrackPicks | null
+}) {
   const [more, setMore] = useState(false)
   return (
     <section aria-labelledby="search-tracks" className="mb-6">
@@ -106,7 +128,7 @@ function TracksGroup({ rows, preview }: { rows: TrackRow[]; preview: ReturnType<
           </button>
         )}
       </div>
-      <TrackTable rows={more ? rows : rows.slice(0, TRACKS_SHOWN)} preview={preview} picks={null} empty="No tracks." />
+      <TrackTable rows={more ? rows : rows.slice(0, TRACKS_SHOWN)} preview={preview} picks={picks} empty="No tracks." />
     </section>
   )
 }
@@ -114,6 +136,7 @@ function TracksGroup({ rows, preview }: { rows: TrackRow[]; preview: ReturnType<
 function searchRow(track: SearchTrack): TrackRow {
   return {
     key: String(track.deezer_id),
+    song: track.match_key,
     title: track.title,
     artist: track.artist.name,
     album: track.album.title,

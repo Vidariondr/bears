@@ -456,3 +456,46 @@ def check_empty_state(run: SmokeRun, browser: Browser) -> None:
         pg.get_by_role("link", name="Open Settings").click()
         expect(pg.locator("#listenbrainz-username")).to_be_visible()
         pg.context.close()
+
+
+def check_search_picks(run: SmokeRun, browser: Browser) -> None:
+    """Picks Search tracks to download (`fake_deezer.PICK_TRACKS`): a tick on one copy of a song
+    disables the other, and the request shows on both copies and on the first Weekly
+    Exploration's row of the same song. Leaves "Sawtooth" and that Playlist track Requested (the
+    smoke server's downloader does nothing); runs after `check_picks`, whose Playlist request
+    shows here."""
+    with run.group("discovery search picks"):
+        pg = run.new_page(browser, 1440, 900, "light")
+        rows = pg.get_by_role("region", name="Tracks").locator("tbody tr")
+        bar = pg.get_by_role("region", name="Download picked tracks")
+        _, _, explored, shared = (t[1] for t in fake_deezer.PICK_TRACKS)
+        copies = pg.get_by_role("checkbox", name=f"Pick {fake_deezer.SAWTOOTH}")
+
+        run.step("a request made from a Playlist shows on the same song's Search row")
+        pg.goto(f"{run.base_url}/discovery/search?q={fake_deezer.PICK_TERM}")
+        expect(rows).to_have_count(len(fake_deezer.PICK_TRACKS))
+        expect(rows.filter(has_text=shared)).to_contain_text("Requested")
+        expect(pg.get_by_role("checkbox", name=f"Pick {shared}")).to_be_disabled()
+
+        run.step("ticking one copy of a song disables the other")
+        expect(copies).to_have_count(2)
+        copies.first.check()
+        expect(copies.nth(1)).to_be_disabled()
+        pg.get_by_role("checkbox", name=f"Pick {explored}").check()
+        expect(bar).to_contain_text("2 picked")
+
+        run.step("Download: both copies and the other track read Requested")
+        bar.get_by_role("button", name="Download 2 tracks").click()
+        expect(bar).to_have_count(0)
+        expect(rows.filter(has_text="Requested")).to_have_count(len(fake_deezer.PICK_TRACKS))
+        expect(copies.first).to_be_disabled()
+        expect(copies.nth(1)).to_be_disabled()
+        pg.reload()
+        expect(rows.filter(has_text="Requested")).to_have_count(len(fake_deezer.PICK_TRACKS))
+
+        run.step("the request shows on the Playlist row of the same song")
+        home = pg.request.get(f"{run.base_url}/api/discovery/rows").json()
+        ids = {p["mbid"]: p["id"] for row in home["rows"] for p in row["playlists"]}
+        pg.goto(f"{run.base_url}/discovery/playlists/{ids[fake_listenbrainz.SHOWN[0].mbid]}")
+        expect(pg.locator("main tbody tr").filter(has_text=explored)).to_contain_text("Requested")
+        pg.context.close()

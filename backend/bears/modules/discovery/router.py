@@ -53,6 +53,7 @@ async def track_preview(track_id: int, session: AsyncSession = Depends(get_sessi
 
 
 _NO_DEEZER = "Couldn't reach Deezer"
+_NO_DOWNLOADS = "Downloads aren't available: the downloader is off."
 
 
 @router.get("/search")
@@ -81,6 +82,33 @@ async def deezer_track_preview(deezer_id: int) -> dict:
     if url is None:
         raise HTTPException(status_code=404, detail="No preview found")
     return {"url": url}
+
+
+class SearchPicks(BaseModel):
+    deezer_ids: list[int]
+    # The album page names its album; elsewhere each track's own Deezer album is used.
+    album: str | None = None
+
+
+@router.post("/search/downloads")
+async def download_search_picks(
+    body: SearchPicks, request: Request, session: AsyncSession = Depends(get_session)
+) -> dict:
+    """Download the picked Search tracks, by Deezer id: one request per track (one already on
+    its way for the same song is kept). Returns `{"tracks"}`: those tracks as rows with their
+    request. 409 when nothing fulfils downloads or a track is In Library; 502 when Deezer can't
+    be reached (nothing is requested then)."""
+    if not _downloads(request):
+        raise HTTPException(status_code=409, detail=_NO_DOWNLOADS)
+    try:
+        tracks = await search.request_downloads(
+            session, request.app.state.job_queue, body.deezer_ids, body.album
+        )
+    except search.DeezerUnreachable:
+        raise HTTPException(status_code=502, detail=_NO_DEEZER) from None
+    except search.NotPickable as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
+    return {"tracks": tracks}
 
 
 @router.get("/library/{library_track_id}/audio")
@@ -175,9 +203,7 @@ async def download_picks(
     """Download the picked tracks: one request per track (one already on its way is kept).
     Returns the Playlist's page. 409 when nothing fulfils downloads or a track is In Library."""
     if not _downloads(request):
-        raise HTTPException(
-            status_code=409, detail="Downloads aren't available: the downloader is off."
-        )
+        raise HTTPException(status_code=409, detail=_NO_DOWNLOADS)
     try:
         await playlists.request_downloads(
             session, request.app.state.job_queue, playlist_id, body.track_ids

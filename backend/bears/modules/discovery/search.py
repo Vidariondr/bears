@@ -3,11 +3,13 @@ artist + title only (Deezer gives no recording MBID). Nothing is stored: no hist
 Deezer signs its preview URLs and they expire, so a row's clip is looked up by its Deezer track id
 when the user presses play (`deezer_preview`)."""
 
+import asyncio
 import logging
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from bears.core import http
+from bears.core.jobs import JobQueue
 from bears.core.library import download_requests
 from bears.core.library.same_track import match_key
 from bears.core.metadata_apis import deezer
@@ -88,3 +90,42 @@ async def deezer_preview(deezer_id: int) -> str | None:
         logger.warning("Deezer track lookup failed: %s", http.describe_error(exc))
         raise DeezerUnreachable from exc
     return track.get("preview") or None
+
+
+class NotPickable(Exception):
+    """A picked track is already In Library; the message is for the user."""
+
+
+async def request_downloads(
+    session: AsyncSession, queue: JobQueue, deezer_ids: list[int], album: str | None = None
+) -> list[dict]:
+    """One Discovery Download request per picked Deezer track (one already on its way for the
+    same song is kept), made from what Deezer says the track is, not from what the page showed:
+    its artist, title, length and album (`album` instead, when the album page names it). No
+    recording MBID. Returns the picked tracks as rows, with their request. Raises
+    `DeezerUnreachable` (nothing is requested then), `NotPickable` when one is In Library."""
+    ids = list(dict.fromkeys(deezer_ids))
+    try:
+        with http.user_waiting():
+            tracks = await asyncio.gather(*(deezer.get_track(i) for i in ids))
+    except Exception as exc:
+        logger.warning("Deezer track lookup failed: %s", http.describe_error(exc))
+        raise DeezerUnreachable from exc
+    library = await library_index(session)
+    if any(_in_library(library, t) for t in tracks):
+        raise NotPickable("This track is already in the Library.")
+    for track in tracks:
+        await download_requests.request_discovery(
+            session,
+            queue,
+            artist=_artist(track).get("name") or "",
+            title=track["title"],
+            album=album if album is not None else (track.get("album") or {}).get("title"),
+            duration=track.get("duration") or None,
+            recording_id=None,
+        )
+    return await _rows(session, list(tracks))
+
+
+def _in_library(library: LibraryIndex, track: dict) -> bool:
+    return library.match(None, _artist(track).get("name") or "", track["title"]) is not None
