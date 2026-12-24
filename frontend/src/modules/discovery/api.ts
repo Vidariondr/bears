@@ -105,11 +105,45 @@ export async function findPreview(trackId: number): Promise<string> {
   return (await apiGet<{ url: string }>(`/discovery/tracks/${trackId}/preview`)).url
 }
 
-/** Deezer's 30-second clip, looked up now: by Playlist track, or by Deezer track id (the
- * endpoint Search's ticket 02 adds). Rejects with an `ApiError` of status 404 when there's none. */
+/** Deezer's 30-second clip, looked up now: by Playlist track, or by Deezer track id (a Search
+ * row). Rejects with an `ApiError` of status 404 when there's none. */
 export async function findClip(clip: DeezerClip): Promise<string> {
   if (clip.kind === 'playlist-track') return findPreview(clip.id)
   return (await apiGet<{ url: string }>(`/discovery/deezer/tracks/${clip.id}/preview`)).url
+}
+
+/** One track Search found on Deezer. The `library_*` and `request` fields mean what they do on a
+ * Playlist track (In Library here is by artist + title only). */
+export type SearchTrack = {
+  deezer_id: number
+  title: string
+  artist: { id: number | null; name: string }
+  album: { id: number | null; title: string | null; cover: string | null }
+  /** Seconds. */
+  duration: number | null
+  /** Normalised artist + title: rows with the same one are the same song. */
+  match_key: string
+  library_track_id: number | null
+  library_format: string | null
+  request: DownloadState | null
+}
+
+export type SearchResults = {
+  query: string
+  /** Something fulfils Download requests: tracks can be picked to download. */
+  downloads_available: boolean
+  tracks: SearchTrack[]
+}
+
+/** Search Deezer (through Bears). Rejects with an `ApiError` of status 502 when Deezer can't be
+ * reached. */
+export function searchDeezer(query: string): Promise<SearchResults> {
+  return apiGet<SearchResults>(`/discovery/search?${new URLSearchParams({ q: query }).toString()}`)
+}
+
+/** A Library track's file, streamed for the preview player (an In Library Search row). */
+export function libraryAudioUrl(libraryTrackId: number): string {
+  return `/api/discovery/library/${libraryTrackId}/audio`
 }
 
 export function getPlaylist(id: number): Promise<PlaylistPage> {

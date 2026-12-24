@@ -7,7 +7,7 @@ import re
 
 from playwright.sync_api import Browser, expect
 
-from bears.tests.smoke import fake_listenbrainz
+from bears.tests.smoke import fake_deezer, fake_listenbrainz
 from bears.tests.smoke.harness import SmokeRun
 
 SERIES_NAMES = {
@@ -344,6 +344,96 @@ def check_picks(run: SmokeRun, browser: Browser) -> None:
         expect(shared).to_contain_text("Requested")
         expect(shared.get_by_role("checkbox")).to_be_disabled()
         expect(rows.filter(has_text="Requested")).to_have_count(1)
+        pg.context.close()
+
+
+def check_search(run: SmokeRun, browser: Browser) -> None:
+    """Searches the fake Deezer (`fake_deezer.py`): Tracks with one In Library row, a preview of
+    each kind in one player, reload, clearing the box, no hits, and Deezer failing. Changes
+    nothing."""
+    with run.group("discovery search"):
+        pg = run.new_page(browser, 1440, 900, "light")
+        pg.goto(f"{run.base_url}/discovery")
+        box = pg.get_by_role("searchbox", name="Search")
+        tracks = pg.get_by_role("region", name="Tracks")
+        rows = tracks.locator("tbody tr")
+        player = pg.get_by_role("region", name="Preview player")
+        in_library = fake_deezer.SEARCH_TRACKS[0][1]
+        other = fake_deezer.SEARCH_TRACKS[1][1]
+        playing = (
+            "(src) => { const a = [...document.querySelectorAll('audio')];"
+            " return a.length === 1 && a[0].src.includes(src) && a[0].currentTime > 0 }"
+        )
+
+        run.step("Enter searches; the results take the shelves' place")
+        expect(box).to_have_attribute("placeholder", "Search artists, albums, tracks")
+        box.fill(fake_deezer.SEARCH_TERM)
+        box.press("Enter")
+        expect(pg).to_have_url(re.compile(rf"/discovery/search\?q={fake_deezer.SEARCH_TERM}$"))
+        expect(rows).to_have_count(8)
+        expect(pg.get_by_role("region", name="Weekly Exploration")).to_have_count(0)
+        expect(rows.filter(has_text="In Library")).to_have_count(1)
+        expect(rows.filter(has_text="In Library")).to_contain_text(in_library)
+
+        run.step("Show more shows every track")
+        tracks.get_by_role("button", name="Show more").click()
+        expect(rows).to_have_count(len(fake_deezer.SEARCH_TRACKS))
+
+        run.step("a track plays Deezer's clip, the In Library one its Library file, one player")
+        pg.get_by_role("button", name=f"Play {other}").click()
+        expect(player).to_contain_text("30-second preview")
+        pg.wait_for_function(playing, arg=fake_listenbrainz.PREVIEWS_PATH)
+        pg.get_by_role("button", name=f"Play {in_library}").click()
+        expect(player).to_contain_text(in_library)
+        pg.wait_for_function(playing, arg="/api/discovery/library/")
+        player.get_by_role("button", name="Close player").click()
+
+        run.step("reload shows the same results, the box holding the query")
+        pg.reload()
+        expect(box).to_have_value(fake_deezer.SEARCH_TERM)
+        expect(rows).to_have_count(8)
+
+        run.step("clearing the box brings the shelves back")
+        box.fill("")
+        expect(pg).to_have_url(re.compile(r"/discovery$"))
+        expect(pg.get_by_role("region", name="Weekly Exploration")).to_be_visible()
+        expect(tracks).to_have_count(0)
+
+        run.step("no hits at all says so")
+        box.fill(fake_deezer.NOTHING_TERM)
+        pg.get_by_role("button", name="Search", exact=True).click()
+        expect(pg.get_by_text(f"Nothing found for ‘{fake_deezer.NOTHING_TERM}’.")).to_be_visible()
+
+        run.step("Deezer failing shows Couldn't reach Deezer with Try again")
+        with run.expect_http_errors(502):
+            box.fill(fake_deezer.FAILING_TERM)
+            box.press("Enter")
+            alert = pg.get_by_role("alert").filter(has_text="Couldn't reach Deezer")
+            expect(alert).to_be_visible()
+            alert.get_by_role("button", name="Try again").click()
+            expect(alert).to_be_visible()
+        pg.context.close()
+
+
+def check_search_without_username(run: SmokeRun, browser: Browser) -> None:
+    with run.group("discovery search without a username"):
+        pg = run.new_page(browser, 390, 844, "dark")
+        home = pg.request.get(f"{run.base_url}/api/discovery/rows").json()
+        empty = {**home, "username": "", "rows": [{**r, "playlists": []} for r in home["rows"]]}
+        pg.route(
+            "**/api/discovery/rows",
+            lambda r: r.fulfill(content_type="application/json", body=json.dumps(empty)),
+        )
+        pg.goto(f"{run.base_url}/discovery")
+
+        run.step("the box shows, and a search replaces the username's empty state")
+        box = pg.get_by_role("searchbox", name="Search")
+        box.fill(fake_deezer.SEARCH_TERM)
+        box.press("Enter")
+        expect(pg.get_by_role("region", name="Tracks")).to_be_visible()
+        expect(
+            pg.get_by_text("Add your ListenBrainz username to see your playlists")
+        ).to_be_hidden()
         pg.context.close()
 
 

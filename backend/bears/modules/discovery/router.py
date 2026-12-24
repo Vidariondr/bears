@@ -1,4 +1,4 @@
-from fastapi import APIRouter, Depends, HTTPException, Request
+from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from fastapi.responses import FileResponse
 from pydantic import BaseModel
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -6,8 +6,9 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from bears.config import settings
 from bears.core.db import get_session
 from bears.core.library import download_requests
+from bears.core.library.audio import track_file
 from bears.core.tags import audio_media_type
-from bears.modules.discovery import listenbrainz_check, playlists, preview
+from bears.modules.discovery import listenbrainz_check, playlists, preview, search
 from bears.modules.discovery.series import InvalidRows
 
 router = APIRouter(prefix="/api/discovery", tags=["discovery"])
@@ -49,6 +50,49 @@ async def track_preview(track_id: int, session: AsyncSession = Depends(get_sessi
     if url is None:
         raise HTTPException(status_code=404, detail="No preview found")
     return {"url": url}
+
+
+_NO_DEEZER = "Couldn't reach Deezer"
+
+
+@router.get("/search")
+async def search_deezer(
+    request: Request, q: str = Query(min_length=1), session: AsyncSession = Depends(get_session)
+) -> dict:
+    """Search Deezer for `q`: its tracks as rows (`search.search`). 502 when Deezer can't be
+    reached or answers an error."""
+    if not q.strip():
+        raise HTTPException(status_code=422, detail="Type something to search for.")
+    try:
+        found = await search.search(session, q.strip())
+    except search.DeezerUnreachable:
+        raise HTTPException(status_code=502, detail=_NO_DEEZER) from None
+    return {**found, "downloads_available": _downloads(request)}
+
+
+@router.get("/deezer/tracks/{deezer_id}/preview")
+async def deezer_track_preview(deezer_id: int) -> dict:
+    """Preview of a Search row: `{"url"}` of Deezer's clip of that Deezer track, looked up now
+    (Deezer's URLs expire). 404 "No preview found" when it has none."""
+    try:
+        url = await search.deezer_preview(deezer_id)
+    except search.DeezerUnreachable:
+        raise HTTPException(status_code=502, detail=_NO_DEEZER) from None
+    if url is None:
+        raise HTTPException(status_code=404, detail="No preview found")
+    return {"url": url}
+
+
+@router.get("/library/{library_track_id}/audio")
+async def library_track_audio(
+    library_track_id: int, session: AsyncSession = Depends(get_session)
+) -> FileResponse:
+    """Preview of an In Library Search row: streams that Library track's file (never one outside
+    the music folder)."""
+    path = await track_file(session, library_track_id)
+    if path is None:
+        raise HTTPException(status_code=404, detail="This track's file isn't in the Library.")
+    return FileResponse(path, media_type=audio_media_type(path))
 
 
 @router.get("/rows")

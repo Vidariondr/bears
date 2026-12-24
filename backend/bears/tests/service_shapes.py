@@ -61,8 +61,14 @@ SHAPES: dict[str, tuple[str | None, tuple[str, ...]]] = {
             "artist.name",
             "album.title",
             "album.cover_xl",
+            # Discovery's Search rows.
+            "id",
+            "artist.id",
+            "album.id",
+            "album.cover_medium",
         ),
     ),
+    "deezer/track": (None, ("id", "title", "preview")),
     "deezer/search_album": ("data", ("title", "artist.name", "cover_xl")),
     "discogs/search_releases": ("results", ("title", "cover_image")),
     "musicbrainz/search_recordings": (

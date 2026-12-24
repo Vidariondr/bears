@@ -56,7 +56,17 @@ async def search_album(query: str) -> dict:
 
 
 async def search_track(query: str) -> dict:
+    """Deezer's first page of tracks for `query` (`data`; raises `DeezerError` on an error body)."""
     async with http.client("deezer") as client:
         response = await client.get(f"{DEEZER_BASE_URL}/search/track", params={"q": query})
         response.raise_for_status()
-        return response.json()
+        return _checked(response.json())
+
+
+async def get_track(track_id: int) -> dict:
+    """One track by Deezer id: `title`, `duration`, `preview` (a signed URL that expires; "" when
+    none), `artist`, `album`."""
+    async with http.client("deezer") as client:
+        response = await client.get(f"{DEEZER_BASE_URL}/track/{track_id}")
+        response.raise_for_status()
+        return _checked(response.json())
