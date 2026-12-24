@@ -471,6 +471,74 @@ def check_search_album(run: SmokeRun, browser: Browser) -> None:
         pg.context.close()
 
 
+def check_search_artist(run: SmokeRun, browser: Browser) -> None:
+    """Opens an artist from the results' Artists group (`fake_deezer.SEARCH_ARTISTS`): its In
+    Library picture, Top songs and the discography's three groups (the compilation left out), an
+    album from a card, the album's artist link, Back step by step, and an artist link on a track
+    row. Changes nothing."""
+    with run.group("discovery search artist"):
+        pg = run.new_page(browser, 1440, 900, "light")
+        box = pg.get_by_role("searchbox", name="Search")
+        artists = pg.get_by_role("region", name="Artists")
+        cards = artists.get_by_role("listitem")
+        top = pg.get_by_role("region", name="Top songs").locator("tbody tr")
+        artist_url = re.compile(
+            rf"/discovery/artist/{fake_deezer.ARTIST_ID}\?q={fake_deezer.SEARCH_TERM}$"
+        )
+        results_url = re.compile(rf"/discovery/search\?q={fake_deezer.SEARCH_TERM}$")
+        artist_heading = pg.get_by_role("heading", name=fake_deezer.ARTIST_NAME)
+        back = pg.get_by_role("button", name="← Back")
+
+        run.step("the results show Artists first, the Library's album artist In Library")
+        pg.goto(f"{run.base_url}/discovery")
+        box.fill(fake_deezer.SEARCH_TERM)
+        box.press("Enter")
+        expect(cards).to_have_count(6)
+        expect(cards.filter(has_text="In Library")).to_have_count(1)
+        expect(cards.filter(has_text="In Library")).to_contain_text(fake_deezer.ARTIST_NAME)
+        artists.get_by_role("button", name="Show more").click()
+        expect(cards).to_have_count(len(fake_deezer.SEARCH_ARTISTS))
+
+        run.step("a picture opens the artist page: Top songs, then Albums, EPs and Singles")
+        cards.first.get_by_role("link").click()
+        expect(pg).to_have_url(artist_url)
+        expect(box).to_have_value(fake_deezer.SEARCH_TERM)
+        expect(artist_heading).to_be_visible()
+        shown = [r for page in fake_deezer.RELEASES for r in page if r[2] != "compile"]
+        expect(pg.get_by_text(f"{len(shown)} releases")).to_be_visible()
+        expect(top).to_have_count(len(fake_deezer.TOP_TRACKS))
+        expect(top.filter(has_text="In Library")).to_have_count(1)
+        for group, count in (("Albums", 2), ("EPs", 1), ("Singles", 1)):
+            expect(pg.get_by_role("region", name=group).get_by_role("listitem")).to_have_count(
+                count
+            )
+        expect(pg.get_by_text("Best of the Oscillators")).to_have_count(0)
+
+        run.step("a card opens the album page, whose artist links back to the artist")
+        albums = pg.get_by_role("region", name="Albums")
+        albums.get_by_role("link", name=re.compile(fake_deezer.ALBUM_TITLE)).first.click()
+        expect(pg).to_have_url(re.compile(rf"/discovery/album/{fake_deezer.ALBUM_ID}\?q="))
+        expect(pg.get_by_role("heading", name=fake_deezer.ALBUM_TITLE)).to_be_visible()
+        pg.locator("main header").get_by_role("link", name=fake_deezer.ARTIST_NAME).click()
+        expect(pg).to_have_url(artist_url)
+        expect(artist_heading).to_be_visible()
+
+        run.step("Back steps back: album, artist, results")
+        back.click()
+        expect(pg).to_have_url(re.compile(rf"/discovery/album/{fake_deezer.ALBUM_ID}\?q="))
+        back.click()
+        expect(pg).to_have_url(artist_url)
+        back.click()
+        expect(pg).to_have_url(results_url)
+
+        run.step("a track row's artist name opens the artist page")
+        row = pg.get_by_role("region", name="Tracks").locator("tbody tr").first
+        row.get_by_role("link", name=fake_deezer.ARTIST_NAME).click()
+        expect(pg).to_have_url(artist_url)
+        expect(top).to_have_count(len(fake_deezer.TOP_TRACKS))
+        pg.context.close()
+
+
 def check_search_without_username(run: SmokeRun, browser: Browser) -> None:
     with run.group("discovery search without a username"):
         pg = run.new_page(browser, 390, 844, "dark")

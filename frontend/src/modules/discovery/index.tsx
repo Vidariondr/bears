@@ -9,8 +9,9 @@ import { EditRowsPanel } from './EditRowsPanel'
 import { deleteOpenedQuestion, deletePlaylistQuestion, playlistTitle } from './labels'
 import { PlaylistCard } from './PlaylistCard'
 import { AlbumPage } from './AlbumPage'
+import { ArtistPage } from './ArtistPage'
 import { SearchBox, SearchResults } from './Search'
-import { searchAlbumId, searchQuery } from './searchUrl'
+import { searchAlbumId, searchArtistId, searchQuery } from './searchUrl'
 
 /** What the open delete confirm is about: one Playlist, or a row's opened ones. */
 type PendingDelete = { playlist: Card; row: SeriesRow } | { opened: SeriesRow }
@@ -19,17 +20,20 @@ type PendingDelete = { playlist: Card; row: SeriesRow } | { opened: SeriesRow }
 const CHECKING_POLL_MS = 1500
 
 /** Discovery's home: the Search box, then one row of Playlist cards per series ("Shelves"),
- * or a Search page in their place: results (`/discovery/search?q=…`) or an album
- * (`/discovery/album/{deezerId}?q=…`). */
+ * or a Search page in their place: results (`/discovery/search?q=…`), an artist
+ * (`/discovery/artist/{deezerId}?q=…`) or an album (`/discovery/album/{deezerId}?q=…`). */
 export default function DiscoveryPage() {
   const location = useLocation()
   const query = searchQuery(location.pathname, location.search)
   const albumId = searchAlbumId(location.pathname)
-  const searching = query !== '' || albumId !== null
+  const artistId = searchArtistId(location.pathname)
+  const searching = query !== '' || albumId !== null || artistId !== null
   // The Search page shown in place of the shelves (a sibling of the box: keys differ from its).
   const searchPage =
     albumId !== null ? (
       <AlbumPage key={`album-${albumId}`} albumId={albumId} query={query} />
+    ) : artistId !== null ? (
+      <ArtistPage key={`artist-${artistId}`} artistId={artistId} query={query} />
     ) : query ? (
       <SearchResults key={`results-${query}`} query={query} />
     ) : null

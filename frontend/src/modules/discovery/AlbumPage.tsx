@@ -7,7 +7,7 @@ import { downloadSearchTracks, getSearchAlbum, type SearchAlbumPage } from './ap
 import { inLibraryOf } from './labels'
 import { withRequests } from './picks'
 import { searchRow } from './searchRow'
-import { searchPath } from './searchUrl'
+import { artistPath, searchPath } from './searchUrl'
 import { DownloadBar, PickTools, TrackTable, useTrackPicks, useTrackPreview } from './TrackRows'
 
 /** A Search album page (`/discovery/album/{deezerId}?q=…`), under the box: "← Back", the header,
@@ -63,7 +63,13 @@ export function AlbumPage({ albumId, query }: { albumId: number; query: string }
               )}
               <h2 className="text-2xl font-bold break-words text-fg">{album.title}</h2>
               <p className="mt-1 text-sm">
-                <span className="font-semibold">{album.artist.name}</span>
+                {album.artist.id === null ? (
+                  <span className="font-semibold">{album.artist.name}</span>
+                ) : (
+                  <Link to={artistPath(album.artist.id, query)} className="font-semibold hover:underline">
+                    {album.artist.name}
+                  </Link>
+                )}
                 <span className="text-muted">
                   {album.year !== null && ` · ${album.year}`} · {inLibraryOf(album.tracks)}
                 </span>
@@ -86,9 +92,10 @@ export function AlbumPage({ albumId, query }: { albumId: number; query: string }
   )
 }
 
-/** "← Back": a step back in history (to the results the page was opened from); a page opened
- * straight from a link goes to the results of its query instead, or the Discovery home. */
-function BackButton({ query }: { query: string }) {
+/** "← Back" on a Search album or artist page: a step back in history (to the page it was opened
+ * from); a page opened straight from a link goes to the results of its query instead, or the
+ * Discovery home. */
+export function BackButton({ query }: { query: string }) {
   const navigate = useNavigate()
   const location = useLocation()
   const fallback = searchPath(query) ?? '/discovery'

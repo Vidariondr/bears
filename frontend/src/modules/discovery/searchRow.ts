@@ -1,17 +1,18 @@
 import { libraryAudioUrl, type SearchTrack } from './api'
 import { previewSource } from './previewSource'
-import { albumPath } from './searchUrl'
+import { albumPath, artistPath } from './searchUrl'
 import type { TrackRow } from './TrackRows'
 
-/** A Search track as a track row: keyed by Deezer id, the same song by `match_key`, its album
- * name linking to the album page (carrying `query` for the box), previewed from the Library file
- * when In Library, else Deezer's clip by id. */
+/** A Search track as a track row: keyed by Deezer id, the same song by `match_key`, its artist
+ * and album names linking to their pages (carrying `query` for the box), previewed from the
+ * Library file when In Library, else Deezer's clip by id. */
 export function searchRow(track: SearchTrack, query: string): TrackRow {
   return {
     key: String(track.deezer_id),
     song: track.match_key,
     title: track.title,
     artist: track.artist.name,
+    artistHref: track.artist.id === null ? undefined : artistPath(track.artist.id, query),
     album: track.album.title,
     albumHref: track.album.id === null ? undefined : albumPath(track.album.id, query),
     duration: track.duration,

@@ -4,7 +4,7 @@ import { BUTTON_PRIMARY, BUTTON_SECONDARY, INPUT } from '../../shared/controls'
 import { FloatingPlayer } from '../../shared/FloatingPlayer'
 import { downloadSearchTracks, searchDeezer, type SearchResults as Results } from './api'
 import { withRequests } from './picks'
-import { AlbumCard, CardGroup } from './SearchCards'
+import { AlbumCard, ArtistCard, CardGroup } from './SearchCards'
 import { searchRow } from './searchRow'
 import { searchPath } from './searchUrl'
 import { DownloadBar, TrackTable, useTrackPicks, useTrackPreview, type TrackPicks, type TrackRow } from './TrackRows'
@@ -90,12 +90,20 @@ export function SearchResults({ query }: { query: string }) {
     )
   }
   if (results === null) return <p className="text-sm text-muted">Searching…</p>
-  if (results.albums.length === 0 && results.tracks.length === 0) {
+  if (results.artists.length === 0 && results.albums.length === 0 && results.tracks.length === 0) {
     return <p className="text-muted">Nothing found for ‘{query}’.</p>
   }
 
   return (
     <div className={preview.player ? 'pb-36 md:pb-28' : ''}>
+      {results.artists.length > 0 && (
+        <CardGroup
+          id="search-artists"
+          title="Artists"
+          items={results.artists}
+          card={(artist) => <ArtistCard key={artist.deezer_id} artist={artist} query={query} />}
+        />
+      )}
       {results.albums.length > 0 && (
         <CardGroup
           id="search-albums"

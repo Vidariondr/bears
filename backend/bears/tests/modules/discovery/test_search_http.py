@@ -33,13 +33,17 @@ def deezer_track(deezer_id, title, artist, *, duration=200):
     }
 
 
-def deezer_search(*tracks, albums=()):
-    """A Deezer whose track search answers `tracks` and whose album search answers `albums`;
+def deezer_search(*tracks, albums=(), artists=()):
+    """A Deezer whose track, album and artist searches answer `tracks`, `albums`, `artists`;
     anything else is a test failure."""
 
     def reply(request: httpx.Request) -> httpx.Response:
         assert request.url.host == "api.deezer.com"
-        found = {"/search/track": list(tracks), "/search/album": list(albums)}[request.url.path]
+        found = {
+            "/search/track": list(tracks),
+            "/search/album": list(albums),
+            "/search/artist": list(artists),
+        }[request.url.path]
         return httpx.Response(200, json={"data": found, "total": len(found)})
 
     return reply
@@ -160,8 +164,12 @@ async def test_searching_again_asks_deezer_again(client, http_wire):
 
     await search(client, "song")
 
-    # Nothing is stored: no cache (one search asks for albums and tracks).
-    assert sorted(r.url.path for r in http_wire.requests) == ["/search/album", "/search/track"]
+    # Nothing is stored: no cache (one search asks for artists, albums and tracks).
+    assert sorted(r.url.path for r in http_wire.requests) == [
+        "/search/album",
+        "/search/artist",
+        "/search/track",
+    ]
 
 
 # --- Preview -----------------------------------------------------------------------------------

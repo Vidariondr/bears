@@ -144,6 +144,10 @@ def _reply(request: httpx.Request) -> httpx.Response | None:
             )
         if (found := fake_deezer.album(path)) is not None:
             return found
+        if path == "/search/artist":
+            return fake_deezer.search_artist(request)
+        if (found := fake_deezer.artist(request)) is not None:
+            return found
         if path == "/search/track":
             return fake_deezer.search_track(request) or fake_listenbrainz.deezer_search_track(
                 request

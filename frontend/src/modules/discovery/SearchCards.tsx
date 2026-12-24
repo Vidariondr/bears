@@ -1,8 +1,8 @@
 import { useState, type ReactNode } from 'react'
 import { Link } from 'react-router'
 import { CoverArt } from '../../shared/CoverArt'
-import type { SearchAlbum } from './api'
-import { albumPath } from './searchUrl'
+import type { SearchAlbum, SearchArtist } from './api'
+import { albumPath, artistPath } from './searchUrl'
 
 // How many cards a results group shows, in one scrolling row, before "Show more".
 const CARDS_SHOWN = 6
@@ -59,6 +59,35 @@ export function AlbumCard({ album, query, sub }: { album: SearchAlbum; query: st
           <span className="truncate">{sub}</span>
           {album.in_library && <InLibraryMark />}
         </span>
+      </Link>
+    </li>
+  )
+}
+
+/** An artist's round picture; a faint circle when Deezer has none or it won't load. `card`:
+ * results (size-28); `header`: the artist page (size-32). */
+export function ArtistPicture({ url, size }: { url: string | null; size: 'card' | 'header' }) {
+  const [brokenUrl, setBrokenUrl] = useState<string | null>(null)
+  const box = size === 'card' ? 'size-28' : 'size-32'
+  if (!url || url === brokenUrl) {
+    return <div role="img" aria-label="No picture" className={`${box} shrink-0 rounded-full bg-fg/5 ring-1 ring-line ring-inset`} />
+  }
+  return (
+    <img src={url} alt="" onError={() => setBrokenUrl(url)} className={`${box} shrink-0 rounded-full object-cover ring-1 ring-line`} />
+  )
+}
+
+/** An artist's round picture and name, opening the artist page (carrying `query` for the box). */
+export function ArtistCard({ artist, query }: { artist: SearchArtist; query: string }) {
+  return (
+    <li className="w-32 shrink-0">
+      <Link
+        to={artistPath(artist.deezer_id, query)}
+        className="flex w-full flex-col items-center gap-1 rounded p-1 text-center hover:bg-fg/5"
+      >
+        <ArtistPicture url={artist.picture} size="card" />
+        <span className="line-clamp-2 text-sm font-semibold">{artist.name}</span>
+        {artist.in_library && <InLibraryMark />}
       </Link>
     </li>
   )

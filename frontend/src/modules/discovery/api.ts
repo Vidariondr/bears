@@ -140,10 +140,34 @@ export type SearchAlbum = {
   in_library: boolean
 }
 
+/** One artist Search found on Deezer, as a round picture. `in_library`: the Library has that name
+ * as an album artist. */
+export type SearchArtist = {
+  deezer_id: number
+  name: string
+  picture: string | null
+  in_library: boolean
+}
+
+/** A Search artist page: the artist, Deezer's top 10 as track rows, and the discography newest
+ * first (no compilations), each release with its year. */
+export type SearchArtistPage = SearchArtist & {
+  downloads_available: boolean
+  top: SearchTrack[]
+  releases: (SearchAlbum & { year: number | null })[]
+}
+
+/** A Deezer artist's page (through Bears). Rejects with an `ApiError` of status 502 when Deezer
+ * can't be reached (or doesn't know the artist). */
+export function getSearchArtist(deezerId: number): Promise<SearchArtistPage> {
+  return apiGet<SearchArtistPage>(`/discovery/artists/${deezerId}`)
+}
+
 export type SearchResults = {
   query: string
   /** Something fulfils Download requests: tracks can be picked to download. */
   downloads_available: boolean
+  artists: SearchArtist[]
   albums: SearchAlbum[]
   tracks: SearchTrack[]
 }

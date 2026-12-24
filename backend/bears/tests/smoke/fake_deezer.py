@@ -1,6 +1,7 @@
 """The smoke server's fake Deezer for Discovery's Search: what `fake_releases._reply` answers for a
-Search query (`SEARCH_TERM`, `PICK_TERM`, `FAILING_TERM`: `/search/track` and `/search/album`),
-for `/album/{ALBUM_ID}` and for `/track/{id}`. Every other
+Search query (`SEARCH_TERM`, `PICK_TERM`, `FAILING_TERM`: `/search/track`, `/search/album` and
+`/search/artist`), for `/album/{ALBUM_ID}`, `/artist/{ARTIST_ID}` (+ `/top`, `/albums`) and for
+`/track/{id}`. Every other
 Deezer request keeps its answer (the Library's Find Release, the Playlist page's preview search),
 so Search's answers branch on the query alone. Covers and previews point at the smoke server (the
 browser may not leave the machine)."""
@@ -74,7 +75,7 @@ def _album(album_id: int, title: str) -> dict:
         "record_type": "album",
         "release_date": "2024-03-01",
         "nb_tracks": len(ALBUM_TRACKS),
-        "artist": {"id": 6001, "name": _LIBRARY.artist},
+        "artist": {"id": ARTIST_ID, "name": ARTIST_NAME},
     }
 
 
@@ -104,6 +105,74 @@ def album(path: str) -> httpx.Response | None:
     return httpx.Response(200, json=_album(ALBUM_ID, ALBUM_TITLE) | {"tracks": {"data": tracks}})
 
 
+# The artist every fake Search track and album names (`_track`, `_album`): the Library's album
+# artist (its picture is In Library). Artists for `SEARCH_TERM`: that one first (the one the artist
+# check opens), eight in all, so the Artists group has a "Show more".
+ARTIST_ID = 6001
+ARTIST_NAME = _LIBRARY.artist or ""
+SEARCH_ARTISTS = [
+    (ARTIST_ID, ARTIST_NAME),
+    *[(ARTIST_ID + n, f"Oscillator Tribute {n}") for n in range(1, 8)],
+]
+# The artist page's top songs: the first three Search tracks (the first In Library).
+TOP_TRACKS = SEARCH_TRACKS[:3]
+# The artist's discography (Deezer id, title, record type, release date), on two pages of
+# Deezer's: the album check's album, another album, an EP, a single, and a compilation the page
+# leaves out.
+RELEASES = [
+    [
+        (ALBUM_ID, ALBUM_TITLE, "album", "2024-03-01"),
+        (8201, "Sine Album", "album", "2019-06-01"),
+        (8202, "Best of the Oscillators", "compile", "2025-01-01"),
+    ],
+    [(8203, "Triangle EP", "ep", "2021-02-01"), (8204, "Square Wave 1", "single", "2022-09-01")],
+]
+
+
+def search_artist(request: httpx.Request) -> httpx.Response:
+    """`/search/artist`: `SEARCH_ARTISTS` for `SEARCH_TERM`, an error for `FAILING_TERM`, no hits
+    for anything else (only Search asks for artists)."""
+    query = request.url.params.get("q")
+    if query == FAILING_TERM:
+        return httpx.Response(200, json={"error": {"message": "Quota limit exceeded"}})
+    found = SEARCH_ARTISTS if query == SEARCH_TERM else []
+    data = [_artist(*a) for a in found]
+    return httpx.Response(200, json={"data": data, "total": len(data)})
+
+
+def _artist(artist_id: int, name: str) -> dict:
+    server = fake_listenbrainz.PUBLIC_URL
+    picture = f"{server}{fake_listenbrainz.COVERS_PATH}/release/artist-{artist_id}/front-250.jpg"
+    return {"id": artist_id, "name": name, "picture_medium": picture, "nb_album": 5}
+
+
+def artist(request: httpx.Request) -> httpx.Response | None:
+    """`/artist/{ARTIST_ID}`, its `/top` and its `/albums` (two pages linked by `next`); an error
+    body for any other artist; None for any other path."""
+    path = request.url.path
+    found = re.fullmatch(r"/artist/(\d+)(/top|/albums)?", path)
+    if found is None:
+        return None
+    if int(found.group(1)) != ARTIST_ID:
+        return httpx.Response(200, json={"error": {"message": "no data", "code": 800}})
+    if found.group(2) is None:
+        return httpx.Response(200, json=_artist(ARTIST_ID, ARTIST_NAME))
+    if found.group(2) == "/top":
+        data = [_track(*t) for t in TOP_TRACKS]
+        return httpx.Response(200, json={"data": data, "total": len(data)})
+    page = int(request.url.params.get("index", 0))
+    body: dict = {
+        "data": [
+            _album(album_id, title) | {"record_type": kind, "release_date": date}
+            for album_id, title, kind, date in RELEASES[page]
+        ],
+        "total": sum(map(len, RELEASES)),
+    }
+    if page == 0:
+        body["next"] = f"https://api.deezer.com/artist/{ARTIST_ID}/albums?limit=100&index=1"
+    return httpx.Response(200, json=body)
+
+
 def _track(
     deezer_id: int,
     title: str,
@@ -121,7 +190,7 @@ def _track(
         "title_version": "",
         "duration": 200 + deezer_id % 100,
         "preview": f"{server}{fake_listenbrainz.PREVIEWS_PATH}/{deezer_id}.mp3",
-        "artist": {"id": 6001, "name": artist},
+        "artist": {"id": ARTIST_ID, "name": artist},
         "album": {
             "id": album_id,
             "title": album,
