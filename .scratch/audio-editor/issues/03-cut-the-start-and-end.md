@@ -9,7 +9,7 @@ variant B on `prototype/audio-editor-layout` (commit `87ee468`), run with `pnpm 
 
 **Blocked by:** 02
 
-**Status:** resolved (implemented 2026-12-23; manual check pending)
+**Status:** resolved (implemented 2026-12-23)
 
 - [x] Whole-track waveform: cut points as thin yellow markers, cut-away parts faded; two boxes
       ("Start close-up", "End close-up") with dark grips on both edges. A box drags from anywhere

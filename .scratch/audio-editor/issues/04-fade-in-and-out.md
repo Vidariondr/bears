@@ -7,7 +7,7 @@ sees them on the waveforms and hears them live. Spec: `.scratch/audio-editor/spe
 
 **Blocked by:** 03
 
-**Status:** resolved (implemented 2026-12-23; manual check pending)
+**Status:** resolved (implemented 2026-12-23)
 
 - [x] In each close-up, a round yellow knob on the fade curve (arrow pointing the way that
       lengthens the fade) drags the fade length; the faded stretch is tinted; the knob grows and

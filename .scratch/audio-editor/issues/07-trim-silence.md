@@ -6,7 +6,7 @@ and ends, as a suggestion the user can adjust before saving. Spec:
 
 **Blocked by:** 03
 
-**Status:** resolved (implemented 2026-12-23; manual check pending)
+**Status:** resolved (implemented 2026-12-23)
 
 - [x] `GET /api/audio-editor/tracks/{id}/silence` returns `{start, end}`: where the audio first
       and last rises above −50 dBFS (ffmpeg `silencedetect`), padded by 0.05 s and kept within

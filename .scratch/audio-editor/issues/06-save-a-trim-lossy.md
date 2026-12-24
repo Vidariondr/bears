@@ -7,7 +7,7 @@ quality loss is as small as it can be. Spec: `.scratch/audio-editor/spec.md` (st
 
 **Blocked by:** 05
 
-**Status:** resolved (implemented 2026-12-23; manual check pending)
+**Status:** resolved (implemented 2026-12-23)
 
 - [x] Constant-bitrate sources are encoded at the same bitrate; variable-bitrate sources stay
       variable, aimed at the source's average bitrate. Say under `## Comments` how each codec's

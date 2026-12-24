@@ -8,7 +8,7 @@ server-side peaks. Nothing plays or edits yet. Spec: `.scratch/audio-editor/spec
 
 **Blocked by:** None (can start immediately)
 
-**Status:** resolved (implemented 2026-12-23; manual check pending)
+**Status:** resolved (implemented 2026-12-23)
 
 - [x] `GET /api/audio-editor/tracks/{id}` returns title, artist, format, bitrate, sample rate,
       channels, length (read from the file) and `editable` / `reason` from

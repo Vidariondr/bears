@@ -6,7 +6,7 @@ waveform and the time shows next to Play; a click on the waveform seeks. AIFF pl
 
 **Blocked by:** 01
 
-**Status:** resolved (implemented 2026-12-23; manual check pending)
+**Status:** resolved (implemented 2026-12-23)
 
 - [x] `GET /api/audio-editor/tracks/{id}/audio` streams the file with Range support (206) so the
       player can seek; AIFF is transcoded to FLAC for the preview, every other format is sent as

@@ -8,7 +8,7 @@ on the trimmed track. Spec: `.scratch/audio-editor/spec.md` (stories 41–56; "A
 
 **Blocked by:** 03
 
-**Status:** resolved (implemented 2026-12-23; manual check pending)
+**Status:** resolved (implemented 2026-12-23)
 
 - [x] `POST /api/audio-editor/tracks/{id}/trim` `{start, end, fade_in, fade_out}` (seconds),
       handled in the request (ffmpeg timeout 10 minutes): 422 when the result would be shorter
