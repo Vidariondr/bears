@@ -236,6 +236,13 @@ service drops it, until the user deletes it.
 _Avoid_: edition, issue, snapshot
 _UI label_: yes
 
+**Search**:
+Looking up artists, albums and tracks in an outside catalogue from Discovery, and browsing an
+artist's top songs and discography or an album's tracks, to preview them and pick tracks to
+download. Nothing found is kept. Not the same as filtering the Library.
+_Avoid_: lookup, browse, find
+_UI label_: yes
+
 ### Loudness
 
 **ReplayGain**:
