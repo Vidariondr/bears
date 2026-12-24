@@ -74,8 +74,10 @@ silence, saved in the same format with Undo). All in `main` (the audio editor si
 and manual-tested, except the downloader cases saved in `.scratch/downloader/manual-test.md`
 (tickets 02 and 07), skipped by choice. The manual env's Bears talks to a slskd the agent starts
 by hand behind the user's VPN container (`bears-manual-slskd`,
-`--network container:gluetun_slskd`). Later Discovery slices (Deezer playlists/m3u, charts) are
-still to be grilled.
+`--network container:gluetun_slskd`). Discovery Search (`.scratch/discovery-search/spec.md`:
+Deezer artists, albums and tracks, with artist and album pages) is built on branch
+`discovery-search`, not yet merged into `main`; its manual check is pending. Later Discovery
+slices (Deezer playlists/m3u, charts) are still to be grilled.
 
 What's pending (issues to triage or build, and what's built but not yet tried by hand):
 `scripts/issues`. Next step: triage the `needs-triage` backlog

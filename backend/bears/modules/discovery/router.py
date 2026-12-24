@@ -1,3 +1,6 @@
+from collections.abc import Awaitable
+from pathlib import Path
+
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from fastapi.responses import FileResponse
 from pydantic import BaseModel
@@ -9,6 +12,7 @@ from bears.core.library import download_requests
 from bears.core.library.audio import track_file
 from bears.core.tags import audio_media_type
 from bears.modules.discovery import listenbrainz_check, playlists, preview, search
+from bears.modules.discovery.in_library import NotPickable
 from bears.modules.discovery.series import InvalidRows
 
 router = APIRouter(prefix="/api/discovery", tags=["discovery"])
@@ -24,12 +28,17 @@ async def status() -> dict[str, str]:
 
 @router.get("/tracks/{track_id}/audio")
 async def track_audio(track_id: int, session: AsyncSession = Depends(get_session)) -> FileResponse:
-    """Preview of an In Library Playlist track: streams its Library file (FileResponse answers
-    Range requests, so the player can seek)."""
+    """Preview of an In Library Playlist track: streams its Library file."""
     try:
         path = await preview.library_audio(session, track_id)
     except preview.TrackNotFound:
         raise HTTPException(status_code=404, detail=_TRACK_GONE) from None
+    return _library_file(path)
+
+
+def _library_file(path: Path | None) -> FileResponse:
+    """A Library file to preview (FileResponse answers Range requests, so the player can seek);
+    404 when there is none."""
     if path is None:
         raise HTTPException(status_code=404, detail="This track's file isn't in the Library.")
     return FileResponse(path, media_type=audio_media_type(path))
@@ -56,6 +65,14 @@ _NO_DEEZER = "Couldn't reach Deezer"
 _NO_DOWNLOADS = "Downloads aren't available: the downloader is off."
 
 
+async def _from_deezer[T](answer: Awaitable[T]) -> T:
+    """`answer` awaited; 502 when Deezer can't be reached or answers an error."""
+    try:
+        return await answer
+    except search.DeezerUnreachable:
+        raise HTTPException(status_code=502, detail=_NO_DEEZER) from None
+
+
 @router.get("/search")
 async def search_deezer(
     request: Request, q: str = Query(min_length=1), session: AsyncSession = Depends(get_session)
@@ -64,10 +81,7 @@ async def search_deezer(
     when Deezer can't be reached or answers an error."""
     if not q.strip():
         raise HTTPException(status_code=422, detail="Type something to search for.")
-    try:
-        found = await search.search(session, q.strip())
-    except search.DeezerUnreachable:
-        raise HTTPException(status_code=502, detail=_NO_DEEZER) from None
+    found = await _from_deezer(search.search(session, q.strip()))
     return {**found, "downloads_available": _downloads(request)}
 
 
@@ -77,10 +91,7 @@ async def search_album_page(
 ) -> dict:
     """A Search album page: the album and its tracks as rows (`search.album_page`). 502 when
     Deezer can't be reached or answers an error (an unknown id too)."""
-    try:
-        found = await search.album_page(session, deezer_id)
-    except search.DeezerUnreachable:
-        raise HTTPException(status_code=502, detail=_NO_DEEZER) from None
+    found = await _from_deezer(search.album_page(session, deezer_id))
     return {**found, "downloads_available": _downloads(request)}
 
 
@@ -91,10 +102,7 @@ async def search_artist_page(
     """A Search artist page: the artist, its top songs as rows and its discography as cards
     (`search.artist_page`). 502 when Deezer can't be reached or answers an error (an unknown id
     too)."""
-    try:
-        found = await search.artist_page(session, deezer_id)
-    except search.DeezerUnreachable:
-        raise HTTPException(status_code=502, detail=_NO_DEEZER) from None
+    found = await _from_deezer(search.artist_page(session, deezer_id))
     return {**found, "downloads_available": _downloads(request)}
 
 
@@ -102,10 +110,7 @@ async def search_artist_page(
 async def deezer_track_preview(deezer_id: int) -> dict:
     """Preview of a Search row: `{"url"}` of Deezer's clip of that Deezer track, looked up now
     (Deezer's URLs expire). 404 "No preview found" when it has none."""
-    try:
-        url = await search.deezer_preview(deezer_id)
-    except search.DeezerUnreachable:
-        raise HTTPException(status_code=502, detail=_NO_DEEZER) from None
+    url = await _from_deezer(search.deezer_preview(deezer_id))
     if url is None:
         raise HTTPException(status_code=404, detail="No preview found")
     return {"url": url}
@@ -128,12 +133,12 @@ async def download_search_picks(
     if not _downloads(request):
         raise HTTPException(status_code=409, detail=_NO_DOWNLOADS)
     try:
-        tracks = await search.request_downloads(
-            session, request.app.state.job_queue, body.deezer_ids, body.album
+        tracks = await _from_deezer(
+            search.request_downloads(
+                session, request.app.state.job_queue, body.deezer_ids, body.album
+            )
         )
-    except search.DeezerUnreachable:
-        raise HTTPException(status_code=502, detail=_NO_DEEZER) from None
-    except search.NotPickable as exc:
+    except NotPickable as exc:
         raise HTTPException(status_code=409, detail=str(exc)) from exc
     return {"tracks": tracks}
 
@@ -144,10 +149,7 @@ async def library_track_audio(
 ) -> FileResponse:
     """Preview of an In Library Search row: streams that Library track's file (never one outside
     the music folder)."""
-    path = await track_file(session, library_track_id)
-    if path is None:
-        raise HTTPException(status_code=404, detail="This track's file isn't in the Library.")
-    return FileResponse(path, media_type=audio_media_type(path))
+    return _library_file(await track_file(session, library_track_id))
 
 
 @router.get("/rows")
@@ -240,7 +242,7 @@ async def download_picks(
         raise HTTPException(status_code=404, detail=_GONE) from None
     except playlists.PickGone:
         raise HTTPException(status_code=404, detail=_TRACK_GONE) from None
-    except playlists.NotPickable as exc:
+    except NotPickable as exc:
         raise HTTPException(status_code=409, detail=str(exc)) from exc
 
 

@@ -13,6 +13,14 @@ from bears.core.library.grouping import normalised
 from bears.core.library.same_track import match_key, same_track
 
 
+class NotPickable(Exception):
+    """A picked Playlist or Search track is already In Library (Redownload is the Library's);
+    the message is for the user."""
+
+    def __init__(self) -> None:
+        super().__init__("This track is already in the Library.")
+
+
 @dataclass(frozen=True)
 class LibraryIndex:
     """The Library's tracks by recording MBID, and by artist + title (`match_key`) with each

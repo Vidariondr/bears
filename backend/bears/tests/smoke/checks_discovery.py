@@ -402,7 +402,7 @@ def check_search(run: SmokeRun, browser: Browser) -> None:
         run.step("no hits at all says so")
         box.fill(fake_deezer.NOTHING_TERM)
         pg.get_by_role("button", name="Search", exact=True).click()
-        expect(pg.get_by_text(f"Nothing found for ‘{fake_deezer.NOTHING_TERM}’.")).to_be_visible()
+        expect(pg.get_by_text(f"Nothing found for '{fake_deezer.NOTHING_TERM}'.")).to_be_visible()
 
         run.step("Deezer failing shows Couldn't reach Deezer with Try again")
         with run.expect_http_errors(502):
@@ -440,7 +440,7 @@ def check_search_album(run: SmokeRun, browser: Browser) -> None:
         expect(cards).to_have_count(len(fake_deezer.SEARCH_ALBUMS))
 
         run.step("a card opens the album page, the box keeping the query")
-        cards.first.get_by_role("link").click()
+        cards.first.get_by_role("link", name=re.compile(fake_deezer.ALBUM_TITLE)).click()
         expect(pg).to_have_url(
             re.compile(rf"/discovery/album/{fake_deezer.ALBUM_ID}\?q={fake_deezer.SEARCH_TERM}$")
         )
@@ -474,8 +474,8 @@ def check_search_album(run: SmokeRun, browser: Browser) -> None:
 def check_search_artist(run: SmokeRun, browser: Browser) -> None:
     """Opens an artist from the results' Artists group (`fake_deezer.SEARCH_ARTISTS`): its In
     Library picture, Top songs and the discography's three groups (the compilation left out), an
-    album from a card, the album's artist link, Back step by step, and an artist link on a track
-    row. Changes nothing."""
+    album from a card, the album's artist link, Back step by step, and the artist links on a
+    track row and under an album card. Changes nothing."""
     with run.group("discovery search artist"):
         pg = run.new_page(browser, 1440, 900, "light")
         box = pg.get_by_role("searchbox", name="Search")
@@ -534,6 +534,14 @@ def check_search_artist(run: SmokeRun, browser: Browser) -> None:
         run.step("a track row's artist name opens the artist page")
         row = pg.get_by_role("region", name="Tracks").locator("tbody tr").first
         row.get_by_role("link", name=fake_deezer.ARTIST_NAME).click()
+        expect(pg).to_have_url(artist_url)
+        expect(top).to_have_count(len(fake_deezer.TOP_TRACKS))
+
+        run.step("the artist name under an album card opens the artist page")
+        back.click()
+        expect(pg).to_have_url(results_url)
+        album_card = pg.get_by_role("region", name="Albums").get_by_role("listitem").first
+        album_card.get_by_role("link", name=fake_deezer.ARTIST_NAME).click()
         expect(pg).to_have_url(artist_url)
         expect(top).to_have_count(len(fake_deezer.TOP_TRACKS))
         pg.context.close()

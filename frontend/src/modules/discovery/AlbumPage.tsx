@@ -1,23 +1,19 @@
-import { useEffect, useState } from 'react'
-import { Link, useLocation, useNavigate } from 'react-router'
-import { BUTTON_SECONDARY } from '../../shared/controls'
+import { Link } from 'react-router'
 import { CoverArt } from '../../shared/CoverArt'
 import { FloatingPlayer } from '../../shared/FloatingPlayer'
-import { downloadSearchTracks, getSearchAlbum, type SearchAlbumPage } from './api'
+import { downloadSearchTracks, getSearchAlbum } from './api'
 import { inLibraryOf } from './labels'
 import { withRequests } from './picks'
+import { BackButton, DeezerUnreachable, useDeezerPage } from './SearchPage'
 import { searchRow } from './searchRow'
-import { artistPath, searchPath } from './searchUrl'
+import { artistPath } from './searchUrl'
 import { DownloadBar, PickTools, TrackTable, useTrackPicks, useTrackPreview } from './TrackRows'
 
 /** A Search album page (`/discovery/album/{deezerId}?q=…`), under the box: "← Back", the header,
  * "Tick all not in Library" and the tracklist as numbered rows. Downloads name this album. Give
  * it a key that changes with the album. */
 export function AlbumPage({ albumId, query }: { albumId: number; query: string }) {
-  const [album, setAlbum] = useState<SearchAlbumPage | null>(null)
-  const [failed, setFailed] = useState(false)
-  // Bumped by "Try again" to ask Deezer once more.
-  const [attempt, setAttempt] = useState(0)
+  const { page: album, setPage: setAlbum, failed, tryAgain } = useDeezerPage(albumId, getSearchAlbum)
   const preview = useTrackPreview()
   const rows = album === null ? [] : album.tracks.map((track, index) => ({ ...searchRow(track, query), number: index + 1 }))
   const picks = useTrackPicks(album === null ? null : `album-${albumId}`, rows, async (keys) => {
@@ -26,31 +22,11 @@ export function AlbumPage({ albumId, query }: { albumId: number; query: string }
   })
   const canPick = album?.downloads_available ?? false
 
-  useEffect(() => {
-    let current = true
-    getSearchAlbum(albumId)
-      .then((found) => current && setAlbum(found))
-      .catch(() => current && setFailed(true))
-    return () => {
-      current = false
-    }
-  }, [albumId, attempt])
-
-  function tryAgain() {
-    setFailed(false)
-    setAttempt((n) => n + 1)
-  }
-
   return (
     <div className={preview.player ? 'pb-36 md:pb-28' : ''}>
       <BackButton query={query} />
       {failed ? (
-        <div role="alert" className="flex flex-wrap items-center gap-3 rounded border border-warning/50 bg-warning/10 p-3 text-sm">
-          Couldn't reach Deezer.
-          <button type="button" className={BUTTON_SECONDARY} onClick={tryAgain}>
-            Try again
-          </button>
-        </div>
+        <DeezerUnreachable onTryAgain={tryAgain} />
       ) : album === null ? (
         <p className="text-sm text-muted">Loading the album…</p>
       ) : (
@@ -89,26 +65,5 @@ export function AlbumPage({ albumId, query }: { albumId: number; query: string }
       )}
       {preview.player && <FloatingPlayer track={preview.player} onClose={preview.close} />}
     </div>
-  )
-}
-
-/** "← Back" on a Search album or artist page: a step back in history (to the page it was opened
- * from); a page opened straight from a link goes to the results of its query instead, or the
- * Discovery home. */
-export function BackButton({ query }: { query: string }) {
-  const navigate = useNavigate()
-  const location = useLocation()
-  const fallback = searchPath(query) ?? '/discovery'
-  if (location.key === 'default') {
-    return (
-      <Link to={fallback} className="mb-3 inline-block text-sm text-muted hover:text-fg">
-        ← Back
-      </Link>
-    )
-  }
-  return (
-    <button type="button" className="mb-3 text-sm text-muted hover:text-fg" onClick={() => void navigate(-1)}>
-      ← Back
-    </button>
   )
 }

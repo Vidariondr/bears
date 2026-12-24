@@ -47,19 +47,26 @@ export function CardGroup<T>({
   )
 }
 
-/** An album's cover card, opening its album page (carrying `query` for the box). Under the title:
- * `sub` (the artist in results, the year on an artist page) and the In Library mark. */
-export function AlbumCard({ album, query, sub }: { album: SearchAlbum; query: string; sub: string }) {
+/** An album's cover card: the cover and title open its album page (carrying `query` for the box).
+ * Under the title: `sub` (the artist in results, the year on an artist page), a link to
+ * `subHref` when given (the artist page), and the In Library mark. */
+export function AlbumCard({ album, query, sub, subHref }: { album: SearchAlbum; query: string; sub: string; subHref?: string }) {
   return (
-    <li className="w-40 shrink-0">
-      <Link to={albumPath(album.deezer_id, query)} className="flex w-full flex-col gap-1 rounded p-1 text-left hover:bg-fg/5">
+    <li className="flex w-40 shrink-0 flex-col gap-1 rounded p-1 hover:bg-fg/5">
+      <Link to={albumPath(album.deezer_id, query)} className="flex w-full flex-col gap-1 text-left">
         <CoverArt url={album.cover} size="card" />
         <span className="line-clamp-2 text-sm font-semibold">{album.title}</span>
-        <span className="flex min-w-0 items-center gap-1.5 text-xs text-muted">
-          <span className="truncate">{sub}</span>
-          {album.in_library && <InLibraryMark />}
-        </span>
       </Link>
+      <span className="flex min-w-0 items-center gap-1.5 text-xs text-muted">
+        {subHref === undefined ? (
+          <span className="truncate">{sub}</span>
+        ) : (
+          <Link to={subHref} className="truncate hover:text-fg hover:underline">
+            {sub}
+          </Link>
+        )}
+        {album.in_library && <InLibraryMark />}
+      </span>
     </li>
   )
 }

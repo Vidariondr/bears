@@ -57,11 +57,12 @@ export default function DiscoveryPage() {
   }, [load])
 
   const checking = home?.checking ?? false
+  // No polling under a Search page, which hides the shelves; it resumes on the way back.
   useEffect(() => {
-    if (!checking) return
+    if (!checking || searching) return
     const timer = window.setTimeout(() => void load(), CHECKING_POLL_MS)
     return () => window.clearTimeout(timer)
-  }, [checking, home, load])
+  }, [checking, searching, home, load])
 
   async function handleRefresh() {
     setRefreshError(null)

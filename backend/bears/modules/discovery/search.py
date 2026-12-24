@@ -7,6 +7,8 @@ clip is looked up by its Deezer track id when the user presses play (`deezer_pre
 
 import asyncio
 import logging
+from collections.abc import Iterator
+from contextlib import contextmanager
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -18,6 +20,7 @@ from bears.core.metadata_apis import deezer
 from bears.modules.discovery.in_library import (
     LibraryAlbums,
     LibraryIndex,
+    NotPickable,
     library_albums,
     library_index,
 )
@@ -31,27 +34,35 @@ class DeezerUnreachable(Exception):
     """Deezer couldn't be asked, or answered an error; trying again may work."""
 
 
-async def search(session: AsyncSession, query: str) -> dict:
-    """Deezer's artists (`_artist_card`), albums (`_card`) and tracks (`_row`) for `query`, each
-    in Deezer's order; the three searches run at once. Raises `DeezerUnreachable` when any
-    fails."""
+@contextmanager
+def _asking_deezer(what: str) -> Iterator[None]:
+    """Deezer calls the user is waiting on (`http.user_waiting`); any failure is logged as
+    "Deezer `what` failed" and raised as `DeezerUnreachable`."""
     try:
         with http.user_waiting():
-            artist_body, album_body, track_body = await asyncio.gather(
-                deezer.search_artist(query), deezer.search_album(query), deezer.search_track(query)
-            )
+            yield
     except Exception as exc:
-        logger.warning("Deezer search failed: %s", http.describe_error(exc))
+        logger.warning("Deezer %s failed: %s", what, http.describe_error(exc))
         raise DeezerUnreachable from exc
-    found = [t for t in track_body.get("data") or [] if t.get("id") and t.get("title")]
+
+
+async def search(session: AsyncSession, query: str) -> dict:
+    """Deezer's artists (`_artist_card`), albums (`_album_card`) and tracks (`_row`) for `query`,
+    each in Deezer's order; the three searches run at once. Raises `DeezerUnreachable` when any
+    fails."""
+    with _asking_deezer("search"):
+        artist_body, album_body, track_body = await asyncio.gather(
+            deezer.search_artist(query), deezer.search_album(query), deezer.search_track(query)
+        )
+    tracks = [t for t in track_body.get("data") or [] if t.get("id") and t.get("title")]
     albums = [a for a in album_body.get("data") or [] if a.get("id") and a.get("title")]
     artists = [a for a in artist_body.get("data") or [] if a.get("id") and a.get("name")]
     library = await library_albums(session)
     return {
         "query": query,
         "artists": [_artist_card(artist, library) for artist in artists],
-        "albums": [_card(album, library) for album in albums],
-        "tracks": await _rows(session, found),
+        "albums": [_album_card(album, library) for album in albums],
+        "tracks": await _rows(session, tracks),
     }
 
 
@@ -72,18 +83,14 @@ async def artist_page(session: AsyncSession, artist_id: int) -> dict:
     (`releases`): newest first as Deezer dates them (a remaster by its reissue), compilations
     left out. The artist, top and albums calls run at once; the albums follow Deezer's pages.
     Raises `DeezerUnreachable` (an unknown id is a Deezer error too)."""
-    try:
-        with http.user_waiting():
-            artist, top_body, releases = await asyncio.gather(
-                deezer.get_artist(artist_id),
-                deezer.get_artist_top(artist_id, limit=10),
-                deezer.get_artist_albums(artist_id),
-            )
-    except Exception as exc:
-        logger.warning("Deezer artist lookup failed: %s", http.describe_error(exc))
-        raise DeezerUnreachable from exc
+    with _asking_deezer("artist lookup"):
+        artist, top_body, releases = await asyncio.gather(
+            deezer.get_artist(artist_id),
+            deezer.get_artist_top(artist_id, limit=10),
+            deezer.get_artist_albums(artist_id),
+        )
     top = [t for t in top_body.get("data") or [] if t.get("id") and t.get("title")]
-    own = {"id": artist.get("id"), "name": artist.get("name") or ""}
+    own = _artist_ref(artist)
     shown = [
         r
         for r in releases
@@ -95,7 +102,7 @@ async def artist_page(session: AsyncSession, artist_id: int) -> dict:
         **_artist_card({**artist, **own}, library),
         "top": await _rows(session, top),
         "releases": [
-            {**_card({**r, "artist": own}, library), "year": _year(r.get("release_date"))}
+            {**_album_card({**r, "artist": own}, library), "year": _year(r.get("release_date"))}
             for r in shown
         ],
     }
@@ -106,17 +113,17 @@ def _date(release_date: str | None) -> str:
     return release_date if _year(release_date) is not None else ""
 
 
-def _card(album: dict, library: LibraryAlbums) -> dict:
+def _album_card(album: dict, library: LibraryAlbums) -> dict:
     """What an album card needs: its Deezer id, title, artist, cover, record type, and whether
     the Library has an album of the same album artist + title."""
-    artist = _artist(album)
+    artist = _artist_ref(album.get("artist"))
     return {
         "deezer_id": album["id"],
         "title": album["title"],
-        "artist": {"id": artist.get("id"), "name": artist.get("name") or ""},
+        "artist": artist,
         "cover": album.get("cover_medium") or None,
         "record_type": album.get("record_type") or None,
-        "in_library": library.has_album(artist.get("name"), album["title"]),
+        "in_library": library.has_album(artist["name"], album["title"]),
     }
 
 
@@ -125,15 +132,11 @@ async def album_page(session: AsyncSession, album_id: int) -> dict:
     rows in Deezer's order (the album order; a multi-disc album is one list). When Deezer's
     embedded tracks stop short of the album, its paged tracklist is read too. Raises
     `DeezerUnreachable` (an unknown id is a Deezer error too)."""
-    try:
-        with http.user_waiting():
-            album = await deezer.get_album(str(album_id))
-            tracks = (album.get("tracks") or {}).get("data") or []
-            if len(tracks) < (album.get("nb_tracks") or 0):
-                tracks = await deezer.get_album_tracks(str(album_id))
-    except Exception as exc:
-        logger.warning("Deezer album lookup failed: %s", http.describe_error(exc))
-        raise DeezerUnreachable from exc
+    with _asking_deezer("album lookup"):
+        album = await deezer.get_album(str(album_id))
+        tracks = (album.get("tracks") or {}).get("data") or []
+        if len(tracks) < (album.get("nb_tracks") or 0):
+            tracks = await deezer.get_album_tracks(str(album_id))
     own = {
         "id": album.get("id"),
         "title": album.get("title"),
@@ -144,11 +147,10 @@ async def album_page(session: AsyncSession, album_id: int) -> dict:
         for t in tracks
         if t.get("id") and t.get("title")
     ]
-    artist = _artist(album)
     return {
         "deezer_id": album.get("id"),
         "title": album.get("title") or "",
-        "artist": {"id": artist.get("id"), "name": artist.get("name") or ""},
+        "artist": _artist_ref(album.get("artist")),
         "cover": album.get("cover_medium") or None,
         "record_type": album.get("record_type") or None,
         "year": _year(album.get("release_date")),
@@ -165,13 +167,19 @@ def _year(release_date: str | None) -> int | None:
 async def _rows(session: AsyncSession, tracks: list[dict]) -> list[dict]:
     library = await library_index(session)
     requests = await download_requests.discovery_request_states(
-        session, [(None, _artist(t).get("name") or "", t["title"]) for t in tracks]
+        session, [(None, _artist_name(t), t["title"]) for t in tracks]
     )
     return [_row(track, library, request) for track, request in zip(tracks, requests, strict=True)]
 
 
-def _artist(track: dict) -> dict:
-    return track.get("artist") or {}
+def _artist_ref(artist: dict | None) -> dict:
+    """A Deezer artist as the pages link it: `{"id", "name"}`, the name "" when missing."""
+    artist = artist or {}
+    return {"id": artist.get("id"), "name": artist.get("name") or ""}
+
+
+def _artist_name(track: dict) -> str:
+    return _artist_ref(track.get("artist"))["name"]
 
 
 def _request(state: download_requests.RequestState | None) -> dict | None:
@@ -186,21 +194,20 @@ def _row(
     """What a track row needs: Deezer ids, names, the album cover, the length in seconds, its
     `match_key` (to find the same song on several rows), the Library track it is (None: not in
     the Library) with that file's format, and the latest Download request of the same song."""
-    artist = _artist(track)
+    artist = _artist_ref(track.get("artist"))
     album = track.get("album") or {}
-    artist_name = artist.get("name") or ""
-    library_id = library.match(None, artist_name, track["title"])
+    library_id = library.match(None, artist["name"], track["title"])
     return {
         "deezer_id": track["id"],
         "title": track["title"],
-        "artist": {"id": artist.get("id"), "name": artist_name},
+        "artist": artist,
         "album": {
             "id": album.get("id"),
             "title": album.get("title"),
             "cover": album.get("cover_medium") or None,
         },
         "duration": track.get("duration") or None,
-        "match_key": match_key(artist_name, track["title"]),
+        "match_key": match_key(artist["name"], track["title"]),
         "library_track_id": library_id,
         "library_format": None if library_id is None else library.formats[library_id],
         "request": _request(request),
@@ -210,17 +217,9 @@ def _row(
 async def deezer_preview(deezer_id: int) -> str | None:
     """Deezer's 30-second clip of a Deezer track, looked up now; None when it has none. Raises
     `DeezerUnreachable`."""
-    try:
-        with http.user_waiting():
-            track = await deezer.get_track(deezer_id)
-    except Exception as exc:
-        logger.warning("Deezer track lookup failed: %s", http.describe_error(exc))
-        raise DeezerUnreachable from exc
+    with _asking_deezer("track lookup"):
+        track = await deezer.get_track(deezer_id)
     return track.get("preview") or None
-
-
-class NotPickable(Exception):
-    """A picked track is already In Library; the message is for the user."""
 
 
 async def request_downloads(
@@ -232,27 +231,19 @@ async def request_downloads(
     recording MBID. Returns the picked tracks as rows, with their request. Raises
     `DeezerUnreachable` (nothing is requested then), `NotPickable` when one is In Library."""
     ids = list(dict.fromkeys(deezer_ids))
-    try:
-        with http.user_waiting():
-            tracks = await asyncio.gather(*(deezer.get_track(i) for i in ids))
-    except Exception as exc:
-        logger.warning("Deezer track lookup failed: %s", http.describe_error(exc))
-        raise DeezerUnreachable from exc
+    with _asking_deezer("track lookup"):
+        tracks = await asyncio.gather(*(deezer.get_track(i) for i in ids))
     library = await library_index(session)
-    if any(_in_library(library, t) for t in tracks):
-        raise NotPickable("This track is already in the Library.")
+    if any(library.match(None, _artist_name(t), t["title"]) is not None for t in tracks):
+        raise NotPickable
     for track in tracks:
         await download_requests.request_discovery(
             session,
             queue,
-            artist=_artist(track).get("name") or "",
+            artist=_artist_name(track),
             title=track["title"],
             album=album if album is not None else (track.get("album") or {}).get("title"),
             duration=track.get("duration") or None,
             recording_id=None,
         )
     return await _rows(session, list(tracks))
-
-
-def _in_library(library: LibraryIndex, track: dict) -> bool:
-    return library.match(None, _artist(track).get("name") or "", track["title"]) is not None

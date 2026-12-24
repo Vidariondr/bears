@@ -1,12 +1,13 @@
-import { useEffect, useState, type FormEvent } from 'react'
+import { useState, type FormEvent } from 'react'
 import { useNavigate } from 'react-router'
-import { BUTTON_PRIMARY, BUTTON_SECONDARY, INPUT } from '../../shared/controls'
+import { BUTTON_PRIMARY, INPUT } from '../../shared/controls'
 import { FloatingPlayer } from '../../shared/FloatingPlayer'
-import { downloadSearchTracks, searchDeezer, type SearchResults as Results } from './api'
+import { downloadSearchTracks, searchDeezer } from './api'
 import { withRequests } from './picks'
 import { AlbumCard, ArtistCard, CardGroup } from './SearchCards'
+import { DeezerUnreachable, useDeezerPage } from './SearchPage'
 import { searchRow } from './searchRow'
-import { searchPath } from './searchUrl'
+import { artistPath, searchPath } from './searchUrl'
 import { DownloadBar, TrackTable, useTrackPicks, useTrackPreview, type TrackPicks, type TrackRow } from './TrackRows'
 
 // How many tracks show before "Show more".
@@ -52,10 +53,7 @@ export function SearchBox({ query }: { query: string }) {
 
 /** A Search's results, in place of the Playlist shelves. Give it a key that changes with the query. */
 export function SearchResults({ query }: { query: string }) {
-  const [results, setResults] = useState<Results | null>(null)
-  const [failed, setFailed] = useState(false)
-  // Bumped by "Try again" to ask Deezer once more.
-  const [attempt, setAttempt] = useState(0)
+  const { page: results, setPage: setResults, failed, tryAgain } = useDeezerPage(query, searchDeezer)
   const preview = useTrackPreview()
   const rows = results === null ? [] : results.tracks.map((track) => searchRow(track, query))
   const picks = useTrackPicks(results === null ? null : `search-${query}`, rows, async (keys) => {
@@ -64,34 +62,10 @@ export function SearchResults({ query }: { query: string }) {
   })
   const canPick = results?.downloads_available ?? false
 
-  useEffect(() => {
-    let current = true
-    searchDeezer(query)
-      .then((found) => current && setResults(found))
-      .catch(() => current && setFailed(true))
-    return () => {
-      current = false
-    }
-  }, [query, attempt])
-
-  function tryAgain() {
-    setFailed(false)
-    setAttempt((n) => n + 1)
-  }
-
-  if (failed) {
-    return (
-      <div role="alert" className="flex flex-wrap items-center gap-3 rounded border border-warning/50 bg-warning/10 p-3 text-sm">
-        Couldn't reach Deezer.
-        <button type="button" className={BUTTON_SECONDARY} onClick={tryAgain}>
-          Try again
-        </button>
-      </div>
-    )
-  }
+  if (failed) return <DeezerUnreachable onTryAgain={tryAgain} />
   if (results === null) return <p className="text-sm text-muted">Searching…</p>
   if (results.artists.length === 0 && results.albums.length === 0 && results.tracks.length === 0) {
-    return <p className="text-muted">Nothing found for ‘{query}’.</p>
+    return <p className="text-muted">Nothing found for '{query}'.</p>
   }
 
   return (
@@ -109,7 +83,15 @@ export function SearchResults({ query }: { query: string }) {
           id="search-albums"
           title="Albums"
           items={results.albums}
-          card={(album) => <AlbumCard key={album.deezer_id} album={album} query={query} sub={album.artist.name} />}
+          card={(album) => (
+            <AlbumCard
+              key={album.deezer_id}
+              album={album}
+              query={query}
+              sub={album.artist.name}
+              subHref={album.artist.id === null ? undefined : artistPath(album.artist.id, query)}
+            />
+          )}
         />
       )}
       {rows.length > 0 && <TracksGroup rows={rows} preview={preview} picks={canPick ? picks : null} />}

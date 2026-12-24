@@ -1,11 +1,9 @@
-import { useEffect, useState } from 'react'
-import { BUTTON_SECONDARY } from '../../shared/controls'
 import { FloatingPlayer } from '../../shared/FloatingPlayer'
-import { downloadSearchTracks, getSearchArtist, type SearchArtistPage } from './api'
-import { BackButton } from './AlbumPage'
+import { downloadSearchTracks, getSearchArtist } from './api'
 import { discographyGroups } from './discography'
 import { withRequests } from './picks'
 import { AlbumCard, ArtistPicture, InLibraryMark } from './SearchCards'
+import { BackButton, DeezerUnreachable, useDeezerPage } from './SearchPage'
 import { searchRow } from './searchRow'
 import { DownloadBar, TrackTable, useTrackPicks, useTrackPreview } from './TrackRows'
 
@@ -14,10 +12,7 @@ import { DownloadBar, TrackTable, useTrackPicks, useTrackPreview } from './Track
  * Albums, EPs and Singles as cards opening the album page. Give it a key that changes with the
  * artist. */
 export function ArtistPage({ artistId, query }: { artistId: number; query: string }) {
-  const [artist, setArtist] = useState<SearchArtistPage | null>(null)
-  const [failed, setFailed] = useState(false)
-  // Bumped by "Try again" to ask Deezer once more.
-  const [attempt, setAttempt] = useState(0)
+  const { page: artist, setPage: setArtist, failed, tryAgain } = useDeezerPage(artistId, getSearchArtist)
   const preview = useTrackPreview()
   const rows = artist === null ? [] : artist.top.map((track) => searchRow(track, query))
   const picks = useTrackPicks(artist === null ? null : `artist-${artistId}`, rows, async (keys) => {
@@ -26,31 +21,11 @@ export function ArtistPage({ artistId, query }: { artistId: number; query: strin
   })
   const canPick = artist?.downloads_available ?? false
 
-  useEffect(() => {
-    let current = true
-    getSearchArtist(artistId)
-      .then((found) => current && setArtist(found))
-      .catch(() => current && setFailed(true))
-    return () => {
-      current = false
-    }
-  }, [artistId, attempt])
-
-  function tryAgain() {
-    setFailed(false)
-    setAttempt((n) => n + 1)
-  }
-
   return (
     <div className={preview.player ? 'pb-36 md:pb-28' : ''}>
       <BackButton query={query} />
       {failed ? (
-        <div role="alert" className="flex flex-wrap items-center gap-3 rounded border border-warning/50 bg-warning/10 p-3 text-sm">
-          Couldn't reach Deezer.
-          <button type="button" className={BUTTON_SECONDARY} onClick={tryAgain}>
-            Try again
-          </button>
-        </div>
+        <DeezerUnreachable onTryAgain={tryAgain} />
       ) : artist === null ? (
         <p className="text-sm text-muted">Loading the artist…</p>
       ) : (
