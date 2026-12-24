@@ -66,7 +66,11 @@ export function AlbumModal({ albumId, name, onClose, onSaved }: Props) {
   const dirty = changedKeys.length > 0
 
   const changesKey = JSON.stringify(changes)
+  // A save under way previews for itself: a live preview still waiting would fire after a
+  // rename has given the album a new id, and 404 on the old one.
+  const saving = busy || confirming !== null
   useEffect(() => {
+    if (saving) return
     setPreview(null)
     if (changesKey === '{}' || invalid.length > 0) return
     let live = true
@@ -83,7 +87,7 @@ export function AlbumModal({ albumId, name, onClose, onSaved }: Props) {
       live = false
       clearTimeout(timer)
     }
-  }, [albumId, changesKey, invalid.length])
+  }, [albumId, changesKey, invalid.length, saving])
 
   function close() {
     dialogRef.current?.close()
