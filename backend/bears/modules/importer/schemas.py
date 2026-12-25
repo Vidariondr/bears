@@ -89,6 +89,9 @@ class TrackCandidate(BaseModel):
     # The track's id on its Release (TrackTags.musicbrainz_releasetrackid).
     musicbrainz_releasetrackid: str | None = None
     musicbrainz_albumid: str | None = None
+    # The Deezer album a Deezer Candidate is on, never a tag: an Incoming album offers it as a
+    # Release. None for every other source (and Deezer Candidates stored before it was kept).
+    deezer_album_id: str | None = None
     # Separate artists (GLOSSARY.md) for `artist` / `album_artist`: only from a source that names
     # them one by one (MusicBrainz), else empty, and then Accept writes no list.
     artists: list[str] = []
@@ -172,6 +175,82 @@ class IncomingAlbumOut(BaseModel):
     id: str
     folder: str | None
     member_ids: list[str]
+
+
+class AlbumCandidate(BaseModel):
+    """One Release an Incoming album could be (GLOSSARY.md "album Candidate"). `id` is
+    `<source>:<release_id>`; a Library one's (`source` "library") release is the Library
+    album's key. `held`: how many members are on it (named by their own Candidates, placed on
+    its tracklist, or fitting the Library album); None while that isn't known (a search
+    result whose tracklist hasn't been fetched). `origin` is where it came from: "candidates",
+    "search", "library", or "manual" (the user's own search)."""
+
+    id: str
+    source: str  # "musicbrainz" | "deezer" | "library"
+    release_id: str
+    origin: Literal["candidates", "search", "library", "manual"]
+    album: str | None = None
+    album_artist: str | None = None
+    album_artists: list[str] = []
+    date: str | None = None  # "1989-04-17", or only the year
+    type: str | None = None  # "Album", "Compilation", "Single", ...
+    country: str | None = None
+    format: str | None = None
+    track_count: int | None = None
+    cover_url: str | None = None
+    url: str | None = None  # the Release's page at its source
+    held: int | None = None
+
+
+class AlbumTrackOut(BaseModel):
+    """One track of the chosen Release, with the members placed on it (two or more: a clash)."""
+
+    disc: int
+    position: int
+    title: str | None
+    artist: str | None
+    artists: list[str]  # the credit's Separate artists, when the source names them
+    length: float | None
+    member_ids: list[str]
+
+
+class AlbumMemberOut(BaseModel):
+    id: str
+    file_name: str
+    length: float | None
+    status: str
+
+
+class IncomingAlbumDetail(BaseModel):
+    """The album panel (GET /albums/{id}): the band, album Candidates (best first, the chosen
+    one among them), and the chosen Release's tracklist with each member on its track."""
+
+    id: str
+    folder: str | None  # relative to the import folder; None when grouped by hand
+    members: list[AlbumMemberOut]  # in flight, path order
+    total: int  # len(members)
+    matching: int  # how many are still matching
+    album: str | None
+    album_artist: str | None
+    album_artists: list[str]
+    candidates: list[AlbumCandidate]
+    chosen_id: str | None
+    # None when nothing is chosen, or its tracklist couldn't be fetched (`tracklist_error`).
+    tracks: list[AlbumTrackOut] | None
+    not_on_release: list[str]  # member ids on no track of the chosen Release
+    tracklist_error: str | None
+    search_failed: list[str]  # one sentence per Release search source that failed
+
+
+class AlbumReleaseSearchRequest(BaseModel):
+    """The album panel's search box: "Artist - Album", an album name, or a release link."""
+
+    query: str = Field(min_length=1)
+
+
+class AlbumReleaseSearchOut(BaseModel):
+    results: list[AlbumCandidate]
+    failed: list[str]
 
 
 class LibraryTargetRequest(BaseModel):

@@ -1,0 +1,910 @@
+{
+  "status-id": "4e304316-386d-3409-af2e-78857eec5cfe",
+  "artist-credit": [
+    {
+      "name": "Imagine Dragons",
+      "artist": {
+        "id": "012151a8-0f9a-44c9-997f-ebd68b5389f9",
+        "type": "Group",
+        "sort-name": "Imagine Dragons",
+        "country": "US",
+        "name": "Imagine Dragons",
+        "disambiguation": "American pop rock band",
+        "type-id": "e431f5f6-b5d2-343d-8b36-72607fffb74b"
+      },
+      "joinphrase": ""
+    }
+  ],
+  "country": "US",
+  "status": "Official",
+  "text-representation": {
+    "script": "Latn",
+    "language": "eng"
+  },
+  "disambiguation": "Target deluxe edition",
+  "id": "f50a6160-c97f-47cf-8546-5fd297df5ba3",
+  "quality": "normal",
+  "media": [
+    {
+      "tracks": [
+        {
+          "artist-credit": [
+            {
+              "name": "Imagine Dragons",
+              "joinphrase": "",
+              "artist": {
+                "id": "012151a8-0f9a-44c9-997f-ebd68b5389f9",
+                "type": "Group",
+                "sort-name": "Imagine Dragons",
+                "country": "US",
+                "name": "Imagine Dragons",
+                "disambiguation": "American pop rock band",
+                "type-id": "e431f5f6-b5d2-343d-8b36-72607fffb74b"
+              }
+            }
+          ],
+          "recording": {
+            "first-release-date": "2015-01-27",
+            "video": false,
+            "title": "Shots",
+            "id": "26134a4d-3181-42f5-9057-03d0940a8962",
+            "disambiguation": "",
+            "length": 232333,
+            "isrcs": [
+              "USUM71417944"
+            ],
+            "artist-credit": [
+              {
+                "name": "Imagine Dragons",
+                "joinphrase": "",
+                "artist": {
+                  "disambiguation": "American pop rock band",
+                  "type-id": "e431f5f6-b5d2-343d-8b36-72607fffb74b",
+                  "name": "Imagine Dragons",
+                  "sort-name": "Imagine Dragons",
+                  "country": "US",
+                  "id": "012151a8-0f9a-44c9-997f-ebd68b5389f9",
+                  "type": "Group"
+                }
+              }
+            ]
+          },
+          "number": "1",
+          "length": 232333,
+          "id": "3ab2c047-a473-4779-bf94-8172927040b8",
+          "position": 1,
+          "title": "Shots"
+        },
+        {
+          "artist-credit": [
+            {
+              "name": "Imagine Dragons",
+              "joinphrase": "",
+              "artist": {
+                "country": "US",
+                "sort-name": "Imagine Dragons",
+                "type": "Group",
+                "id": "012151a8-0f9a-44c9-997f-ebd68b5389f9",
+                "type-id": "e431f5f6-b5d2-343d-8b36-72607fffb74b",
+                "disambiguation": "American pop rock band",
+                "name": "Imagine Dragons"
+              }
+            }
+          ],
+          "recording": {
+            "isrcs": [
+              "USUM71417914"
+            ],
+            "disambiguation": "",
+            "length": 216813,
+            "artist-credit": [
+              {
+                "artist": {
+                  "name": "Imagine Dragons",
+                  "type-id": "e431f5f6-b5d2-343d-8b36-72607fffb74b",
+                  "disambiguation": "American pop rock band",
+                  "type": "Group",
+                  "id": "012151a8-0f9a-44c9-997f-ebd68b5389f9",
+                  "country": "US",
+                  "sort-name": "Imagine Dragons"
+                },
+                "joinphrase": "",
+                "name": "Imagine Dragons"
+              }
+            ],
+            "video": false,
+            "first-release-date": "2014-12-16",
+            "title": "Gold",
+            "id": "f78d0c6e-b927-4bd0-bbec-39d5da1c14ca"
+          },
+          "number": "2",
+          "length": 216813,
+          "position": 2,
+          "id": "affa5ca9-d17c-4716-ab7d-a4107b4ea730",
+          "title": "Gold"
+        },
+        {
+          "number": "3",
+          "artist-credit": [
+            {
+              "name": "Imagine Dragons",
+              "artist": {
+                "type": "Group",
+                "id": "012151a8-0f9a-44c9-997f-ebd68b5389f9",
+                "country": "US",
+                "sort-name": "Imagine Dragons",
+                "name": "Imagine Dragons",
+                "type-id": "e431f5f6-b5d2-343d-8b36-72607fffb74b",
+                "disambiguation": "American pop rock band"
+              },
+              "joinphrase": ""
+            }
+          ],
+          "recording": {
+            "first-release-date": "2015-02-13",
+            "video": false,
+            "title": "Smoke and Mirrors",
+            "id": "74bdf044-4fbf-4e51-bb7a-a65d09dc4bc0",
+            "disambiguation": "",
+            "length": 260906,
+            "isrcs": [
+              "USUM71417930"
+            ],
+            "artist-credit": [
+              {
+                "artist": {
+                  "disambiguation": "American pop rock band",
+                  "type-id": "e431f5f6-b5d2-343d-8b36-72607fffb74b",
+                  "name": "Imagine Dragons",
+                  "sort-name": "Imagine Dragons",
+                  "country": "US",
+                  "id": "012151a8-0f9a-44c9-997f-ebd68b5389f9",
+                  "type": "Group"
+                },
+                "joinphrase": "",
+                "name": "Imagine Dragons"
+              }
+            ]
+          },
+          "length": 260906,
+          "title": "Smoke and Mirrors",
+          "id": "6edae494-9b37-4388-a5cd-4f53c110776d",
+          "position": 3
+        },
+        {
+          "recording": {
+            "id": "6ed30ce5-9999-4cee-ae2d-d9c1c590bde9",
+            "title": "I’m So Sorry",
+            "video": false,
+            "first-release-date": "2015-02-13",
+            "artist-credit": [
+              {
+                "name": "Imagine Dragons",
+                "artist": {
+                  "disambiguation": "American pop rock band",
+                  "type-id": "e431f5f6-b5d2-343d-8b36-72607fffb74b",
+                  "name": "Imagine Dragons",
+                  "sort-name": "Imagine Dragons",
+                  "country": "US",
+                  "id": "012151a8-0f9a-44c9-997f-ebd68b5389f9",
+                  "type": "Group"
+                },
+                "joinphrase": ""
+              }
+            ],
+            "isrcs": [
+              "USUM71417931"
+            ],
+            "length": 230226,
+            "disambiguation": ""
+          },
+          "artist-credit": [
+            {
+              "artist": {
+                "name": "Imagine Dragons",
+                "type-id": "e431f5f6-b5d2-343d-8b36-72607fffb74b",
+                "disambiguation": "American pop rock band",
+                "type": "Group",
+                "id": "012151a8-0f9a-44c9-997f-ebd68b5389f9",
+                "country": "US",
+                "sort-name": "Imagine Dragons"
+              },
+              "joinphrase": "",
+              "name": "Imagine Dragons"
+            }
+          ],
+          "number": "4",
+          "length": 230346,
+          "position": 4,
+          "id": "bbe831a7-ef1c-4dd6-a86d-7c6e4252090e",
+          "title": "I’m So Sorry"
+        },
+        {
+          "title": "I Bet My Life",
+          "position": 5,
+          "id": "f5337afc-cdea-438f-9083-20dc64cc6143",
+          "length": 194200,
+          "number": "5",
+          "artist-credit": [
+            {
+              "joinphrase": "",
+              "artist": {
+                "id": "012151a8-0f9a-44c9-997f-ebd68b5389f9",
+                "type": "Group",
+                "sort-name": "Imagine Dragons",
+                "country": "US",
+                "name": "Imagine Dragons",
+                "disambiguation": "American pop rock band",
+                "type-id": "e431f5f6-b5d2-343d-8b36-72607fffb74b"
+              },
+              "name": "Imagine Dragons"
+            }
+          ],
+          "recording": {
+            "title": "I Bet My Life",
+            "id": "e9e25a94-a69b-4c50-ad33-a6c00a5df865",
+            "video": false,
+            "first-release-date": "2014-09-18",
+            "artist-credit": [
+              {
+                "joinphrase": "",
+                "artist": {
+                  "name": "Imagine Dragons",
+                  "disambiguation": "American pop rock band",
+                  "type-id": "e431f5f6-b5d2-343d-8b36-72607fffb74b",
+                  "id": "012151a8-0f9a-44c9-997f-ebd68b5389f9",
+                  "type": "Group",
+                  "sort-name": "Imagine Dragons",
+                  "country": "US"
+                },
+                "name": "Imagine Dragons"
+              }
+            ],
+            "disambiguation": "",
+            "length": 194000,
+            "isrcs": [
+              "USUM71415785"
+            ]
+          }
+        },
+        {
+          "number": "6",
+          "artist-credit": [
+            {
+              "joinphrase": "",
+              "artist": {
+                "sort-name": "Imagine Dragons",
+                "country": "US",
+                "id": "012151a8-0f9a-44c9-997f-ebd68b5389f9",
+                "type": "Group",
+                "disambiguation": "American pop rock band",
+                "type-id": "e431f5f6-b5d2-343d-8b36-72607fffb74b",
+                "name": "Imagine Dragons"
+              },
+              "name": "Imagine Dragons"
+            }
+          ],
+          "recording": {
+            "artist-credit": [
+              {
+                "artist": {
+                  "sort-name": "Imagine Dragons",
+                  "country": "US",
+                  "id": "012151a8-0f9a-44c9-997f-ebd68b5389f9",
+                  "type": "Group",
+                  "disambiguation": "American pop rock band",
+                  "type-id": "e431f5f6-b5d2-343d-8b36-72607fffb74b",
+                  "name": "Imagine Dragons"
+                },
+                "joinphrase": "",
+                "name": "Imagine Dragons"
+              }
+            ],
+            "length": 231000,
+            "disambiguation": "",
+            "isrcs": [
+              "USUM71417932"
+            ],
+            "id": "9663bcb0-d995-4f99-8bcf-84ba52d3393a",
+            "title": "Polaroid",
+            "first-release-date": "2015-02-13",
+            "video": false
+          },
+          "length": 231133,
+          "title": "Polaroid",
+          "position": 6,
+          "id": "fca12ac1-41c7-4acb-b459-5b98ca13de91"
+        },
+        {
+          "id": "d874b0e4-af48-4208-ac4b-d17d55f6933a",
+          "position": 7,
+          "title": "Friction",
+          "recording": {
+            "title": "Friction",
+            "id": "a2f5c85e-1006-4cef-a902-9a26a2979d04",
+            "video": false,
+            "first-release-date": "2015-02-13",
+            "artist-credit": [
+              {
+                "name": "Imagine Dragons",
+                "joinphrase": "",
+                "artist": {
+                  "sort-name": "Imagine Dragons",
+                  "country": "US",
+                  "id": "012151a8-0f9a-44c9-997f-ebd68b5389f9",
+                  "type": "Group",
+                  "disambiguation": "American pop rock band",
+                  "type-id": "e431f5f6-b5d2-343d-8b36-72607fffb74b",
+                  "name": "Imagine Dragons"
+                }
+              }
+            ],
+            "isrcs": [
+              "USUM71417933"
+            ],
+            "length": 201800,
+            "disambiguation": ""
+          },
+          "artist-credit": [
+            {
+              "artist": {
+                "type-id": "e431f5f6-b5d2-343d-8b36-72607fffb74b",
+                "disambiguation": "American pop rock band",
+                "name": "Imagine Dragons",
+                "country": "US",
+                "sort-name": "Imagine Dragons",
+                "type": "Group",
+                "id": "012151a8-0f9a-44c9-997f-ebd68b5389f9"
+              },
+              "joinphrase": "",
+              "name": "Imagine Dragons"
+            }
+          ],
+          "number": "7",
+          "length": 201800
+        },
+        {
+          "id": "9dacef21-eaee-4c40-9c0c-d288b5442565",
+          "position": 8,
+          "title": "It Comes Back to You",
+          "length": 217400,
+          "recording": {
+            "title": "It Comes Back to You",
+            "id": "274cbae3-2860-4be6-a4c2-6a3851a69182",
+            "video": false,
+            "first-release-date": "2015-02-13",
+            "artist-credit": [
+              {
+                "name": "Imagine Dragons",
+                "artist": {
+                  "name": "Imagine Dragons",
+                  "type-id": "e431f5f6-b5d2-343d-8b36-72607fffb74b",
+                  "disambiguation": "American pop rock band",
+                  "type": "Group",
+                  "id": "012151a8-0f9a-44c9-997f-ebd68b5389f9",
+                  "country": "US",
+                  "sort-name": "Imagine Dragons"
+                },
+                "joinphrase": ""
+              }
+            ],
+            "disambiguation": "",
+            "length": 217400,
+            "isrcs": [
+              "USUM71417934"
+            ]
+          },
+          "artist-credit": [
+            {
+              "name": "Imagine Dragons",
+              "artist": {
+                "name": "Imagine Dragons",
+                "disambiguation": "American pop rock band",
+                "type-id": "e431f5f6-b5d2-343d-8b36-72607fffb74b",
+                "id": "012151a8-0f9a-44c9-997f-ebd68b5389f9",
+                "type": "Group",
+                "sort-name": "Imagine Dragons",
+                "country": "US"
+              },
+              "joinphrase": ""
+            }
+          ],
+          "number": "8"
+        },
+        {
+          "title": "Dream",
+          "id": "dbbc7b79-781a-41a8-bf9c-244d4a851243",
+          "position": 9,
+          "number": "9",
+          "artist-credit": [
+            {
+              "joinphrase": "",
+              "artist": {
+                "id": "012151a8-0f9a-44c9-997f-ebd68b5389f9",
+                "type": "Group",
+                "sort-name": "Imagine Dragons",
+                "country": "US",
+                "name": "Imagine Dragons",
+                "disambiguation": "American pop rock band",
+                "type-id": "e431f5f6-b5d2-343d-8b36-72607fffb74b"
+              },
+              "name": "Imagine Dragons"
+            }
+          ],
+          "recording": {
+            "artist-credit": [
+              {
+                "name": "Imagine Dragons",
+                "joinphrase": "",
+                "artist": {
+                  "name": "Imagine Dragons",
+                  "disambiguation": "American pop rock band",
+                  "type-id": "e431f5f6-b5d2-343d-8b36-72607fffb74b",
+                  "id": "012151a8-0f9a-44c9-997f-ebd68b5389f9",
+                  "type": "Group",
+                  "sort-name": "Imagine Dragons",
+                  "country": "US"
+                }
+              }
+            ],
+            "isrcs": [
+              "USUM71417935"
+            ],
+            "length": 258986,
+            "disambiguation": "",
+            "id": "e2af27ee-27f5-452a-8eb5-2a108ee4522b",
+            "title": "Dream",
+            "first-release-date": "2015-02-13",
+            "video": false
+          },
+          "length": 258986
+        },
+        {
+          "length": 192746,
+          "recording": {
+            "disambiguation": "",
+            "length": 192746,
+            "isrcs": [
+              "USUM71417937"
+            ],
+            "artist-credit": [
+              {
+                "joinphrase": "",
+                "artist": {
+                  "type-id": "e431f5f6-b5d2-343d-8b36-72607fffb74b",
+                  "disambiguation": "American pop rock band",
+                  "name": "Imagine Dragons",
+                  "country": "US",
+                  "sort-name": "Imagine Dragons",
+                  "type": "Group",
+                  "id": "012151a8-0f9a-44c9-997f-ebd68b5389f9"
+                },
+                "name": "Imagine Dragons"
+              }
+            ],
+            "first-release-date": "2015-02-13",
+            "video": false,
+            "title": "Trouble",
+            "id": "e09454ae-fe8b-4350-8a29-01bc2c1915c4"
+          },
+          "artist-credit": [
+            {
+              "name": "Imagine Dragons",
+              "joinphrase": "",
+              "artist": {
+                "type": "Group",
+                "id": "012151a8-0f9a-44c9-997f-ebd68b5389f9",
+                "country": "US",
+                "sort-name": "Imagine Dragons",
+                "name": "Imagine Dragons",
+                "type-id": "e431f5f6-b5d2-343d-8b36-72607fffb74b",
+                "disambiguation": "American pop rock band"
+              }
+            }
+          ],
+          "number": "10",
+          "id": "7f8ef989-1415-4c35-ba80-2b67b7650d33",
+          "position": 10,
+          "title": "Trouble"
+        },
+        {
+          "id": "aa0680cf-c951-4ef3-b025-fc5dac69999b",
+          "position": 11,
+          "title": "Summer",
+          "length": 218280,
+          "artist-credit": [
+            {
+              "joinphrase": "",
+              "artist": {
+                "type-id": "e431f5f6-b5d2-343d-8b36-72607fffb74b",
+                "disambiguation": "American pop rock band",
+                "name": "Imagine Dragons",
+                "country": "US",
+                "sort-name": "Imagine Dragons",
+                "type": "Group",
+                "id": "012151a8-0f9a-44c9-997f-ebd68b5389f9"
+              },
+              "name": "Imagine Dragons"
+            }
+          ],
+          "recording": {
+            "artist-credit": [
+              {
+                "artist": {
+                  "country": "US",
+                  "sort-name": "Imagine Dragons",
+                  "type": "Group",
+                  "id": "012151a8-0f9a-44c9-997f-ebd68b5389f9",
+                  "type-id": "e431f5f6-b5d2-343d-8b36-72607fffb74b",
+                  "disambiguation": "American pop rock band",
+                  "name": "Imagine Dragons"
+                },
+                "joinphrase": "",
+                "name": "Imagine Dragons"
+              }
+            ],
+            "length": 218280,
+            "disambiguation": "",
+            "isrcs": [
+              "USUM71417936"
+            ],
+            "title": "Summer",
+            "id": "c3c25d9b-6230-48ab-9391-870a6546a942",
+            "video": false,
+            "first-release-date": "2015-02-13"
+          },
+          "number": "11"
+        },
+        {
+          "artist-credit": [
+            {
+              "joinphrase": "",
+              "artist": {
+                "name": "Imagine Dragons",
+                "disambiguation": "American pop rock band",
+                "type-id": "e431f5f6-b5d2-343d-8b36-72607fffb74b",
+                "id": "012151a8-0f9a-44c9-997f-ebd68b5389f9",
+                "type": "Group",
+                "sort-name": "Imagine Dragons",
+                "country": "US"
+              },
+              "name": "Imagine Dragons"
+            }
+          ],
+          "recording": {
+            "isrcs": [
+              "USUM71417938"
+            ],
+            "length": 241813,
+            "disambiguation": "",
+            "artist-credit": [
+              {
+                "name": "Imagine Dragons",
+                "artist": {
+                  "type": "Group",
+                  "id": "012151a8-0f9a-44c9-997f-ebd68b5389f9",
+                  "country": "US",
+                  "sort-name": "Imagine Dragons",
+                  "name": "Imagine Dragons",
+                  "type-id": "e431f5f6-b5d2-343d-8b36-72607fffb74b",
+                  "disambiguation": "American pop rock band"
+                },
+                "joinphrase": ""
+              }
+            ],
+            "video": false,
+            "first-release-date": "2015-02-13",
+            "title": "Hopeless Opus",
+            "id": "d0eca8df-347a-4fe0-b464-5fe441d86a02"
+          },
+          "number": "12",
+          "length": 241813,
+          "position": 12,
+          "id": "7d4878d6-c0ab-4e01-95ff-211f28117373",
+          "title": "Hopeless Opus"
+        },
+        {
+          "title": "The Fall",
+          "id": "7ff8401f-3fc7-468e-b34b-cc6b21fcc145",
+          "position": 13,
+          "length": 365586,
+          "number": "13",
+          "recording": {
+            "artist-credit": [
+              {
+                "name": "Imagine Dragons",
+                "artist": {
+                  "disambiguation": "American pop rock band",
+                  "type-id": "e431f5f6-b5d2-343d-8b36-72607fffb74b",
+                  "name": "Imagine Dragons",
+                  "sort-name": "Imagine Dragons",
+                  "country": "US",
+                  "id": "012151a8-0f9a-44c9-997f-ebd68b5389f9",
+                  "type": "Group"
+                },
+                "joinphrase": ""
+              }
+            ],
+            "isrcs": [
+              "USUM71417939"
+            ],
+            "length": 362480,
+            "disambiguation": "",
+            "id": "08c8a07e-bd20-4e0e-9691-ac55f5d04548",
+            "title": "The Fall",
+            "video": false,
+            "first-release-date": "2015-02-13"
+          },
+          "artist-credit": [
+            {
+              "name": "Imagine Dragons",
+              "artist": {
+                "type": "Group",
+                "id": "012151a8-0f9a-44c9-997f-ebd68b5389f9",
+                "country": "US",
+                "sort-name": "Imagine Dragons",
+                "name": "Imagine Dragons",
+                "type-id": "e431f5f6-b5d2-343d-8b36-72607fffb74b",
+                "disambiguation": "American pop rock band"
+              },
+              "joinphrase": ""
+            }
+          ]
+        },
+        {
+          "number": "14",
+          "artist-credit": [
+            {
+              "name": "Imagine Dragons",
+              "joinphrase": "",
+              "artist": {
+                "country": "US",
+                "sort-name": "Imagine Dragons",
+                "type": "Group",
+                "id": "012151a8-0f9a-44c9-997f-ebd68b5389f9",
+                "type-id": "e431f5f6-b5d2-343d-8b36-72607fffb74b",
+                "disambiguation": "American pop rock band",
+                "name": "Imagine Dragons"
+              }
+            }
+          ],
+          "recording": {
+            "artist-credit": [
+              {
+                "joinphrase": "",
+                "artist": {
+                  "disambiguation": "American pop rock band",
+                  "type-id": "e431f5f6-b5d2-343d-8b36-72607fffb74b",
+                  "name": "Imagine Dragons",
+                  "sort-name": "Imagine Dragons",
+                  "country": "US",
+                  "id": "012151a8-0f9a-44c9-997f-ebd68b5389f9",
+                  "type": "Group"
+                },
+                "name": "Imagine Dragons"
+              }
+            ],
+            "isrcs": [
+              "USUM71417941"
+            ],
+            "length": 227493,
+            "disambiguation": "",
+            "title": "Thief",
+            "id": "2a22de07-3261-4318-a02e-0f6e56629df1",
+            "video": false,
+            "first-release-date": "2015-02-13"
+          },
+          "length": 227493,
+          "title": "Thief",
+          "id": "7fff286b-45c1-441e-999c-02b3e3692e2b",
+          "position": 14
+        },
+        {
+          "length": 204706,
+          "recording": {
+            "artist-credit": [
+              {
+                "name": "Imagine Dragons",
+                "artist": {
+                  "name": "Imagine Dragons",
+                  "disambiguation": "American pop rock band",
+                  "type-id": "e431f5f6-b5d2-343d-8b36-72607fffb74b",
+                  "id": "012151a8-0f9a-44c9-997f-ebd68b5389f9",
+                  "type": "Group",
+                  "sort-name": "Imagine Dragons",
+                  "country": "US"
+                },
+                "joinphrase": ""
+              }
+            ],
+            "disambiguation": "",
+            "length": 204706,
+            "isrcs": [
+              "USUM71417940"
+            ],
+            "title": "The Unknown",
+            "id": "16d2349b-95d2-4303-8279-de66971ea118",
+            "video": false,
+            "first-release-date": "2015-02-13"
+          },
+          "artist-credit": [
+            {
+              "artist": {
+                "country": "US",
+                "sort-name": "Imagine Dragons",
+                "type": "Group",
+                "id": "012151a8-0f9a-44c9-997f-ebd68b5389f9",
+                "type-id": "e431f5f6-b5d2-343d-8b36-72607fffb74b",
+                "disambiguation": "American pop rock band",
+                "name": "Imagine Dragons"
+              },
+              "joinphrase": "",
+              "name": "Imagine Dragons"
+            }
+          ],
+          "number": "15",
+          "position": 15,
+          "id": "1715340c-a586-47d9-8c4d-394a11e7f864",
+          "title": "The Unknown"
+        },
+        {
+          "id": "14748288-70f6-49a9-ab42-4559e81b39c4",
+          "position": 16,
+          "title": "Second Chances",
+          "artist-credit": [
+            {
+              "joinphrase": "",
+              "artist": {
+                "disambiguation": "American pop rock band",
+                "type-id": "e431f5f6-b5d2-343d-8b36-72607fffb74b",
+                "name": "Imagine Dragons",
+                "sort-name": "Imagine Dragons",
+                "country": "US",
+                "id": "012151a8-0f9a-44c9-997f-ebd68b5389f9",
+                "type": "Group"
+              },
+              "name": "Imagine Dragons"
+            }
+          ],
+          "recording": {
+            "artist-credit": [
+              {
+                "joinphrase": "",
+                "artist": {
+                  "name": "Imagine Dragons",
+                  "disambiguation": "American pop rock band",
+                  "type-id": "e431f5f6-b5d2-343d-8b36-72607fffb74b",
+                  "id": "012151a8-0f9a-44c9-997f-ebd68b5389f9",
+                  "type": "Group",
+                  "sort-name": "Imagine Dragons",
+                  "country": "US"
+                },
+                "name": "Imagine Dragons"
+              }
+            ],
+            "disambiguation": "",
+            "length": 217973,
+            "isrcs": [
+              "USUM71417943"
+            ],
+            "id": "e958a6f3-5b22-42d5-ac3f-10d21052c4bc",
+            "title": "Second Chances",
+            "video": false,
+            "first-release-date": "2015-02-13"
+          },
+          "number": "16",
+          "length": 217973
+        },
+        {
+          "position": 17,
+          "id": "0a804f1a-f869-4f1a-91c8-c587e097e55b",
+          "title": "Release",
+          "recording": {
+            "length": 149000,
+            "disambiguation": "",
+            "isrcs": [
+              "USUM71417942"
+            ],
+            "artist-credit": [
+              {
+                "name": "Imagine Dragons",
+                "joinphrase": "",
+                "artist": {
+                  "sort-name": "Imagine Dragons",
+                  "country": "US",
+                  "id": "012151a8-0f9a-44c9-997f-ebd68b5389f9",
+                  "type": "Group",
+                  "disambiguation": "American pop rock band",
+                  "type-id": "e431f5f6-b5d2-343d-8b36-72607fffb74b",
+                  "name": "Imagine Dragons"
+                }
+              }
+            ],
+            "video": false,
+            "first-release-date": "2015-02-13",
+            "id": "78b34a39-86ff-43c0-88d3-18e697483a29",
+            "title": "Release"
+          },
+          "artist-credit": [
+            {
+              "joinphrase": "",
+              "artist": {
+                "disambiguation": "American pop rock band",
+                "type-id": "e431f5f6-b5d2-343d-8b36-72607fffb74b",
+                "name": "Imagine Dragons",
+                "sort-name": "Imagine Dragons",
+                "country": "US",
+                "id": "012151a8-0f9a-44c9-997f-ebd68b5389f9",
+                "type": "Group"
+              },
+              "name": "Imagine Dragons"
+            }
+          ],
+          "number": "17",
+          "length": 148186
+        }
+      ],
+      "title": "",
+      "track-count": 17,
+      "id": "a0ad54c9-c55d-35c0-aaba-c2bd01be6568",
+      "position": 1,
+      "format": "CD",
+      "track-offset": 0,
+      "format-id": "9712d52a-4509-3d4b-a1a2-67c88c643e31"
+    }
+  ],
+  "release-group": {
+    "disambiguation": "",
+    "artist-credit": [
+      {
+        "artist": {
+          "type": "Group",
+          "id": "012151a8-0f9a-44c9-997f-ebd68b5389f9",
+          "country": "US",
+          "sort-name": "Imagine Dragons",
+          "name": "Imagine Dragons",
+          "type-id": "e431f5f6-b5d2-343d-8b36-72607fffb74b",
+          "disambiguation": "American pop rock band"
+        },
+        "joinphrase": "",
+        "name": "Imagine Dragons"
+      }
+    ],
+    "secondary-types": [],
+    "first-release-date": "2015-02-13",
+    "secondary-type-ids": [],
+    "primary-type": "Album",
+    "id": "a186ae54-41a1-4b46-861c-c0d80c154556",
+    "title": "Smoke + Mirrors",
+    "primary-type-id": "f529b476-6e62-324f-b0aa-1f3e33d313fc"
+  },
+  "date": "2015-02-18",
+  "packaging": "Jewel Case",
+  "asin": null,
+  "barcode": "602547161680",
+  "title": "Smoke + Mirrors",
+  "cover-art-archive": {
+    "artwork": true,
+    "front": true,
+    "darkened": false,
+    "back": true,
+    "count": 13
+  },
+  "packaging-id": "ec27701a-4a22-37f4-bfac-6616e0f9750a",
+  "release-events": [
+    {
+      "date": "2015-02-18",
+      "area": {
+        "name": "United States",
+        "disambiguation": "",
+        "type-id": null,
+        "id": "489ce91b-6658-3307-9877-795b68554c98",
+        "iso-3166-1-codes": [
+          "US"
+        ],
+        "type": null,
+        "sort-name": "United States"
+      }
+    }
+  ]
+}

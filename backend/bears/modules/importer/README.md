@@ -69,7 +69,16 @@ Several Incoming tracks reviewed together (`.scratch/album-review/spec.md`). Sto
 - **`state_json`** is one JSON object of the user's choices, read with `IncomingAlbum.state`,
   changed with `set_state(key=value)` (None removes a key). Every key is optional; a ticket
   that stores a choice adds its key to this list instead of adding a migration. Keys in use:
-  none yet.
+  - `chosen_release` (album-review 02): the album Candidate the user chose, as `AlbumCandidate`
+    JSON without `held`; absent: the top one is chosen.
+- **The album panel** (`album_review.py`, album-review 02): `GET /albums/{id}` computes the
+  album Candidates (the Releases the members' Candidates name, then a fielded MusicBrainz +
+  Deezer search for their shared album artist + album, then the Library albums they fit) and
+  the chosen Release's tracklist with each member placed by `match_tracks`; nothing but the
+  choice is stored, so a member finishing matching shows on the next serve. Fetched
+  tracklists and searches are kept in memory a while. `PUT /albums/{id}/release` chooses one
+  (an album Candidate or a search result); `POST /albums/{id}/release-search {query}` is the
+  search box. A Deezer Candidate carries `deezer_album_id` for this.
 
 ## Running standalone
 

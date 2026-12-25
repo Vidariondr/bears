@@ -68,7 +68,7 @@ def _as_proposal(row: LibraryProposedRelease) -> ProposedRelease:
             date=data["date"],
             status=data["status"],
             type=data["type"],
-            tracks=[ReleaseTrack(**t) for t in data["tracks"]],
+            tracks=[ReleaseTrack.from_dict(t) for t in data["tracks"]],
         )
     return ProposedRelease(
         album_key=row.album_key,

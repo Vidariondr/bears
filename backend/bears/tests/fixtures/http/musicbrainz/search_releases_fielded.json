@@ -1,0 +1,222 @@
+{
+  "created": "2026-12-25T21:59:44.720Z",
+  "count": 30,
+  "offset": 0,
+  "releases": [
+    {
+      "id": "f50a6160-c97f-47cf-8546-5fd297df5ba3",
+      "score": 100,
+      "status-id": "4e304316-386d-3409-af2e-78857eec5cfe",
+      "packaging-id": "ec27701a-4a22-37f4-bfac-6616e0f9750a",
+      "artist-credit-id": "1c681b7d-d556-3e03-81ff-2558cbc34d50",
+      "count": 1,
+      "title": "Smoke + Mirrors",
+      "status": "Official",
+      "disambiguation": "Target deluxe edition",
+      "packaging": "Jewel Case",
+      "text-representation": {
+        "language": "eng",
+        "script": "Latn"
+      },
+      "artist-credit": [
+        {
+          "name": "Imagine Dragons",
+          "artist": {
+            "id": "012151a8-0f9a-44c9-997f-ebd68b5389f9",
+            "name": "Imagine Dragons",
+            "sort-name": "Imagine Dragons",
+            "disambiguation": "American pop rock band"
+          }
+        }
+      ],
+      "release-group": {
+        "id": "a186ae54-41a1-4b46-861c-c0d80c154556",
+        "type-id": "f529b476-6e62-324f-b0aa-1f3e33d313fc",
+        "primary-type-id": "f529b476-6e62-324f-b0aa-1f3e33d313fc",
+        "title": "Smoke + Mirrors",
+        "primary-type": "Album"
+      },
+      "date": "2015-02-18",
+      "country": "US",
+      "release-events": [
+        {
+          "date": "2015-02-18",
+          "area": {
+            "id": "489ce91b-6658-3307-9877-795b68554c98",
+            "name": "United States",
+            "sort-name": "United States",
+            "iso-3166-1-codes": [
+              "US"
+            ]
+          }
+        }
+      ],
+      "barcode": "602547161680",
+      "label-info": [
+        {
+          "catalog-number": "B0022531-02",
+          "label": {
+            "id": "f3dfa985-1af3-4eb0-86d0-582d057c5d62",
+            "name": "KIDinaKORNER"
+          }
+        },
+        {
+          "catalog-number": "B0022531-02",
+          "label": {
+            "id": "2182a316-c4bd-4605-936a-5e2fac52bdd2",
+            "name": "Interscope Records"
+          }
+        }
+      ],
+      "track-count": 17,
+      "media": [
+        {
+          "id": "a0ad54c9-c55d-35c0-aaba-c2bd01be6568",
+          "format": "CD",
+          "disc-count": 1,
+          "track-count": 17
+        }
+      ]
+    },
+    {
+      "id": "4ab2d50e-114a-49c7-a6b1-0436775b1847",
+      "score": 100,
+      "status-id": "4e304316-386d-3409-af2e-78857eec5cfe",
+      "packaging-id": "ec27701a-4a22-37f4-bfac-6616e0f9750a",
+      "artist-credit-id": "1c681b7d-d556-3e03-81ff-2558cbc34d50",
+      "count": 1,
+      "title": "Smoke + Mirrors",
+      "status": "Official",
+      "disambiguation": "Super Deluxe Version: Include 7 bonus tracks",
+      "packaging": "Jewel Case",
+      "text-representation": {
+        "language": "eng",
+        "script": "Latn"
+      },
+      "artist-credit": [
+        {
+          "name": "Imagine Dragons",
+          "artist": {
+            "id": "012151a8-0f9a-44c9-997f-ebd68b5389f9",
+            "name": "Imagine Dragons",
+            "sort-name": "Imagine Dragons",
+            "disambiguation": "American pop rock band"
+          }
+        }
+      ],
+      "release-group": {
+        "id": "a186ae54-41a1-4b46-861c-c0d80c154556",
+        "type-id": "f529b476-6e62-324f-b0aa-1f3e33d313fc",
+        "primary-type-id": "f529b476-6e62-324f-b0aa-1f3e33d313fc",
+        "title": "Smoke + Mirrors",
+        "primary-type": "Album"
+      },
+      "date": "2015-10-30",
+      "country": "US",
+      "release-events": [
+        {
+          "date": "2015-10-30",
+          "area": {
+            "id": "489ce91b-6658-3307-9877-795b68554c98",
+            "name": "United States",
+            "sort-name": "United States",
+            "iso-3166-1-codes": [
+              "US"
+            ]
+          }
+        }
+      ],
+      "barcode": "602547606754",
+      "asin": "B0162Z9KWK",
+      "label-info": [
+        {
+          "catalog-number": "B0024123-02",
+          "label": {
+            "id": "f3dfa985-1af3-4eb0-86d0-582d057c5d62",
+            "name": "KIDinaKORNER"
+          }
+        }
+      ],
+      "track-count": 20,
+      "media": [
+        {
+          "id": "5c96e86d-d537-3e1c-b906-2227bf65bc48",
+          "format": "CD",
+          "disc-count": 1,
+          "track-count": 20
+        }
+      ]
+    },
+    {
+      "id": "18c16937-9781-4a0d-9a2b-78a72a3cabcd",
+      "score": 100,
+      "status-id": "4e304316-386d-3409-af2e-78857eec5cfe",
+      "packaging-id": "ec27701a-4a22-37f4-bfac-6616e0f9750a",
+      "artist-credit-id": "1c681b7d-d556-3e03-81ff-2558cbc34d50",
+      "count": 1,
+      "title": "Smoke + Mirrors",
+      "status": "Official",
+      "packaging": "Jewel Case",
+      "text-representation": {
+        "language": "eng"
+      },
+      "artist-credit": [
+        {
+          "name": "Imagine Dragons",
+          "artist": {
+            "id": "012151a8-0f9a-44c9-997f-ebd68b5389f9",
+            "name": "Imagine Dragons",
+            "sort-name": "Imagine Dragons",
+            "disambiguation": "American pop rock band"
+          }
+        }
+      ],
+      "release-group": {
+        "id": "a186ae54-41a1-4b46-861c-c0d80c154556",
+        "type-id": "f529b476-6e62-324f-b0aa-1f3e33d313fc",
+        "primary-type-id": "f529b476-6e62-324f-b0aa-1f3e33d313fc",
+        "title": "Smoke + Mirrors",
+        "primary-type": "Album"
+      },
+      "date": "2015-02-17",
+      "country": "RO",
+      "release-events": [
+        {
+          "date": "2015-02-17",
+          "area": {
+            "id": "61ed84b8-5a10-30a7-8376-ccd51801d6d1",
+            "name": "Romania",
+            "sort-name": "Romania",
+            "iso-3166-1-codes": [
+              "RO"
+            ]
+          }
+        }
+      ],
+      "barcode": "602547195265",
+      "label-info": [
+        {
+          "label": {
+            "id": "2182a316-c4bd-4605-936a-5e2fac52bdd2",
+            "name": "Interscope Records"
+          }
+        },
+        {
+          "label": {
+            "id": "f3dfa985-1af3-4eb0-86d0-582d057c5d62",
+            "name": "KIDinaKORNER"
+          }
+        }
+      ],
+      "track-count": 13,
+      "media": [
+        {
+          "id": "1e76d7d1-637e-3e95-bf50-782d9fedcf63",
+          "format": "CD",
+          "disc-count": 1,
+          "track-count": 13
+        }
+      ]
+    }
+  ]
+}

@@ -22,6 +22,14 @@ class ReleaseTrack:
     recording_id: str | None  # MusicBrainz recording id (the `musicbrainz_trackid` tag)
     isrc: str | None
     release_track_id: str | None  # MusicBrainz track id, or Deezer's track id
+    # The artist credit's Separate artists, from a source that names them (MusicBrainz); a
+    # tracklist cached before they were kept has none.
+    artists: tuple[str, ...] = ()
+
+    @classmethod
+    def from_dict(cls, values: dict) -> "ReleaseTrack":
+        """One stored as JSON (`asdict`), its list back to a tuple."""
+        return cls(**{**values, "artists": tuple(values.get("artists") or ())})
 
 
 class MatchableTrack(Protocol):
@@ -84,6 +92,12 @@ _RULES: list[Callable[[MatchableTrack, ReleaseTrack], bool]] = [
     _by_isrc,
     _by_position,
 ]
+
+
+def same_track(track: MatchableTrack, release: ReleaseTrack) -> bool:
+    """Whether `track` is `release` by any of `match_tracks`' rules, ignoring every other pair
+    (an Incoming album flags its second file of one track with this)."""
+    return any(rule(track, release) for rule in _RULES)
 
 
 def match_tracks[T: MatchableTrack](

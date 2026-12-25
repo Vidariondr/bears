@@ -6,6 +6,8 @@ Whatever is searched, each source finds one Release of COVERLESS_LIBRARY_TRACK's
 its own track plus one more, so linking either adds exactly one Missing track (RELEASE_MISSING).
 MusicBrainz also answers a lookup of `scenario.LINKED_MBID`, the Release LINKED_TRACK's file
 names: its track plus LINKED_MISSING, whose recording LIBRARY_CANDIDATE carries.
+An Incoming album's Release search for `scenario.INCOMING_ALBUM`'s album ("Long Notes") finds
+INCOMING_ALBUM_MBID instead: its three files plus INCOMING_ALBUM_MISSING.
 ListenBrainz is answered by `fake_listenbrainz.py`, and Deezer for Discovery's Search by
 `fake_deezer.py`. Every other request goes out as before (the smoke run's Navidrome is
 unreachable; the manual environment's `--offline` Bears still talks to its real Navidrome).
@@ -23,6 +25,57 @@ RELEASE_MISSING = "Distant Hum"
 
 _TAGS = scenario.COVERLESS_LIBRARY_TRACK.tags
 _TRACKS = [(_TAGS.title, scenario.SECONDS), (RELEASE_MISSING, 200)]
+
+
+INCOMING_ALBUM_MBID = "00000000-0000-4000-8000-0000000a1b0d"
+INCOMING_ALBUM_MISSING = "Silent Drone"
+_ALBUM_TAGS = scenario.INCOMING_ALBUM[0].tags
+_ALBUM_TRACKS = [*(t.tags.title for t in scenario.INCOMING_ALBUM), INCOMING_ALBUM_MISSING]
+
+
+def _mb_album_search() -> dict:
+    return {
+        "releases": [
+            {
+                "id": INCOMING_ALBUM_MBID,
+                "title": _ALBUM_TAGS.album,
+                "status": "Official",
+                "date": "2019-09-09",
+                "country": "XW",
+                "artist-credit": [{"name": _ALBUM_TAGS.artist}],
+                "release-group": {"primary-type": "Album"},
+                "track-count": len(_ALBUM_TRACKS),
+                "media": [{"format": "Digital Media", "track-count": len(_ALBUM_TRACKS)}],
+            }
+        ]
+    }
+
+
+def _mb_album_lookup() -> dict:
+    return {
+        "id": INCOMING_ALBUM_MBID,
+        "title": _ALBUM_TAGS.album,
+        "status": "Official",
+        "date": "2019-09-09",
+        "artist-credit": [{"name": _ALBUM_TAGS.artist, "joinphrase": ""}],
+        "release-group": {"primary-type": "Album"},
+        "media": [
+            {
+                "position": 1,
+                "tracks": [
+                    {
+                        "id": f"smoke-album-track-{n}",
+                        "position": n,
+                        "title": title,
+                        "length": scenario.SECONDS * 1000,
+                        "artist-credit": [{"name": _ALBUM_TAGS.artist}],
+                        "recording": {"id": f"smoke-album-recording-{n}"},
+                    }
+                    for n, title in enumerate(_ALBUM_TRACKS, start=1)
+                ],
+            }
+        ],
+    }
 
 
 def _mb_search() -> dict:
@@ -131,7 +184,11 @@ def _reply(request: httpx.Request) -> httpx.Response | None:
     host, path = request.url.host, request.url.path
     if host == "musicbrainz.org":
         if path == "/ws/2/release":
+            if _ALBUM_TAGS.album in request.url.params.get("query", ""):
+                return httpx.Response(200, json=_mb_album_search())
             return httpx.Response(200, json=_mb_search())
+        if path == f"/ws/2/release/{INCOMING_ALBUM_MBID}":
+            return httpx.Response(200, json=_mb_album_lookup())
         if path == f"/ws/2/release/{MBID}":
             return httpx.Response(200, json=_mb_lookup())
         if path == f"/ws/2/release/{scenario.LINKED_MBID}":

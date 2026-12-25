@@ -11,6 +11,7 @@ import {
   type PendingImport,
 } from './api'
 import { selectedCandidate } from './candidateSelection'
+import { AlbumPanel } from './AlbumPanel'
 import { DetailPanel } from './DetailPanel'
 import { EmptyState } from './EmptyState'
 import { groupIncoming } from './incomingGroups'
@@ -26,6 +27,8 @@ export default function ImporterPage() {
   const [handled, setHandled] = useState<PendingImport[]>([])
   const [albums, setAlbums] = useState<IncomingAlbum[]>([])
   const [selectedId, setSelectedId] = useState<string | null>(null)
+  // The Incoming album whose panel is open, instead of one Incoming track's.
+  const [selectedAlbumId, setSelectedAlbumId] = useState<string | null>(null)
   // The picked Candidate's id per Incoming track; ids are stable, so it survives refreshes and
   // the list growing or re-sorting.
   const [pickedCandidate, setPickedCandidate] = useState<Record<string, string>>({})
@@ -77,6 +80,15 @@ export default function ImporterPage() {
     incoming.find((t) => t.id === selectedId) ??
     incoming.find((t) => incomingState(t) === 'awaiting_review') ??
     null
+
+  const selectedAlbum = groups.albums.find((a) => a.id === selectedAlbumId) ?? null
+  // The album panel reloads when one of its members changes (finishes matching, joins, leaves).
+  const albumMembersKey = selectedAlbum?.members.map((m) => `${m.id}:${m.status}:${m.updated_at}`).join('|') ?? ''
+
+  function selectTrack(id: string) {
+    setSelectedAlbumId(null)
+    setSelectedId(id)
+  }
 
   function handleTrackUpdated(updated: PendingImport) {
     setPending((prev) => prev?.map((t) => (t.id === updated.id ? updated : t)) ?? prev)
@@ -150,11 +162,15 @@ export default function ImporterPage() {
         <div className="grid grid-cols-1 gap-4 md:grid-cols-[minmax(14rem,20rem)_minmax(0,1fr)] md:items-start">
           <IncomingList
             groups={groups}
-            selectedId={selected?.id ?? null}
+            selectedId={selectedAlbum ? null : (selected?.id ?? null)}
+            selectedAlbumId={selectedAlbum?.id ?? null}
             pickedCandidate={pickedCandidate}
-            onSelect={setSelectedId}
+            onSelect={selectTrack}
+            onSelectAlbum={setSelectedAlbumId}
           />
-          {selected ? (
+          {selectedAlbum ? (
+            <AlbumPanel key={selectedAlbum.id} albumId={selectedAlbum.id} membersKey={albumMembersKey} />
+          ) : selected ? (
             <DetailPanel
               key={selected.id}
               track={selected}

@@ -152,6 +152,73 @@ export function listIncomingAlbums(): Promise<IncomingAlbum[]> {
   return apiGet<IncomingAlbum[]>('/importer/albums')
 }
 
+/** One Release an Incoming album could be (an album Candidate). `id` is `<source>:<release_id>`;
+ * a Library one's release is the Library album's key. `held`: members on it, null while unknown. */
+export type AlbumCandidate = {
+  id: string
+  source: 'musicbrainz' | 'deezer' | 'library'
+  release_id: string
+  origin: 'candidates' | 'search' | 'library' | 'manual'
+  album: string | null
+  album_artist: string | null
+  album_artists: string[]
+  date: string | null
+  type: string | null
+  country: string | null
+  format: string | null
+  track_count: number | null
+  cover_url: string | null
+  url: string | null
+  held: number | null
+}
+
+/** One track of the chosen Release with the members on it (two or more: a clash). */
+export type AlbumTrack = {
+  disc: number
+  position: number
+  title: string | null
+  artist: string | null
+  artists: string[]
+  length: number | null
+  member_ids: string[]
+}
+
+export type AlbumMember = { id: string; file_name: string; length: number | null; status: string }
+
+/** The album panel (`getIncomingAlbum`). */
+export type IncomingAlbumDetail = {
+  id: string
+  folder: string | null
+  members: AlbumMember[]
+  total: number
+  matching: number
+  album: string | null
+  album_artist: string | null
+  album_artists: string[]
+  candidates: AlbumCandidate[]
+  chosen_id: string | null
+  /** Null when nothing is chosen or its tracks couldn't be fetched (`tracklist_error`). */
+  tracks: AlbumTrack[] | null
+  not_on_release: string[]
+  tracklist_error: string | null
+  search_failed: string[]
+}
+
+export function getIncomingAlbum(id: string): Promise<IncomingAlbumDetail> {
+  return apiGet<IncomingAlbumDetail>(`/importer/albums/${encodeURIComponent(id)}`)
+}
+
+export function chooseAlbumRelease(id: string, candidate: AlbumCandidate): Promise<IncomingAlbumDetail> {
+  return apiPut<IncomingAlbumDetail>(`/importer/albums/${encodeURIComponent(id)}/release`, candidate)
+}
+
+export function searchAlbumReleases(
+  id: string,
+  query: string,
+): Promise<{ results: AlbumCandidate[]; failed: string[] }> {
+  return apiPost(`/importer/albums/${encodeURIComponent(id)}/release-search`, { query })
+}
+
 export function getImporterStatus(): Promise<ImporterStatus> {
   return apiGet<ImporterStatus>('/importer/status')
 }

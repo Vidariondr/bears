@@ -14,6 +14,8 @@ names its row here and runs it against the pairs before it is `ready-for-agent`
 | Search row In Library | the same, with no MBID (Deezer has none) | `match_key(artist, title)` |
 | Search album card | `in_library.LibraryAlbums.has_album` | `match_key(album artist, album title)` |
 | Search artist card | `in_library.LibraryAlbums.has_artist` | `normalised(album artist)` |
+| Incoming album: file on a Release track | `importer/album_review.py` `place` (`core/library/matching.py` `match_tracks`, `same_track`) | release track id, recording MBID, ISRC, then same disc + track number + `normalised` title + length within 3 s |
+| Incoming album: album Candidate ranking | `album_review._named_releases`, then `release_search.rank` | Releases the members' own Candidates name, by members held then earliest year; then the search for the shared album artist + album, by track count against the files |
 
 `match_key` and `normalised` (`core/library/same_track.py`, `core/library/grouping.py`): NFKC,
 casefolded, whitespace collapsed; nothing else is stripped.

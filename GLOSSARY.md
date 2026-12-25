@@ -228,6 +228,13 @@ never as the first pick, for a Library album by the same album artist whose name
 track's album without an edition suffix ("Doolittle" for "Doolittle (Remastered)").
 _Avoid_: library match, fit candidate, album suggestion
 
+**Album Candidate**:
+One Release an Incoming album could be, offered with how many of its files it holds ("11 of 12
+files"): a Release its members' own Candidates name, one a search for their album finds, or a
+Library album they fit ("Into *Doolittle* (your Library)"). Choosing one places each file on
+one of its tracks.
+_Avoid_: album match, release candidate
+
 **Replacement Candidate**:
 The Candidate a Redownload gives the file it brings in: accepting it replaces that Library
 track's audio and keeps the track's tags. Sorted above every other Candidate.

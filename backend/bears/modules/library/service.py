@@ -30,6 +30,7 @@ from bears.core.library import (
     proposals,
     release_link,
     release_links,
+    release_search,
     set_hand_link,
     unlink,
 )
@@ -39,9 +40,8 @@ from bears.core.library.download_requests import (
     track_request_states,
 )
 from bears.core.library.models import LibraryEditFile
+from bears.core.library.release_search import RELEASE_PAGES
 from bears.core.library_edits import moves
-from bears.modules.library import release_search
-from bears.modules.library.release_search import RELEASE_PAGES
 
 FILTERS = ("missing", "scattered", "unlinked", "pending_move", "proposed")
 

@@ -11,6 +11,7 @@ import pytest
 
 from bears.config import settings
 from bears.core.covers import download_cover
+from bears.core.library import release_search
 from bears.core.metadata_apis import (
     acoustid,
     coverartarchive,
@@ -54,6 +55,11 @@ async def _deezer_artist_albums() -> dict:
     return {"data": releases}
 
 
+async def _deezer_album_tracks() -> dict:
+    # Bears reads every page at once; the recording is all of them as one list.
+    return {"data": await deezer.get_album_tracks("11428620")}
+
+
 CALLS: dict[str, Callable[[], Awaitable[dict]]] = {
     "itunes/search_song": lambda: itunes.search("Pixies Wave of Mutilation"),
     "itunes/search_album": lambda: itunes.search("Pixies Doolittle", "album"),
@@ -61,6 +67,10 @@ CALLS: dict[str, Callable[[], Awaitable[dict]]] = {
     "deezer/search_album": lambda: deezer.search_album("Pixies Doolittle"),
     "deezer/track": lambda: deezer.get_track(945382),
     "deezer/album": lambda: deezer.get_album("106387"),
+    "deezer/search_album_fielded": lambda: deezer.search_album(
+        release_search.deezer_query("Imagine Dragons", "Smoke + Mirrors")
+    ),
+    "deezer/album_tracks": _deezer_album_tracks,
     "deezer/search_artist": lambda: deezer.search_artist("Pixies"),
     "deezer/artist": lambda: deezer.get_artist(652),
     "deezer/artist_top": lambda: deezer.get_artist_top(652, limit=10),
@@ -72,6 +82,12 @@ CALLS: dict[str, Callable[[], Awaitable[dict]]] = {
         "Nine Inch Nails 999,999", 10
     ),
     "musicbrainz/search_releases": lambda: musicbrainz.search_releases("Pixies Doolittle", 24),
+    "musicbrainz/search_releases_fielded": lambda: musicbrainz.search_releases(
+        release_search.musicbrainz_query("Imagine Dragons", "Smoke + Mirrors"), 25
+    ),
+    "musicbrainz/lookup_release": lambda: musicbrainz.lookup_release(
+        "f50a6160-c97f-47cf-8546-5fd297df5ba3"
+    ),
     "musicbrainz/lookup_recording": lambda: musicbrainz.lookup_recording(
         "30f3f33e-8d0c-4e69-8539-cbd701d18f28"
     ),

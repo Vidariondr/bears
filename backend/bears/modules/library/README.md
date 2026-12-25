@@ -39,7 +39,7 @@ take each track's sidecars (`Title.lrc`) along, and a folder's Folder cover when
 move to one new folder; folders they leave empty are deleted (`Edit.carry_companions`,
 `prune_folders`).
 
-Find Release (`release_search.py`, Library ticket 18) links an album by hand, in Bears' database
+Find Release (`bears.core.library.release_search`, Library ticket 18; the importer's album Candidates search with it too) links an album by hand, in Bears' database
 only (no file is written, so no PID check): `POST .../release-search` (`{artist, album}`, each
 defaulting to the album's own) searches MusicBrainz and Deezer with fielded queries, ranked by
 track count against the album's files, then date against their year, then Official; a failed

@@ -1,5 +1,6 @@
 """Find Release: searching MusicBrainz and Deezer for an album's Release, ranked by fit, and
-reading a pasted release link. Linking itself is `bears.core.library.set_hand_link`.
+reading a pasted release link. Used by the Library's Find Release and the importer's Incoming
+albums; linking itself is `bears.core.library.set_hand_link`.
 
 Both searches are fielded (album artist + album), run side by side, and a source that fails is
 named in `failed` instead of failing the search. iTunes is never asked (ticket 02 point 3)."""
@@ -36,6 +37,7 @@ class ReleaseResult:
     track_count: int | None
     status: str | None  # MusicBrainz only: "Official", "Bootleg", ...
     type: str | None
+    cover_url: str | None = None  # Deezer only: MusicBrainz's is the Cover Art Archive's
 
 
 @dataclass
@@ -119,6 +121,7 @@ def _deezer_results(body: dict) -> list[ReleaseResult]:
             track_count=a.get("nb_tracks"),
             status=None,
             type=a.get("record_type"),
+            cover_url=a.get("cover_xl") or a.get("cover_big") or a.get("cover_medium"),
         )
         for a in body.get("data") or []
         if a.get("id") is not None

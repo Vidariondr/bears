@@ -10,7 +10,7 @@ from playwright.sync_api import Browser, Page, Route, expect
 
 from bears.core.covers import read_front_cover
 from bears.tests.core.replaygain_helpers import replaygain_tags
-from bears.tests.smoke import scenario
+from bears.tests.smoke import fake_releases, scenario
 from bears.tests.smoke.fake_sources import IDENTIFY_COVER_PNG, solid_png
 from bears.tests.smoke.harness import SmokeRun
 from bears.tests.smoke.importer_page import ImporterPage
@@ -98,6 +98,29 @@ def check_incoming_album(run: SmokeRun, browser: Browser) -> None:
         run.step("a member opens its own review")
         importer.select(scenario.INCOMING_ALBUM[1])
         expect(importer.action("Accept")).to_be_visible()
+
+        run.step("the heading opens the album panel, its Release found by the album search")
+        importer.album_heading(box).click()
+        expect(importer.band.locator("h2")).to_have_text(scenario.INCOMING_ALBUM[0].tags.album)
+        expect(importer.band).to_contain_text(f"3 files from {scenario.INCOMING_ALBUM_FOLDER}/")
+        chosen = importer.album_candidates.and_(pg.locator("[aria-pressed=true]"))
+        expect(chosen).to_have_attribute(
+            "data-album-candidate", f"musicbrainz:{fake_releases.INCOMING_ALBUM_MBID}"
+        )
+        expect(chosen).to_contain_text("3 of 3 files")
+
+        run.step("each file under its track, the fourth track Missing")
+        expect(importer.album_tracks).to_contain_text("Tracks · 3 of 4 with a file")
+        for number, track in enumerate(scenario.INCOMING_ALBUM, start=1):
+            row = importer.album_track(number)
+            expect(row).to_contain_text(track.tags.title)
+            expect(row.locator("[data-album-file]")).to_have_text(
+                f"↳ {Path(track.filename).name}0:{scenario.SECONDS:02d}"
+            )
+        missing = importer.album_track(4)
+        expect(missing).to_have_attribute("data-missing", "true")
+        expect(missing).to_contain_text(fake_releases.INCOMING_ALBUM_MISSING)
+        expect(pg.get_by_role("group", name="Not on this Release")).to_have_count(0)
         pg.context.close()
 
 

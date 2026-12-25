@@ -90,6 +90,14 @@ SHAPES: dict[str, tuple[str | None, tuple[str, ...]]] = {
             "tracks.data.0.artist.name",
         ),
     ),
+    "deezer/search_album_fielded": (
+        "data",
+        ("id", "title", "nb_tracks", "record_type", "artist.name", "cover_xl"),
+    ),
+    "deezer/album_tracks": (
+        "data",
+        ("id", "title", "track_position", "disk_number", "duration", "isrc", "artist.name"),
+    ),
     "deezer/search_artist": ("data", ("id", "name", "picture_medium")),
     "deezer/artist": (None, ("id", "name", "picture_medium")),
     "deezer/artist_top": (
@@ -113,6 +121,37 @@ SHAPES: dict[str, tuple[str | None, tuple[str, ...]]] = {
         "releases",
         ("id", "title", "release-group.id", "artist-credit.0.name"),
     ),
+    # Find Release and an Incoming album's Release search (`core.library.release_search`).
+    "musicbrainz/search_releases_fielded": (
+        "releases",
+        (
+            "id",
+            "title",
+            "date",
+            "status",
+            "track-count",
+            "artist-credit.0.name",
+            "release-group.primary-type",
+            "media.0.format",
+        ),
+    ),  # fmt: skip
+    # A Release's tracklist (`core.library.releases.fetch_tracklist`).
+    "musicbrainz/lookup_release": (
+        None,
+        (
+            "title",
+            "date",
+            "artist-credit.0.name",
+            "release-group.primary-type",
+            "media.0.position",
+            "media.0.tracks.0.id",
+            "media.0.tracks.0.position",
+            "media.0.tracks.0.title",
+            "media.0.tracks.0.length",
+            "media.0.tracks.0.artist-credit.0.name",
+            "media.0.tracks.0.recording.id",
+        ),
+    ),  # fmt: skip
     "musicbrainz/lookup_recording": (
         None,
         _RECORDING_LOOKUP,

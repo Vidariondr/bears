@@ -37,11 +37,11 @@ from bears.core.library import (
     fetch_tracklist,
     fingerprint,
     match_tracks,
+    release_search,
     save_proposal,
 )
 from bears.core.library.grouping import normalised
-from bears.modules.library import release_search
-from bears.modules.library.release_search import ReleaseResult
+from bears.core.library.release_search import ReleaseResult
 
 logger = logging.getLogger(__name__)
 

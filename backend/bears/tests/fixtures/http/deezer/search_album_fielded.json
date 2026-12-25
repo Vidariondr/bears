@@ -1,0 +1,63 @@
+{
+  "data": [
+    {
+      "id": 11428620,
+      "title": "Smoke + Mirrors (Deluxe)",
+      "link": "https://www.deezer.com/album/11428620",
+      "cover": "https://api.deezer.com/album/11428620/image",
+      "cover_small": "https://cdn-images.dzcdn.net/images/cover/ee5e3e4d92b6014ea4edc9b91a1dfeb4/56x56-000000-80-0-0.jpg",
+      "cover_medium": "https://cdn-images.dzcdn.net/images/cover/ee5e3e4d92b6014ea4edc9b91a1dfeb4/250x250-000000-80-0-0.jpg",
+      "cover_big": "https://cdn-images.dzcdn.net/images/cover/ee5e3e4d92b6014ea4edc9b91a1dfeb4/500x500-000000-80-0-0.jpg",
+      "cover_xl": "https://cdn-images.dzcdn.net/images/cover/ee5e3e4d92b6014ea4edc9b91a1dfeb4/1000x1000-000000-80-0-0.jpg",
+      "md5_image": "ee5e3e4d92b6014ea4edc9b91a1dfeb4",
+      "genre_id": 85,
+      "nb_tracks": 21,
+      "record_type": "album",
+      "tracklist": "https://api.deezer.com/album/11428620/tracks",
+      "explicit_lyrics": false,
+      "artist": {
+        "id": 416239,
+        "name": "Imagine Dragons",
+        "link": "https://www.deezer.com/artist/416239",
+        "picture": "https://api.deezer.com/artist/416239/image",
+        "picture_small": "https://cdn-images.dzcdn.net/images/artist/5e348166111d8972a138d69cb2ecb7a1/56x56-000000-80-0-0.jpg",
+        "picture_medium": "https://cdn-images.dzcdn.net/images/artist/5e348166111d8972a138d69cb2ecb7a1/250x250-000000-80-0-0.jpg",
+        "picture_big": "https://cdn-images.dzcdn.net/images/artist/5e348166111d8972a138d69cb2ecb7a1/500x500-000000-80-0-0.jpg",
+        "picture_xl": "https://cdn-images.dzcdn.net/images/artist/5e348166111d8972a138d69cb2ecb7a1/1000x1000-000000-80-0-0.jpg",
+        "tracklist": "https://api.deezer.com/artist/416239/top?limit=50",
+        "type": "artist"
+      },
+      "type": "album"
+    },
+    {
+      "id": 9659730,
+      "title": "Smoke + Mirrors",
+      "link": "https://www.deezer.com/album/9659730",
+      "cover": "https://api.deezer.com/album/9659730/image",
+      "cover_small": "https://cdn-images.dzcdn.net/images/cover/f778ecc964c57c30c082444c22bf3264/56x56-000000-80-0-0.jpg",
+      "cover_medium": "https://cdn-images.dzcdn.net/images/cover/f778ecc964c57c30c082444c22bf3264/250x250-000000-80-0-0.jpg",
+      "cover_big": "https://cdn-images.dzcdn.net/images/cover/f778ecc964c57c30c082444c22bf3264/500x500-000000-80-0-0.jpg",
+      "cover_xl": "https://cdn-images.dzcdn.net/images/cover/f778ecc964c57c30c082444c22bf3264/1000x1000-000000-80-0-0.jpg",
+      "md5_image": "f778ecc964c57c30c082444c22bf3264",
+      "genre_id": 85,
+      "nb_tracks": 13,
+      "record_type": "album",
+      "tracklist": "https://api.deezer.com/album/9659730/tracks",
+      "explicit_lyrics": false,
+      "artist": {
+        "id": 416239,
+        "name": "Imagine Dragons",
+        "link": "https://www.deezer.com/artist/416239",
+        "picture": "https://api.deezer.com/artist/416239/image",
+        "picture_small": "https://cdn-images.dzcdn.net/images/artist/5e348166111d8972a138d69cb2ecb7a1/56x56-000000-80-0-0.jpg",
+        "picture_medium": "https://cdn-images.dzcdn.net/images/artist/5e348166111d8972a138d69cb2ecb7a1/250x250-000000-80-0-0.jpg",
+        "picture_big": "https://cdn-images.dzcdn.net/images/artist/5e348166111d8972a138d69cb2ecb7a1/500x500-000000-80-0-0.jpg",
+        "picture_xl": "https://cdn-images.dzcdn.net/images/artist/5e348166111d8972a138d69cb2ecb7a1/1000x1000-000000-80-0-0.jpg",
+        "tracklist": "https://api.deezer.com/artist/416239/top?limit=50",
+        "type": "artist"
+      },
+      "type": "album"
+    }
+  ],
+  "total": 2
+}

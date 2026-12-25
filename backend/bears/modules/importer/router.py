@@ -14,11 +14,15 @@ from bears.core.covers import MAX_COVER_BYTES, find_front_cover
 from bears.core.db import get_session
 from bears.core.library_layout import UnusableLayoutError
 from bears.core.tags import UnsupportedTagFormatError, audio_media_type
-from bears.modules.importer import chosen_cover, incoming_albums, service
+from bears.modules.importer import album_review, chosen_cover, incoming_albums, service
 from bears.modules.importer.models import PendingImport
 from bears.modules.importer.schemas import (
     AcceptRequest,
+    AlbumCandidate,
+    AlbumReleaseSearchOut,
+    AlbumReleaseSearchRequest,
     ChooseCoverRequest,
+    IncomingAlbumDetail,
     IncomingAlbumOut,
     LibraryTargetOut,
     LibraryTargetRequest,
@@ -95,6 +99,45 @@ async def list_incoming_albums(
 ) -> list[IncomingAlbumOut]:
     """The Incoming albums and which Incoming tracks (`GET /pending` ids) are their members."""
     return await incoming_albums.list_albums(session)
+
+
+# The 404 for an Incoming album that's gone: accepted, rejected, broken up or down to one file.
+ALBUM_GONE = "This Incoming album is no longer waiting for review. Reload the page."
+
+
+@router.get("/albums/{album_id}")
+async def get_incoming_album(
+    album_id: str, session: AsyncSession = Depends(get_session)
+) -> IncomingAlbumDetail:
+    """The album panel: album Candidates and the chosen Release's tracks with the files on
+    them."""
+    try:
+        return await album_review.album_detail(session, album_id)
+    except album_review.AlbumGone:
+        raise HTTPException(status_code=404, detail=ALBUM_GONE) from None
+
+
+@router.put("/albums/{album_id}/release")
+async def choose_album_release(
+    album_id: str, body: AlbumCandidate, session: AsyncSession = Depends(get_session)
+) -> IncomingAlbumDetail:
+    """Choose another Release (one of the album Candidates, or a search result)."""
+    if body.source not in album_review.SOURCES:
+        raise HTTPException(status_code=400, detail="Bears doesn't know that Release source.")
+    try:
+        return await album_review.choose_release(session, album_id, body)
+    except album_review.AlbumGone:
+        raise HTTPException(status_code=404, detail=ALBUM_GONE) from None
+
+
+@router.post("/albums/{album_id}/release-search")
+async def search_album_releases(
+    album_id: str, body: AlbumReleaseSearchRequest, session: AsyncSession = Depends(get_session)
+) -> AlbumReleaseSearchOut:
+    try:
+        return await album_review.search_releases(session, album_id, body.query)
+    except album_review.AlbumGone:
+        raise HTTPException(status_code=404, detail=ALBUM_GONE) from None
 
 
 @router.get("/pending/{pending_id}")

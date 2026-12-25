@@ -28,10 +28,14 @@ const STATUS_TEXT: Record<RowStatus, string> = {
 type Props = {
   groups: IncomingGroups
   selectedId: string | null
+  /** The Incoming album whose panel is open (its heading is marked); null for none. */
+  selectedAlbumId: string | null
   /** The picked Candidate's id per Incoming track id (the first when absent); the row shows its
    * cover. */
   pickedCandidate: Record<string, string>
   onSelect: (id: string) => void
+  /** The heading of an Incoming album was clicked: open its album panel. */
+  onSelectAlbum: (id: string) => void
 }
 
 /**
@@ -39,7 +43,7 @@ type Props = {
  * Incoming album (its folder as the heading, its members always listed), then a Single tracks
  * box with everything else.
  */
-export function IncomingList({ groups, selectedId, pickedCandidate, onSelect }: Props) {
+export function IncomingList({ groups, selectedId, selectedAlbumId, pickedCandidate, onSelect, onSelectAlbum }: Props) {
   if (groups.shown.length === 0) {
     return <p className="text-sm text-muted">No incoming tracks.</p>
   }
@@ -66,15 +70,25 @@ export function IncomingList({ groups, selectedId, pickedCandidate, onSelect }: 
           aria-label={`Incoming album ${folderName(album.folder)}`}
           className="overflow-hidden rounded border border-line"
         >
-          <div className="border-b border-line bg-fg/5 px-2 py-1.5">
-            <p className="truncate text-sm font-semibold text-fg" title={album.folder ?? undefined}>
+          <button
+            type="button"
+            onClick={() => onSelectAlbum(album.id)}
+            aria-current={album.id === selectedAlbumId ? 'true' : undefined}
+            data-album-heading=""
+            className={`block w-full border-b border-line px-2 py-1.5 text-left focus-visible:-outline-offset-2 ${
+              album.id === selectedAlbumId
+                ? 'bg-fg/10 shadow-[inset_3px_0_0_var(--color-accent)]'
+                : 'bg-fg/5 hover:bg-fg/10'
+            }`}
+          >
+            <span className="block truncate text-sm font-semibold text-fg" title={album.folder ?? undefined}>
               {folderName(album.folder)}
-            </p>
-            <p className="truncate text-xs text-muted">
+            </span>
+            <span className="block truncate text-xs text-muted">
               {album.folder ? `${album.folder}/ · ` : ''}
               {album.members.length} files
-            </p>
-          </div>
+            </span>
+          </button>
           {rows(album.members)}
         </div>
       ))}

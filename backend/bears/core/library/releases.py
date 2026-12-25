@@ -52,6 +52,10 @@ class Tracklist:
     status: str | None  # MusicBrainz's release status ("Official"); Deezer has none
     type: str | None  # MusicBrainz's release group type, Deezer's record_type
     tracks: list[ReleaseTrack]
+    # The Release's own album artist credit and its Separate artists (MusicBrainz names them);
+    # a cached tracklist has neither.
+    artist: str | None = None
+    artists: tuple[str, ...] = ()
 
 
 class NoReleaseLinked(LookupError):
@@ -76,6 +80,10 @@ def _artist_credit(credits: list[dict] | None) -> str | None:
     return "".join(f"{c.get('name', '')}{c.get('joinphrase', '')}" for c in credits) or None
 
 
+def _artist_names(credits: list[dict] | None) -> tuple[str, ...]:
+    return tuple(c["name"] for c in credits or [] if c.get("name"))
+
+
 def _musicbrainz_tracklist(body: dict) -> Tracklist:
     tracks = []
     for medium in body.get("media") or []:
@@ -95,6 +103,9 @@ def _musicbrainz_tracklist(body: dict) -> Tracklist:
                     recording_id=recording.get("id"),
                     isrc=isrcs[0] if isrcs else None,
                     release_track_id=track.get("id"),
+                    artists=_artist_names(
+                        track.get("artist-credit") or recording.get("artist-credit")
+                    ),
                 )
             )
     group = body.get("release-group") or {}
@@ -106,6 +117,8 @@ def _musicbrainz_tracklist(body: dict) -> Tracklist:
         status=body.get("status"),
         type="Compilation" if compilation else group.get("primary-type"),
         tracks=tracks,
+        artist=_artist_credit(body.get("artist-credit")),
+        artists=_artist_names(body.get("artist-credit")),
     )
 
 
@@ -128,6 +141,7 @@ def _deezer_tracklist(album: dict, tracks: list[dict]) -> Tracklist:
             )
             for t in tracks
         ],
+        artist=(album.get("artist") or {}).get("name"),
     )
 
 
@@ -164,7 +178,7 @@ def _as_tracklist(row: LibraryReleaseTracklist) -> Tracklist:
         date=row.date,
         status=row.status,
         type=row.type,
-        tracks=[ReleaseTrack(**t) for t in json.loads(row.tracks)],
+        tracks=[ReleaseTrack.from_dict(t) for t in json.loads(row.tracks)],
     )
 
 

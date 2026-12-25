@@ -18,6 +18,9 @@ class ImporterPage:
         # One box per Incoming album (its rows are its members), then the Single tracks box.
         self.album_boxes = incoming_list.locator("[data-incoming-album]")
         self.single_tracks = incoming_list.locator("[data-single-tracks]")
+        # The album panel: its album Candidate rows and its Tracks column.
+        self.album_candidates = pg.locator("[data-album-candidate]")
+        self.album_tracks = pg.get_by_role("region", name="Tracks")
         self.selected_row = incoming_list.locator("[aria-current=true]")
         self.band = pg.locator("section header")
         # "Inside the file · 700×700 · kept": the cover Accept will produce.
@@ -33,6 +36,14 @@ class ImporterPage:
         self.change_cover = pg.locator("dialog[aria-labelledby=change-cover-title]")
         self.cover_tiles = self.change_cover.locator("button[data-cover-tile]")
         self.recently_handled = pg.get_by_role("button", name="Recently handled (")
+
+    def album_heading(self, box: Locator) -> Locator:
+        """An Incoming album box's heading, which opens its album panel."""
+        return box.locator("[data-album-heading]")
+
+    def album_track(self, number: int) -> Locator:
+        """The album panel's Release track numbered `number` (on a one-disc Release)."""
+        return self.album_tracks.locator(f"[data-release-track='{number}']")
 
     def row(self, title: str) -> Locator:
         return self.rows.filter(has_text=title)

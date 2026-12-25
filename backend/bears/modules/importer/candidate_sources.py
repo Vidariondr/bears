@@ -165,6 +165,7 @@ class DeezerSource(CandidateSource):
                     artist=artist.get("name"),
                     album=album.get("title"),
                     album_artist=(album.get("artist") or {}).get("name") or artist.get("name"),
+                    deezer_album_id=str(album["id"]) if album.get("id") is not None else None,
                     cover_url=(
                         album.get("cover_xl")
                         or album.get("cover_big")

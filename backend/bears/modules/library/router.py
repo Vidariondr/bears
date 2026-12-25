@@ -19,6 +19,7 @@ from bears.core.library import (
     TagsLinked,
     TracklistUnavailable,
     download_requests,
+    release_search,
     request_scan,
     scan_status,
 )
@@ -31,7 +32,6 @@ from bears.modules.library import (
     covers,
     gather,
     link_all,
-    release_search,
     service,
     track_edits,
 )
