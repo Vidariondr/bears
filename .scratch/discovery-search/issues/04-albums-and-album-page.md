@@ -11,7 +11,7 @@ the prototype branch).
 
 **Blocked by:** 03
 
-**Status:** resolved (implemented 2026-12-24; manual check pending)
+**Status:** resolved (implemented 2026-12-24)
 
 - [x] The album page has its own URL with Deezer's album id; Back returns to the results it was
       opened from, and the box keeps the query.

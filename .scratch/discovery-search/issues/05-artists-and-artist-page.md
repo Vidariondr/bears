@@ -11,7 +11,7 @@ variant A's artist page (`/discovery?variant=A&q=pixies&artist=652` on the proto
 
 **Blocked by:** 04
 
-**Status:** resolved (implemented 2026-12-24; manual check pending)
+**Status:** resolved (implemented 2026-12-24)
 
 - [x] The artist page has its own URL with Deezer's artist id; Back works step by step
       (results → artist → album and back).

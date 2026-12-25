@@ -13,7 +13,7 @@ id (the server searches Deezer by artist + title).
 
 **Blocked by:** None (can start immediately)
 
-**Status:** resolved (implemented 2026-12-24; manual check pending)
+**Status:** resolved (implemented 2026-12-24)
 
 - [x] The row list takes its tracks, whether picking is on, and what "Download" does (a
       callback) from the page; a row's key is a string, so a Search row can be keyed by its

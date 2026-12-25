@@ -9,7 +9,7 @@ rows").
 
 **Blocked by:** 02
 
-**Status:** resolved (implemented 2026-12-24; manual check pending)
+**Status:** resolved (implemented 2026-12-24)
 
 - [x] The request is the existing Discovery kind (`download_requests.request_discovery`): no
       `track_id`, no `album_key`, `recording_id` NULL; artist, title, album and duration from

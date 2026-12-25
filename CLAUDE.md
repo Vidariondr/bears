@@ -76,7 +76,8 @@ and manual-tested, except the downloader cases saved in `.scratch/downloader/man
 by hand behind the user's VPN container (`bears-manual-slskd`,
 `--network container:gluetun_slskd`). Discovery Search (`.scratch/discovery-search/spec.md`:
 Deezer artists, albums and tracks, with artist and album pages) is built on branch
-`discovery-search`, not yet merged into `main`; its manual check is pending. Later Discovery
+`discovery-search`, manual-tested 2026-12-25 (one bug: discovery-backlog 06, multi-artist
+Library tags aren't In Library on Search rows), not yet merged into `main`. Later Discovery
 slices (Deezer playlists/m3u, charts) are still to be grilled.
 
 What's pending (issues to triage or build, and what's built but not yet tried by hand):

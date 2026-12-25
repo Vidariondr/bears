@@ -11,7 +11,7 @@ Layout: variant A of the prototype (branch `prototype/discovery-search`, commit 
 
 **Blocked by:** 01
 
-**Status:** resolved (implemented 2026-12-24; manual check pending)
+**Status:** resolved (implemented 2026-12-24)
 
 - [x] The query lives in the URL, so Back and reload show the same results. Searching happens on
       Enter or the button only, never as you type. Nothing is stored: no table, no history.
