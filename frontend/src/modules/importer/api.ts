@@ -90,6 +90,8 @@ export type PendingImport = {
   error: string | null
   matching_step: string | null
   existing_tags: Record<string, string | number | string[]>
+  /** How long the file plays, in seconds; only read while awaiting review. */
+  length?: number | null
   /** Whether the file has an Embedded cover (served at `pendingCoverUrl`); only checked while it
    * awaits review. */
   has_embedded_cover: boolean

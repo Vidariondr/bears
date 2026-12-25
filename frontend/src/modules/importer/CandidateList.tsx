@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import type { TrackCandidate } from './api'
 import { CoverArt } from '../../shared/CoverArt'
+import { ArtistCredit } from './ArtistCredit'
 import { libraryFitText } from './libraryFit'
 import { audioChange, replacementText } from './replacement'
 import { BUTTON_PRIMARY, INPUT } from './tagFields'
@@ -91,13 +92,12 @@ function CandidateRow({
 }) {
   const meta = [
     candidate.year != null ? String(candidate.year) : null,
-    candidate.track != null ? `track ${candidate.track}` : null,
     candidate.release_type ?? null,
+    candidate.track != null ? `track ${candidate.track}` : null,
   ]
     .filter(Boolean)
     .join(' · ')
   const title = candidate.title ?? '?'
-  const artist = candidate.artist ?? '?'
   const replacement = candidate.replacement
   const fromLibrary = candidate.library_fit != null || replacement != null
   const album = replacement
@@ -118,10 +118,17 @@ function CandidateRow({
       }`}
     >
       <CoverArt url={candidate.cover_url} />
-      {/* The row stays one line, so each line shows in full on hover. */}
+      {/* Each line stays one line, so it shows in full on hover. */}
       <span className="min-w-0 flex-1">
-        <span className="block truncate text-sm" title={`${title} — ${artist}`}>
-          {title} <span className="text-muted">— {artist}</span>
+        <span className="block truncate text-sm font-semibold" title={title} data-candidate-title>
+          {title}
+        </span>
+        <span className="block truncate text-xs">
+          {candidate.artist ? (
+            <ArtistCredit display={candidate.artist} separate={candidate.artists ?? []} />
+          ) : (
+            <span className="text-muted">?</span>
+          )}
         </span>
         <span className="block truncate text-xs text-muted" title={detail}>
           {detail}

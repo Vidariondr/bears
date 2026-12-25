@@ -6,7 +6,8 @@ import { coverSourceLabel, IN_THE_ALBUM_FOLDER, INSIDE_THE_FILE } from '../../sh
 type CoverOutcome = {
   /** The image Accept will leave the track with, if any. */
   url: string | null
-  /** Where that image comes from, e.g. "Inside the file" or "From iTunes". */
+  /** Where that image comes from, e.g. "Inside the file" or "From iTunes": the caption's tooltip,
+   * not its text. */
   source: string
   /** What Accept does, e.g. ["kept"] or ["will be the folder cover", "embedded will be cleared"]. */
   actions: string[]
@@ -77,10 +78,11 @@ function fileOutcome(track: PendingImport, candidate: TrackCandidate | undefined
 }
 
 /**
- * The cover Accept will produce, plus a caption giving its source, its resolution (the loaded
- * image's natural size) and what Accept does with it, e.g. "Inside the file · 1000×1000 · kept" or
- * "In the album folder · 600×600 · kept · embedded will be cleared". `folderCover` is the URL of
- * the Folder cover in the album folder Accept will use, or null when it has none.
+ * The cover Accept will produce, plus a caption giving its resolution (the loaded image's natural
+ * size) and what Accept does with it, e.g. "1000×1000 · kept" or "600×600 · kept · embedded will
+ * be cleared"; "No cover" without one. Its source ("From iTunes") is the caption's tooltip.
+ * `folderCover` is the URL of the Folder cover in the album folder Accept will use, or null when
+ * it has none.
  */
 export function useCoverPreview(
   track: PendingImport,
@@ -100,7 +102,7 @@ export function useCoverPreview(
   // Only a size measured for the image now shown.
   const resolution = measured && measured.url === url ? measured.size : null
   const caption = (
-    broken ? [outcome.source, "couldn't load the image"] : [outcome.source, resolution, ...outcome.actions]
+    broken ? ["couldn't load the image"] : [url === null ? outcome.source : resolution, ...outcome.actions]
   )
     .filter(Boolean)
     .join(' · ')
@@ -110,7 +112,8 @@ export function useCoverPreview(
       url={url}
       onLoad={(width, height) => url && setMeasured({ url, size: `${width}×${height}` })}
       onBroken={() => setBrokenUrl(url)}
+      size="lg"
     />
   )
-  return { image, caption }
+  return { image, caption, source: outcome.source }
 }

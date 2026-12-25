@@ -6,6 +6,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
+import mutagen
 from sqlalchemy import func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -92,6 +93,15 @@ async def _layout_template(session: AsyncSession) -> str:
     return await get_setting(session, "library.layout_template")
 
 
+def _file_length(path: Path) -> float | None:
+    """How long the file plays, in seconds; None when mutagen can't read it."""
+    try:
+        audio = mutagen.File(path)
+    except Exception:  # mutagen raises its own error per format
+        return None
+    return getattr(getattr(audio, "info", None), "length", None) or None
+
+
 async def _to_out(session: AsyncSession, pending: PendingImport) -> PendingImportOut:
     candidates = await _candidates(session, pending)
     # Existing album details and existing_tags only matter while a row awaits review; skip the
@@ -100,12 +110,14 @@ async def _to_out(session: AsyncSession, pending: PendingImport) -> PendingImpor
     existing_tags: dict[str, Any] = {}
     embedded: CoverImage | None = None
     has_embedded_pictures = False
+    length: float | None = None
     if pending.status == IncomingStatus.NEEDS_REVIEW:
         source_path = Path(pending.source_path)
         await annotate_existing_album(session, candidates)
         existing_tags = read_existing_tags(source_path).as_dict()
         embedded = find_front_cover(source_path)
         has_embedded_pictures = has_pictures(source_path)
+        length = _file_length(source_path)
     return PendingImportOut(
         id=pending.id,
         source_path=pending.source_path,
@@ -115,6 +127,7 @@ async def _to_out(session: AsyncSession, pending: PendingImport) -> PendingImpor
         error=pending.error,
         matching_step=pending.matching_step,
         existing_tags=existing_tags,
+        length=length,
         has_embedded_cover=embedded is not None,
         embedded_cover_is_jpeg_or_png=embedded is not None and _is_jpeg_or_png(embedded),
         has_embedded_pictures=has_embedded_pictures,

@@ -67,7 +67,7 @@ class ImporterPage:
         return row.locator(f"[data-tag-{side}]")
 
     def action(self, name: str) -> Locator:
-        """A button in the band (Accept, Reject, Edit manually, Retry...)."""
+        """A button in the band (Accept, Reject, Edit tags, Retry...)."""
         return self.band.get_by_role("button", name=name, exact=True)
 
     def gone(self, title: str) -> None:

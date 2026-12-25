@@ -178,7 +178,7 @@ export function ReviewPanel({
                 onClick={() => setEditing(true)}
                 className={BUTTON_SECONDARY}
               >
-                Edit manually
+                Edit tags
               </button>
             )}
           </>
@@ -229,8 +229,9 @@ export function ReviewPanel({
       {/* Two columns once the detail body itself is wide enough: a container query, since the
           Incoming list already takes part of the page width. */}
       <div className="@container">
-        <div className="grid grid-cols-1 gap-3 @2xl:grid-cols-2 @2xl:items-start">
-          <div className="min-w-0 space-y-3">
+        <div className="grid grid-cols-1 gap-3 @2xl:grid-cols-[minmax(0,2fr)_minmax(0,3fr)] @2xl:items-start">
+          <div className="min-w-0 space-y-2">
+            <h3 className="text-sm font-semibold">Candidates</h3>
             {noMatch && !editing && !conflict && (
               <NoMatchFound
                 busy={busy}
@@ -251,7 +252,8 @@ export function ReviewPanel({
             />
           </div>
 
-          <div className="min-w-0 space-y-3">
+          <div className="min-w-0 space-y-2">
+            <h3 className="text-sm font-semibold">Tags</h3>
             <TagComparison
               existingTags={track.existing_tags}
               candidate={candidate}
