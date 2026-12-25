@@ -57,3 +57,9 @@ Open questions for triage: match on the main (first) credited artist, on any of 
 pairs (`docs/agents/issue-tracker.md`): "Lonely Together" by another artist, "Lonely Together
 (Acoustic)", a remix credited "Avicii; Someone" on a remix single, and a song whose file credits
 "Rita Ora; Avicii" when Deezer has it under Rita Ora.
+
+## Comments
+
+- 2026-12-25 (retro): `backend/bears/tests/modules/discovery/test_live_matching.py` (`-m live`)
+  pins this: the four real pairs above are `xfail(strict=True)` and pass once fixed (then drop
+  the mark); its near-misses must keep passing. The rules and pitfalls: `docs/matching.md`.
