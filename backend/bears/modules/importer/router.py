@@ -14,11 +14,12 @@ from bears.core.covers import MAX_COVER_BYTES, find_front_cover
 from bears.core.db import get_session
 from bears.core.library_layout import UnusableLayoutError
 from bears.core.tags import UnsupportedTagFormatError, audio_media_type
-from bears.modules.importer import chosen_cover, service
+from bears.modules.importer import chosen_cover, incoming_albums, service
 from bears.modules.importer.models import PendingImport
 from bears.modules.importer.schemas import (
     AcceptRequest,
     ChooseCoverRequest,
+    IncomingAlbumOut,
     LibraryTargetOut,
     LibraryTargetRequest,
     PendingImportOut,
@@ -86,6 +87,14 @@ async def list_pending(
     status_filter: str | None = None, session: AsyncSession = Depends(get_session)
 ) -> list[PendingImportOut]:
     return await service.list_pending(session, status_filter)
+
+
+@router.get("/albums")
+async def list_incoming_albums(
+    session: AsyncSession = Depends(get_session),
+) -> list[IncomingAlbumOut]:
+    """The Incoming albums and which Incoming tracks (`GET /pending` ids) are their members."""
+    return await incoming_albums.list_albums(session)
 
 
 @router.get("/pending/{pending_id}")

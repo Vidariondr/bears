@@ -55,7 +55,7 @@ def check_states(run: SmokeRun, browser: Browser) -> None:
             run.check(shown == want, f"row states shown {sorted(shown)}, want {sorted(want)}", pg)
 
             run.step(f"{scheme}: error state offers Retry")
-            importer.rows.first.click()  # errors sort first
+            importer.rows.filter(has=pg.locator("[data-status=error]")).click()
             retry = importer.action("Retry")
             expect(retry).to_be_visible()
             with (
@@ -72,6 +72,33 @@ def check_states(run: SmokeRun, browser: Browser) -> None:
             pg.goto(f"{run.base_url}/importer")
             expect(pg.get_by_text("New files in your import folder show up here")).to_be_visible()
             pg.context.close()
+
+
+def check_incoming_album(run: SmokeRun, browser: Browser) -> None:
+    """The files dropped in as one folder show as one Incoming album box with its members; the
+    files directly in the import folder are Single tracks. A member opens its own review."""
+    with run.group("importer incoming album"):
+        pg = run.new_page(browser, 1440, 900)
+        pg.goto(f"{run.base_url}/importer")
+        importer = ImporterPage(pg)
+        expect(importer.rows).to_have_count(len(scenario.INCOMING))
+
+        run.step("one Incoming album box, then Single tracks")
+        expect(importer.album_boxes).to_have_count(1)
+        box = importer.album_boxes.first
+        expect(box).to_have_attribute("data-incoming-album", scenario.INCOMING_ALBUM_FOLDER)
+        expect(box).to_contain_text(f"{scenario.INCOMING_ALBUM_FOLDER}/ · 3 files")
+        expect(box.locator("li button")).to_have_count(len(scenario.INCOMING_ALBUM))
+        for track in scenario.INCOMING_ALBUM:
+            expect(box.locator("li button").filter(has_text=track.title)).to_have_count(1)
+        singles = len(scenario.INCOMING) - len(scenario.INCOMING_ALBUM)
+        expect(importer.single_tracks.locator("li button")).to_have_count(singles)
+        expect(importer.single_tracks).to_contain_text("Single tracks")
+
+        run.step("a member opens its own review")
+        importer.select(scenario.INCOMING_ALBUM[1])
+        expect(importer.action("Accept")).to_be_visible()
+        pg.context.close()
 
 
 def check_flows(run: SmokeRun, browser: Browser, library_dir: Path) -> None:
@@ -193,7 +220,12 @@ def check_flows(run: SmokeRun, browser: Browser, library_dir: Path) -> None:
 
         run.step("band sticks while scrolling at desktop width")
         pg.set_viewport_size({"width": 1440, "height": 420})
-        pg.mouse.wheel(0, 500)
+        # 100px into the panel: the band sticks within its panel, and the Incoming list (album
+        # boxes included) is taller than this one, so scrolling to the page's end would carry the
+        # panel's end, band and all, out of view.
+        importer.detail.evaluate(
+            "el => window.scrollTo(0, el.getBoundingClientRect().top + window.scrollY + 100)"
+        )
         expect(importer.band).to_have_attribute("data-stuck", "true")
         accept = importer.action("Accept").bounding_box()
         run.check(

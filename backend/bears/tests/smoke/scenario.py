@@ -148,7 +148,24 @@ LIBRARY_CANDIDATE = Track(
     ),
 )
 
+# Dropped into the import folder as one folder: one Incoming album (album-review 01); the files
+# above sit directly in the import folder, so they stay single tracks.
+INCOMING_ALBUM_FOLDER = "Drone Choir/Long Notes"
+INCOMING_ALBUM = tuple(
+    Track(
+        f"{INCOMING_ALBUM_FOLDER}/{number:02d} - {title}.mp3",
+        frequency,
+        TrackTags(title=title, artist="Drone Choir", album="Long Notes", track=number),
+    )
+    for number, title, frequency in (
+        (1, "Low Drone", 349),
+        (2, "Middle Drone", 392),
+        (3, "High Drone", 784),
+    )
+)
+
 INCOMING = (
+    *INCOMING_ALBUM,
     ALREADY_IN_LIBRARY,
     EXISTING_ALBUM,
     PLAIN_ACCEPT,

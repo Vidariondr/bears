@@ -12,9 +12,12 @@ from bears.tests.smoke.scenario import Track
 class ImporterPage:
     def __init__(self, pg: Page) -> None:
         self.pg = pg
-        incoming_list = pg.locator("section div.grid > ul").first
-        # One button per Incoming track in the list.
+        incoming_list = pg.locator("[data-incoming-list]")
+        # One button per Incoming track in the list, Incoming album boxes and Single tracks alike.
         self.rows = incoming_list.locator("li button")
+        # One box per Incoming album (its rows are its members), then the Single tracks box.
+        self.album_boxes = incoming_list.locator("[data-incoming-album]")
+        self.single_tracks = incoming_list.locator("[data-single-tracks]")
         self.selected_row = incoming_list.locator("[aria-current=true]")
         self.band = pg.locator("section header")
         # "Inside the file · 700×700 · kept": the cover Accept will produce.

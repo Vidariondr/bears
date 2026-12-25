@@ -14,9 +14,10 @@ from bears.config import settings
 from bears.core.db import async_session
 from bears.core.jobs import JobQueue
 from bears.core.library.download_requests import request_for_import_path
-from bears.core.tags import AUDIO_EXTENSIONS
+from bears.core.tags import AUDIO_EXTENSIONS, read_tags
 from bears.modules.importer import chosen_cover
-from bears.modules.importer.models import PendingImport
+from bears.modules.importer.folder_albums import IncomingFile, group_by_folder
+from bears.modules.importer.models import IncomingAlbum, PendingImport
 from bears.modules.importer.rejected_area import is_ignored, purge_expired
 from bears.modules.importer.status import TERMINAL_STATUSES, IncomingStatus
 
@@ -30,6 +31,9 @@ class ImportWatcher:
         self._task: asyncio.Task | None = None
         self._last_seen_size: dict[Path, int] = {}
         self._poll_lock = asyncio.Lock()
+        # Grouping runs on the first poll (rows from before a restart) and after any poll that
+        # noticed a new file, so an album still being copied grows as its files settle.
+        self._grouped = False
 
     async def _known_source_paths(self) -> set[str]:
         """Only rows still in flight count as "known" — once a path's row reaches a terminal
@@ -57,6 +61,7 @@ class ImportWatcher:
 
         known = await self._known_source_paths()
         seen_this_poll: set[Path] = set()
+        noticed = False
 
         for path in sorted(import_dir.rglob("*")):
             if not path.is_file() or path.suffix.lower() not in AUDIO_EXTENSIONS:
@@ -78,15 +83,79 @@ class ImportWatcher:
                 continue  # still being written (or just arrived) — wait for it to settle
 
             await self._create_pending_import(path)
+            noticed = True
 
         # Drop size-tracking state for files that disappeared (moved/deleted/accepted).
         for path in list(self._last_seen_size):
             if path not in seen_this_poll:
                 del self._last_seen_size[path]
 
+        if noticed or not self._grouped:
+            await self._group_by_folder(import_dir)
+            self._grouped = True
         await self._mark_missing_files()
         purge_expired(import_dir)
         await self._prune_chosen_covers()
+
+    async def _group_by_folder(self, import_dir: Path) -> None:
+        """Puts the in-flight Incoming tracks that arrived in one folder into that folder's
+        Incoming album (`folder_albums.group_by_folder`), creating it when it has none yet.
+        Requested files never join (they already know where they go), and neither do members
+        of an Incoming album grouped by hand. Membership is never taken away here."""
+        async with async_session() as session:
+            rows = list(
+                (
+                    await session.execute(
+                        select(PendingImport).where(
+                            PendingImport.status.notin_(TERMINAL_STATUSES),
+                            PendingImport.download_request_id.is_(None),
+                        )
+                    )
+                ).scalars()
+            )
+            album_ids = {row.incoming_album_id for row in rows if row.incoming_album_id}
+            albums = {
+                album.id: album
+                for album in (
+                    await session.execute(
+                        select(IncomingAlbum).where(IncomingAlbum.id.in_(album_ids))
+                    )
+                ).scalars()
+            }
+            by_path = {
+                Path(row.source_path): row
+                for row in rows
+                if row.incoming_album_id is None
+                or albums.get(row.incoming_album_id) is None
+                or albums[row.incoming_album_id].folder is not None
+            }
+            files = [
+                IncomingFile(path=path, disc=_disc_tag(path))
+                for path in by_path
+                if path.parent != import_dir
+            ]
+            changed = False
+            for folder, paths in group_by_folder(import_dir, files).items():
+                members = [by_path[path] for path in paths]
+                album = next(
+                    (
+                        albums[m.incoming_album_id]
+                        for m in members
+                        if m.incoming_album_id in albums
+                        and albums[m.incoming_album_id].folder == str(folder)
+                    ),
+                    None,
+                )
+                if album is None:
+                    album = IncomingAlbum(id=str(uuid.uuid4()), folder=str(folder))
+                    session.add(album)
+                    albums[album.id] = album
+                for member in members:
+                    if member.incoming_album_id != album.id:
+                        member.incoming_album_id = album.id
+                        changed = True
+            if changed:
+                await session.commit()
 
     async def _prune_chosen_covers(self) -> None:
         """A stored Chosen cover lives as long as its Incoming track can still be accepted:
@@ -168,3 +237,11 @@ class ImportWatcher:
                 await self._task
             except asyncio.CancelledError:
                 pass
+
+
+def _disc_tag(path: Path) -> int | None:
+    """The file's disc tag, for grouping sibling disc folders; None when unreadable."""
+    try:
+        return read_tags(path).disc
+    except Exception:
+        return None

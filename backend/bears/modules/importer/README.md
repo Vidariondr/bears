@@ -52,6 +52,25 @@ import folder rather than silently importing it untagged.
 
 Router prefix: `/api/importer`.
 
+## Incoming albums
+
+Several Incoming tracks reviewed together (`.scratch/album-review/spec.md`). Stored as an
+`IncomingAlbum` row (`incoming_albums`: `id`, `folder`, `state_json`); each member's
+`PendingImport.incoming_album_id` names it, and stays set after Accept or Reject.
+
+- **By folder:** after a poll that noticed a new file (and on the first poll), the watcher runs
+  `folder_albums.group_by_folder` over the in-flight Incoming tracks (requested files and
+  members of a hand-grouped album left out) and puts each group into its folder's Incoming
+  album, creating it the first time. `folder` is the absolute album folder (a disc subfolder's
+  parent); None for an Incoming album grouped by hand. Membership only grows here.
+- **Shown** (`GET /albums`: `[{id, folder, member_ids}]`, `folder` relative to the import
+  folder) only while at least 2 members are in flight; with fewer, its members are single
+  tracks on the page.
+- **`state_json`** is one JSON object of the user's choices, read with `IncomingAlbum.state`,
+  changed with `set_state(key=value)` (None removes a key). Every key is optional; a ticket
+  that stores a choice adds its key to this list instead of adding a migration. Keys in use:
+  none yet.
+
 ## Running standalone
 
 ```sh

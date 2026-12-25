@@ -1,10 +1,14 @@
+from pathlib import Path
+
 import pytest
+from sqlalchemy import select
 from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 
+from bears.core import jobs as jobs_module
 from bears.core.jobs import JobQueue
 from bears.core.models import Base
 from bears.modules.importer import watcher as watcher_module
-from bears.modules.importer.models import PendingImport
+from bears.modules.importer.models import IncomingAlbum, PendingImport
 from bears.modules.importer.watcher import ImportWatcher
 
 
@@ -195,3 +199,75 @@ async def test_chosen_covers_go_once_their_track_is_purged_or_gone(
     await ImportWatcher(JobQueue()).poll_once()
 
     assert chosen_cover.stored_ids() == {"reviewing", "undoable"}
+
+
+@pytest.fixture
+def watched(monkeypatch, tmp_path, session_maker):
+    """The watcher's and the job queue's sessions on the test database, `tmp_path` the import
+    folder."""
+    monkeypatch.setattr(watcher_module, "async_session", session_maker)
+    monkeypatch.setattr(jobs_module, "async_session", session_maker)
+    monkeypatch.setattr(watcher_module.settings, "import_dir", tmp_path)
+
+
+async def _settle(watcher: ImportWatcher) -> None:
+    await watcher.poll_once()
+    await watcher.poll_once()
+
+
+async def _albums_by_path(session_maker) -> dict[str, str | None]:
+    async with session_maker() as session:
+        rows = (await session.execute(select(PendingImport))).scalars()
+        return {Path(r.source_path).name: r.incoming_album_id for r in rows}
+
+
+async def test_files_in_one_folder_become_one_incoming_album(
+    watched, tmp_path, session_maker, audio_file
+) -> None:
+    audio_file("mp3", tmp_path / "Doolittle" / "01.mp3")
+    audio_file("mp3", tmp_path / "Doolittle" / "02.mp3")
+    audio_file("mp3", tmp_path / "loose.mp3")
+
+    await _settle(ImportWatcher(JobQueue()))
+
+    albums = await _albums_by_path(session_maker)
+    assert albums["01.mp3"] is not None
+    assert albums["01.mp3"] == albums["02.mp3"]
+    assert albums["loose.mp3"] is None
+    async with session_maker() as session:
+        album = await session.get(IncomingAlbum, albums["01.mp3"])
+        assert album.folder == str(tmp_path / "Doolittle")
+
+
+async def test_a_file_noticed_later_joins_its_folders_incoming_album(
+    watched, tmp_path, session_maker, audio_file
+) -> None:
+    watcher = ImportWatcher(JobQueue())
+    audio_file("mp3", tmp_path / "Doolittle" / "01.mp3")
+    audio_file("mp3", tmp_path / "Doolittle" / "02.mp3")
+    await _settle(watcher)
+
+    audio_file("mp3", tmp_path / "Doolittle" / "03.mp3")
+    await _settle(watcher)
+
+    albums = await _albums_by_path(session_maker)
+    assert albums["03.mp3"] is not None
+    assert albums["03.mp3"] == albums["01.mp3"]
+    async with session_maker() as session:
+        assert len((await session.execute(select(IncomingAlbum))).scalars().all()) == 1
+
+
+async def test_a_lone_file_in_a_folder_joins_when_a_second_one_arrives(
+    watched, tmp_path, session_maker, audio_file
+) -> None:
+    watcher = ImportWatcher(JobQueue())
+    audio_file("mp3", tmp_path / "Doolittle" / "01.mp3")
+    await _settle(watcher)
+    assert (await _albums_by_path(session_maker))["01.mp3"] is None
+
+    audio_file("mp3", tmp_path / "Doolittle" / "02.mp3")
+    await _settle(watcher)
+
+    albums = await _albums_by_path(session_maker)
+    assert albums["01.mp3"] is not None
+    assert albums["01.mp3"] == albums["02.mp3"]

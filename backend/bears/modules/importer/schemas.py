@@ -149,6 +149,8 @@ class PendingImportOut(BaseModel):
     chosen_cover: ChosenCoverOut | None = None
     # Where Reject moved the file (inside the import folder's rejected area); None otherwise.
     rejected_path: str | None = None
+    # The Incoming album it is a member of (`GET /albums`); None for a single Incoming track.
+    incoming_album_id: str | None = None
     # The final tags Accept wrote (TrackTags field names) and the library path it moved the file
     # to; None unless accepted, and for rows accepted before these were recorded.
     final_tags: dict[str, Any] | None = None
@@ -161,6 +163,15 @@ class PendingImportOut(BaseModel):
     warning: str | None = None
     created_at: datetime
     updated_at: datetime
+
+
+class IncomingAlbumOut(BaseModel):
+    """An Incoming album (GET /albums): `folder` relative to the import folder (None when
+    grouped by hand), `member_ids` its in-flight Incoming tracks in path order."""
+
+    id: str
+    folder: str | None
+    member_ids: list[str]
 
 
 class LibraryTargetRequest(BaseModel):

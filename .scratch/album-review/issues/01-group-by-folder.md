@@ -12,25 +12,25 @@ Layout: the prototype's list (branch `prototype/incoming-album`, commit `6b9273b
 
 **Blocked by:** None
 
-**Status:** ready-for-agent
+**Status:** resolved (implemented 2026-12-25; manual check pending)
 
-- [ ] Grouping rule as a pure function, unit-tested: the audio files directly in one
+- [x] Grouping rule as a pure function, unit-tested: the audio files directly in one
       subfolder make an Incoming album when there are at least 2; a lone file in a folder
       stays single; files directly in the import folder are never grouped; disc subfolders
       under one parent make one Incoming album (by folder name `CD1`, `CD 2`, `Disc 1`,
       `Disc 2`, any case, or sibling folders that each hold one different disc tag, the
       Scattered rule in `bears.core.library.grouping`).
-- [ ] An album still being copied grows: a file the watcher notices later joins its folder's
+- [x] An album still being copied grows: a file the watcher notices later joins its folder's
       Incoming album.
-- [ ] The Incoming album is stored (a table or a column on the Incoming track, the
+- [x] The Incoming album is stored (a table or a column on the Incoming track, the
       implementer's choice; Alembic migration), so later tickets can add the user's grouping
       by hand and their choices to it.
-- [ ] `GET /api/importer/pending` (or a sibling endpoint) tells the page which Incoming tracks
+- [x] `GET /api/importer/pending` (or a sibling endpoint) tells the page which Incoming tracks
       belong to which Incoming album, with the folder.
-- [ ] The list: one box per Incoming album with its members always shown, then **Single
+- [x] The list: one box per Incoming album with its members always shown, then **Single
       tracks**. A member opens today's review; Accept or Reject of a member works as today.
       An Incoming album left with one member shows it under Single tracks.
-- [ ] "Incoming album" is a UI label (GLOSSARY.md); `scripts/check-glossary-copy` passes.
-- [ ] Smoke: the smoke server's import folder holds a folder of 3 files and 2 loose files;
+- [x] "Incoming album" is a UI label (GLOSSARY.md); `scripts/check-glossary-copy` passes.
+- [x] Smoke: the smoke server's import folder holds a folder of 3 files and 2 loose files;
       the list shows one Incoming album box and two single tracks.
-- [ ] The full pre-commit hook passes.
+- [x] The full pre-commit hook passes.

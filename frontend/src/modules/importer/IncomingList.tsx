@@ -1,6 +1,7 @@
 import { chosenCoverUrl, type PendingImport } from './api'
 import { selectedCandidate } from './candidateSelection'
 import { CoverArt } from '../../shared/CoverArt'
+import type { IncomingGroups } from './incomingGroups'
 import { filenameTitle, incomingState, isNoMatchFound } from './incomingOrder'
 import { matchingStepText } from './matchingStep'
 import { type RowStatus, StatusGlyph } from './StatusGlyph'
@@ -25,7 +26,7 @@ const STATUS_TEXT: Record<RowStatus, string> = {
 }
 
 type Props = {
-  tracks: PendingImport[]
+  groups: IncomingGroups
   selectedId: string | null
   /** The picked Candidate's id per Incoming track id (the first when absent); the row shows its
    * cover. */
@@ -33,53 +34,110 @@ type Props = {
   onSelect: (id: string) => void
 }
 
-/** Compact list of Incoming tracks, already ordered by `orderIncoming`. */
-export function IncomingList({ tracks, selectedId, pickedCandidate, onSelect }: Props) {
-  if (tracks.length === 0) {
+/**
+ * The Incoming tracks, ordered by `orderIncoming` and split by `groupIncoming`: one box per
+ * Incoming album (its folder as the heading, its members always listed), then a Single tracks
+ * box with everything else.
+ */
+export function IncomingList({ groups, selectedId, pickedCandidate, onSelect }: Props) {
+  if (groups.shown.length === 0) {
     return <p className="text-sm text-muted">No incoming tracks.</p>
   }
-  return (
-    <ul className="divide-y divide-line overflow-hidden rounded border border-line ">
-      {tracks.map((track) => {
-        // Title and artist are the file's own (its tags, else its cleaned filename), so picking a Candidate
-        // never renames the row; the thumbnail is the Chosen cover when there is one, else the
-        // selected Candidate's cover.
-        const selectedMatch = selectedCandidate(track.candidates, pickedCandidate[track.id])
-        const title = String(track.existing_tags.title ?? filenameTitle(track))
-        const artist = track.existing_tags.artist != null ? String(track.existing_tags.artist) : null
-        const cover = track.chosen_cover ? chosenCoverUrl(track.id, track.updated_at) : selectedMatch?.cover_url
-        const status = rowStatus(track)
-        const statusText = status === 'matching' ? matchingStepText(track) : STATUS_LABEL[status]
-        const selected = track.id === selectedId
-        return (
-          <li key={track.id}>
-            <button
-              type="button"
-              onClick={() => onSelect(track.id)}
-              aria-current={selected ? 'true' : undefined}
-              className={`flex w-full items-center gap-2 px-2 py-1.5 text-left focus-visible:-outline-offset-2 ${
-                selected
-                  ? 'bg-fg/10 shadow-[inset_3px_0_0_var(--color-accent)]'
-                  : 'hover:bg-fg/5'
-              }`}
-            >
-              <CoverArt url={cover} size="sm" />
-              <span className="min-w-0 flex-1">
-                <span className="block truncate text-sm" title={title}>{title}</span>
-                <span className="flex items-center gap-1.5 text-xs text-muted">
-                  <span data-status={status} className="flex shrink-0">
-                    <StatusGlyph status={status} />
-                  </span>
-                  {/* Only the artist truncates, so a long one can't push the status out of view. */}
-                  {artist && <span className="truncate" title={artist}>{artist}</span>}
-                  {artist && <span aria-hidden="true">·</span>}
-                  <span className={`shrink-0 ${STATUS_TEXT[status]}`}>{statusText}</span>
-                </span>
-              </span>
-            </button>
-          </li>
-        )
-      })}
+  const rows = (tracks: PendingImport[]) => (
+    <ul className="divide-y divide-line">
+      {tracks.map((track) => (
+        <IncomingRow
+          key={track.id}
+          track={track}
+          selected={track.id === selectedId}
+          pickedCandidate={pickedCandidate}
+          onSelect={onSelect}
+        />
+      ))}
     </ul>
+  )
+  return (
+    <div data-incoming-list="" className="space-y-3">
+      {groups.albums.map((album) => (
+        <div
+          key={album.id}
+          role="group"
+          data-incoming-album={album.folder ?? ''}
+          aria-label={`Incoming album ${folderName(album.folder)}`}
+          className="overflow-hidden rounded border border-line"
+        >
+          <div className="border-b border-line bg-fg/5 px-2 py-1.5">
+            <p className="truncate text-sm font-semibold text-fg" title={album.folder ?? undefined}>
+              {folderName(album.folder)}
+            </p>
+            <p className="truncate text-xs text-muted">
+              {album.folder ? `${album.folder}/ · ` : ''}
+              {album.members.length} files
+            </p>
+          </div>
+          {rows(album.members)}
+        </div>
+      ))}
+      {groups.singles.length > 0 && (
+        <div role="group" data-single-tracks="" aria-label="Single tracks" className="overflow-hidden rounded border border-line">
+          <div className="border-b border-line bg-fg/5 px-2 py-1.5 text-xs font-semibold text-muted">
+            Single tracks
+          </div>
+          {rows(groups.singles)}
+        </div>
+      )}
+    </div>
+  )
+}
+
+/** An Incoming album's heading until it has an album name: its folder's own name. */
+function folderName(folder: string | null): string {
+  return folder?.split('/').pop() || 'Incoming album'
+}
+
+type RowProps = {
+  track: PendingImport
+  selected: boolean
+  pickedCandidate: Record<string, string>
+  onSelect: (id: string) => void
+}
+
+function IncomingRow({ track, selected, pickedCandidate, onSelect }: RowProps) {
+  // Title and artist are the file's own (its tags, else its cleaned filename), so picking a Candidate
+  // never renames the row; the thumbnail is the Chosen cover when there is one, else the
+  // selected Candidate's cover.
+  const selectedMatch = selectedCandidate(track.candidates, pickedCandidate[track.id])
+  const title = String(track.existing_tags.title ?? filenameTitle(track))
+  const artist = track.existing_tags.artist != null ? String(track.existing_tags.artist) : null
+  const cover = track.chosen_cover ? chosenCoverUrl(track.id, track.updated_at) : selectedMatch?.cover_url
+  const status = rowStatus(track)
+  const statusText = status === 'matching' ? matchingStepText(track) : STATUS_LABEL[status]
+  return (
+    <li>
+      <button
+        type="button"
+        onClick={() => onSelect(track.id)}
+        aria-current={selected ? 'true' : undefined}
+        className={`flex w-full items-center gap-2 px-2 py-1.5 text-left focus-visible:-outline-offset-2 ${
+          selected
+            ? 'bg-fg/10 shadow-[inset_3px_0_0_var(--color-accent)]'
+            : 'hover:bg-fg/5'
+        }`}
+      >
+        <CoverArt url={cover} size="sm" />
+        <span className="min-w-0 flex-1">
+          <span className="block truncate text-sm" title={title}>{title}</span>
+          <span className="flex items-center gap-1.5 text-xs text-muted">
+            <span data-status={status} className="flex shrink-0">
+              <StatusGlyph status={status} />
+            </span>
+            {/* Only the artist truncates, so a long one can't push the status out of view. */}
+            {artist && <span className="truncate" title={artist}>{artist}</span>}
+            {artist && <span aria-hidden="true">·</span>}
+            <span className={`shrink-0 ${STATUS_TEXT[status]}`}>{statusText}</span>
+          </span>
+        </span>
+      </button>
+    </li>
   )
 }

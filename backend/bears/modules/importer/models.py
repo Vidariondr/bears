@@ -1,4 +1,6 @@
+import json
 from datetime import UTC, datetime
+from typing import Any
 
 from sqlalchemy import DateTime, Integer, String, Text
 from sqlalchemy.orm import Mapped, mapped_column
@@ -42,7 +44,48 @@ class PendingImport(Base):
     # The Download request (`bears.core.library.download_requests`) this file answers, linked by
     # the watcher when it noticed the file; None for an ordinary Incoming track.
     download_request_id: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    # The Incoming album (`IncomingAlbum`) this Incoming track is a member of; None for a single
+    # Incoming track. Kept after Accept or Reject, so a handled member still names its album.
+    incoming_album_id: Mapped[str | None] = mapped_column(String, nullable=True, index=True)
     created_at: Mapped[datetime] = mapped_column(DateTime, default=lambda: datetime.now(UTC))
     updated_at: Mapped[datetime] = mapped_column(
         DateTime, default=lambda: datetime.now(UTC), onupdate=lambda: datetime.now(UTC)
     )
+
+
+class IncomingAlbum(Base):
+    """Several Incoming tracks reviewed and accepted together (GLOSSARY.md "Incoming album").
+    Its members are the `PendingImport` rows whose `incoming_album_id` names it; it is shown
+    as an album only while at least two of them are still in flight.
+
+    `folder` is the album folder in the import folder the watcher grouped it by
+    (`folder_albums.group_by_folder`), absolute; None for one grouped by hand.
+
+    `state_json` holds the user's choices on it as one JSON object, so a ticket that adds a
+    choice adds a key instead of a migration. Read it with `state`, change it with
+    `set_state`; every key is optional and a missing one means "not chosen". The keys in use
+    are listed in the importer's README ("Incoming albums")."""
+
+    __tablename__ = "incoming_albums"
+
+    id: Mapped[str] = mapped_column(String, primary_key=True)
+    folder: Mapped[str | None] = mapped_column(String, nullable=True, index=True)
+    state_json: Mapped[str] = mapped_column(Text, default="{}")
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=lambda: datetime.now(UTC))
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime, default=lambda: datetime.now(UTC), onupdate=lambda: datetime.now(UTC)
+    )
+
+    @property
+    def state(self) -> dict[str, Any]:
+        return json.loads(self.state_json or "{}")
+
+    def set_state(self, **changes: Any) -> None:
+        """Merge `changes` into the state; a value of None removes its key."""
+        state = self.state
+        for key, value in changes.items():
+            if value is None:
+                state.pop(key, None)
+            else:
+                state[key] = value
+        self.state_json = json.dumps(state)

@@ -124,6 +124,7 @@ async def _to_out(session: AsyncSession, pending: PendingImport) -> PendingImpor
             else None
         ),
         rejected_path=pending.rejected_path,
+        incoming_album_id=pending.incoming_album_id,
         final_tags=json.loads(pending.final_tags_json) if pending.final_tags_json else None,
         library_path=pending.library_path,
         handled_at=pending.handled_at,

@@ -2,15 +2,18 @@ import { useCallback, useEffect, useMemo, useState } from 'react'
 import {
   getCoverArtMode,
   getImporterStatus,
+  listIncomingAlbums,
   listPending,
   listRecentlyHandled,
   rescanImportFolder,
   type CoverArtMode,
+  type IncomingAlbum,
   type PendingImport,
 } from './api'
 import { selectedCandidate } from './candidateSelection'
 import { DetailPanel } from './DetailPanel'
 import { EmptyState } from './EmptyState'
+import { groupIncoming } from './incomingGroups'
 import { IncomingList } from './IncomingList'
 import { incomingState, nextAwaitingReview, orderIncoming } from './incomingOrder'
 import { RecentlyHandled } from './RecentlyHandled'
@@ -21,6 +24,7 @@ const POLL_INTERVAL_MS = 5000
 export default function ImporterPage() {
   const [pending, setPending] = useState<PendingImport[] | null>(null)
   const [handled, setHandled] = useState<PendingImport[]>([])
+  const [albums, setAlbums] = useState<IncomingAlbum[]>([])
   const [selectedId, setSelectedId] = useState<string | null>(null)
   // The picked Candidate's id per Incoming track; ids are stable, so it survives refreshes and
   // the list growing or re-sorting.
@@ -35,8 +39,13 @@ export default function ImporterPage() {
 
   const refresh = useCallback(async () => {
     try {
-      const [pendingList, handledList] = await Promise.all([listPending(), listRecentlyHandled()])
+      const [pendingList, albumList, handledList] = await Promise.all([
+        listPending(),
+        listIncomingAlbums(),
+        listRecentlyHandled(),
+      ])
       setPending(pendingList)
+      setAlbums(albumList)
       setHandled(handledList)
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err))
@@ -58,7 +67,9 @@ export default function ImporterPage() {
       .catch(() => setCoverArtMode('embedded'))
   }, [])
 
-  const incoming = useMemo(() => orderIncoming(pending ?? []), [pending])
+  const groups = useMemo(() => groupIncoming(orderIncoming(pending ?? []), albums), [pending, albums])
+  // In the order the list shows them: Incoming albums' members first, then single tracks.
+  const incoming = groups.shown
 
   // Keep the user's selection across refreshes; if it's gone (or nothing was picked yet), fall
   // back to the first Incoming track awaiting review.
@@ -138,7 +149,7 @@ export default function ImporterPage() {
       ) : (
         <div className="grid grid-cols-1 gap-4 md:grid-cols-[minmax(14rem,20rem)_minmax(0,1fr)] md:items-start">
           <IncomingList
-            tracks={incoming}
+            groups={groups}
             selectedId={selected?.id ?? null}
             pickedCandidate={pickedCandidate}
             onSelect={setSelectedId}

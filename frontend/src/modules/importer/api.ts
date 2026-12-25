@@ -105,6 +105,8 @@ export type PendingImport = {
   chosen_cover?: { source: string; url?: string | null } | null
   /** Where Reject moved the file (the import folder's rejected area); null otherwise. */
   rejected_path: string | null
+  /** The Incoming album it is a member of (`listIncomingAlbums`); null for a single Incoming track. */
+  incoming_album_id?: string | null
   /** The final tags Accept wrote (Candidate field names); null unless accepted, or if not recorded. */
   final_tags: Record<string, string | number | string[]> | null
   /** The library path Accept moved the file to; null unless accepted, or if not recorded. */
@@ -140,6 +142,14 @@ export type TagsOverride = {
 
 export function listPending(): Promise<PendingImport[]> {
   return apiGet<PendingImport[]>('/importer/pending')
+}
+
+/** An Incoming album: `folder` relative to the import folder (null when grouped by hand),
+ * `member_ids` its Incoming tracks still in flight, in path order. Only ones with 2 or more. */
+export type IncomingAlbum = { id: string; folder: string | null; member_ids: string[] }
+
+export function listIncomingAlbums(): Promise<IncomingAlbum[]> {
+  return apiGet<IncomingAlbum[]>('/importer/albums')
 }
 
 export function getImporterStatus(): Promise<ImporterStatus> {
