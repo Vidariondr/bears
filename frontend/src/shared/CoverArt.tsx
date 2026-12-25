@@ -2,7 +2,8 @@ import { useState } from 'react'
 
 type Props = {
   url?: string | null
-  size?: 'sm' | 'md' | 'lg'
+  /** sm/md: rows; lg: tiles; card: Search cards (size-38); xl: a page header (size-40). */
+  size?: 'sm' | 'md' | 'lg' | 'card' | 'xl'
   /** The image loaded; gets its natural size (the cover's real resolution). */
   onLoad?: (width: number, height: number) => void
   /** The image failed to load, so the no-cover placeholder shows instead. */
@@ -15,7 +16,7 @@ export function CoverArt({ url, size = 'md', onLoad, onBroken }: Props) {
   // then bring the broken image back.
   const [brokenUrl, setBrokenUrl] = useState<string | null>(null)
   const broken = url != null && url === brokenUrl
-  const box = { sm: 'h-9 w-9', md: 'h-12 w-12', lg: 'size-28' }[size]
+  const box = { sm: 'h-9 w-9', md: 'h-12 w-12', lg: 'size-28', card: 'size-38', xl: 'size-40' }[size]
   if (!url || broken) {
     // No cover: a faint record (grooves + label) instead of text, so it reads as "no art" at a
     // glance without competing with real covers.

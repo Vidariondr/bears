@@ -1,0 +1,60 @@
+{
+  "data": [
+    {
+      "id": 749605121,
+      "title": "Bossanova x Trompe Le Monde (Live)",
+      "link": "https://www.deezer.com/album/749605121",
+      "cover": "https://api.deezer.com/album/749605121/image",
+      "cover_small": "https://cdn-images.dzcdn.net/images/cover/3486e5dae44af5f09438ddcd17f5e740/56x56-000000-80-0-0.jpg",
+      "cover_medium": "https://cdn-images.dzcdn.net/images/cover/3486e5dae44af5f09438ddcd17f5e740/250x250-000000-80-0-0.jpg",
+      "cover_big": "https://cdn-images.dzcdn.net/images/cover/3486e5dae44af5f09438ddcd17f5e740/500x500-000000-80-0-0.jpg",
+      "cover_xl": "https://cdn-images.dzcdn.net/images/cover/3486e5dae44af5f09438ddcd17f5e740/1000x1000-000000-80-0-0.jpg",
+      "md5_image": "3486e5dae44af5f09438ddcd17f5e740",
+      "genre_id": 85,
+      "fans": 938,
+      "release_date": "2025-05-30",
+      "record_type": "album",
+      "tracklist": "https://api.deezer.com/album/749605121/tracks",
+      "explicit_lyrics": false,
+      "type": "album"
+    },
+    {
+      "id": 905327382,
+      "title": "The Night the Zombies Came",
+      "link": "https://www.deezer.com/album/905327382",
+      "cover": "https://api.deezer.com/album/905327382/image",
+      "cover_small": "https://cdn-images.dzcdn.net/images/cover/47c62837b1b2226077d7090a108aae9d/56x56-000000-80-0-0.jpg",
+      "cover_medium": "https://cdn-images.dzcdn.net/images/cover/47c62837b1b2226077d7090a108aae9d/250x250-000000-80-0-0.jpg",
+      "cover_big": "https://cdn-images.dzcdn.net/images/cover/47c62837b1b2226077d7090a108aae9d/500x500-000000-80-0-0.jpg",
+      "cover_xl": "https://cdn-images.dzcdn.net/images/cover/47c62837b1b2226077d7090a108aae9d/1000x1000-000000-80-0-0.jpg",
+      "md5_image": "47c62837b1b2226077d7090a108aae9d",
+      "genre_id": 85,
+      "fans": 675,
+      "release_date": "2024-10-25",
+      "record_type": "album",
+      "tracklist": "https://api.deezer.com/album/905327382/tracks",
+      "explicit_lyrics": false,
+      "type": "album"
+    },
+    {
+      "id": 548218352,
+      "title": "Pixies at the BBC, 1988-91",
+      "link": "https://www.deezer.com/album/548218352",
+      "cover": "https://api.deezer.com/album/548218352/image",
+      "cover_small": "https://cdn-images.dzcdn.net/images/cover/09a0543324d92759220c16c755855b2e/56x56-000000-80-0-0.jpg",
+      "cover_medium": "https://cdn-images.dzcdn.net/images/cover/09a0543324d92759220c16c755855b2e/250x250-000000-80-0-0.jpg",
+      "cover_big": "https://cdn-images.dzcdn.net/images/cover/09a0543324d92759220c16c755855b2e/500x500-000000-80-0-0.jpg",
+      "cover_xl": "https://cdn-images.dzcdn.net/images/cover/09a0543324d92759220c16c755855b2e/1000x1000-000000-80-0-0.jpg",
+      "md5_image": "09a0543324d92759220c16c755855b2e",
+      "genre_id": 85,
+      "fans": 2956,
+      "release_date": "2024-03-08",
+      "record_type": "album",
+      "tracklist": "https://api.deezer.com/album/548218352/tracks",
+      "explicit_lyrics": false,
+      "type": "album"
+    }
+  ],
+  "total": 49,
+  "next": "https://api.deezer.com/artist/652/albums?limit=3&index=3"
+}

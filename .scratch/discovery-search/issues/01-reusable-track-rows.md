@@ -13,19 +13,19 @@ id (the server searches Deezer by artist + title).
 
 **Blocked by:** None (can start immediately)
 
-**Status:** ready-for-agent
+**Status:** resolved (implemented 2026-12-24)
 
-- [ ] The row list takes its tracks, whether picking is on, and what "Download" does (a
+- [x] The row list takes its tracks, whether picking is on, and what "Download" does (a
       callback) from the page; a row's key is a string, so a Search row can be keyed by its
       Deezer id without clashing with Playlist ids.
-- [ ] Ticks belong to the page that holds them and reset when that page shows another list
+- [x] Ticks belong to the page that holds them and reset when that page shows another list
       (today: another Playlist), as now.
-- [ ] The preview player plays a track from one of three sources: the Library file (In
+- [x] The preview player plays a track from one of three sources: the Library file (In
       Library, not AIFF, as now), Deezer by Playlist track (as now), or Deezer by a Deezer track
       id (used from 02; it only needs to be expressible here). Still one `FloatingPlayer` per
       page; "No preview found" and the failed-lookup tooltip behave as now.
-- [ ] Optional columns, so later pages can drop them: the album column (the album page), the
+- [x] Optional columns, so later pages can drop them: the album column (the album page), the
       artist column (the artist page's Top songs), the cover, and a track number column.
-- [ ] No behaviour change on the Playlist page: existing Vitest and smoke checks pass unchanged.
-- [ ] Pure logic moved alongside (which tracks are pickable, the button label) keeps its Vitest
+- [x] No behaviour change on the Playlist page: existing Vitest and smoke checks pass unchanged.
+- [x] Pure logic moved alongside (which tracks are pickable, the button label) keeps its Vitest
       tests.

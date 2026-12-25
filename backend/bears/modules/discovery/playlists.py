@@ -11,7 +11,7 @@ from bears.core.jobs import JobQueue
 from bears.core.library import download_requests
 from bears.core.metadata_apis import coverartarchive
 from bears.core.settings_store import get_setting
-from bears.modules.discovery.in_library import LibraryIndex, library_index
+from bears.modules.discovery.in_library import LibraryIndex, NotPickable, library_index
 from bears.modules.discovery.listenbrainz_check import (
     USERNAME_KEY,
     checking,
@@ -146,10 +146,6 @@ def _page_track(
     }
 
 
-class NotPickable(Exception):
-    """A picked track is already In Library; the message is for the user."""
-
-
 class PickGone(Exception):
     """A picked track isn't one of the Playlist's (any more)."""
 
@@ -167,7 +163,7 @@ async def request_downloads(
     picked = [by_id[track_id] for track_id in dict.fromkeys(track_ids)]
     library = await library_index(session)
     if any(_library_track_id(library, t) is not None for t in picked):
-        raise NotPickable("This track is already in the Library.")
+        raise NotPickable
     for track in picked:
         await download_requests.request_discovery(
             session,

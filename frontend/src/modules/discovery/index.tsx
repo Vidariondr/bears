@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react'
-import { Link } from 'react-router'
+import { Link, useLocation } from 'react-router'
 import { BearMark } from '../../shared/BearMark'
 import { BUTTON_PRIMARY, BUTTON_SECONDARY } from '../../shared/controls'
 import { errorDetail } from '../../shared/errorDetail'
@@ -8,6 +8,10 @@ import { ConfirmDelete } from './ConfirmDelete'
 import { EditRowsPanel } from './EditRowsPanel'
 import { deleteOpenedQuestion, deletePlaylistQuestion, playlistTitle } from './labels'
 import { PlaylistCard } from './PlaylistCard'
+import { AlbumPage } from './AlbumPage'
+import { ArtistPage } from './ArtistPage'
+import { SearchBox, SearchResults } from './Search'
+import { searchAlbumId, searchArtistId, searchQuery } from './searchUrl'
 
 /** What the open delete confirm is about: one Playlist, or a row's opened ones. */
 type PendingDelete = { playlist: Card; row: SeriesRow } | { opened: SeriesRow }
@@ -15,8 +19,24 @@ type PendingDelete = { playlist: Card; row: SeriesRow } | { opened: SeriesRow }
 // How often the home asks again while a check of ListenBrainz runs.
 const CHECKING_POLL_MS = 1500
 
-/** Discovery's home: one row of Playlist cards per series ("Shelves"). */
+/** Discovery's home: the Search box, then one row of Playlist cards per series ("Shelves"),
+ * or a Search page in their place: results (`/discovery/search?q=…`), an artist
+ * (`/discovery/artist/{deezerId}?q=…`) or an album (`/discovery/album/{deezerId}?q=…`). */
 export default function DiscoveryPage() {
+  const location = useLocation()
+  const query = searchQuery(location.pathname, location.search)
+  const albumId = searchAlbumId(location.pathname)
+  const artistId = searchArtistId(location.pathname)
+  const searching = query !== '' || albumId !== null || artistId !== null
+  // The Search page shown in place of the shelves (a sibling of the box: keys differ from its).
+  const searchPage =
+    albumId !== null ? (
+      <AlbumPage key={`album-${albumId}`} albumId={albumId} query={query} />
+    ) : artistId !== null ? (
+      <ArtistPage key={`artist-${artistId}`} artistId={artistId} query={query} />
+    ) : query ? (
+      <SearchResults key={`results-${query}`} query={query} />
+    ) : null
   const [home, setHome] = useState<HomeRows | null>(null)
   const [loadError, setLoadError] = useState<string | null>(null)
   const [refreshError, setRefreshError] = useState<string | null>(null)
@@ -37,11 +57,12 @@ export default function DiscoveryPage() {
   }, [load])
 
   const checking = home?.checking ?? false
+  // No polling under a Search page, which hides the shelves; it resumes on the way back.
   useEffect(() => {
-    if (!checking) return
+    if (!checking || searching) return
     const timer = window.setTimeout(() => void load(), CHECKING_POLL_MS)
     return () => window.clearTimeout(timer)
-  }, [checking, home, load])
+  }, [checking, searching, home, load])
 
   async function handleRefresh() {
     setRefreshError(null)
@@ -75,7 +96,8 @@ export default function DiscoveryPage() {
     return (
       <section>
         <h1 className="mb-6 text-2xl font-bold text-fg">Discovery</h1>
-        <EmptyState />
+        <SearchBox key={`box-${query}`} query={query} />
+        {searchPage ?? <EmptyState />}
       </section>
     )
   }
@@ -84,7 +106,7 @@ export default function DiscoveryPage() {
     <section>
       <div className="mb-6 flex flex-wrap items-center justify-between gap-3">
         <h1 className="text-2xl font-bold text-fg">Discovery</h1>
-        <div className="flex items-center gap-2">
+        <div className={`flex items-center gap-2 ${searching ? 'hidden' : ''}`}>
           {checking && (
             <span role="status" className="text-xs text-muted">
               Checking ListenBrainz…
@@ -105,67 +127,73 @@ export default function DiscoveryPage() {
         </div>
       </div>
 
-      {editingRows && home !== null && (
-        <EditRowsPanel layout={home.layout} onSaved={setHome} onDone={() => setEditingRows(false)} />
-      )}
+      <SearchBox key={`box-${query}`} query={query} />
 
-      {(home?.notice || refreshError || loadError) && (
-        <p role="alert" className="mb-4 rounded border border-warning/50 bg-warning/10 px-3 py-2 text-sm break-words text-fg">
-          {loadError !== null
-            ? `Couldn't load your playlists: ${loadError}`
-            : refreshError !== null
-              ? `Couldn't start a check: ${refreshError}`
-              : home?.notice}
-        </p>
-      )}
+      {searchPage ?? (
+        <>
+          {editingRows && home !== null && (
+            <EditRowsPanel layout={home.layout} onSaved={setHome} onDone={() => setEditingRows(false)} />
+          )}
 
-      {home === null ? (
-        loadError === null && <p className="text-muted">Loading playlists…</p>
-      ) : (
-        <div className="flex flex-col gap-8">
-          {home.rows.map((row) => (
-            <section key={row.series} aria-labelledby={`series-${row.series}`}>
-              <div className="mb-2 flex items-baseline justify-between gap-3">
-                <div className="min-w-0">
-                  <h2 id={`series-${row.series}`} className="text-lg font-semibold">
-                    {row.name}
-                  </h2>
-                  <p className="text-xs text-muted">{row.blurb}</p>
-                </div>
-                {openedIn(row).length > 0 && (
-                  <button
-                    type="button"
-                    aria-haspopup="dialog"
-                    className="shrink-0 text-xs text-muted hover:text-fg"
-                    onClick={() => setPendingDelete({ opened: row })}
-                  >
-                    Delete opened ({openedIn(row).length})
-                  </button>
-                )}
-              </div>
-              {row.playlists.length === 0 ? (
-                <p className="text-sm text-muted">No playlists yet.</p>
-              ) : (
-                <ul className="-mx-1 flex gap-3 overflow-x-auto px-1 pb-2">
-                  {row.playlists.map((playlist) => (
-                    <PlaylistCard key={playlist.id} playlist={playlist} series={row}>
+          {(home?.notice || refreshError || loadError) && (
+            <p role="alert" className="mb-4 rounded border border-warning/50 bg-warning/10 px-3 py-2 text-sm break-words text-fg">
+              {loadError !== null
+                ? `Couldn't load your playlists: ${loadError}`
+                : refreshError !== null
+                  ? `Couldn't start a check: ${refreshError}`
+                  : home?.notice}
+            </p>
+          )}
+
+          {home === null ? (
+            loadError === null && <p className="text-muted">Loading playlists…</p>
+          ) : (
+            <div className="flex flex-col gap-8">
+              {home.rows.map((row) => (
+                <section key={row.series} aria-labelledby={`series-${row.series}`}>
+                  <div className="mb-2 flex items-baseline justify-between gap-3">
+                    <div className="min-w-0">
+                      <h2 id={`series-${row.series}`} className="text-lg font-semibold">
+                        {row.name}
+                      </h2>
+                      <p className="text-xs text-muted">{row.blurb}</p>
+                    </div>
+                    {openedIn(row).length > 0 && (
                       <button
                         type="button"
                         aria-haspopup="dialog"
-                        aria-label={`Delete ${playlistTitle(row, playlist.date)}`}
-                        title="Delete playlist"
-                        className="absolute top-2 right-2 hidden size-6 items-center justify-center rounded-full bg-raised/90 text-xs text-muted shadow group-focus-within:flex group-hover:flex hover:text-danger"
-                        onClick={() => setPendingDelete({ playlist, row })}
+                        className="shrink-0 text-xs text-muted hover:text-fg"
+                        onClick={() => setPendingDelete({ opened: row })}
                       >
-                        ✕
+                        Delete opened ({openedIn(row).length})
                       </button>
-                    </PlaylistCard>
-                  ))}
-                </ul>
-              )}
-            </section>
-          ))}
-        </div>
+                    )}
+                  </div>
+                  {row.playlists.length === 0 ? (
+                    <p className="text-sm text-muted">No playlists yet.</p>
+                  ) : (
+                    <ul className="-mx-1 flex gap-3 overflow-x-auto px-1 pb-2">
+                      {row.playlists.map((playlist) => (
+                        <PlaylistCard key={playlist.id} playlist={playlist} series={row}>
+                          <button
+                            type="button"
+                            aria-haspopup="dialog"
+                            aria-label={`Delete ${playlistTitle(row, playlist.date)}`}
+                            title="Delete playlist"
+                            className="absolute top-2 right-2 hidden size-6 items-center justify-center rounded-full bg-raised/90 text-xs text-muted shadow group-focus-within:flex group-hover:flex hover:text-danger"
+                            onClick={() => setPendingDelete({ playlist, row })}
+                          >
+                            ✕
+                          </button>
+                        </PlaylistCard>
+                      ))}
+                    </ul>
+                  )}
+                </section>
+              ))}
+            </div>
+          )}
+        </>
       )}
 
       <ConfirmDelete question={question} onDelete={handleDelete} onCancel={() => setPendingDelete(null)} />

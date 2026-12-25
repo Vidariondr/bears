@@ -5,7 +5,17 @@ The Library build (`.scratch/library/`, 22 tickets) ran parallel implementers th
 
 - **One merge, at the end.** Each implementer merges the integration branch into its own once,
   when its ticket is done. The orchestrator doesn't send "the tip moved" messages. A merge that
-  can't fast-forward goes to a separate merger agent, not back to the implementer.
+  can't fast-forward goes to a separate merger agent, not back to the implementer. A
+  fast-forward is the orchestrator's own one-liner (`git fetch . <sha>:<branch>` refuses a bare
+  sha): `git merge-base --is-ancestor <integration> <sha> && git update-ref
+  refs/heads/<integration> <sha> <old-tip>`. Afterwards `git branch -d` calls the implementer
+  branches unmerged (it checks against `main`): check each with `merge-base --is-ancestor`
+  against the integration branch, then `git branch -D`.
+- **Spawn from the main checkout.** A worktree branches from the orchestrator's current
+  checkout, and after an implementer finishes the harness may move the orchestrator into that
+  implementer's worktree: discovery-search's 03 and 04 then started on 01's commit and had to
+  reset. Before each spawn, `cd` back to the main checkout (`git rev-parse --show-toplevel` is
+  the repo root, not `.claude/worktrees/…`).
 - **Explore once, share notes.** For a spec with several tickets, run one exploration pass first
   and save its notes outside the repo (the scratchpad); implementers read them instead of each
   exploring again. The pass is a `general-purpose` agent, which writes its own notes file: the
@@ -15,7 +25,10 @@ The Library build (`.scratch/library/`, 22 tickets) ran parallel implementers th
 - **Commit in the background.** Commits are SSH-signed and may wait on a prompt the user has to
   answer. Wait for a background commit through its completion notification, and stop one with
   the task's stop tool. `pgrep -f`/`pkill -f` with a pattern from the command match their own
-  command line: `pgrep` never ends, `pkill` kills its own shell.
+  command line: `pgrep` never ends, `pkill` kills its own shell. An implementer is done when its
+  commit has landed with the hook passed: it waits for that notification and reports the hash.
+  Discovery-search's 01 reported mid-hook, and the orchestrator had to watch its `git commit`
+  process instead; every implementer prompt says so.
 - **Worktrees are locked and have no `.env`.** Remove a finished implementer's worktree with
   `git worktree unlock <path>` first; `git worktree remove --force` alone refuses. Live tests in
   a worktree skip without saying why, so point an implementer that needs a credential at the

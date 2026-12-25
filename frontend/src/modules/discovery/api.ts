@@ -1,5 +1,6 @@
 import { apiDelete, apiGet, apiPost, apiPut } from '../../shared/api'
 import type { DownloadState } from '../../shared/downloadState'
+import type { DeezerClip } from './previewSource'
 
 /** A Playlist series: `series` is its key ("weekly-exploration", "weekly-jams", "daily-jams"). */
 export type SeriesInfo = {
@@ -102,6 +103,111 @@ export function trackAudioUrl(trackId: number): string {
  * an `ApiError` of status 404 when Deezer has none that fits. */
 export async function findPreview(trackId: number): Promise<string> {
   return (await apiGet<{ url: string }>(`/discovery/tracks/${trackId}/preview`)).url
+}
+
+/** Deezer's 30-second clip, looked up now: by Playlist track, or by Deezer track id (a Search
+ * row). Rejects with an `ApiError` of status 404 when there's none. */
+export async function findClip(clip: DeezerClip): Promise<string> {
+  if (clip.kind === 'playlist-track') return findPreview(clip.id)
+  return (await apiGet<{ url: string }>(`/discovery/deezer/tracks/${clip.id}/preview`)).url
+}
+
+/** One track Search found on Deezer. The `library_*` and `request` fields mean what they do on a
+ * Playlist track (In Library here is by artist + title only). */
+export type SearchTrack = {
+  deezer_id: number
+  title: string
+  artist: { id: number | null; name: string }
+  album: { id: number | null; title: string | null; cover: string | null }
+  /** Seconds. */
+  duration: number | null
+  /** Normalised artist + title: rows with the same one are the same song. */
+  match_key: string
+  library_track_id: number | null
+  library_format: string | null
+  request: DownloadState | null
+}
+
+/** One album Search found on Deezer, as a card. `in_library`: the Library has an album of the
+ * same album artist + title. */
+export type SearchAlbum = {
+  deezer_id: number
+  title: string
+  artist: { id: number | null; name: string }
+  cover: string | null
+  /** Deezer's `album`, `ep`, `single` or `compile`. */
+  record_type: string | null
+  in_library: boolean
+}
+
+/** One artist Search found on Deezer, as a round picture. `in_library`: the Library has that name
+ * as an album artist. */
+export type SearchArtist = {
+  deezer_id: number
+  name: string
+  picture: string | null
+  in_library: boolean
+}
+
+/** A Search artist page: the artist, Deezer's top 10 as track rows, and the discography newest
+ * first (no compilations), each release with its year. */
+export type SearchArtistPage = SearchArtist & {
+  downloads_available: boolean
+  top: SearchTrack[]
+  releases: (SearchAlbum & { year: number | null })[]
+}
+
+/** A Deezer artist's page (through Bears). Rejects with an `ApiError` of status 502 when Deezer
+ * can't be reached (or doesn't know the artist). */
+export function getSearchArtist(deezerId: number): Promise<SearchArtistPage> {
+  return apiGet<SearchArtistPage>(`/discovery/artists/${deezerId}`)
+}
+
+export type SearchResults = {
+  query: string
+  /** Something fulfils Download requests: tracks can be picked to download. */
+  downloads_available: boolean
+  artists: SearchArtist[]
+  albums: SearchAlbum[]
+  tracks: SearchTrack[]
+}
+
+/** A Search album page: the album, and its tracks in album order (a multi-disc album is one list). */
+export type SearchAlbumPage = {
+  deezer_id: number
+  title: string
+  artist: { id: number | null; name: string }
+  cover: string | null
+  record_type: string | null
+  year: number | null
+  downloads_available: boolean
+  tracks: SearchTrack[]
+}
+
+/** A Deezer album's page (through Bears). Rejects with an `ApiError` of status 502 when Deezer
+ * can't be reached (or doesn't know the album). */
+export function getSearchAlbum(deezerId: number): Promise<SearchAlbumPage> {
+  return apiGet<SearchAlbumPage>(`/discovery/albums/${deezerId}`)
+}
+
+/** Search Deezer (through Bears). Rejects with an `ApiError` of status 502 when Deezer can't be
+ * reached. */
+export function searchDeezer(query: string): Promise<SearchResults> {
+  return apiGet<SearchResults>(`/discovery/search?${new URLSearchParams({ q: query }).toString()}`)
+}
+
+/** Download the picked Search tracks, by Deezer id: the server reads each from Deezer and makes
+ * one Download request per song (one on its way is kept). `album` (the album page's title)
+ * replaces each track's own Deezer album in the request. Resolves to those tracks as rows, with
+ * their request; rejects with an `ApiError` (409 In Library / no downloader, 502 no Deezer). */
+export async function downloadSearchTracks(deezerIds: number[], album?: string): Promise<SearchTrack[]> {
+  const body = album === undefined ? { deezer_ids: deezerIds } : { deezer_ids: deezerIds, album }
+  return (await apiPost<{ tracks: SearchTrack[] }>('/discovery/search/downloads', body)).tracks
+}
+
+/** A Library track's file, streamed for the preview player (an In Library Search row). */
+export function libraryAudioUrl(libraryTrackId: number): string {
+  return `/api/discovery/library/${libraryTrackId}/audio`
 }
 
 export function getPlaylist(id: number): Promise<PlaylistPage> {

@@ -238,6 +238,21 @@ async def test_deezer_album_tracks_follow_the_next_page_past_the_first(http_wire
     assert _query(second) == {"limit": ["200"], "index": ["200"]}
 
 
+async def test_deezer_artist_albums_stop_following_a_next_that_never_ends(http_wire):
+    # A `next` that points back at itself would page for ever; Bears stops after 20 pages
+    # (2000 releases at 100 a page, far past any real discography) with what it has.
+    def reply(request: httpx.Request) -> httpx.Response:
+        nxt = "https://api.deezer.com/artist/9/albums?limit=100&index=100"
+        return httpx.Response(200, json={"data": [{"id": 1}], "next": nxt})
+
+    http_wire.respond(reply)
+
+    releases = await deezer.get_artist_albums(9)
+
+    assert len(http_wire.requests) == 20
+    assert len(releases) == 20
+
+
 async def test_deezer_errors_arrive_as_200_and_raise(http_wire):
     http_wire.respond({"error": {"type": "DataException", "message": "no data", "code": 800}})
 

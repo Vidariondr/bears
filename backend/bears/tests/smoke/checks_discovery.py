@@ -7,7 +7,7 @@ import re
 
 from playwright.sync_api import Browser, expect
 
-from bears.tests.smoke import fake_listenbrainz
+from bears.tests.smoke import fake_deezer, fake_listenbrainz
 from bears.tests.smoke.harness import SmokeRun
 
 SERIES_NAMES = {
@@ -347,6 +347,228 @@ def check_picks(run: SmokeRun, browser: Browser) -> None:
         pg.context.close()
 
 
+def check_search(run: SmokeRun, browser: Browser) -> None:
+    """Searches the fake Deezer (`fake_deezer.py`): Tracks with one In Library row, a preview of
+    each kind in one player, reload, clearing the box, no hits, and Deezer failing. Changes
+    nothing."""
+    with run.group("discovery search"):
+        pg = run.new_page(browser, 1440, 900, "light")
+        pg.goto(f"{run.base_url}/discovery")
+        box = pg.get_by_role("searchbox", name="Search")
+        tracks = pg.get_by_role("region", name="Tracks")
+        rows = tracks.locator("tbody tr")
+        player = pg.get_by_role("region", name="Preview player")
+        in_library = fake_deezer.SEARCH_TRACKS[0][1]
+        other = fake_deezer.SEARCH_TRACKS[1][1]
+        playing = (
+            "(src) => { const a = [...document.querySelectorAll('audio')];"
+            " return a.length === 1 && a[0].src.includes(src) && a[0].currentTime > 0 }"
+        )
+
+        run.step("Enter searches; the results take the shelves' place")
+        expect(box).to_have_attribute("placeholder", "Search artists, albums, tracks")
+        box.fill(fake_deezer.SEARCH_TERM)
+        box.press("Enter")
+        expect(pg).to_have_url(re.compile(rf"/discovery/search\?q={fake_deezer.SEARCH_TERM}$"))
+        expect(rows).to_have_count(8)
+        expect(pg.get_by_role("region", name="Weekly Exploration")).to_have_count(0)
+        expect(rows.filter(has_text="In Library")).to_have_count(1)
+        expect(rows.filter(has_text="In Library")).to_contain_text(in_library)
+
+        run.step("Show more shows every track")
+        tracks.get_by_role("button", name="Show more").click()
+        expect(rows).to_have_count(len(fake_deezer.SEARCH_TRACKS))
+
+        run.step("a track plays Deezer's clip, the In Library one its Library file, one player")
+        pg.get_by_role("button", name=f"Play {other}").click()
+        expect(player).to_contain_text("30-second preview")
+        pg.wait_for_function(playing, arg=fake_listenbrainz.PREVIEWS_PATH)
+        pg.get_by_role("button", name=f"Play {in_library}").click()
+        expect(player).to_contain_text(in_library)
+        pg.wait_for_function(playing, arg="/api/discovery/library/")
+        player.get_by_role("button", name="Close player").click()
+
+        run.step("reload shows the same results, the box holding the query")
+        pg.reload()
+        expect(box).to_have_value(fake_deezer.SEARCH_TERM)
+        expect(rows).to_have_count(8)
+
+        run.step("clearing the box brings the shelves back")
+        box.fill("")
+        expect(pg).to_have_url(re.compile(r"/discovery$"))
+        expect(pg.get_by_role("region", name="Weekly Exploration")).to_be_visible()
+        expect(tracks).to_have_count(0)
+
+        run.step("no hits at all says so")
+        box.fill(fake_deezer.NOTHING_TERM)
+        pg.get_by_role("button", name="Search", exact=True).click()
+        expect(pg.get_by_text(f"Nothing found for '{fake_deezer.NOTHING_TERM}'.")).to_be_visible()
+
+        run.step("Deezer failing shows Couldn't reach Deezer with Try again")
+        with run.expect_http_errors(502):
+            box.fill(fake_deezer.FAILING_TERM)
+            box.press("Enter")
+            alert = pg.get_by_role("alert").filter(has_text="Couldn't reach Deezer")
+            expect(alert).to_be_visible()
+            alert.get_by_role("button", name="Try again").click()
+            expect(alert).to_be_visible()
+        pg.context.close()
+
+
+def check_search_album(run: SmokeRun, browser: Browser) -> None:
+    """Opens an album from the results' Albums group (`fake_deezer.SEARCH_ALBUMS`): its In Library
+    card, "N of M in Library", a preview, Tick all not in Library and Download, then Back to the
+    results. Leaves the album's three "Ramp" tracks Requested (no other check uses them)."""
+    with run.group("discovery search album"):
+        pg = run.new_page(browser, 1440, 900, "light")
+        box = pg.get_by_role("searchbox", name="Search")
+        albums = pg.get_by_role("region", name="Albums")
+        cards = albums.get_by_role("listitem")
+        rows = pg.locator("main tbody tr")
+        bar = pg.get_by_role("region", name="Download picked tracks")
+        player = pg.get_by_role("region", name="Preview player")
+        not_in_library = len(fake_deezer.ALBUM_TRACKS) - 1
+
+        run.step("the results show Albums, the Library's album marked In Library")
+        pg.goto(f"{run.base_url}/discovery")
+        box.fill(fake_deezer.SEARCH_TERM)
+        box.press("Enter")
+        expect(cards).to_have_count(6)
+        expect(cards.filter(has_text="In Library")).to_have_count(1)
+        expect(cards.filter(has_text="In Library")).to_contain_text(fake_deezer.ALBUM_TITLE)
+        albums.get_by_role("button", name="Show more").click()
+        expect(cards).to_have_count(len(fake_deezer.SEARCH_ALBUMS))
+
+        run.step("a card opens the album page, the box keeping the query")
+        cards.first.get_by_role("link", name=re.compile(fake_deezer.ALBUM_TITLE)).click()
+        expect(pg).to_have_url(
+            re.compile(rf"/discovery/album/{fake_deezer.ALBUM_ID}\?q={fake_deezer.SEARCH_TERM}$")
+        )
+        expect(box).to_have_value(fake_deezer.SEARCH_TERM)
+        expect(pg.get_by_role("heading", name=fake_deezer.ALBUM_TITLE)).to_be_visible()
+        expect(pg.get_by_text(f"1 of {len(fake_deezer.ALBUM_TRACKS)} in Library")).to_be_visible()
+        expect(rows).to_have_count(len(fake_deezer.ALBUM_TRACKS))
+        expect(rows.first).to_contain_text("In Library")
+
+        run.step("a track plays Deezer's clip in the one player")
+        pg.get_by_role("button", name=f"Play {fake_deezer.ALBUM_TRACKS[1][1]}").click()
+        expect(player).to_contain_text("30-second preview")
+        run.check(pg.evaluate("document.querySelectorAll('audio').length") == 1, "one player", pg)
+        player.get_by_role("button", name="Close player").click()
+
+        run.step("Tick all not in Library, then Download: those rows read Requested")
+        pg.get_by_role("button", name="Tick all not in Library").click()
+        expect(bar).to_contain_text(f"{not_in_library} picked")
+        bar.get_by_role("button", name=f"Download {not_in_library} tracks").click()
+        expect(bar).to_have_count(0)
+        expect(rows.filter(has_text="Requested")).to_have_count(not_in_library)
+
+        run.step("Back returns to the results")
+        pg.get_by_role("button", name="← Back").click()
+        expect(pg).to_have_url(re.compile(rf"/discovery/search\?q={fake_deezer.SEARCH_TERM}$"))
+        expect(albums).to_be_visible()
+        expect(pg.get_by_role("region", name="Tracks").locator("tbody tr")).to_have_count(8)
+        pg.context.close()
+
+
+def check_search_artist(run: SmokeRun, browser: Browser) -> None:
+    """Opens an artist from the results' Artists group (`fake_deezer.SEARCH_ARTISTS`): its In
+    Library picture, Top songs and the discography's three groups (the compilation left out), an
+    album from a card, the album's artist link, Back step by step, and the artist links on a
+    track row and under an album card. Changes nothing."""
+    with run.group("discovery search artist"):
+        pg = run.new_page(browser, 1440, 900, "light")
+        box = pg.get_by_role("searchbox", name="Search")
+        artists = pg.get_by_role("region", name="Artists")
+        cards = artists.get_by_role("listitem")
+        top = pg.get_by_role("region", name="Top songs").locator("tbody tr")
+        artist_url = re.compile(
+            rf"/discovery/artist/{fake_deezer.ARTIST_ID}\?q={fake_deezer.SEARCH_TERM}$"
+        )
+        results_url = re.compile(rf"/discovery/search\?q={fake_deezer.SEARCH_TERM}$")
+        artist_heading = pg.get_by_role("heading", name=fake_deezer.ARTIST_NAME)
+        back = pg.get_by_role("button", name="← Back")
+
+        run.step("the results show Artists first, the Library's album artist In Library")
+        pg.goto(f"{run.base_url}/discovery")
+        box.fill(fake_deezer.SEARCH_TERM)
+        box.press("Enter")
+        expect(cards).to_have_count(6)
+        expect(cards.filter(has_text="In Library")).to_have_count(1)
+        expect(cards.filter(has_text="In Library")).to_contain_text(fake_deezer.ARTIST_NAME)
+        artists.get_by_role("button", name="Show more").click()
+        expect(cards).to_have_count(len(fake_deezer.SEARCH_ARTISTS))
+
+        run.step("a picture opens the artist page: Top songs, then Albums, EPs and Singles")
+        cards.first.get_by_role("link").click()
+        expect(pg).to_have_url(artist_url)
+        expect(box).to_have_value(fake_deezer.SEARCH_TERM)
+        expect(artist_heading).to_be_visible()
+        shown = [r for page in fake_deezer.RELEASES for r in page if r[2] != "compile"]
+        expect(pg.get_by_text(f"{len(shown)} releases")).to_be_visible()
+        expect(top).to_have_count(len(fake_deezer.TOP_TRACKS))
+        expect(top.filter(has_text="In Library")).to_have_count(1)
+        for group, count in (("Albums", 2), ("EPs", 1), ("Singles", 1)):
+            expect(pg.get_by_role("region", name=group).get_by_role("listitem")).to_have_count(
+                count
+            )
+        expect(pg.get_by_text("Best of the Oscillators")).to_have_count(0)
+
+        run.step("a card opens the album page, whose artist links back to the artist")
+        albums = pg.get_by_role("region", name="Albums")
+        albums.get_by_role("link", name=re.compile(fake_deezer.ALBUM_TITLE)).first.click()
+        expect(pg).to_have_url(re.compile(rf"/discovery/album/{fake_deezer.ALBUM_ID}\?q="))
+        expect(pg.get_by_role("heading", name=fake_deezer.ALBUM_TITLE)).to_be_visible()
+        pg.locator("main header").get_by_role("link", name=fake_deezer.ARTIST_NAME).click()
+        expect(pg).to_have_url(artist_url)
+        expect(artist_heading).to_be_visible()
+
+        run.step("Back steps back: album, artist, results")
+        back.click()
+        expect(pg).to_have_url(re.compile(rf"/discovery/album/{fake_deezer.ALBUM_ID}\?q="))
+        back.click()
+        expect(pg).to_have_url(artist_url)
+        back.click()
+        expect(pg).to_have_url(results_url)
+
+        run.step("a track row's artist name opens the artist page")
+        row = pg.get_by_role("region", name="Tracks").locator("tbody tr").first
+        row.get_by_role("link", name=fake_deezer.ARTIST_NAME).click()
+        expect(pg).to_have_url(artist_url)
+        expect(top).to_have_count(len(fake_deezer.TOP_TRACKS))
+
+        run.step("the artist name under an album card opens the artist page")
+        back.click()
+        expect(pg).to_have_url(results_url)
+        album_card = pg.get_by_role("region", name="Albums").get_by_role("listitem").first
+        album_card.get_by_role("link", name=fake_deezer.ARTIST_NAME).click()
+        expect(pg).to_have_url(artist_url)
+        expect(top).to_have_count(len(fake_deezer.TOP_TRACKS))
+        pg.context.close()
+
+
+def check_search_without_username(run: SmokeRun, browser: Browser) -> None:
+    with run.group("discovery search without a username"):
+        pg = run.new_page(browser, 390, 844, "dark")
+        home = pg.request.get(f"{run.base_url}/api/discovery/rows").json()
+        empty = {**home, "username": "", "rows": [{**r, "playlists": []} for r in home["rows"]]}
+        pg.route(
+            "**/api/discovery/rows",
+            lambda r: r.fulfill(content_type="application/json", body=json.dumps(empty)),
+        )
+        pg.goto(f"{run.base_url}/discovery")
+
+        run.step("the box shows, and a search replaces the username's empty state")
+        box = pg.get_by_role("searchbox", name="Search")
+        box.fill(fake_deezer.SEARCH_TERM)
+        box.press("Enter")
+        expect(pg.get_by_role("region", name="Tracks")).to_be_visible()
+        expect(
+            pg.get_by_text("Add your ListenBrainz username to see your playlists")
+        ).to_be_hidden()
+        pg.context.close()
+
+
 def check_empty_state(run: SmokeRun, browser: Browser) -> None:
     with run.group("discovery without a username"):
         pg = run.new_page(browser, 390, 844, "dark")
@@ -365,4 +587,47 @@ def check_empty_state(run: SmokeRun, browser: Browser) -> None:
         expect(pg.get_by_text("Turn on ListenBrainz scrobbling in Navidrome")).to_be_visible()
         pg.get_by_role("link", name="Open Settings").click()
         expect(pg.locator("#listenbrainz-username")).to_be_visible()
+        pg.context.close()
+
+
+def check_search_picks(run: SmokeRun, browser: Browser) -> None:
+    """Picks Search tracks to download (`fake_deezer.PICK_TRACKS`): a tick on one copy of a song
+    disables the other, and the request shows on both copies and on the first Weekly
+    Exploration's row of the same song. Leaves "Sawtooth" and that Playlist track Requested (the
+    smoke server's downloader does nothing); runs after `check_picks`, whose Playlist request
+    shows here."""
+    with run.group("discovery search picks"):
+        pg = run.new_page(browser, 1440, 900, "light")
+        rows = pg.get_by_role("region", name="Tracks").locator("tbody tr")
+        bar = pg.get_by_role("region", name="Download picked tracks")
+        _, _, explored, shared = (t[1] for t in fake_deezer.PICK_TRACKS)
+        copies = pg.get_by_role("checkbox", name=f"Pick {fake_deezer.SAWTOOTH}")
+
+        run.step("a request made from a Playlist shows on the same song's Search row")
+        pg.goto(f"{run.base_url}/discovery/search?q={fake_deezer.PICK_TERM}")
+        expect(rows).to_have_count(len(fake_deezer.PICK_TRACKS))
+        expect(rows.filter(has_text=shared)).to_contain_text("Requested")
+        expect(pg.get_by_role("checkbox", name=f"Pick {shared}")).to_be_disabled()
+
+        run.step("ticking one copy of a song disables the other")
+        expect(copies).to_have_count(2)
+        copies.first.check()
+        expect(copies.nth(1)).to_be_disabled()
+        pg.get_by_role("checkbox", name=f"Pick {explored}").check()
+        expect(bar).to_contain_text("2 picked")
+
+        run.step("Download: both copies and the other track read Requested")
+        bar.get_by_role("button", name="Download 2 tracks").click()
+        expect(bar).to_have_count(0)
+        expect(rows.filter(has_text="Requested")).to_have_count(len(fake_deezer.PICK_TRACKS))
+        expect(copies.first).to_be_disabled()
+        expect(copies.nth(1)).to_be_disabled()
+        pg.reload()
+        expect(rows.filter(has_text="Requested")).to_have_count(len(fake_deezer.PICK_TRACKS))
+
+        run.step("the request shows on the Playlist row of the same song")
+        home = pg.request.get(f"{run.base_url}/api/discovery/rows").json()
+        ids = {p["mbid"]: p["id"] for row in home["rows"] for p in row["playlists"]}
+        pg.goto(f"{run.base_url}/discovery/playlists/{ids[fake_listenbrainz.SHOWN[0].mbid]}")
+        expect(pg.locator("main tbody tr").filter(has_text=explored)).to_contain_text("Requested")
         pg.context.close()

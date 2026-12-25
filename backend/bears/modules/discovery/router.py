@@ -1,4 +1,7 @@
-from fastapi import APIRouter, Depends, HTTPException, Request
+from collections.abc import Awaitable
+from pathlib import Path
+
+from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from fastapi.responses import FileResponse
 from pydantic import BaseModel
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -6,8 +9,10 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from bears.config import settings
 from bears.core.db import get_session
 from bears.core.library import download_requests
+from bears.core.library.audio import track_file
 from bears.core.tags import audio_media_type
-from bears.modules.discovery import listenbrainz_check, playlists, preview
+from bears.modules.discovery import listenbrainz_check, playlists, preview, search
+from bears.modules.discovery.in_library import NotPickable
 from bears.modules.discovery.series import InvalidRows
 
 router = APIRouter(prefix="/api/discovery", tags=["discovery"])
@@ -23,12 +28,17 @@ async def status() -> dict[str, str]:
 
 @router.get("/tracks/{track_id}/audio")
 async def track_audio(track_id: int, session: AsyncSession = Depends(get_session)) -> FileResponse:
-    """Preview of an In Library Playlist track: streams its Library file (FileResponse answers
-    Range requests, so the player can seek)."""
+    """Preview of an In Library Playlist track: streams its Library file."""
     try:
         path = await preview.library_audio(session, track_id)
     except preview.TrackNotFound:
         raise HTTPException(status_code=404, detail=_TRACK_GONE) from None
+    return _library_file(path)
+
+
+def _library_file(path: Path | None) -> FileResponse:
+    """A Library file to preview (FileResponse answers Range requests, so the player can seek);
+    404 when there is none."""
     if path is None:
         raise HTTPException(status_code=404, detail="This track's file isn't in the Library.")
     return FileResponse(path, media_type=audio_media_type(path))
@@ -49,6 +59,97 @@ async def track_preview(track_id: int, session: AsyncSession = Depends(get_sessi
     if url is None:
         raise HTTPException(status_code=404, detail="No preview found")
     return {"url": url}
+
+
+_NO_DEEZER = "Couldn't reach Deezer"
+_NO_DOWNLOADS = "Downloads aren't available: the downloader is off."
+
+
+async def _from_deezer[T](answer: Awaitable[T]) -> T:
+    """`answer` awaited; 502 when Deezer can't be reached or answers an error."""
+    try:
+        return await answer
+    except search.DeezerUnreachable:
+        raise HTTPException(status_code=502, detail=_NO_DEEZER) from None
+
+
+@router.get("/search")
+async def search_deezer(
+    request: Request, q: str = Query(min_length=1), session: AsyncSession = Depends(get_session)
+) -> dict:
+    """Search Deezer for `q`: its artists and albums as cards, its tracks as rows. 502
+    when Deezer can't be reached or answers an error."""
+    if not q.strip():
+        raise HTTPException(status_code=422, detail="Type something to search for.")
+    found = await _from_deezer(search.search(session, q.strip()))
+    return {**found, "downloads_available": _downloads(request)}
+
+
+@router.get("/albums/{deezer_id}")
+async def search_album_page(
+    deezer_id: int, request: Request, session: AsyncSession = Depends(get_session)
+) -> dict:
+    """A Search album page: the album and its tracks as rows (`search.album_page`). 502 when
+    Deezer can't be reached or answers an error (an unknown id too)."""
+    found = await _from_deezer(search.album_page(session, deezer_id))
+    return {**found, "downloads_available": _downloads(request)}
+
+
+@router.get("/artists/{deezer_id}")
+async def search_artist_page(
+    deezer_id: int, request: Request, session: AsyncSession = Depends(get_session)
+) -> dict:
+    """A Search artist page: the artist, its top songs as rows and its discography as cards
+    (`search.artist_page`). 502 when Deezer can't be reached or answers an error (an unknown id
+    too)."""
+    found = await _from_deezer(search.artist_page(session, deezer_id))
+    return {**found, "downloads_available": _downloads(request)}
+
+
+@router.get("/deezer/tracks/{deezer_id}/preview")
+async def deezer_track_preview(deezer_id: int) -> dict:
+    """Preview of a Search row: `{"url"}` of Deezer's clip of that Deezer track, looked up now
+    (Deezer's URLs expire). 404 "No preview found" when it has none."""
+    url = await _from_deezer(search.deezer_preview(deezer_id))
+    if url is None:
+        raise HTTPException(status_code=404, detail="No preview found")
+    return {"url": url}
+
+
+class SearchPicks(BaseModel):
+    deezer_ids: list[int]
+    # The album page names its album; elsewhere each track's own Deezer album is used.
+    album: str | None = None
+
+
+@router.post("/search/downloads")
+async def download_search_picks(
+    body: SearchPicks, request: Request, session: AsyncSession = Depends(get_session)
+) -> dict:
+    """Download the picked Search tracks, by Deezer id: one request per track (one already on
+    its way for the same song is kept). Returns `{"tracks"}`: those tracks as rows with their
+    request. 409 when nothing fulfils downloads or a track is In Library; 502 when Deezer can't
+    be reached (nothing is requested then)."""
+    if not _downloads(request):
+        raise HTTPException(status_code=409, detail=_NO_DOWNLOADS)
+    try:
+        tracks = await _from_deezer(
+            search.request_downloads(
+                session, request.app.state.job_queue, body.deezer_ids, body.album
+            )
+        )
+    except NotPickable as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
+    return {"tracks": tracks}
+
+
+@router.get("/library/{library_track_id}/audio")
+async def library_track_audio(
+    library_track_id: int, session: AsyncSession = Depends(get_session)
+) -> FileResponse:
+    """Preview of an In Library Search row: streams that Library track's file (never one outside
+    the music folder)."""
+    return _library_file(await track_file(session, library_track_id))
 
 
 @router.get("/rows")
@@ -131,9 +232,7 @@ async def download_picks(
     """Download the picked tracks: one request per track (one already on its way is kept).
     Returns the Playlist's page. 409 when nothing fulfils downloads or a track is In Library."""
     if not _downloads(request):
-        raise HTTPException(
-            status_code=409, detail="Downloads aren't available: the downloader is off."
-        )
+        raise HTTPException(status_code=409, detail=_NO_DOWNLOADS)
     try:
         await playlists.request_downloads(
             session, request.app.state.job_queue, playlist_id, body.track_ids
@@ -143,7 +242,7 @@ async def download_picks(
         raise HTTPException(status_code=404, detail=_GONE) from None
     except playlists.PickGone:
         raise HTTPException(status_code=404, detail=_TRACK_GONE) from None
-    except playlists.NotPickable as exc:
+    except NotPickable as exc:
         raise HTTPException(status_code=409, detail=str(exc)) from exc
 
 

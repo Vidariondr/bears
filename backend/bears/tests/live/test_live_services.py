@@ -47,11 +47,24 @@ async def _listenbrainz_playlist() -> dict:
     return await listenbrainz.get_playlist(identifier.rsplit("/", 1)[1])
 
 
+async def _deezer_artist_albums() -> dict:
+    # Bears reads every page at once; the recording is the first page, with its `next`.
+    releases = await deezer.get_artist_albums(652)
+    assert len(releases) > 25, "Pixies' discography spans more than Deezer's default page"
+    return {"data": releases}
+
+
 CALLS: dict[str, Callable[[], Awaitable[dict]]] = {
     "itunes/search_song": lambda: itunes.search("Pixies Wave of Mutilation"),
     "itunes/search_album": lambda: itunes.search("Pixies Doolittle", "album"),
     "deezer/search_track": lambda: deezer.search_track("Pixies Wave of Mutilation"),
     "deezer/search_album": lambda: deezer.search_album("Pixies Doolittle"),
+    "deezer/track": lambda: deezer.get_track(945382),
+    "deezer/album": lambda: deezer.get_album("106387"),
+    "deezer/search_artist": lambda: deezer.search_artist("Pixies"),
+    "deezer/artist": lambda: deezer.get_artist(652),
+    "deezer/artist_top": lambda: deezer.get_artist_top(652, limit=10),
+    "deezer/artist_albums": _deezer_artist_albums,
     "musicbrainz/search_recordings": lambda: musicbrainz.search_recordings(
         "Pixies Wave of Mutilation", 10
     ),

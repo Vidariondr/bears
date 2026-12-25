@@ -6,16 +6,16 @@ Whatever is searched, each source finds one Release of COVERLESS_LIBRARY_TRACK's
 its own track plus one more, so linking either adds exactly one Missing track (RELEASE_MISSING).
 MusicBrainz also answers a lookup of `scenario.LINKED_MBID`, the Release LINKED_TRACK's file
 names: its track plus LINKED_MISSING, whose recording LIBRARY_CANDIDATE carries.
-ListenBrainz is answered by `fake_listenbrainz.py`. Every other request goes out as before (the
-smoke run's Navidrome is unreachable; the manual environment's `--offline` Bears still talks
-to its real Navidrome).
+ListenBrainz is answered by `fake_listenbrainz.py`, and Deezer for Discovery's Search by
+`fake_deezer.py`. Every other request goes out as before (the smoke run's Navidrome is
+unreachable; the manual environment's `--offline` Bears still talks to its real Navidrome).
 """
 
 import re
 
 import httpx
 
-from bears.tests.smoke import fake_listenbrainz, scenario
+from bears.tests.smoke import fake_deezer, fake_listenbrainz, scenario
 
 MBID = "00000000-0000-4000-8000-00000000f00d"
 DEEZER_ID = "4242"
@@ -139,9 +139,21 @@ def _reply(request: httpx.Request) -> httpx.Response | None:
         return httpx.Response(404, json={"error": "Not Found"})
     if host == "api.deezer.com":
         if path == "/search/album":
-            return httpx.Response(200, json={"data": [_deezer_album()], "total": 1})
+            return fake_deezer.search_album(request) or httpx.Response(
+                200, json={"data": [_deezer_album()], "total": 1}
+            )
+        if (found := fake_deezer.album(path)) is not None:
+            return found
+        if path == "/search/artist":
+            return fake_deezer.search_artist(request)
+        if (found := fake_deezer.artist(request)) is not None:
+            return found
         if path == "/search/track":
-            return fake_listenbrainz.deezer_search_track(request)
+            return fake_deezer.search_track(request) or fake_listenbrainz.deezer_search_track(
+                request
+            )
+        if (found := fake_deezer.track(path)) is not None:
+            return found
         if path == f"/album/{DEEZER_ID}":
             return httpx.Response(200, json=_deezer_album())
         if path == f"/album/{DEEZER_ID}/tracks":
