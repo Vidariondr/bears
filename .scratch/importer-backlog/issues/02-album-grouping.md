@@ -2,9 +2,9 @@
 
 **What to build:** Let the user pick several Incoming tracks and review them as one album (shared album / album artist / year, per-track title and number), without a global "album mode" — a batch can mix an album and unrelated single tracks.
 
-**Blocked by:** the downloader's design (how it hands over a finished album). Came out of the importer UI rework grilling (`.scratch/importer-ui-rework/spec.md`, Out of Scope).
+**Blocked by:** None (was: the downloader's design, built since). Came out of the importer UI rework grilling (`.scratch/importer-ui-rework/spec.md`, Out of Scope).
 
-**Status:** ready-for-human (spec after the downloader is designed)
+**Status:** resolved (specced 2026-12-25: `.scratch/album-review/spec.md`)
 
 **Category:** enhancement
 
@@ -25,3 +25,13 @@
 > Maintainer's decision: park it as `ready-for-human`. Spec it in its own grilling session once
 > the downloader is designed (`/grilling` then a spec under `.scratch/<feature>/`). It can't be
 > delegated as it stands: it needs those product decisions first.
+>
+> *Triage (2026-12-25):* the downloader is built and hands over one track per Download request,
+> never an album, so groups come from folders dropped into the import folder and from tracks
+> grouped by hand. Grilled into a spec with the maintainer: **Incoming album** (GLOSSARY.md),
+> grouped by folder and by hand, album Candidates (one per Release, "N of M files"), Edit tags
+> and Tag by hand, one cover, Accept album as a background job, Reject album with Undo, and
+> single tracks in the same look. Layout prototyped on branch `prototype/incoming-album`,
+> commit `6b9273b`
+> (variant D: the folder-sectioned list with variant A's panels). Spec:
+> `.scratch/album-review/spec.md`; tickets: `.scratch/album-review/issues/01`–`07`.

@@ -72,6 +72,14 @@ the two spellings into one artist. Navidrome sees the new name as a new artist.
 _Avoid_: merge artists, find and replace, artist edit
 _UI label_: yes
 
+**Spelled two ways**:
+One artist the Library credits under names that differ only in case, accents, hyphen or dash
+variants, or punctuation ("All-4-One" and "All‐4‐One"), so Navidrome shows two artists. The
+Library flags them and offers Rename artist to keep one spelling. Names that differ by a word
+("The Chromatics", "Alter Bridge") are other artists.
+_Avoid_: duplicate artist, artist variant, near-duplicate
+_UI label_: yes
+
 **Undo**:
 Putting back the tags, path and (after a trim or Redownload) audio a Library track had before an
 edit. An undo is itself an edit and gets the same warnings, but it can't be undone in turn
@@ -101,8 +109,9 @@ _UI label_: yes
 
 **Download request**:
 Asking for one track to be downloaded: from the Library, a Redownload of a Library track or a
-Missing track; from Discovery, a track the user picked that isn't in the Library. What arrives
-is reviewed in the importer like any Incoming track.
+Missing track; from Discovery, a track the user picked that isn't in the Library; from the
+Downloader, a YouTube link the user pasted. What arrives is reviewed in the importer like any
+Incoming track.
 _Avoid_: download job, fetch request, wishlist
 
 ### Downloading
@@ -154,6 +163,14 @@ _UI label_: yes
 A file that arrived in the import folder, from the moment it is noticed until it is accepted or
 rejected. Short form "incoming" where space is tight.
 _Avoid_: import, pending import, file, row
+
+**Incoming album**:
+Several Incoming tracks reviewed and accepted together as one album: one Release (or one set of
+album-wide tags) for all of them, each file matched to one of its tracks. Files that arrive in
+the same folder become one on their own; the user can also put Incoming tracks together by hand,
+take one out, or break it up.
+_Avoid_: batch, group, album mode, album review
+_UI label_: yes
 
 **Accept**:
 Tagging an Incoming track with a chosen Candidate (or hand-entered tags) and moving it into the

@@ -393,7 +393,8 @@ YouTube options (default 5, 1–10), downloads at once (default 3, 1–10), stuc
 ## Out of Scope
 
 - Downloading whole albums or playlists as one job; a request stays one track. (Tracks of one
-  album only prefer the same peer.)
+  album only prefer the same peer. A pasted YouTube playlist link makes one request per video:
+  downloader-backlog 03.)
 - Transcoding anything, including converting above-ceiling files down.
 - Playing a YouTube option inside Bears (it links out instead).
 - Sources other than Soulseek and YouTube (Bandcamp, Deezer, torrents).
