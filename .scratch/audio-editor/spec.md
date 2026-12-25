@@ -1,6 +1,6 @@
 # Spec: Audio editor — Trim a Library track
 
-Status: ready-for-agent
+Status: resolved (implemented, merged 2026-12-24, manual-tested)
 
 ## Problem Statement
 

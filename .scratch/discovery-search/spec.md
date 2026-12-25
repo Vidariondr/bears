@@ -1,6 +1,6 @@
 # Spec: Discovery, Search — find artists, albums and tracks on Deezer
 
-Status: ready-for-agent (grilled and prototyped 2026-12-24; tickets in `issues/` 01-05)
+Status: resolved (implemented, merged 2026-12-25, manual-tested; one bug: discovery-backlog 06)
 
 ## Problem Statement
 
