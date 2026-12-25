@@ -243,6 +243,13 @@ download. Nothing found is kept. Not the same as filtering the Library.
 _Avoid_: lookup, browse, find
 _UI label_: yes
 
+**In Library**:
+What a Discovery track or album is when the Library already has that song: by one of the same
+artists and with the same title, whatever edition, take or format the file is. A live take, a
+remix or another artist's version is a different song.
+_Avoid_: owned, already have, matched
+_UI label_: yes
+
 ### Loudness
 
 **ReplayGain**:

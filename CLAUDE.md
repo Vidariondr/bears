@@ -81,11 +81,12 @@ on Search rows). Later Discovery
 slices (Deezer playlists/m3u, charts) are still to be grilled.
 
 What's pending (issues to triage or build, and what's built but not yet tried by hand):
-`scripts/issues`. Next step: triage the `needs-triage` backlog
-(housekeeping 07: the production compose ships only Bears), Discovery's manual-test bugs
-first (`.scratch/discovery-backlog/`: In Library, previews), then the audio editor's
-(`.scratch/audio-editor-backlog/`; 01 needs the user's call on when a close-up moves). Real-world importer feedback lands in
-`.scratch/importer-backlog/` and takes priority when the user reports it.
+`scripts/issues`. The backlog was triaged on 2026-12-25: 25 issues are `ready-for-agent` with
+briefs. Next step: build them (housekeeping 07 first, then Discovery's: discovery-backlog 06
+before 01). Still to grill: downloader-backlog 03 (paste a YouTube link), importer-backlog 43
+(upload from the browser), 37 (Discogs), library-backlog 03 (one artist spelled two ways), and
+importer-backlog 02 (album grouping, now that the downloader exists). Real-world importer
+feedback lands in `.scratch/importer-backlog/` and takes priority when the user reports it.
 
 Commit after each working increment. This section is the resume point after a break: keep it a
 snapshot of what's built and the next step; pending work belongs in `.scratch` issues.
