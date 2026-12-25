@@ -16,7 +16,7 @@ const FEATURED: TrackCandidate = {
   track: 12,
 }
 
-describe('Edit manually', () => {
+describe('Edit tags', () => {
   it('is pre-filled with the Separate artists, names separated by "; "', () => {
     const form = formFromCandidate(FEATURED)
     expect([form.artists, form.album_artists]).toEqual(['Rihanna; Calvin Harris', 'Rihanna'])
@@ -38,7 +38,7 @@ describe('Edit manually', () => {
   })
 })
 
-describe('Edit manually: Disc', () => {
+describe('Edit tags: Disc', () => {
   it('starts from the Candidate disc', () => {
     expect(formFromCandidate({ ...FEATURED, disc: 2 }).disc).toBe('2')
   })

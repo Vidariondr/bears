@@ -139,6 +139,8 @@ class PendingImportOut(BaseModel):
     # "deezer_search" while matching runs; None otherwise.
     matching_step: str | None = None
     existing_tags: dict[str, Any] = {}  # core.tags.TrackTags field names (= Candidate field names)
+    # How long the file plays, in seconds; only read while awaiting review, None otherwise.
+    length: float | None = None
     # Whether the file has an Embedded cover (GET .../cover serves it); only checked while the
     # Incoming track awaits review, False otherwise.
     has_embedded_cover: bool = False

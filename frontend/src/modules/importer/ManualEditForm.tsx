@@ -20,7 +20,7 @@ type Props = {
   onChange?: (override: TagsOverride) => void
 }
 
-/** "Edit manually": hand-edit the selected Candidate's tags; editing means committing. */
+/** "Edit tags": hand-edit the selected Candidate's tags; editing means committing. */
 export function ManualEditForm({ seed, busy, onSaveAndAccept, onCancel, onChange }: Props) {
   const [form, setForm] = useState(() => formFromCandidate(seed))
   useEffect(() => {

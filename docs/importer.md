@@ -32,7 +32,8 @@ steps, endpoints, the 409 / `force` collision rule, the Reject area and its 7-da
   credited names, and the album artist the Release's own credit (the recording's when a search
   leaves the Release's out). iTunes takes the album artist from `collectionArtistName`, Deezer
   from the album's artist when the response has one; neither gives lists, and Bears never splits
-  a string into names itself. The tag comparison shows one pill per artist Navidrome will create:
+  a string into names itself. The tag comparison and the Candidate rows write the credit once
+  with each artist Navidrome will create highlighted (`ArtistCredit`, shared with the album panel):
   the lists, else the string cut by Navidrome's split rules, mirrored in
   `BEARS_NAVIDROME_ARTIST_SPLIT` (JSON list, default Navidrome's) and served by
   `GET /api/importer/status`.
@@ -48,15 +49,22 @@ steps, endpoints, the 409 / `force` collision rule, the Reject area and its 7-da
 
 - The page has a list of Incoming tracks and a detail panel. A list row shows the file's own
   title and artist (its tags, else its filename without extension or bracketed junk), never
-  the selected Candidate's. The detail panel shows the Candidate list, a comparison of the
-  file's current tags against the chosen Candidate, a manual edit form, cover art and
-  in-browser playback.
+  the selected Candidate's. The single-track panel is laid out like the album panel: a sticky
+  band with the cover (its caption and **Change cover** under it), the file name, "artist ·
+  format · length" (the file's own artist tag; `length` on the served row), **Accept**,
+  **Reject**, **Edit tags** (a form seeded from the selected Candidate, ending in Save &
+  Accept) and the player. Under it, **Candidates** as rows (title; the artist credit; album ·
+  year · type · track; source and confidence; the Adds to… / Replaces… badge) with the search
+  box, and **Tags** ("In the file | Will be", changed values bold, a blank one the file's value
+  "· kept"), then the Existing album.
 - Tracks where matching found nothing show **No match found**, with manual search. Tracks that
   failed show an error panel. Both offer **Retry**.
 - **Existing album**: a Candidate gets a badge when the Library already has its album, grouped
   like Navidrome's album PID (`bears.core.library.album_key`: the MusicBrainz Album Id, else
   album artist + album), wherever that album's folder is. The detail panel lists the album's
-  Library tracks and warns when the Candidate's disc + track number is already taken; its
+  Library tracks as a numbered tracklist with the slot this track would fill marked ("5.
+  Levitating would go here"), and when the Candidate's disc + track number is already taken it
+  warns and flags the track holding it instead; its
   Folder cover is the one in the album's folder (the first folder of a Scattered album). All
   computed when the track is served, and only for tracks awaiting review. The layout template
   still decides only where Accept puts the file.
@@ -153,8 +161,10 @@ steps, endpoints, the 409 / `force` collision rule, the Reject area and its 7-da
   without that cover (in file mode, with the Embedded cover as the Folder cover if there is one)
   and the page shows the warning (`warning` on Accept's response, shared with ReplayGain).
 - The detail band shows the cover Accept will produce, not simply the Candidate's, with a
-  caption such as "Embedded · 1000×1000 · kept", "From iTunes · 1200×1200 · will embed" or
-  "Folder cover · 600×600 · already in album · embedded will be cleared". In embedded mode it
+  caption of its resolution and what Accept does with it, such as "1000×1000 · kept",
+  "1200×1200 · will embed" or "600×600 · kept · embedded will be cleared" ("No cover" without
+  one); where it comes from ("From iTunes", "Inside the file") is the caption's tooltip and
+  Change cover's tiles. In embedded mode it
   adds "Navidrome will show the folder cover" when the album has one, since Navidrome's default
   cover priority puts the Folder cover first. The resolution is the image's natural size as the
   browser loaded it. The page reads the mode from `/api/settings` once per visit.

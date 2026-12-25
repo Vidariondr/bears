@@ -149,12 +149,12 @@ def check_flows(run: SmokeRun, browser: Browser, library_dir: Path) -> None:
 
         run.step("switch Candidate")
         importer.select(scenario.PLAIN_ACCEPT)
-        expect(importer.cover_caption).to_have_text("From fake-identify · 600×600 · will embed")
+        expect(importer.cover_caption).to_have_text("600×600 · will embed")
         band_cover = importer.band.locator("img").first
         before = band_cover.get_attribute("src")
         importer.candidates.nth(1).click()
         expect(importer.candidates.nth(1)).to_have_attribute("aria-pressed", "true")
-        expect(importer.cover_caption).to_have_text("From fake-search · 300×300 · will embed")
+        expect(importer.cover_caption).to_have_text("300×300 · will embed")
         after = band_cover.get_attribute("src")
         run.check(before != after, "the band's cover follows the chosen Candidate", pg)
         # The row keeps the file's own title and artist, not the search hit's ("Fake Search").
@@ -169,7 +169,7 @@ def check_flows(run: SmokeRun, browser: Browser, library_dir: Path) -> None:
         importer.candidates.nth(0).click()
 
         run.step("Change cover: pick another cover, keep it across Candidates, Use default")
-        expect(importer.cover_caption).to_have_text("From fake-identify · 600×600 · will embed")
+        expect(importer.cover_caption).to_have_text("600×600 · will embed")
         importer.action("Change cover").click()
         expect(importer.change_cover).to_be_visible()
         # The file has no Embedded cover and the album is new: both tiles are there, empty.
@@ -184,13 +184,13 @@ def check_flows(run: SmokeRun, browser: Browser, library_dir: Path) -> None:
         )
         importer.cover_tiles.filter(has_text="From fake-search").click()
         expect(importer.change_cover).to_be_hidden()
-        expect(importer.cover_caption).to_have_text("From fake-search · 300×300 · will embed")
+        expect(importer.cover_caption).to_have_text("300×300 · will embed")
         importer.candidates.nth(1).click()
         importer.candidates.nth(0).click()
-        expect(importer.cover_caption).to_have_text("From fake-search · 300×300 · will embed")
+        expect(importer.cover_caption).to_have_text("300×300 · will embed")
         pg.reload()
         importer.select(scenario.PLAIN_ACCEPT)
-        expect(importer.cover_caption).to_have_text("From fake-search · 300×300 · will embed")
+        expect(importer.cover_caption).to_have_text("300×300 · will embed")
         # The Incoming list's thumbnail and the modal both show which cover is chosen.
         expect(importer.selected_row.locator("img")).to_have_attribute(
             "src", re.compile("chosen-cover")
@@ -204,7 +204,7 @@ def check_flows(run: SmokeRun, browser: Browser, library_dir: Path) -> None:
         )
         importer.change_cover.get_by_role("button", name="Use default").click()
         expect(importer.change_cover).to_be_hidden()
-        expect(importer.cover_caption).to_have_text("From fake-identify · 600×600 · will embed")
+        expect(importer.cover_caption).to_have_text("600×600 · will embed")
 
         run.step("Change cover: search covers, one source down, pick a result")
         importer.action("Change cover").click()
@@ -218,7 +218,7 @@ def check_flows(run: SmokeRun, browser: Browser, library_dir: Path) -> None:
         expect(importer.change_cover).to_contain_text("Couldn’t search Fake Down Service")
         found.filter(has_text="From iTunes").click()
         expect(importer.change_cover).to_be_hidden()
-        expect(importer.cover_caption).to_have_text("From iTunes · 700×700 · will embed")
+        expect(importer.cover_caption).to_have_text("700×700 · will embed")
 
         run.step("Change cover: an uploaded image becomes the Chosen cover")
         importer.action("Change cover").click()
@@ -232,10 +232,10 @@ def check_flows(run: SmokeRun, browser: Browser, library_dir: Path) -> None:
             ]
         )
         expect(importer.change_cover).to_be_hidden()
-        expect(importer.cover_caption).to_have_text("Uploaded · 200×200 · will embed")
+        expect(importer.cover_caption).to_have_text("200×200 · will embed")
         importer.action("Change cover").click()
         importer.change_cover.get_by_role("button", name="Use default").click()
-        expect(importer.cover_caption).to_have_text("From fake-identify · 600×600 · will embed")
+        expect(importer.cover_caption).to_have_text("600×600 · will embed")
 
         run.step("seek bar width")
         seek_width = pg.get_by_label("Seek").bounding_box()["width"]
@@ -282,8 +282,10 @@ def check_flows(run: SmokeRun, browser: Browser, library_dir: Path) -> None:
         expect(importer.selected_row).not_to_contain_text("Searched Song")
         expect(importer.candidates.nth(before_count + 1)).to_contain_text("· Compilation")
         expect(importer.candidates.nth(before_count)).not_to_contain_text("Compilation")
-        # Its Separate artists: one pill each in the Proposed artist cell.
-        expect(pg.get_by_role("list", name="2 artists in Navidrome")).to_contain_text("feat.")
+        # Its Separate artists: each one highlighted in the Will be artist credit.
+        proposed_artist = importer.tag_value("Artist", "proposed")
+        expect(proposed_artist).to_contain_text("feat.")
+        expect(proposed_artist.locator("[data-credit-artist]")).to_have_count(2)
         importer.candidates.nth(0).click()
         expect(importer.row(scenario.JUNK_FILENAME.title)).to_have_count(1)
 
@@ -324,9 +326,8 @@ def check_flows(run: SmokeRun, browser: Browser, library_dir: Path) -> None:
         importer.select(scenario.NO_MATCH)
         expect(importer.detail.get_by_text("No match found", exact=True)).to_be_visible()
         run.check(
-            importer.action("Accept").count() == 1
-            and importer.action("Edit manually").count() == 1,
-            "no match still offers Accept and Edit manually",
+            importer.action("Accept").count() == 1 and importer.action("Edit tags").count() == 1,
+            "no match still offers Accept and Edit tags",
             pg,
         )
 
@@ -334,11 +335,15 @@ def check_flows(run: SmokeRun, browser: Browser, library_dir: Path) -> None:
         importer.select(scenario.WAV)
         expect(importer.action("Reject")).to_be_visible()
         run.check(importer.action("Accept").count() == 0, "a WAV has no Accept", pg)
-        run.check(importer.action("Edit manually").count() == 0, "a WAV has no Edit manually", pg)
+        run.check(importer.action("Edit tags").count() == 0, "a WAV has no Edit tags", pg)
 
-        run.step("Edit manually, then Cancel")
+        run.step("Edit tags, then Cancel")
         importer.select(scenario.PLAIN_ACCEPT)
-        importer.action("Edit manually").click()
+        # The band says what the file is: artist · format · length.
+        expect(importer.band.locator("[data-file-facts]")).to_have_text(
+            re.compile(r"^Sine Collective · MP3 · \d+:\d\d$")
+        )
+        importer.action("Edit tags").click()
         expect(importer.detail.get_by_role("button", name="Save & Accept")).to_be_visible()
         run.check(
             importer.band.get_by_role("button", name="Save & Accept").count() == 0,
@@ -349,10 +354,11 @@ def check_flows(run: SmokeRun, browser: Browser, library_dir: Path) -> None:
         importer.detail.get_by_label("Artist", exact=True).fill("Daft Punk & Pharrell Williams")
         separate = importer.detail.get_by_label("Separate artists", exact=True)
         separate.fill("Daft Punk; Nile Rodgers")
-        expect(importer.detail.get_by_role("list", name="2 artists in Navidrome")).to_be_visible()
+        proposed_artist = importer.tag_value("Artist", "proposed")
+        expect(proposed_artist).to_contain_text("2 artists in Navidrome: Daft Punk, Nile Rodgers")
         importer.detail.get_by_label("Separate artists", exact=True).fill("")
-        one_artist = importer.detail.get_by_role("list", name="One artist in Navidrome")
-        expect(one_artist.filter(has_text="Daft Punk & Pharrell Williams")).to_have_count(1)
+        one_artist = proposed_artist.locator("[data-credit-artist]")
+        expect(one_artist).to_have_text(["Daft Punk & Pharrell Williams"])
         importer.detail.get_by_role("button", name="Cancel").click()
         expect(importer.action("Accept")).to_be_visible()
 
@@ -360,16 +366,19 @@ def check_flows(run: SmokeRun, browser: Browser, library_dir: Path) -> None:
         importer.select(scenario.EXISTING_ALBUM)
         size = scenario.EMBEDDED_COVER_SIZE
         expect(importer.cover_caption).to_have_text(
-            f"Inside the file · {size}×{size} · kept · Navidrome will show the folder cover"
+            f"{size}×{size} · kept · Navidrome will show the folder cover"
         )
         expect(importer.detail.get_by_text("Adds to Waveforms (1 track already)")).to_be_visible()
+        # The Existing album as a numbered tracklist, the slot this track fills marked.
+        existing = importer.detail.get_by_role("region", name="Existing album")
+        expect(existing.locator("li")).to_have_text(["1.Pure Tone", "2.Square Deal would go here"])
 
         run.step("file mode: Accept into an Existing album keeps its Folder cover")
         _set_cover_art_mode(run, pg, "file")
         importer.select(scenario.EXISTING_ALBUM)
         size = scenario.FOLDER_COVER_SIZE
         expect(importer.cover_caption).to_have_text(
-            f"In the album folder · {size}×{size} · kept · embedded will be cleared"
+            f"{size}×{size} · kept · embedded will be cleared"
         )
         importer.action("Accept").click()
         importer.gone(scenario.EXISTING_ALBUM.title)
@@ -443,9 +452,9 @@ def check_flows(run: SmokeRun, browser: Browser, library_dir: Path) -> None:
             pg,
         )
 
-        run.step("Edit manually → Save & Accept")
+        run.step("Edit tags → Save & Accept")
         importer.select(scenario.REJECT_THEN_EDIT)
-        importer.action("Edit manually").click()
+        importer.action("Edit tags").click()
         importer.detail.get_by_label("Title").fill("Five Eighty (edited)")
         importer.detail.get_by_role("button", name="Save & Accept").click()
         importer.gone(scenario.REJECT_THEN_EDIT.title)

@@ -67,10 +67,11 @@ def _check_long_values(run: SmokeRun, importer: ImporterPage, *, phone: bool) ->
     pg = importer.pg
     row_title = importer.row(scenario.LONG_TITLE).get_by_text(scenario.LONG_TITLE, exact=True)
     expect(row_title).to_have_attribute("title", scenario.LONG_TITLE)
-    candidate_line = importer.candidates.first.locator("span[title]").first
-    expect(candidate_line).to_have_attribute(
-        "title", f"{scenario.LONG_TITLE} — {scenario.LONG_ARTIST}"
+    candidate = importer.candidates.first
+    expect(candidate.locator("[data-candidate-title]")).to_have_attribute(
+        "title", scenario.LONG_TITLE
     )
+    expect(candidate.locator("[data-artist-credit]")).to_have_text(scenario.LONG_ARTIST)
     for field, value in (
         ("Title", scenario.LONG_TITLE),
         ("Artist", scenario.LONG_ARTIST),
@@ -357,10 +358,10 @@ def _phone_band(run: SmokeRun, browser: Browser, scheme: str) -> None:
             pg,
         )
 
-    run.step(f"{scheme}: Edit manually while scrolled down")
+    run.step(f"{scheme}: Edit tags while scrolled down")
     importer.select(scenario.PLAIN_ACCEPT)
     pg.mouse.wheel(0, 900)
-    importer.action("Edit manually").click()
+    importer.action("Edit tags").click()
     title_field = pg.get_by_label("Title")
     expect(title_field).to_be_in_viewport()
     pg.wait_for_timeout(600)  # the reveal scrolls smoothly

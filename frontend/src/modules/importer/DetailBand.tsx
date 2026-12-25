@@ -5,6 +5,7 @@ import { AudioPlayer } from '../../shared/AudioPlayer'
 import { isPreviewable } from '../../shared/formats'
 import { ChangeCover } from './ChangeCover'
 import { useCoverPreview } from './CoverPreview'
+import { fileFacts } from './fileFacts'
 import { displayName } from './incomingOrder'
 
 // The band stays visible while the detail body scrolls under it. The user isn't sure about this
@@ -13,7 +14,7 @@ const STICKY = 'sticky top-0 z-10'
 
 /** Where a state's body (ReviewPanel, ErrorPanel) puts its part of the band. */
 export type BandSlots = {
-  /** Beside the player, in the sticky band: the action buttons. */
+  /** Above the player, in the sticky band: the action buttons. */
   actions: HTMLElement | null
   /** Right under the band, scrolling with the body: warnings, errors, the Replace confirmation and
    * the manual edit form. Kept out of the sticky part so a tall form can't make the band taller
@@ -63,8 +64,10 @@ function useStuck(sentinel: RefObject<HTMLElement | null>) {
 }
 
 /**
- * Header band of the detail panel: the cover Accept will produce, title, source path, compact player, then two slots the
- * state's body fills through `BandPortal`. Only the actions slot is in the sticky part; the notices
+ * Header band of the detail panel, laid out like the album panel's: the cover Accept will produce
+ * with its caption and Change cover; beside it the file name (its path on hover), artist · format
+ * · length, the actions slot and the compact player. The state's body fills the two slots
+ * through `BandPortal`. Only the actions slot is in the sticky part; the notices
  * slot sits right under the band and scrolls with the body. The player lives here, not in the body, so it isn't
  * remounted (and playback stopped) when the Incoming track moves from matching to review.
  * Once stuck it gets a soft shadow on its lower edge so the body visibly slides under it.
@@ -97,34 +100,36 @@ export function DetailBand({
         data-stuck={stuck || undefined}
         className={`${STICKY} flex flex-col gap-2 rounded-t border-b border-line bg-raised p-3 transition-shadow data-stuck:rounded-none data-stuck:shadow-[0_10px_14px_-12px_light-dark(rgb(0_0_0/0.35),rgb(0_0_0/0.9))]`}
       >
-        <div className="flex min-w-0 items-center gap-3">
-          {cover.image}
-          <div className="min-w-0">
-            <h2 className="truncate font-semibold">{displayName(track)}</h2>
-            <p className="truncate text-xs text-muted" title={track.source_path}>
-              {track.source_path}
-            </p>
+        <div className="flex min-w-0 items-start gap-3">
+          <div className="flex w-28 shrink-0 flex-col items-start gap-1">
+            {cover.image}
             {showCoverCaption && (
-              <p className="truncate text-xs text-muted" data-cover-caption>
-                {cover.caption}
-              </p>
+              <>
+                <p className="text-xs text-muted" title={cover.source} data-cover-caption>
+                  {cover.caption}
+                </p>
+                <ChangeCover
+                  track={track}
+                  candidateId={candidateId}
+                  folderCover={folderCover}
+                  tagsOverride={tagsOverride}
+                  onTrackUpdated={onTrackUpdated}
+                />
+              </>
             )}
           </div>
-          {showCoverCaption && (
-            <div className="ml-auto shrink-0">
-              <ChangeCover
-                track={track}
-                candidateId={candidateId}
-                folderCover={folderCover}
-                tagsOverride={tagsOverride}
-                onTrackUpdated={onTrackUpdated}
-              />
+          <div className="flex min-w-0 flex-1 flex-col gap-2">
+            <div className="min-w-0">
+              <h2 className="truncate text-lg font-semibold" title={track.source_path}>
+                {displayName(track)}
+              </h2>
+              <p className="truncate text-sm text-muted" data-file-facts>
+                {fileFacts(track)}
+              </p>
             </div>
-          )}
-        </div>
-        <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
-          <AudioPlayer src={pendingAudioUrl(track.id)} previewable={isPreviewable(track.source_path)} />
-          <div ref={onSlots.actions} className="flex flex-wrap gap-2 empty:hidden" />
+            <div ref={onSlots.actions} className="flex flex-wrap gap-2 empty:hidden" />
+            <AudioPlayer src={pendingAudioUrl(track.id)} previewable={isPreviewable(track.source_path)} />
+          </div>
         </div>
       </header>
       <div ref={onSlots.notices} className="flex flex-col gap-2 px-3 pt-3 empty:hidden" />

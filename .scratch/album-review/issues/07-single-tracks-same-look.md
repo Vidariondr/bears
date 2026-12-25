@@ -10,19 +10,19 @@ rewrite, don't copy.
 
 It reuses 02's highlighted artist credit and panel pieces.
 
-**Status:** ready-for-agent
+**Status:** resolved (implemented 2026-12-25; manual check pending)
 
-- [ ] The band holds the cover with its caption and Change cover, the title, artist · format ·
+- [x] The band holds the cover with its caption and Change cover, the title, artist · format ·
       length, **Accept**, **Reject**, **Edit tags**, and the player.
-- [ ] Cover captions drop the source: "1200×1200 · will embed", "1000×1000 · kept" (today:
+- [x] Cover captions drop the source: "1200×1200 · will embed", "1000×1000 · kept" (today:
       "From iTunes · 1200×1200 · will embed"); the rest of the caption rules stay.
-- [ ] **Edit manually** is renamed **Edit tags** (same form, same behaviour);
+- [x] **Edit manually** is renamed **Edit tags** (same form, same behaviour);
       `scripts/check-glossary-copy` and the smoke check follow the new label.
-- [ ] The Existing album shows as a numbered tracklist with the slot this track would fill
+- [x] The Existing album shows as a numbered tracklist with the slot this track would fill
       marked ("5. Levitating would go here"), and a taken number flagged as today.
-- [ ] Candidates stay rows (title, artist, album · year · type · track, source and confidence,
+- [x] Candidates stay rows (title, artist, album · year · type · track, source and confidence,
       the Adds to… / Replaces… badge) with the search box; Tags stays "In the file | Will be".
-- [ ] Artist credits in the Candidate rows and Tags use 02's highlighted credit.
-- [ ] `docs/importer.md`'s Review UI and Cover art sections follow; the manual test cases that
+- [x] Artist credits in the Candidate rows and Tags use 02's highlighted credit.
+- [x] `docs/importer.md`'s Review UI and Cover art sections follow; the manual test cases that
       name Edit manually or a caption follow too.
-- [ ] The full pre-commit hook passes.
+- [x] The full pre-commit hook passes.
