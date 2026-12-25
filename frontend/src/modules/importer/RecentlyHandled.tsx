@@ -1,11 +1,15 @@
 import { useRef, useState } from 'react'
-import { undoReject, type PendingImport } from './api'
+import { undoReject, undoRejectAlbum, type HandledAlbum, type PendingImport } from './api'
+import { handledAlbumText } from './albumActions'
 import { DIALOG_CLASS, useBackdropClose } from '../../shared/dialog'
 import { BUTTON_SECONDARY, FIELD_MAP } from './tagFields'
 
 type Props = {
   /** Incoming tracks accepted or rejected in the last 7 days, newest first. */
   tracks: PendingImport[]
+  /** Incoming albums accepted or rejected in the last 7 days: one entry each, standing for its
+   * members (left out of `tracks` here). */
+  albums: HandledAlbum[]
   /** An Undo put a rejected Incoming track back up for review; the page refreshes. */
   onRestored: () => void
 }
@@ -31,17 +35,20 @@ function statusLabel(status: string): string {
  * rejected ones can be undone from it. A native <dialog>, so Esc closes it and focus is trapped
  * and restored by the browser; a click on the backdrop closes it too.
  */
-export function RecentlyHandled({ tracks, onRestored }: Props) {
+export function RecentlyHandled({ tracks: allTracks, albums, onRestored }: Props) {
   const dialogRef = useRef<HTMLDialogElement>(null)
   const backdropClose = useBackdropClose()
   const [busyId, setBusyId] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
+  const inAlbums = new Set(albums.flatMap((a) => a.member_ids))
+  const tracks = allTracks.filter((t) => !inAlbums.has(t.id))
+  const count = tracks.length + albums.length
 
-  async function undo(id: string) {
+  async function undo(id: string, album = false) {
     setBusyId(id)
     setError(null)
     try {
-      await undoReject(id)
+      await (album ? undoRejectAlbum(id) : undoReject(id))
       onRestored()
     } catch (err) {
       setError(errorDetail(err))
@@ -58,13 +65,13 @@ export function RecentlyHandled({ tracks, onRestored }: Props) {
   return (
     <>
       <button type="button" aria-haspopup="dialog" onClick={show} className={BUTTON_SECONDARY}>
-        Recently handled ({tracks.length})
+        Recently handled ({count})
       </button>
       <dialog ref={dialogRef} aria-labelledby="recently-handled-title" {...backdropClose} className={DIALOG_CLASS}>
         <div className="space-y-2 p-4">
           <div className="flex items-center justify-between gap-2">
             <h2 id="recently-handled-title" className="font-semibold">
-              Recently handled ({tracks.length})
+              Recently handled ({count})
             </h2>
             <button
               type="button"
@@ -76,10 +83,29 @@ export function RecentlyHandled({ tracks, onRestored }: Props) {
           </div>
           <p className="text-xs text-muted">Last 7 days. Rejected files are deleted after 7 days.</p>
           {error && <p className="text-sm text-danger">{error}</p>}
-          {tracks.length === 0 ? (
+          {count === 0 ? (
             <p className="text-sm text-muted">Nothing handled in the last 7 days.</p>
           ) : (
             <ul className="divide-y divide-line ">
+              {albums.map((a) => (
+                <li key={`${a.action}-${a.id}`} data-handled-album={a.id} className="flex items-start justify-between gap-2 py-2">
+                  <div className="min-w-0">
+                    <p className="text-sm">{handledAlbumText(a)}</p>
+                    <p className="text-xs text-muted">Incoming album · {formatHandledAt(a.handled_at)}</p>
+                  </div>
+                  {a.action === 'rejected' && (
+                    <button
+                      type="button"
+                      disabled={busyId !== null}
+                      onClick={() => undo(a.id, true)}
+                      title="Move every file back and review the album again"
+                      className={BUTTON_SECONDARY}
+                    >
+                      {busyId === a.id ? 'Undoing…' : 'Undo'}
+                    </button>
+                  )}
+                </li>
+              ))}
               {tracks.map((t) => (
                 <li key={t.id} className="flex items-start justify-between gap-2 py-2">
                   <div className="min-w-0">

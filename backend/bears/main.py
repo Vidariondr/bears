@@ -21,6 +21,7 @@ from bears.modules.discovery.router import router as discovery_router
 from bears.modules.downloader.admit import register_download_job
 from bears.modules.downloader.router import router as downloader_router
 from bears.modules.downloader.supervisor import supervisor as downloader_supervisor
+from bears.modules.importer.album_accept import register_accept_album_job
 from bears.modules.importer.matcher import run_match_job
 from bears.modules.importer.router import router as importer_router
 from bears.modules.importer.watcher import ImportWatcher
@@ -29,6 +30,7 @@ from bears.modules.library.router import router as library_router
 
 job_queue = JobQueue()
 job_queue.register("importer.match", run_match_job)
+register_accept_album_job(job_queue)
 register_scan_job(job_queue)
 if settings.module_library_enabled:  # any module can be fully turned off
     register_link_all_job(job_queue)

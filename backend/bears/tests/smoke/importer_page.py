@@ -21,6 +21,8 @@ class ImporterPage:
         # The album panel: its album Candidate rows and its Tracks column.
         self.album_candidates = pg.locator("[data-album-candidate]")
         self.album_tracks = pg.get_by_role("region", name="Tracks")
+        # The file opened inline in the album panel (its track picker, player, tags).
+        self.member_detail = pg.locator("[data-member-detail]")
         self.selected_row = incoming_list.locator("[aria-current=true]")
         self.band = pg.locator("section header")
         # "Inside the file · 700×700 · kept": the cover Accept will produce.
@@ -40,6 +42,10 @@ class ImporterPage:
     def album_heading(self, box: Locator) -> Locator:
         """An Incoming album box's heading, which opens its album panel."""
         return box.locator("[data-album-heading]")
+
+    def album_file(self, file_name: str) -> Locator:
+        """A file's row in the album panel's Tracks column; clicking it opens it inline."""
+        return self.album_tracks.locator(f"[data-album-file='{file_name}']")
 
     def album_track(self, number: int) -> Locator:
         """The album panel's Release track numbered `number` (on a one-disc Release)."""

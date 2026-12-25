@@ -101,7 +101,8 @@ class ImportWatcher:
         """Puts the in-flight Incoming tracks that arrived in one folder into that folder's
         Incoming album (`folder_albums.group_by_folder`), creating it when it has none yet.
         Requested files never join (they already know where they go), and neither do members
-        of an Incoming album grouped by hand. Membership is never taken away here."""
+        of an Incoming album grouped by hand, nor tracks taken out of an album or broken up
+        from one (its state's `left_out`). Membership is never taken away here."""
         async with async_session() as session:
             rows = list(
                 (
@@ -113,6 +114,17 @@ class ImportWatcher:
                     )
                 ).scalars()
             )
+            # Taken out of an album or broken up from one: they stay single.
+            left_out = {
+                member_id
+                for album in (
+                    await session.execute(
+                        select(IncomingAlbum).where(IncomingAlbum.state_json.contains('"left_out"'))
+                    )
+                ).scalars()
+                for member_id in album.state.get("left_out", [])
+            }
+            rows = [row for row in rows if row.id not in left_out]
             album_ids = {row.incoming_album_id for row in rows if row.incoming_album_id}
             albums = {
                 album.id: album

@@ -36,6 +36,8 @@ type Props = {
   onSelect: (id: string) => void
   /** The heading of an Incoming album was clicked: open its album panel. */
   onSelectAlbum: (id: string) => void
+  /** A member's row was clicked: open its album panel with that file shown inline. */
+  onSelectMember: (albumId: string, memberId: string) => void
 }
 
 /**
@@ -43,11 +45,19 @@ type Props = {
  * Incoming album (its folder as the heading, its members always listed), then a Single tracks
  * box with everything else.
  */
-export function IncomingList({ groups, selectedId, selectedAlbumId, pickedCandidate, onSelect, onSelectAlbum }: Props) {
+export function IncomingList({
+  groups,
+  selectedId,
+  selectedAlbumId,
+  pickedCandidate,
+  onSelect,
+  onSelectAlbum,
+  onSelectMember,
+}: Props) {
   if (groups.shown.length === 0) {
     return <p className="text-sm text-muted">No incoming tracks.</p>
   }
-  const rows = (tracks: PendingImport[]) => (
+  const rows = (tracks: PendingImport[], select: (id: string) => void) => (
     <ul className="divide-y divide-line">
       {tracks.map((track) => (
         <IncomingRow
@@ -55,7 +65,7 @@ export function IncomingList({ groups, selectedId, selectedAlbumId, pickedCandid
           track={track}
           selected={track.id === selectedId}
           pickedCandidate={pickedCandidate}
-          onSelect={onSelect}
+          onSelect={select}
         />
       ))}
     </ul>
@@ -89,7 +99,7 @@ export function IncomingList({ groups, selectedId, selectedAlbumId, pickedCandid
               {album.members.length} files
             </span>
           </button>
-          {rows(album.members)}
+          {rows(album.members, (id) => onSelectMember(album.id, id))}
         </div>
       ))}
       {groups.singles.length > 0 && (
@@ -97,7 +107,7 @@ export function IncomingList({ groups, selectedId, selectedAlbumId, pickedCandid
           <div className="border-b border-line bg-fg/5 px-2 py-1.5 text-xs font-semibold text-muted">
             Single tracks
           </div>
-          {rows(groups.singles)}
+          {rows(groups.singles, onSelect)}
         </div>
       )}
     </div>

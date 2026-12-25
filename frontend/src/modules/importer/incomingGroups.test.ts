@@ -30,6 +30,13 @@ describe('groupIncoming', () => {
     expect(groups.singles.map((t) => t.id)).toEqual(['d1', 'loose'])
   })
 
+  it('keeps a box the backend shows with one member: an Accept album still adding, or waiting for Try again', () => {
+    const groups = groupIncoming([track('d2'), track('loose')], [album('a', 'Doolittle', ['d2'])])
+
+    expect(groups.albums.map((a) => a.members.map((m) => m.id))).toEqual([['d2']])
+    expect(groups.singles.map((t) => t.id)).toEqual(['loose'])
+  })
+
   it('lists the tracks in the order the page shows them: album members first, then single tracks', () => {
     const groups = groupIncoming(
       [track('loose'), track('d1'), track('d2')],

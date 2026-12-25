@@ -6,6 +6,7 @@ from sqlalchemy import DateTime, Integer, String, Text
 from sqlalchemy.orm import Mapped, mapped_column
 
 from bears.core.models import Base
+from bears.modules.importer.folder_albums import MIN_MEMBERS
 from bears.modules.importer.status import IncomingStatus
 
 
@@ -75,6 +76,15 @@ class IncomingAlbum(Base):
     updated_at: Mapped[datetime] = mapped_column(
         DateTime, default=lambda: datetime.now(UTC), onupdate=lambda: datetime.now(UTC)
     )
+
+    def shown_with(self, in_flight: int) -> bool:
+        """Whether it is an Incoming album on the page with this many members in flight: at
+        least `MIN_MEMBERS`, or any while an Accept album of it hasn't finished (its files go in
+        one by one, and the rest of a failed one wait for Try again)."""
+        accept = self.state.get("accept")
+        if accept is not None and accept.get("status") != "done":
+            return in_flight >= 1
+        return in_flight >= MIN_MEMBERS
 
     @property
     def state(self) -> dict[str, Any]:

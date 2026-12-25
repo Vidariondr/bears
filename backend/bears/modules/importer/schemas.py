@@ -215,10 +215,32 @@ class AlbumTrackOut(BaseModel):
 
 
 class AlbumMemberOut(BaseModel):
+    """A member as the album panel shows it inline: its file, and its title / artist / album /
+    track in the file and as Accept album will write them (`will_be`, None while it's on no
+    track)."""
+
     id: str
     file_name: str
+    path: str  # relative to the import folder
+    format: str  # "FLAC", "MP3", ...
     length: float | None
     status: str
+    error: str | None = None  # its matching error, when it has one
+    file_tags: dict[str, Any] = {}
+    will_be: dict[str, Any] | None = None
+
+
+class AlbumAcceptOut(BaseModel):
+    """Accept album's progress (state `accept`): "running" while its job runs, "failed" with
+    `error` when a file couldn't go in (the rest wait for Try again), "done" once every file
+    is in. `done` of `total` files are in the library; `warnings` are for the user (a missing
+    cover, no ReplayGain), each once."""
+
+    status: Literal["running", "failed", "done"]
+    done: int
+    total: int
+    error: str | None = None
+    warnings: list[str] = []
 
 
 class IncomingAlbumDetail(BaseModel):
@@ -240,6 +262,55 @@ class IncomingAlbumDetail(BaseModel):
     not_on_release: list[str]  # member ids on no track of the chosen Release
     tracklist_error: str | None
     search_failed: list[str]  # one sentence per Release search source that failed
+    blockers: list[str] = []  # what holds Accept album back, for the user; empty: it can go
+    accept: AlbumAcceptOut | None = None  # None until Accept album is asked for
+
+
+class AlbumPlacementRequest(BaseModel):
+    """Put a member on a Release track by hand: `track` is "<disc>-<position>", or None for
+    Not on this Release."""
+
+    track: str | None = None
+
+
+class AlbumAcceptRequest(BaseModel):
+    """Accept album; `force` is Replace anyway (files whose library path holds a track)."""
+
+    force: bool = False
+
+
+class AlbumLibraryRow(BaseModel):
+    """Where Accept album puts one member, and whether a library track is there already (with
+    the Navidrome PID verdicts for replacing it, as `LibraryTargetOut`)."""
+
+    member_id: str
+    file_name: str
+    target_path: str  # relative to the library folder
+    exists: bool
+    pid_changes: bool | None = None
+    album_pid_changes: bool | None = None
+    pid_reason: str | None = None
+    replace_verdict: str | None = None
+    # Joining an Existing album: another track of it has this disc + track number already.
+    track_number_taken: bool = False
+
+
+class AlbumLibraryCheckOut(BaseModel):
+    rows: list[AlbumLibraryRow]  # one per member on a track, in tracklist order
+
+
+class HandledAlbumOut(BaseModel):
+    """An Incoming album in Recently handled: "Accepted *Doolittle*, 8 of 14 tracks", or
+    rejected with Undo. `member_ids` are its Incoming tracks this entry stands for (the page
+    leaves them out of the single entries)."""
+
+    id: str
+    action: Literal["accepted", "rejected"]
+    album: str | None
+    tracks: int
+    total: int
+    member_ids: list[str]
+    handled_at: datetime
 
 
 class AlbumReleaseSearchRequest(BaseModel):

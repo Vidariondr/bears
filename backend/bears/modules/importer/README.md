@@ -71,6 +71,23 @@ Several Incoming tracks reviewed together (`.scratch/album-review/spec.md`). Sto
   that stores a choice adds its key to this list instead of adding a migration. Keys in use:
   - `chosen_release` (album-review 02): the album Candidate the user chose, as `AlbumCandidate`
     JSON without `held`; absent: the top one is chosen.
+  - `placements` (album-review 03): member id → `"<disc>-<position>"` of the Release track the
+    user put it on, or null for Not on this Release; lies over `match_tracks`'s placing.
+    Dropped when another Release is chosen.
+  - `left_out` (album-review 03): ids taken out of the album (or broken up from it); the
+    watcher's folder grouping leaves them single.
+  - `accept` (album-review 03): Accept album's progress: `status` (running | failed | done),
+    `done`/`total`, `error`, `warnings`, `album` (its name), `candidate` (id, cover url), every
+    `member_ids` it covers, and the `plan` (per member: library `path`, `tags`, `clear`) the job
+    carries out. While it isn't done the album is shown with any member left in flight.
+  - `rejected` (album-review 03): Reject album's `member_ids`, `album`, `at`; Undo removes it.
+- **Acting on it** (`album_accept.py`, album-review 03): `PUT /albums/{id}/placements/{member}
+  {track}`, `POST /albums/{id}/members/{member}/take-out`, `POST /albums/{id}/break-up`,
+  `POST /albums/{id}/library-check` (per member: target path, PID verdicts, track number taken),
+  `POST /albums/{id}/accept {force}` (also Try again: queues `importer.accept_album` on its own
+  lane), `GET /albums/{id}/accept` (its progress, also once the album is gone), `POST /albums/{id}/reject`, `POST /albums/{id}/undo-reject`, `GET /albums/handled`
+  (Recently handled's album entries). The job runs `service.accept_into_library` per file (the
+  same step single Accept uses) and asks Navidrome to rescan once.
 - **The album panel** (`album_review.py`, album-review 02): `GET /albums/{id}` computes the
   album Candidates (the Releases the members' Candidates name, then a fielded MusicBrainz +
   Deezer search for their shared album artist + album, then the Library albums they fit) and

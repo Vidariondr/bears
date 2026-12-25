@@ -183,7 +183,32 @@ export type AlbumTrack = {
   member_ids: string[]
 }
 
-export type AlbumMember = { id: string; file_name: string; length: number | null; status: string }
+/** Title, artist, album and track as the album panel compares them. */
+export type ShownTags = { title: string | null; artist: string | null; album: string | null; track: number | null }
+
+/** A member of an Incoming album: its file, and its tags in the file and as Accept album will
+ * write them (`will_be`, null while it's on no track). */
+export type AlbumMember = {
+  id: string
+  file_name: string
+  /** Relative to the import folder. */
+  path: string
+  format: string
+  length: number | null
+  status: string
+  error: string | null
+  file_tags: ShownTags
+  will_be: ShownTags | null
+}
+
+/** Accept album's progress: running, failed (the rest wait for Try again), or done. */
+export type AlbumAccept = {
+  status: 'running' | 'failed' | 'done'
+  done: number
+  total: number
+  error: string | null
+  warnings: string[]
+}
 
 /** The album panel (`getIncomingAlbum`). */
 export type IncomingAlbumDetail = {
@@ -202,6 +227,9 @@ export type IncomingAlbumDetail = {
   not_on_release: string[]
   tracklist_error: string | null
   search_failed: string[]
+  /** What holds Accept album back; empty when it can go. */
+  blockers: string[]
+  accept: AlbumAccept | null
 }
 
 export function getIncomingAlbum(id: string): Promise<IncomingAlbumDetail> {
@@ -217,6 +245,71 @@ export function searchAlbumReleases(
   query: string,
 ): Promise<{ results: AlbumCandidate[]; failed: string[] }> {
   return apiPost(`/importer/albums/${encodeURIComponent(id)}/release-search`, { query })
+}
+
+const albumPath = (id: string) => `/importer/albums/${encodeURIComponent(id)}`
+
+/** Put a member on a Release track by hand ("<disc>-<position>"), or null: Not on this Release. */
+export function placeAlbumMember(id: string, memberId: string, track: string | null): Promise<IncomingAlbumDetail> {
+  return apiPut<IncomingAlbumDetail>(`${albumPath(id)}/placements/${encodeURIComponent(memberId)}`, { track })
+}
+
+export function takeOutOfAlbum(id: string, memberId: string): Promise<{ status: string }> {
+  return apiPost(`${albumPath(id)}/members/${encodeURIComponent(memberId)}/take-out`)
+}
+
+export function breakUpAlbum(id: string): Promise<{ status: string }> {
+  return apiPost(`${albumPath(id)}/break-up`)
+}
+
+/** Where Accept album puts one member, and what replacing a library track there does. */
+export type AlbumLibraryRow = {
+  member_id: string
+  file_name: string
+  target_path: string
+  exists: boolean
+  pid_changes: boolean | null
+  album_pid_changes: boolean | null
+  pid_reason: string | null
+  replace_verdict: string | null
+  track_number_taken: boolean
+}
+
+export function checkAlbumLibrary(id: string): Promise<{ rows: AlbumLibraryRow[] }> {
+  return apiPost(`${albumPath(id)}/library-check`)
+}
+
+/** Accept album (also Try again); `force` is Replace anyway. */
+export function acceptAlbum(id: string, force = false): Promise<IncomingAlbumDetail> {
+  return apiPost<IncomingAlbumDetail>(`${albumPath(id)}/accept`, { force })
+}
+
+/** Accept album's progress; still answers once every file is in and the album is gone. */
+export function getAlbumAccept(id: string): Promise<AlbumAccept> {
+  return apiGet<AlbumAccept>(`${albumPath(id)}/accept`)
+}
+
+export function rejectAlbum(id: string): Promise<{ status: string }> {
+  return apiPost(`${albumPath(id)}/reject`)
+}
+
+export function undoRejectAlbum(id: string): Promise<{ status: string }> {
+  return apiPost(`${albumPath(id)}/undo-reject`)
+}
+
+/** An Incoming album in Recently handled: `tracks` of `total` accepted, or rejected. */
+export type HandledAlbum = {
+  id: string
+  action: 'accepted' | 'rejected'
+  album: string | null
+  tracks: number
+  total: number
+  member_ids: string[]
+  handled_at: string
+}
+
+export function listHandledAlbums(): Promise<HandledAlbum[]> {
+  return apiGet<HandledAlbum[]>('/importer/albums/handled')
 }
 
 export function getImporterStatus(): Promise<ImporterStatus> {

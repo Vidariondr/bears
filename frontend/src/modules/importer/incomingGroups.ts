@@ -13,7 +13,8 @@ export type IncomingGroups = {
 
 /**
  * Splits the ordered Incoming tracks into one box per Incoming album and the single tracks. An
- * Incoming album with fewer than 2 members in `tracks` shows them under Single tracks.
+ * Incoming album with fewer than 2 members in `tracks` (of 2 or more listed) shows them under
+ * Single tracks.
  */
 export function groupIncoming(tracks: PendingImport[], albums: IncomingAlbum[]): IncomingGroups {
   const byId = new Map(tracks.map((t) => [t.id, t]))
@@ -21,7 +22,8 @@ export function groupIncoming(tracks: PendingImport[], albums: IncomingAlbum[]):
   const boxed = new Set<string>()
   for (const album of albums) {
     const members = album.member_ids.flatMap((id) => byId.get(id) ?? [])
-    if (members.length < 2) continue
+    // The backend lists an album with one member only while an Accept album of it is unfinished.
+    if (members.length === 0 || members.length < Math.min(2, album.member_ids.length)) continue
     boxes.push({ id: album.id, folder: album.folder, members })
     for (const m of members) boxed.add(m.id)
   }

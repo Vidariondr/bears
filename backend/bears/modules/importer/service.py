@@ -159,7 +159,7 @@ async def folder_cover(
     return await _album_folder_cover(session, target)
 
 
-async def _album_folder_cover(session: AsyncSession, target: "_LibraryTarget") -> Path | None:
+async def _album_folder_cover(session: AsyncSession, target: "LibraryTarget") -> Path | None:
     """The Folder cover of the Existing album these tags join (its folder in the Library, the
     first one of a Scattered album), else of the folder Accept would put the track in; None when
     that folder doesn't exist yet or has none. Matches the Candidate's `folder_cover`."""
@@ -525,7 +525,7 @@ async def _candidate_by_id(
 
 
 @dataclass(frozen=True)
-class _LibraryTarget:
+class LibraryTarget:
     """What Accept builds on: the selected Candidate (or {} without one), the final tags, and
     the library path the file goes to. `replaces`: the Library file a duplicate Library
     Candidate replaces, when that is another file than `path` (another format)."""
@@ -534,6 +534,8 @@ class _LibraryTarget:
     tags: TrackTags
     path: Path
     replaces: Path | None = None
+    # The fields to clear, when the caller decides them (Accept album: by the Release's source).
+    clear_fields: tuple[str, ...] | None = None
 
     @property
     def clear(self) -> tuple[str, ...]:
@@ -541,12 +543,14 @@ class _LibraryTarget:
         Candidate takes the album's Release ids, so where the album has none, neither may the
         file keep its own (it would put the track on another Navidrome album). The PID check
         uses the same, so its verdict describes the file Accept writes."""
+        if self.clear_fields is not None:
+            return self.clear_fields
         return _RELEASE_ID_FIELDS if self.candidate.get("source") == LIBRARY_SOURCE else ()
 
 
 async def _library_target(
     session: AsyncSession, pending: PendingImport, body: LibraryTargetRequest
-) -> _LibraryTarget:
+) -> LibraryTarget:
     """Where Accept would put the Incoming track: the selected Candidate (else the first, else
     none) plus any manual-edit overrides. A duplicate Library Candidate goes where the Library
     track it duplicates is (ticket 03: Replace it, or Reject); a track joining an Existing album
@@ -558,19 +562,24 @@ async def _library_target(
     no_lists = {"artists": [], "album_artists": []}
     tags = TrackTags.from_mapping({**no_lists, **candidate, **(body.tags_override or {})})
     source_path = Path(pending.source_path)
+    present = await _duplicated_track(session, candidate)
+    if present is not None:
+        here = present.with_suffix(source_path.suffix)
+        return LibraryTarget(candidate, tags, here, present if here != present else None)
+    return LibraryTarget(candidate, tags, await library_path_for(session, tags, source_path))
+
+
+async def library_path_for(session: AsyncSession, tags: TrackTags, source_path: Path) -> Path:
+    """Where a file with these tags goes: into the Existing album it joins (its folder, so it
+    doesn't become Scattered), else where the library layout template places it. Raises
+    UnusableLayoutError."""
     path = render_library_path(
         settings.library_dir,
         await _layout_template(session),
         layout_tags(tags.as_dict(), source_path),
     )
-    present = await _duplicated_track(session, candidate)
-    if present is not None:
-        here = present.with_suffix(source_path.suffix)
-        return _LibraryTarget(candidate, tags, here, present if here != present else None)
     folder = _album_folder_for(await existing_album(session, tags), tags.disc)
-    if folder is not None:
-        path = folder / path.name
-    return _LibraryTarget(candidate, tags, path)
+    return folder / path.name if folder is not None else path
 
 
 async def _duplicated_track(session: AsyncSession, candidate: dict[str, Any]) -> Path | None:
@@ -602,22 +611,26 @@ def _album_folder_for(album: AlbumInLibrary | None, disc: int | None) -> Path | 
 
 async def _resolve_library_target(
     session: AsyncSession, pending: PendingImport, body: LibraryTargetRequest
-) -> tuple[_LibraryTarget, LibraryCollision | None]:
+) -> tuple[LibraryTarget, LibraryCollision | None]:
     """The library target and (if a file already sits there) the Navidrome PID verdict for
     replacing it. Shared by the pre-Accept check and Accept itself so the warning the user sees
     and the conflict Accept raises can never disagree."""
     target = await _library_target(session, pending, body)
+    return target, collision_at(target, Path(pending.source_path))
+
+
+def collision_at(target: LibraryTarget, source: Path) -> LibraryCollision | None:
+    """The Navidrome PID verdict for writing `source` with `target.tags` over the library file
+    at the target, or None when no file sits there."""
     target_path = target.replaces or target.path
     if not target_path.exists():
         # A brand-new import has no Navidrome PID to protect.
-        return target, None
+        return None
     # A file already sits at the target, i.e. a re-import of a track Navidrome may already
     # have a Persistent ID for (Navidrome PID rule, CLAUDE.md). Accept retags the Incoming file
     # and moves it over the library file, so compare against what that file will hold.
     try:
-        impact = replacement_pid_impact(
-            target_path, Path(pending.source_path), target.tags, clear=target.clear
-        )
+        impact = replacement_pid_impact(target_path, source, target.tags, clear=target.clear)
         collision = LibraryCollision(
             target_path,
             impact.track.changes,
@@ -634,7 +647,7 @@ async def _resolve_library_target(
             "unknown: can't read the existing library file's tags to check its Navidrome PID",
             new_file=target.replaces is not None,
         )
-    return target, collision
+    return collision
 
 
 async def check_library_target(
@@ -685,13 +698,32 @@ async def accept_pending(
     if selected.get("source") == requested_files.SOURCE:
         return await _accept_replacement(session, pending, TrackCandidate(**selected))
 
-    source_path = Path(pending.source_path)
     target, collision = await _resolve_library_target(session, pending, body)
     # Replacing a library track always needs explicit confirmation, whatever the PID verdict:
     # the inline warning can be missed (spec story 40).
     if collision is not None and not body.force:
         raise PidCollisionError(collision.message())
 
+    warnings = await accept_into_library(session, pending, target)
+
+    try:
+        await NavidromeClient().start_scan()
+    except Exception as exc:
+        logger.warning("Navidrome rescan trigger failed (non-fatal): %s", exc)
+
+    out = await _to_out(session, pending)
+    out.warning = " ".join(warnings) or None
+    return out
+
+
+async def accept_into_library(
+    session: AsyncSession, pending: PendingImport, target: LibraryTarget
+) -> list[str]:
+    """Accept's work on one file, after the PID check: Leftover tags out, `target.tags` in,
+    ReplayGain, the move into its album folder, its cover; the row ACCEPTED and committed, the
+    track registered in the Library. No Navidrome rescan: the caller asks for one (Accept album
+    asks once for all its files). Returns the warnings for the user."""
+    source_path = Path(pending.source_path)
     # Leftover tags go first, so a field the Candidate leaves blank keeps the file's value.
     remove_leftover_tags(source_path)
     write_tags(source_path, target.tags, clear=target.clear)
@@ -722,15 +754,7 @@ async def accept_pending(
     # Before registering: a Missing track it fills would otherwise cancel its request first.
     await requested_files.close(pending)
     await _register_in_library(target.path, moved_from=target.replaces)
-
-    try:
-        await NavidromeClient().start_scan()
-    except Exception as exc:
-        logger.warning("Navidrome rescan trigger failed (non-fatal): %s", exc)
-
-    out = await _to_out(session, pending)
-    out.warning = " ".join(w for w in (replaygain_warning, cover_warning) if w) or None
-    return out
+    return [w for w in (replaygain_warning, cover_warning) if w]
 
 
 class ReplacementRefused(Exception):

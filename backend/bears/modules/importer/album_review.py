@@ -23,7 +23,7 @@ import json
 import time
 from collections import Counter
 from collections.abc import Iterable
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
@@ -45,10 +45,10 @@ from bears.core.library import (
 from bears.core.library.matching import same_track
 from bears.core.metadata_apis import coverartarchive
 from bears.core.tags import TrackTags, UnsupportedTagFormatError, open_audio, tags_of
-from bears.modules.importer.folder_albums import MIN_MEMBERS
 from bears.modules.importer.library_candidates import _album_fields
 from bears.modules.importer.models import IncomingAlbum, PendingImport
 from bears.modules.importer.schemas import (
+    AlbumAcceptOut,
     AlbumCandidate,
     AlbumMemberOut,
     AlbumReleaseSearchOut,
@@ -143,7 +143,7 @@ async def _members(session: AsyncSession, album_id: str) -> tuple[IncomingAlbum,
             )
         ).scalars()
     )
-    if len(rows) < MIN_MEMBERS:
+    if not album.shown_with(len(rows)):
         raise AlbumGone(album_id)
     read = await asyncio.gather(*(asyncio.to_thread(_read, Path(r.source_path)) for r in rows))
     return album, [
@@ -399,6 +399,33 @@ def place(
     return [on_track[i] for i in range(len(tracks))], unplaced
 
 
+def track_key(track: ReleaseTrack) -> str:
+    """How a placement names a Release track: "<disc>-<position>"."""
+    return f"{track.disc}-{track.position}"
+
+
+def with_placements(
+    placed: list[list[str]],
+    unplaced: list[str],
+    tracks: list[ReleaseTrack],
+    placements: dict[str, str | None],
+    member_ids: list[str],
+) -> tuple[list[list[str]], list[str]]:
+    """`place`'s result with the user's own placements over it (state `placements`: member id →
+    `track_key`, or None for Not on this Release). Members without one stay where `place` put
+    them; placements of members no longer in the album are ignored."""
+    keys = [track_key(t) for t in tracks]
+    mine = {m: placements[m] for m in member_ids if m in placements}
+    placed = [[m for m in ids if m not in mine] for ids in placed]
+    unplaced = [m for m in unplaced if m not in mine]
+    for member_id, key in mine.items():
+        if key in keys:
+            placed[keys.index(key)].append(member_id)
+        else:
+            unplaced.append(member_id)
+    return placed, unplaced
+
+
 # --- The panel --------------------------------------------------------------------------------
 
 
@@ -417,8 +444,65 @@ def tracklist_failure(source: str) -> str:
     return f"Couldn't get this Release's tracks from {name}. Choose another, or try again later."
 
 
-async def album_detail(session: AsyncSession, album_id: str) -> IncomingAlbumDetail:
-    """The album panel. Raises `AlbumGone`."""
+@dataclass
+class Review:
+    """An Incoming album as the panel and Accept album see it: the album Candidates, the chosen
+    one, its tracklist (None when nothing is chosen or it couldn't be fetched) and where each
+    member sits on it (the user's placements over `place`'s)."""
+
+    album: IncomingAlbum
+    members: list[_Member]
+    candidates: list[AlbumCandidate]
+    chosen: AlbumCandidate | None
+    search_failed: list[str]
+    tracklist: Tracklist | None = None
+    release: tuple[str, str] | None = None  # (source, release id) the tracklist is of
+    placed: list[list[str]] = field(default_factory=list)  # member ids per tracklist track
+    unplaced: list[str] = field(default_factory=list)
+    tracklist_error: str | None = None
+
+    @property
+    def matching(self) -> int:
+        return sum(m.row.status == IncomingStatus.SCANNING for m in self.members)
+
+    @property
+    def name(self) -> str | None:
+        """The album's name: the chosen Release's, else the members' mostly shared one."""
+        return (
+            (self.chosen.album if self.chosen else None) or _shared_album(self.members)[1] or None
+        )
+
+    def track_of(self, member_id: str) -> ReleaseTrack | None:
+        if self.tracklist is None:
+            return None
+        for track, ids in zip(self.tracklist.tracks, self.placed, strict=True):
+            if member_id in ids:
+                return track
+        return None
+
+    def blockers(self) -> list[str]:
+        """What holds Accept album back, for the user; empty when it can go."""
+        held: list[str] = []
+        if self.tracklist is None:
+            held.append(
+                "No tracks for this Release" if self.tracklist_error else "No Release chosen"
+            )
+        if self.matching:
+            held.append(_count(self.matching, "file", "still matching"))
+        if self.tracklist is not None and self.unplaced:
+            held.append(_count(len(self.unplaced), "file", "not on a track"))
+        clashes = sum(len(ids) > 1 for ids in self.placed)
+        if clashes:
+            held.append(_count(clashes, "track", "with two files"))
+        return held
+
+
+def _count(n: int, noun: str, rest: str) -> str:
+    return f"{n} {noun}{'' if n == 1 else 's'} {rest}"
+
+
+async def review(session: AsyncSession, album_id: str) -> Review:
+    """Everything the panel shows, worked out now. Raises `AlbumGone`."""
     album, members = await _members(session, album_id)
     candidates = _named_releases(members)
     outcome = await _searched(members)
@@ -437,57 +521,134 @@ async def album_detail(session: AsyncSession, album_id: str) -> IncomingAlbumDet
     elif candidates:
         chosen = candidates[0]
 
+    found = Review(album, members, candidates, chosen, outcome.failed)
+    if chosen is None:
+        return found
+    try:
+        tracklist, release = await _chosen_tracklist(session, chosen, library)
+    except TracklistUnavailable:
+        found.tracklist_error = tracklist_failure(chosen.source)
+        return found
+    placed, unplaced = place([_placeable(m, release) for m in members], tracklist.tracks)
+    placed, unplaced = with_placements(
+        placed,
+        unplaced,
+        tracklist.tracks,
+        album.state.get("placements", {}),
+        [m.id for m in members],
+    )
+    filled = _filled_in(chosen, tracklist, len(members) - len(unplaced))
+    found.candidates = [filled if c.id == chosen.id else c for c in candidates]
+    found.chosen = filled
+    found.tracklist, found.release = tracklist, release
+    found.placed, found.unplaced = placed, unplaced
+    return found
+
+
+_RELEASE_ID_FIELDS = ("musicbrainz_albumid", "musicbrainz_releasetrackid")
+
+
+def release_tags(found: Review, track: ReleaseTrack) -> TrackTags:
+    """What Accept album writes to the file on `track`: the Release's album-wide tags plus the
+    track's own title, artist, Separate artists, disc and number (and, from MusicBrainz, its
+    album, release track and recording ids). The seam where Edit tags (album-review 05) lays
+    the user's edits over them."""
+    chosen = found.chosen
+    assert chosen is not None and found.tracklist is not None and found.release is not None
+    source, release_id = found.release
+    date = chosen.date or found.tracklist.date
+    album_artist = chosen.album_artist or found.tracklist.artist
+    return TrackTags.from_mapping(
+        {
+            "title": track.title,
+            "artist": track.artist or album_artist,
+            "artists": list(track.artists),
+            "album": chosen.album or found.tracklist.title,
+            "album_artist": album_artist,
+            "album_artists": chosen.album_artists or list(found.tracklist.artists),
+            "year": date[:4] if date else None,
+            "disc": track.disc,
+            "track": track.position,
+            "musicbrainz_albumid": release_id if source == "musicbrainz" else None,
+            "musicbrainz_releasetrackid": track.release_track_id,
+            "musicbrainz_trackid": track.recording_id,
+        }
+    )
+
+
+def cleared_fields(found: Review) -> tuple[str, ...]:
+    """The Release ids Accept album removes from each file: all of them unless the Release is a
+    MusicBrainz one (a file's own would put it on another Navidrome album)."""
+    if found.release is not None and found.release[0] == "musicbrainz":
+        return ()
+    return _RELEASE_ID_FIELDS
+
+
+def _shown_tags(tags: TrackTags) -> dict[str, Any]:
+    return {"title": tags.title, "artist": tags.artist, "album": tags.album, "track": tags.track}
+
+
+def _accept_out(album: IncomingAlbum) -> AlbumAcceptOut | None:
+    accept = album.state.get("accept")
+    if accept is None:
+        return None
+    return AlbumAcceptOut.model_validate(accept)
+
+
+async def album_detail(session: AsyncSession, album_id: str) -> IncomingAlbumDetail:
+    """The album panel. Raises `AlbumGone`."""
+    found = await review(session, album_id)
+    members, chosen = found.members, found.chosen
     tracks: list[AlbumTrackOut] | None = None
-    unplaced: list[str] = []
-    error: str | None = None
-    if chosen is not None:
-        try:
-            tracklist, release = await _chosen_tracklist(session, chosen, library)
-        except TracklistUnavailable:
-            error = tracklist_failure(chosen.source)
-        else:
-            placed, unplaced = place([_placeable(m, release) for m in members], tracklist.tracks)
-            tracks = [
-                AlbumTrackOut(
-                    disc=t.disc,
-                    position=t.position,
-                    title=t.title,
-                    artist=t.artist,
-                    artists=list(t.artists),
-                    length=t.length,
-                    member_ids=ids,
-                )
-                for t, ids in zip(tracklist.tracks, placed, strict=True)
-            ]
-            held = len(members) - len(unplaced)
-            filled = _filled_in(chosen, tracklist, held)
-            candidates = [filled if c.id == chosen.id else c for c in candidates]
-            chosen = filled
+    if found.tracklist is not None:
+        tracks = [
+            AlbumTrackOut(
+                disc=t.disc,
+                position=t.position,
+                title=t.title,
+                artist=t.artist,
+                artists=list(t.artists),
+                length=t.length,
+                member_ids=ids,
+            )
+            for t, ids in zip(found.tracklist.tracks, found.placed, strict=True)
+        ]
+
+    def will_be(member: _Member) -> dict[str, Any] | None:
+        track = found.track_of(member.id)
+        return _shown_tags(release_tags(found, track)) if track is not None else None
 
     artist, name, _ = _shared_album(members)
     return IncomingAlbumDetail(
-        id=album.id,
-        folder=_relative(album.folder),
+        id=found.album.id,
+        folder=_relative(found.album.folder),
         members=[
             AlbumMemberOut(
                 id=m.id,
                 file_name=Path(m.row.source_path).name,
+                path=_relative(m.row.source_path) or m.row.source_path,
+                format=Path(m.row.source_path).suffix.lstrip(".").upper(),
                 length=m.length,
                 status=m.row.status,
+                error=m.row.error,
+                file_tags=_shown_tags(m.tags),
+                will_be=will_be(m),
             )
             for m in members
         ],
         total=len(members),
-        matching=sum(m.row.status == IncomingStatus.SCANNING for m in members),
+        matching=found.matching,
         album=(chosen.album if chosen else None) or name or None,
         album_artist=(chosen.album_artist if chosen else None) or artist or None,
         album_artists=chosen.album_artists if chosen else [],
-        candidates=candidates,
+        candidates=found.candidates,
         chosen_id=chosen.id if chosen else None,
         tracks=tracks,
-        not_on_release=unplaced,
-        tracklist_error=error,
-        search_failed=outcome.failed,
+        not_on_release=found.unplaced if tracks is not None else [],
+        tracklist_error=found.tracklist_error,
+        search_failed=found.search_failed,
+        blockers=found.blockers(),
+        accept=_accept_out(found.album),
     )
 
 
@@ -528,7 +689,8 @@ async def choose_release(
 ) -> IncomingAlbumDetail:
     """Make `candidate` the chosen Release. Raises `AlbumGone`."""
     album, _ = await _members(session, album_id)
-    album.set_state(chosen_release=candidate.model_dump(exclude={"held"}))
+    # The user's placements were on the other Release's tracks.
+    album.set_state(chosen_release=candidate.model_dump(exclude={"held"}), placements=None)
     await session.commit()
     return await album_detail(session, album_id)
 

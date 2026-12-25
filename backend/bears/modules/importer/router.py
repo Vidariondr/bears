@@ -14,14 +14,25 @@ from bears.core.covers import MAX_COVER_BYTES, find_front_cover
 from bears.core.db import get_session
 from bears.core.library_layout import UnusableLayoutError
 from bears.core.tags import UnsupportedTagFormatError, audio_media_type
-from bears.modules.importer import album_review, chosen_cover, incoming_albums, service
+from bears.modules.importer import (
+    album_accept,
+    album_review,
+    chosen_cover,
+    incoming_albums,
+    service,
+)
 from bears.modules.importer.models import PendingImport
 from bears.modules.importer.schemas import (
     AcceptRequest,
+    AlbumAcceptOut,
+    AlbumAcceptRequest,
     AlbumCandidate,
+    AlbumLibraryCheckOut,
+    AlbumPlacementRequest,
     AlbumReleaseSearchOut,
     AlbumReleaseSearchRequest,
     ChooseCoverRequest,
+    HandledAlbumOut,
     IncomingAlbumDetail,
     IncomingAlbumOut,
     LibraryTargetOut,
@@ -101,8 +112,18 @@ async def list_incoming_albums(
     return await incoming_albums.list_albums(session)
 
 
+@router.get("/albums/handled")
+async def list_handled_albums(
+    session: AsyncSession = Depends(get_session),
+) -> list[HandledAlbumOut]:
+    """Recently handled's Incoming albums: each accepted or rejected one as one entry."""
+    return await album_accept.handled_albums(session)
+
+
 # The 404 for an Incoming album that's gone: accepted, rejected, broken up or down to one file.
 ALBUM_GONE = "This Incoming album is no longer waiting for review. Reload the page."
+# The 404 for a member that's gone from its Incoming album (taken out, handled) meanwhile.
+MEMBER_GONE = "This file is no longer in the Incoming album. Reload the page."
 
 
 @router.get("/albums/{album_id}")
@@ -138,6 +159,128 @@ async def search_album_releases(
         return await album_review.search_releases(session, album_id, body.query)
     except album_review.AlbumGone:
         raise HTTPException(status_code=404, detail=ALBUM_GONE) from None
+
+
+@router.put("/albums/{album_id}/placements/{member_id}")
+async def place_album_member(
+    album_id: str,
+    member_id: str,
+    body: AlbumPlacementRequest,
+    session: AsyncSession = Depends(get_session),
+) -> IncomingAlbumDetail:
+    """Put a member on a Release track by hand ("<disc>-<position>"; null: Not on this
+    Release)."""
+    try:
+        return await album_accept.place_member(session, album_id, member_id, body.track)
+    except album_review.AlbumGone:
+        raise HTTPException(status_code=404, detail=ALBUM_GONE) from None
+    except album_accept.MemberGone:
+        raise HTTPException(status_code=404, detail=MEMBER_GONE) from None
+
+
+@router.post("/albums/{album_id}/members/{member_id}/take-out")
+async def take_out_of_album(
+    album_id: str, member_id: str, session: AsyncSession = Depends(get_session)
+) -> dict[str, str]:
+    """Take out of album: the member becomes a single Incoming track."""
+    try:
+        await album_accept.take_out(session, album_id, member_id)
+    except album_review.AlbumGone:
+        raise HTTPException(status_code=404, detail=ALBUM_GONE) from None
+    except album_accept.MemberGone:
+        raise HTTPException(status_code=404, detail=MEMBER_GONE) from None
+    return {"status": "ok"}
+
+
+@router.post("/albums/{album_id}/break-up")
+async def break_up_album(
+    album_id: str, session: AsyncSession = Depends(get_session)
+) -> dict[str, str]:
+    """Break up: every member becomes a single Incoming track."""
+    try:
+        await album_accept.break_up(session, album_id)
+    except album_review.AlbumGone:
+        raise HTTPException(status_code=404, detail=ALBUM_GONE) from None
+    return {"status": "ok"}
+
+
+@router.post("/albums/{album_id}/library-check")
+async def check_album_library(
+    album_id: str, session: AsyncSession = Depends(get_session)
+) -> AlbumLibraryCheckOut:
+    """Before Accept album: where each file goes, and the Navidrome PID verdicts for the ones
+    whose library path holds a track already."""
+    try:
+        return await album_accept.library_check(session, album_id)
+    except album_review.AlbumGone:
+        raise HTTPException(status_code=404, detail=ALBUM_GONE) from None
+    except UnusableLayoutError as exc:
+        raise _unusable_layout(album_id, exc) from exc
+
+
+@router.post("/albums/{album_id}/accept")
+async def accept_album(
+    album_id: str,
+    body: AlbumAcceptRequest,
+    request: Request,
+    session: AsyncSession = Depends(get_session),
+) -> IncomingAlbumDetail:
+    """Accept album (and Try again): queues the job that puts every file into the library; the
+    panel follows its `accept` progress. 409 when something holds it back, or when files would
+    replace library tracks without `force` (Replace anyway)."""
+    try:
+        return await album_accept.start_accept(
+            session, album_id, body.force, request.app.state.job_queue
+        )
+    except album_review.AlbumGone:
+        raise HTTPException(status_code=404, detail=ALBUM_GONE) from None
+    except album_accept.AlbumActionRefused as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
+    except PidCollisionError as exc:
+        raise HTTPException(
+            status_code=409, detail=exc.message, headers={"X-Error-Code": "replaces_tracks"}
+        ) from exc
+    except UnusableLayoutError as exc:
+        raise _unusable_layout(album_id, exc) from exc
+
+
+@router.get("/albums/{album_id}/accept")
+async def album_accept_progress(
+    album_id: str, session: AsyncSession = Depends(get_session)
+) -> AlbumAcceptOut:
+    """Accept album's progress; still answers once every file is in and the album is gone."""
+    try:
+        return await album_accept.accept_progress(session, album_id)
+    except album_review.AlbumGone:
+        raise HTTPException(status_code=404, detail=ALBUM_GONE) from None
+
+
+@router.post("/albums/{album_id}/reject")
+async def reject_album(
+    album_id: str, session: AsyncSession = Depends(get_session)
+) -> dict[str, str]:
+    """Reject album: every member Rejected, one entry in Recently handled."""
+    try:
+        await album_accept.reject_album(session, album_id)
+    except album_review.AlbumGone:
+        raise HTTPException(status_code=404, detail=ALBUM_GONE) from None
+    except album_accept.AlbumActionRefused as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
+    return {"status": "ok"}
+
+
+@router.post("/albums/{album_id}/undo-reject")
+async def undo_reject_album(
+    album_id: str, session: AsyncSession = Depends(get_session)
+) -> dict[str, str]:
+    """Undo on a rejected Incoming album: every member back up for review, together."""
+    try:
+        await album_accept.undo_reject_album(session, album_id)
+    except album_review.AlbumGone:
+        raise HTTPException(status_code=404, detail="Nothing to undo here.") from None
+    except UndoRejectError as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
+    return {"status": "ok"}
 
 
 @router.get("/pending/{pending_id}")

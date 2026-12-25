@@ -1,0 +1,486 @@
+"""HTTP seam: acting on an Incoming album. A file's track can be picked by hand; a member can be
+taken out; Break up dissolves the album; Accept album puts every member into the library as one
+background job (resumable: Try again carries on where a failure stopped it); Reject album
+Rejects them all, with Undo. Every outbound call is answered by `http_wire`.
+
+Scenario: Pixies' *Doolittle* dropped as a folder, its files identified by AcoustID →
+MusicBrainz."""
+
+import json
+
+import httpx
+import mutagen
+import pytest
+from fastapi import FastAPI
+from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
+
+from bears.core import jobs as jobs_module
+from bears.core.db import get_session
+from bears.core.jobs import JobQueue
+from bears.core.library import scan as library_scan
+from bears.core.models import Base
+from bears.core.tags import TrackTags, read_tags, write_tags
+from bears.modules.importer import album_accept, album_review, service
+from bears.modules.importer import watcher as watcher_module
+from bears.modules.importer.models import IncomingAlbum, PendingImport
+from bears.modules.importer.router import router as importer_router
+
+DOOLITTLE = "5b11f4ce-a62d-471e-81fc-a69a8278c7da"
+TITLES = ["Debaser", "Tame", "Wave of Mutilation", "I Bleed"]
+
+
+@pytest.fixture(autouse=True)
+def _fresh_caches():
+    album_review.forget_cached()
+    yield
+    album_review.forget_cached()
+
+
+@pytest.fixture
+def rescans(monkeypatch) -> list[int]:
+    """Navidrome rescans asked for (none reach a real Navidrome)."""
+    asked: list[int] = []
+
+    async def _start_scan(self):
+        asked.append(1)
+
+    monkeypatch.setattr(service.NavidromeClient, "start_scan", _start_scan)
+    return asked
+
+
+@pytest.fixture
+async def maker(tmp_path, monkeypatch):
+    engine = create_async_engine(f"sqlite+aiosqlite:///{tmp_path / 'bears.db'}")
+    async with engine.begin() as conn:
+        await conn.run_sync(Base.metadata.create_all)
+    maker = async_sessionmaker(engine, expire_on_commit=False)
+    monkeypatch.setattr(library_scan, "async_session", maker)
+    monkeypatch.setattr(jobs_module, "async_session", maker)
+    monkeypatch.setattr(album_accept, "async_session", maker)
+    monkeypatch.setattr(watcher_module, "async_session", maker)
+    yield maker
+    await engine.dispose()
+
+
+@pytest.fixture
+def queue() -> JobQueue:
+    queue = JobQueue()
+    album_accept.register_accept_album_job(queue)
+    return queue
+
+
+@pytest.fixture
+async def client(maker, queue, rescans, tmp_path, monkeypatch):
+    import_dir = tmp_path / "import"
+    import_dir.mkdir()
+    library_dir = tmp_path / "library"
+    library_dir.mkdir()
+    monkeypatch.setattr(service.settings, "import_dir", import_dir)
+    monkeypatch.setattr(service.settings, "library_dir", library_dir)
+    app = FastAPI()
+    app.include_router(importer_router)
+    app.state.job_queue = queue
+
+    async def _session():
+        async with maker() as s:
+            yield s
+
+    app.dependency_overrides[get_session] = _session
+    async with httpx.AsyncClient(
+        transport=httpx.ASGITransport(app=app), base_url="http://test"
+    ) as c:
+        c.import_dir = import_dir  # type: ignore[attr-defined]
+        c.library_dir = library_dir  # type: ignore[attr-defined]
+        yield c
+
+
+@pytest.fixture
+def length(audio_file, tmp_path) -> float:
+    return mutagen.File(audio_file("mp3", tmp_path / "probe.mp3")).info.length
+
+
+def _candidate(n: int) -> dict:
+    """A MusicBrainz Candidate naming track `n` (1-based) of *Doolittle*."""
+    return {
+        "id": f"c-{n}",
+        "source": "acoustid+musicbrainz",
+        "confidence": 0.95,
+        "title": TITLES[n - 1],
+        "artist": "Pixies",
+        "artists": ["Pixies"],
+        "album": "Doolittle",
+        "album_artist": "Pixies",
+        "album_artists": ["Pixies"],
+        "track": n,
+        "disc": 1,
+        "year": 1989,
+        "musicbrainz_trackid": f"rec-{n}",
+        "musicbrainz_releasetrackid": f"{DOOLITTLE}-rt-{n}",
+        "musicbrainz_albumid": DOOLITTLE,
+    }
+
+
+async def _album(client, maker, audio_file, tracks: list[int], extra: dict | None = None):
+    """Incoming album `a1` in `Pixies/Doolittle/`: member `p<n>` is file `0<n> - <title>.mp3`,
+    identified as track n. `extra` maps more file names to their Candidates."""
+    folder = client.import_dir / "Pixies" / "Doolittle"
+    files = {f"0{n} - {TITLES[n - 1]}.mp3": [_candidate(n)] for n in tracks}
+    files.update(extra or {})
+    async with maker() as s:
+        s.add(IncomingAlbum(id="a1", folder=str(folder)))
+        for i, (name, candidates) in enumerate(files.items()):
+            path = audio_file("mp3", folder / name)
+            write_tags(path, TrackTags(title="old title", album="old album"))
+            s.add(
+                PendingImport(
+                    id=f"p{tracks[i] if i < len(tracks) else 90 + i}",
+                    source_path=str(path),
+                    status="needs_review",
+                    candidates_json=json.dumps(candidates),
+                    incoming_album_id="a1",
+                )
+            )
+        await s.commit()
+    return folder
+
+
+def _release(length: float) -> dict:
+    return {
+        "id": DOOLITTLE,
+        "title": "Doolittle",
+        "date": "1989-04-17",
+        "status": "Official",
+        "artist-credit": [{"name": "Pixies", "joinphrase": ""}],
+        "release-group": {"primary-type": "Album", "secondary-types": []},
+        "media": [
+            {
+                "position": 1,
+                "tracks": [
+                    {
+                        "id": f"{DOOLITTLE}-rt-{n}",
+                        "position": n,
+                        "title": title,
+                        "length": round(length * 1000),
+                        "artist-credit": [{"name": "Pixies", "joinphrase": ""}],
+                        "recording": {"id": f"rec-{n}", "isrcs": []},
+                    }
+                    for n, title in enumerate(TITLES, start=1)
+                ],
+            }
+        ],
+    }
+
+
+def _services(length: float):
+    def reply(request: httpx.Request) -> httpx.Response:
+        path = request.url.path
+        if request.url.host == "musicbrainz.org" and path.startswith("/ws/2/release/"):
+            return httpx.Response(200, json=_release(length))
+        if request.url.host == "musicbrainz.org":
+            return httpx.Response(200, json={"releases": []})
+        return httpx.Response(200, json={"data": [], "total": 0})
+
+    return reply
+
+
+def _placed(album: dict) -> dict[int, list[str]]:
+    return {t["position"]: t["member_ids"] for t in album["tracks"]}
+
+
+async def _drain(queue: JobQueue) -> None:
+    while await queue._run_once():
+        pass
+
+
+async def _status(maker, member_id: str) -> str:
+    async with maker() as s:
+        return (await s.get(PendingImport, member_id)).status
+
+
+# --- Placing by hand --------------------------------------------------------------------------
+
+
+async def test_a_file_placed_by_hand_stays_there_until_another_release_is_chosen(
+    client, maker, audio_file, http_wire, length
+) -> None:
+    await _album(client, maker, audio_file, [1, 2])
+    http_wire.respond(_services(length))
+
+    moved = await client.put("/api/importer/albums/a1/placements/p2", json={"track": "1-4"})
+    assert moved.status_code == 200, moved.text
+    assert _placed(moved.json()) == {1: ["p1"], 2: [], 3: [], 4: ["p2"]}
+
+    out = await client.put("/api/importer/albums/a1/placements/p1", json={"track": None})
+    assert out.json()["not_on_release"] == ["p1"]
+    reloaded = (await client.get("/api/importer/albums/a1")).json()
+    assert _placed(reloaded) == {1: [], 2: [], 3: [], 4: ["p2"]}
+    assert reloaded["not_on_release"] == ["p1"]
+
+    chosen = next(c for c in reloaded["candidates"] if c["id"] == reloaded["chosen_id"])
+    again = await client.put("/api/importer/albums/a1/release", json=chosen)
+    assert _placed(again.json()) == {1: ["p1"], 2: ["p2"], 3: [], 4: []}
+
+
+async def test_a_member_shows_what_is_in_the_file_and_what_it_will_be(
+    client, maker, audio_file, http_wire, length
+) -> None:
+    await _album(client, maker, audio_file, [1, 2])
+    http_wire.respond(_services(length))
+
+    album = (await client.get("/api/importer/albums/a1")).json()
+
+    member = next(m for m in album["members"] if m["id"] == "p2")
+    assert member["path"] == "Pixies/Doolittle/02 - Tame.mp3"
+    assert member["format"] == "MP3"
+    assert member["file_tags"]["title"] == "old title"
+    assert member["will_be"] == {
+        "title": "Tame",
+        "artist": "Pixies",
+        "album": "Doolittle",
+        "track": 2,
+    }
+
+
+async def test_accept_album_waits_for_every_file_on_its_own_track(
+    client, maker, audio_file, http_wire, length
+) -> None:
+    await _album(client, maker, audio_file, [1, 2, 3])
+    http_wire.respond(_services(length))
+
+    await client.put("/api/importer/albums/a1/placements/p2", json={"track": None})
+    held = (await client.put("/api/importer/albums/a1/placements/p3", json={"track": "1-1"})).json()
+
+    assert held["blockers"] == ["1 file not on a track", "1 track with two files"]
+    refused = await client.post("/api/importer/albums/a1/accept", json={})
+    assert refused.status_code == 409
+    assert "1 file not on a track" in refused.json()["detail"]
+
+
+# --- Take out, Break up -----------------------------------------------------------------------
+
+
+async def test_a_member_taken_out_becomes_a_single_track_and_stays_one(
+    client, maker, audio_file, http_wire, length
+) -> None:
+    await _album(client, maker, audio_file, [1, 2, 3])
+    http_wire.respond(_services(length))
+
+    resp = await client.post("/api/importer/albums/a1/members/p3/take-out")
+    assert resp.status_code == 200, resp.text
+
+    albums = (await client.get("/api/importer/albums")).json()
+    assert albums == [{"id": "a1", "folder": "Pixies/Doolittle", "member_ids": ["p1", "p2"]}]
+    # The watcher groups the folder again when a file arrives: the taken-out one stays out.
+    await watcher_module.ImportWatcher(JobQueue())._group_by_folder(client.import_dir)
+    albums = (await client.get("/api/importer/albums")).json()
+    assert albums[0]["member_ids"] == ["p1", "p2"]
+
+
+async def test_an_album_left_with_one_member_dissolves(
+    client, maker, audio_file, http_wire, length
+) -> None:
+    await _album(client, maker, audio_file, [1, 2])
+    http_wire.respond(_services(length))
+
+    await client.post("/api/importer/albums/a1/members/p2/take-out")
+
+    assert (await client.get("/api/importer/albums")).json() == []
+    async with maker() as s:
+        assert (await s.get(PendingImport, "p1")).incoming_album_id is None
+
+
+async def test_break_up_makes_every_member_single(
+    client, maker, audio_file, http_wire, length
+) -> None:
+    await _album(client, maker, audio_file, [1, 2, 3])
+
+    resp = await client.post("/api/importer/albums/a1/break-up")
+
+    assert resp.status_code == 200, resp.text
+    assert (await client.get("/api/importer/albums")).json() == []
+    await watcher_module.ImportWatcher(JobQueue())._group_by_folder(client.import_dir)
+    assert (await client.get("/api/importer/albums")).json() == []
+
+
+# --- Accept album -----------------------------------------------------------------------------
+
+
+async def test_accept_album_puts_every_member_in_one_album_folder_with_the_releases_tags(
+    client, maker, audio_file, http_wire, length, queue, rescans
+) -> None:
+    folder = await _album(client, maker, audio_file, [1, 2, 3])
+    (folder / "cover.jpg").write_bytes(b"not really a jpeg")
+    (folder / "rip.log").write_text("EAC")
+    http_wire.respond(_services(length))
+
+    started = await client.post("/api/importer/albums/a1/accept", json={})
+    assert started.status_code == 200, started.text
+    assert started.json()["accept"]["status"] == "running"
+    await _drain(queue)
+
+    for n in (1, 2, 3):
+        async with maker() as s:
+            row = await s.get(PendingImport, f"p{n}")
+        assert row.status == "accepted"
+        tags = read_tags(row.library_path)
+        assert (tags.title, tags.album, tags.album_artist, tags.track, tags.year) == (
+            TITLES[n - 1],
+            "Doolittle",
+            "Pixies",
+            n,
+            1989,
+        )
+        assert tags.musicbrainz_albumid == DOOLITTLE
+        assert tags.musicbrainz_releasetrackid == f"{DOOLITTLE}-rt-{n}"
+    async with maker() as s:
+        paths = [(await s.get(PendingImport, f"p{n}")).library_path for n in (1, 2, 3)]
+    assert len({str(p).rsplit("/", 1)[0] for p in paths}) == 1
+    assert rescans == [1]
+    # The panel follows the progress even once the album has left the list.
+    assert (await client.get("/api/importer/albums/a1")).status_code == 404
+    progress = (await client.get("/api/importer/albums/a1/accept")).json()
+    assert (progress["status"], progress["done"], progress["total"]) == ("done", 3, 3)
+    # The dropped folder held no more audio: it went, cover and log with it.
+    assert not folder.exists()
+    assert (client.import_dir / "Pixies").exists() is False or not any(
+        (client.import_dir / "Pixies").iterdir()
+    )
+
+
+async def test_the_dropped_folder_stays_while_it_still_holds_audio(
+    client, maker, audio_file, http_wire, length, queue
+) -> None:
+    folder = await _album(client, maker, audio_file, [1, 2, 3])
+    http_wire.respond(_services(length))
+    await client.post("/api/importer/albums/a1/members/p3/take-out")
+
+    await client.post("/api/importer/albums/a1/accept", json={})
+    await _drain(queue)
+
+    assert await _status(maker, "p1") == "accepted"
+    assert (folder / "03 - Wave of Mutilation.mp3").is_file()
+
+
+async def test_a_failure_part_way_keeps_the_rest_in_the_album_and_try_again_resumes(
+    client, maker, audio_file, http_wire, length, queue, monkeypatch, rescans
+) -> None:
+    await _album(client, maker, audio_file, [1, 2, 3])
+    http_wire.respond(_services(length))
+    real_move = service.atomic_move
+    moves = []
+
+    def failing_move(src, dst):
+        moves.append(src)
+        if len(moves) == 2:
+            raise OSError(28, "No space left on device")
+        return real_move(src, dst)
+
+    monkeypatch.setattr(service, "atomic_move", failing_move)
+
+    await client.post("/api/importer/albums/a1/accept", json={})
+    await _drain(queue)
+
+    assert [await _status(maker, f"p{n}") for n in (1, 2, 3)] == [
+        "accepted",
+        "needs_review",
+        "needs_review",
+    ]
+    album = (await client.get("/api/importer/albums/a1")).json()
+    assert [m["id"] for m in album["members"]] == ["p2", "p3"]
+    assert album["accept"]["status"] == "failed"
+    assert "02 - Tame.mp3" in album["accept"]["error"]
+    handled = (await client.get("/api/importer/albums/handled")).json()
+    assert [(h["action"], h["album"], h["tracks"], h["total"]) for h in handled] == [
+        ("accepted", "Doolittle", 1, 3)
+    ]
+    assert rescans == [1]  # what did go in shows in Navidrome
+
+    retried = await client.post("/api/importer/albums/a1/accept", json={})
+    assert retried.status_code == 200, retried.text
+    await _drain(queue)
+
+    assert [await _status(maker, f"p{n}") for n in (1, 2, 3)] == ["accepted"] * 3
+    handled = (await client.get("/api/importer/albums/handled")).json()
+    assert [(h["tracks"], h["total"]) for h in handled] == [(3, 3)]
+    assert sorted(handled[0]["member_ids"]) == ["p1", "p2", "p3"]
+
+
+async def test_an_accept_run_again_after_a_restart_redoes_no_file(
+    client, maker, audio_file, http_wire, length, queue, monkeypatch
+) -> None:
+    await _album(client, maker, audio_file, [1, 2])
+    http_wire.respond(_services(length))
+    real_move = service.atomic_move
+    moves = []
+
+    def counted_move(src, dst):
+        moves.append(src)
+        return real_move(src, dst)
+
+    monkeypatch.setattr(service, "atomic_move", counted_move)
+    await client.post("/api/importer/albums/a1/accept", json={})
+    await _drain(queue)
+    assert len(moves) == 2
+
+    # A job a stop interrupted runs again from the start (`bears.core.jobs`).
+    await album_accept.run_accept_album({"album_id": "a1"})
+
+    assert len(moves) == 2
+    assert [await _status(maker, f"p{n}") for n in (1, 2)] == ["accepted", "accepted"]
+
+
+# --- The library check (Navidrome PID rule) ---------------------------------------------------
+
+
+async def test_files_whose_library_path_holds_a_track_need_replace_anyway(
+    client, maker, audio_file, http_wire, length, queue
+) -> None:
+    await _album(client, maker, audio_file, [1, 2])
+    http_wire.respond(_services(length))
+    check = (await client.post("/api/importer/albums/a1/library-check")).json()
+    assert [r["exists"] for r in check["rows"]] == [False, False]
+    # Put a library track where the first file would go.
+    target = client.library_dir / check["rows"][0]["target_path"]
+    audio_file("mp3", target)
+    write_tags(target, TrackTags(title="Debaser", album="Doolittle", album_artist="Pixies"))
+
+    check = (await client.post("/api/importer/albums/a1/library-check")).json()
+    taken = check["rows"][0]
+    assert (taken["member_id"], taken["exists"]) == ("p1", True)
+    assert taken["replace_verdict"]
+    assert taken["pid_reason"].startswith("track PID:")
+    refused = await client.post("/api/importer/albums/a1/accept", json={})
+    assert refused.status_code == 409
+    assert await _status(maker, "p1") == "needs_review"
+
+    forced = await client.post("/api/importer/albums/a1/accept", json={"force": True})
+    assert forced.status_code == 200, forced.text
+    await _drain(queue)
+    assert [await _status(maker, f"p{n}") for n in (1, 2)] == ["accepted", "accepted"]
+
+
+# --- Reject album -----------------------------------------------------------------------------
+
+
+async def test_reject_album_rejects_every_member_and_undo_brings_the_album_back(
+    client, maker, audio_file, http_wire, length
+) -> None:
+    folder = await _album(client, maker, audio_file, [1, 2, 3])
+    http_wire.respond(_services(length))
+
+    resp = await client.post("/api/importer/albums/a1/reject")
+    assert resp.status_code == 200, resp.text
+    assert [await _status(maker, f"p{n}") for n in (1, 2, 3)] == ["rejected"] * 3
+    assert (await client.get("/api/importer/albums")).json() == []
+    handled = (await client.get("/api/importer/albums/handled")).json()
+    assert [(h["action"], h["album"], h["tracks"]) for h in handled] == [
+        ("rejected", "Doolittle", 3)
+    ]
+
+    undone = await client.post("/api/importer/albums/a1/undo-reject")
+    assert undone.status_code == 200, undone.text
+    assert [await _status(maker, f"p{n}") for n in (1, 2, 3)] == ["needs_review"] * 3
+    assert (folder / "01 - Debaser.mp3").is_file()
+    albums = (await client.get("/api/importer/albums")).json()
+    assert albums[0]["member_ids"] == ["p1", "p2", "p3"]
+    assert (await client.get("/api/importer/albums/handled")).json() == []

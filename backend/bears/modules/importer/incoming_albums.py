@@ -8,15 +8,15 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from bears.config import settings
-from bears.modules.importer.folder_albums import MIN_MEMBERS
 from bears.modules.importer.models import IncomingAlbum, PendingImport
 from bears.modules.importer.schemas import IncomingAlbumOut
 from bears.modules.importer.status import TERMINAL_STATUSES
 
 
 async def list_albums(session: AsyncSession) -> list[IncomingAlbumOut]:
-    """Every Incoming album with at least `MIN_MEMBERS` members still in flight, members in
-    path order; one left with fewer is shown as single Incoming tracks."""
+    """Every Incoming album shown on the page (`IncomingAlbum.shown_with`: at least two members
+    still in flight), members in path order; one left with fewer is shown as single Incoming
+    tracks."""
     members = (
         await session.execute(
             select(PendingImport)
@@ -30,12 +30,13 @@ async def list_albums(session: AsyncSession) -> list[IncomingAlbumOut]:
     member_ids: dict[str, list[str]] = defaultdict(list)
     for member in members:
         member_ids[member.incoming_album_id].append(member.id)
-    shown = [album_id for album_id, ids in member_ids.items() if len(ids) >= MIN_MEMBERS]
-    if not shown:
+    if not member_ids:
         return []
     albums = (
         await session.execute(
-            select(IncomingAlbum).where(IncomingAlbum.id.in_(shown)).order_by(IncomingAlbum.folder)
+            select(IncomingAlbum)
+            .where(IncomingAlbum.id.in_(member_ids))
+            .order_by(IncomingAlbum.folder)
         )
     ).scalars()
     return [
@@ -43,6 +44,7 @@ async def list_albums(session: AsyncSession) -> list[IncomingAlbumOut]:
             id=album.id, folder=_relative(album.folder), member_ids=member_ids[album.id]
         )
         for album in albums
+        if album.shown_with(len(member_ids[album.id]))
     ]
 
 

@@ -40,8 +40,10 @@ def check_states(run: SmokeRun, browser: Browser) -> None:
             def fake_states(route: Route) -> None:
                 response = route.fetch()
                 rows = response.json()
-                rows[0].update(status="error", error="Could not read the file's tags.")
-                rows[1].update(status="scanning", matching_step="fingerprinting")
+                # Single tracks: an Incoming album's member opens the album panel instead.
+                single = [r for r in rows if r["incoming_album_id"] is None]
+                single[0].update(status="error", error="Could not read the file's tags.")
+                single[1].update(status="scanning", matching_step="fingerprinting")
                 route.fulfill(response=response, body=json.dumps(rows))
 
             pg.route("**/api/importer/pending", fake_states)
@@ -76,7 +78,8 @@ def check_states(run: SmokeRun, browser: Browser) -> None:
 
 def check_incoming_album(run: SmokeRun, browser: Browser) -> None:
     """The files dropped in as one folder show as one Incoming album box with its members; the
-    files directly in the import folder are Single tracks. A member opens its own review."""
+    files directly in the import folder are Single tracks. A member opens the album panel with
+    itself shown inline. Read-only: `check_accept_album` acts on the album, last."""
     with run.group("importer incoming album"):
         pg = run.new_page(browser, 1440, 900)
         pg.goto(f"{run.base_url}/importer")
@@ -95,13 +98,19 @@ def check_incoming_album(run: SmokeRun, browser: Browser) -> None:
         expect(importer.single_tracks.locator("li button")).to_have_count(singles)
         expect(importer.single_tracks).to_contain_text("Single tracks")
 
-        run.step("a member opens its own review")
-        importer.select(scenario.INCOMING_ALBUM[1])
-        expect(importer.action("Accept")).to_be_visible()
+        run.step("a member opens the album panel with that file inline")
+        member = scenario.INCOMING_ALBUM[1]
+        importer.row(member.title).click()
+        expect(importer.band.locator("h2")).to_have_text(member.tags.album)
+        expect(importer.member_detail).to_have_count(1)
+        expect(importer.member_detail).to_contain_text(member.filename)
+        expect(importer.member_detail).to_contain_text("In the file")
+        expect(importer.action("Accept album")).to_be_enabled()
 
         run.step("the heading opens the album panel, its Release found by the album search")
         importer.album_heading(box).click()
         expect(importer.band.locator("h2")).to_have_text(scenario.INCOMING_ALBUM[0].tags.album)
+        expect(importer.member_detail).to_have_count(0)
         expect(importer.band).to_contain_text(f"3 files from {scenario.INCOMING_ALBUM_FOLDER}/")
         chosen = importer.album_candidates.and_(pg.locator("[aria-pressed=true]"))
         expect(chosen).to_have_attribute(
@@ -124,6 +133,47 @@ def check_incoming_album(run: SmokeRun, browser: Browser) -> None:
         pg.context.close()
 
 
+def check_accept_album(run: SmokeRun, browser: Browser) -> None:
+    """Place a file by hand, Accept album, and find it in Recently handled. Runs last of the
+    importer checks: it takes the Incoming album out of the import folder."""
+    with run.group("importer accept album"):
+        pg = run.new_page(browser, 1440, 900)
+        pg.goto(f"{run.base_url}/importer")
+        importer = ImporterPage(pg)
+        box = importer.album_boxes.first
+        importer.album_heading(box).click()
+        expect(importer.album_tracks).to_contain_text("Tracks · 3 of 4 with a file")
+
+        run.step("a file placed on another track by hand moves there")
+        moved = scenario.INCOMING_ALBUM[2]
+        importer.album_file(Path(moved.filename).name).click()
+        expect(importer.member_detail).to_have_count(1)
+        importer.member_detail.get_by_label("Track").select_option(
+            label=f"4. {fake_releases.INCOMING_ALBUM_MISSING}"
+        )
+        expect(importer.album_track(4).locator("[data-album-file]")).to_contain_text(
+            Path(moved.filename).name
+        )
+        expect(importer.album_track(3)).to_have_attribute("data-missing", "true")
+        expect(
+            importer.member_detail.get_by_role("cell", name=fake_releases.INCOMING_ALBUM_MISSING)
+        ).to_be_visible()
+
+        run.step("Accept album puts every file in; the album leaves the list")
+        importer.action("Accept album").click()
+        expect(importer.album_boxes).to_have_count(0, timeout=20_000)
+        for track in scenario.INCOMING_ALBUM:
+            importer.gone(track.title)
+
+        run.step("Recently handled shows the Incoming album as one entry")
+        importer.recently_handled.click()
+        entry = importer.dialog.locator("[data-handled-album]")
+        expect(entry).to_have_count(1)
+        expect(entry).to_contain_text(f"Accepted {moved.tags.album}, 3 tracks")
+        pg.keyboard.press("Escape")
+        pg.context.close()
+
+
 def check_flows(run: SmokeRun, browser: Browser, library_dir: Path) -> None:
     with run.group("importer flows"):
         pg = run.new_page(browser, 1440, 800)
@@ -140,7 +190,12 @@ def check_flows(run: SmokeRun, browser: Browser, library_dir: Path) -> None:
 
         run.step("select and switch every Incoming track")
         for track in scenario.INCOMING:
-            importer.select(track)
+            if track in scenario.INCOMING_ALBUM:
+                # A member opens its album panel, with itself inline.
+                importer.row(track.title).click()
+                expect(importer.member_detail).to_contain_text(track.filename)
+            else:
+                importer.select(track)
             run.check(
                 importer.row(track.title).get_attribute("aria-current") == "true",
                 f"{track.filename} is marked selected",

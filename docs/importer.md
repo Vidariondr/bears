@@ -135,6 +135,43 @@ steps, endpoints, the 409 / `force` collision rule, the Reject area and its 7-da
   back for review. Recently handled lists the accepts and rejects from the last 7 days.
 - An Incoming track whose file disappears from the import folder is marked `missing`.
 
+## Incoming albums
+
+Several Incoming tracks reviewed and accepted together (`.scratch/album-review/spec.md`;
+backend: `album_review.py` for the panel, `album_accept.py` for what it does).
+
+- **Grouping:** the files in one subfolder of the import folder (2 or more; disc subfolders count
+  as their parent) become one Incoming album as the watcher notices them. Files directly in the
+  import folder never do. The list shows each Incoming album as a box: its heading opens the
+  album panel, a member's row opens it with that file shown inline.
+- **The album panel** offers album Candidates (one per Release), shows the chosen Release's
+  tracks with each file on its track (`match_tracks`), Missing for a track with none, and the
+  files on no track under **Not on this Release**. Clicking a file opens its track picker, path,
+  format, length, player, "In the file | Will be", **Take out of album** and **Reject**.
+  A file's track picked by hand is kept until another Release is chosen.
+- **Take out of album** makes a member single again (the watcher won't regroup it); an
+  Incoming album left with one member dissolves. **Break up** makes every member single.
+- **Accept album** waits until every file is on its own track and none is still matching; the
+  band says what holds it back. The library check runs for every file first (each through the
+  Navidrome PID check, `bears.core.pid`): files whose library path holds a track are listed with
+  their verdicts and the button becomes **Replace anyway**; a track number already taken in the
+  Existing album the files join is flagged. Then a background job (`importer.accept_album`)
+  gives each file the Release's album-wide tags plus its track's title, artist, Separate
+  artists, disc and number (and the Release's MusicBrainz ids; a Deezer or unlinked Release
+  clears the file's album and release track ids), removes Leftover tags, writes track
+  ReplayGain as single Accept does (never album gain), and moves it into one album folder. The
+  band shows "Adding 5 of 14…". Navidrome is asked to rescan once per run.
+- **A failure part-way** (a full disk): the files already moved stay accepted, the rest stay in
+  the Incoming album with the error and **Try again**, which carries on with them. A job a stop
+  interrupted runs again from the start and skips the files already in.
+- **After Accept album** the dropped folder is deleted once it holds no audio (its cover,
+  `.cue`, `.log`, `.nfo`, `.m3u` with it), and any folder above it left empty; a folder still
+  holding audio (a member taken out) stays. Never outside the import folder.
+- **Reject album** Rejects every member (refused while one is still matching). **Recently
+  handled** shows an Incoming album as one entry ("Accepted *Doolittle*, 8 of 14 tracks",
+  "Rejected …, 12 tracks"); **Undo** on a rejected one brings every file and the Incoming album
+  back.
+
 ## Cover art
 
 - The **Cover art mode** setting (`library.cover_art_mode`: `embedded` or `file`, default

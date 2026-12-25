@@ -7,14 +7,16 @@ import { ArtistCredit } from './ArtistCredit'
 type Props = {
   album: IncomingAlbumDetail
   chosen: AlbumCandidate | null
-  /** The band's actions (Accept album, Reject album, Break up: album-review 03, 04). */
+  /** The band's actions (Accept album, Reject album, Break up). */
   actions?: ReactNode
+  /** Under them: what holds Accept album back, its progress or error, the library check. */
+  notices?: ReactNode
 }
 
 /** The album panel's sticky band: the cover (the chosen Release's for now: album-review 06 adds
  * the Cover art mode and Change cover), the album name, its album artist, and where the files
  * came from. */
-export function AlbumBand({ album, chosen, actions }: Props) {
+export function AlbumBand({ album, chosen, actions, notices }: Props) {
   const from = album.folder ? ` from ${album.folder}/` : ', grouped by hand'
   const matching = matchingText(album.matching, album.total)
   return (
@@ -37,6 +39,7 @@ export function AlbumBand({ album, chosen, actions }: Props) {
         </div>
         {actions && <div className="ml-auto flex shrink-0 flex-wrap gap-2">{actions}</div>}
       </div>
+      {notices}
     </header>
   )
 }

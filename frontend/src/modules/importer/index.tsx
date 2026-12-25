@@ -2,11 +2,13 @@ import { useCallback, useEffect, useMemo, useState } from 'react'
 import {
   getCoverArtMode,
   getImporterStatus,
+  listHandledAlbums,
   listIncomingAlbums,
   listPending,
   listRecentlyHandled,
   rescanImportFolder,
   type CoverArtMode,
+  type HandledAlbum,
   type IncomingAlbum,
   type PendingImport,
 } from './api'
@@ -25,10 +27,13 @@ const POLL_INTERVAL_MS = 5000
 export default function ImporterPage() {
   const [pending, setPending] = useState<PendingImport[] | null>(null)
   const [handled, setHandled] = useState<PendingImport[]>([])
+  const [handledAlbums, setHandledAlbums] = useState<HandledAlbum[]>([])
   const [albums, setAlbums] = useState<IncomingAlbum[]>([])
   const [selectedId, setSelectedId] = useState<string | null>(null)
   // The Incoming album whose panel is open, instead of one Incoming track's.
   const [selectedAlbumId, setSelectedAlbumId] = useState<string | null>(null)
+  // The member shown inline in the album panel (its row in the list was clicked).
+  const [openMemberId, setOpenMemberId] = useState<string | null>(null)
   // The picked Candidate's id per Incoming track; ids are stable, so it survives refreshes and
   // the list growing or re-sorting.
   const [pickedCandidate, setPickedCandidate] = useState<Record<string, string>>({})
@@ -42,14 +47,16 @@ export default function ImporterPage() {
 
   const refresh = useCallback(async () => {
     try {
-      const [pendingList, albumList, handledList] = await Promise.all([
+      const [pendingList, albumList, handledList, handledAlbumList] = await Promise.all([
         listPending(),
         listIncomingAlbums(),
         listRecentlyHandled(),
+        listHandledAlbums(),
       ])
       setPending(pendingList)
       setAlbums(albumList)
       setHandled(handledList)
+      setHandledAlbums(handledAlbumList)
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err))
     }
@@ -75,19 +82,34 @@ export default function ImporterPage() {
   const incoming = groups.shown
 
   // Keep the user's selection across refreshes; if it's gone (or nothing was picked yet), fall
-  // back to the first Incoming track awaiting review.
-  const selected =
+  // back to the first Incoming track awaiting review. A member of an Incoming album opens its
+  // album panel.
+  const picked =
     incoming.find((t) => t.id === selectedId) ??
     incoming.find((t) => incomingState(t) === 'awaiting_review') ??
     null
-
-  const selectedAlbum = groups.albums.find((a) => a.id === selectedAlbumId) ?? null
+  const selectedAlbum =
+    groups.albums.find((a) => a.id === selectedAlbumId) ??
+    (picked ? groups.albums.find((a) => a.members.some((m) => m.id === picked.id)) : undefined) ??
+    null
+  const selected = selectedAlbum ? null : picked
   // The album panel reloads when one of its members changes (finishes matching, joins, leaves).
   const albumMembersKey = selectedAlbum?.members.map((m) => `${m.id}:${m.status}:${m.updated_at}`).join('|') ?? ''
 
   function selectTrack(id: string) {
     setSelectedAlbumId(null)
+    setOpenMemberId(null)
     setSelectedId(id)
+  }
+
+  function selectAlbum(id: string) {
+    setSelectedAlbumId(id)
+    setOpenMemberId(null)
+  }
+
+  function selectMember(albumId: string, memberId: string) {
+    setSelectedAlbumId(albumId)
+    setOpenMemberId(memberId)
   }
 
   function handleTrackUpdated(updated: PendingImport) {
@@ -128,7 +150,7 @@ export default function ImporterPage() {
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h1 className="text-2xl font-bold text-fg">Importer</h1>
         <div className="flex flex-wrap gap-2">
-          <RecentlyHandled tracks={handled} onRestored={refresh} />
+          <RecentlyHandled tracks={handled} albums={handledAlbums} onRestored={refresh} />
           <button type="button" disabled={rescanning} onClick={handleRescan} className={BUTTON_SECONDARY}>
             {rescanning ? 'Rescanning…' : 'Rescan folder'}
           </button>
@@ -162,14 +184,21 @@ export default function ImporterPage() {
         <div className="grid grid-cols-1 gap-4 md:grid-cols-[minmax(14rem,20rem)_minmax(0,1fr)] md:items-start">
           <IncomingList
             groups={groups}
-            selectedId={selectedAlbum ? null : (selected?.id ?? null)}
+            selectedId={selectedAlbum ? openMemberId : (selected?.id ?? null)}
             selectedAlbumId={selectedAlbum?.id ?? null}
             pickedCandidate={pickedCandidate}
             onSelect={selectTrack}
-            onSelectAlbum={setSelectedAlbumId}
+            onSelectAlbum={selectAlbum}
+            onSelectMember={selectMember}
           />
           {selectedAlbum ? (
-            <AlbumPanel key={selectedAlbum.id} albumId={selectedAlbum.id} membersKey={albumMembersKey} />
+            <AlbumPanel
+              key={selectedAlbum.id}
+              albumId={selectedAlbum.id}
+              membersKey={albumMembersKey}
+              openMemberId={openMemberId}
+              onChanged={refresh}
+            />
           ) : selected ? (
             <DetailPanel
               key={selected.id}
