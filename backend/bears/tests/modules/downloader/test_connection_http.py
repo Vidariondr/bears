@@ -63,7 +63,9 @@ async def test_running_but_logged_out(client, http_wire, slskd_configured):
 
     assert body["slskd"] == "logged_out"
     assert body["message"] == "The Soulseek client is running but isn't logged in to Soulseek."
-    assert "SOULSEEK_USERNAME" in body["detail"]
+    # Bears no longer runs slskd, so the fix is in the user's own slskd, not Bears' .env.
+    assert "SOULSEEK_" not in body["detail"]
+    assert "slskd" in body["detail"] and "Soulseek" in body["detail"]
 
 
 async def test_unreachable_slskd_names_its_address(client, http_wire, slskd_configured):

@@ -17,8 +17,8 @@ class Settings(BaseSettings):
     (NAVIDROME_USERNAME, NAVIDROME_PASSWORD, ACOUSTID_API_KEY, APP_CONTACT, DISCOGS_TOKEN,
     SLSKD_API_KEY) are also read under that unprefixed name, so a local run picks up the same
     `.env` Compose uses. When both names are set in the same place, the BEARS_ one wins; as for
-    every setting, the environment overrides `.env`. Compose's and slskd's own names (PUID, PGID,
-    DATA_DIR, SOULSEEK_*) are never read."""
+    every setting, the environment overrides `.env`. Compose's own names (PUID, PGID, DATA_DIR,
+    LIBRARY_DIR, DOWNLOADS_DIR, NAVIDROME_URL, SLSKD_URL) are never read."""
 
     model_config = SettingsConfigDict(
         env_prefix="BEARS_", env_file=".env", extra="ignore", populate_by_name=True
@@ -44,7 +44,7 @@ class Settings(BaseSettings):
     navidrome_username: str = also_unprefixed("NAVIDROME_USERNAME")
     navidrome_password: str = also_unprefixed("NAVIDROME_PASSWORD")
 
-    # The sibling slskd (Soulseek), and the API key set on it as SLSKD_API_KEY. With no URL the
+    # The user's own slskd (Soulseek), and an API key configured on it. With no URL the
     # downloader has no Soulseek.
     slskd_url: str = ""
     slskd_api_key: str = also_unprefixed("SLSKD_API_KEY")
