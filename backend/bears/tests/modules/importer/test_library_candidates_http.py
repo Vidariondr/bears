@@ -246,6 +246,7 @@ async def test_a_single_whose_recording_is_on_a_linked_album_fills_its_missing_t
         "musicbrainz_albumid": DISCOVERY,
     }
     assert tags["album_artists"] == ["Daft Punk"]
+    # The tracklist's disc, though the album's tracks have none (issue 39 leaves a fill's be).
     assert (tags["disc"], tags["track"]) == (1, 1)
     assert tags["musicbrainz_releasetrackid"] == f"{DISCOVERY}-rt-1"
     assert (tags["title"], tags["artist"], tags["musicbrainz_trackid"]) == (
@@ -537,7 +538,8 @@ async def test_a_suffixed_edition_is_offered_the_library_album_of_that_name_seco
     near = candidates[1]
     assert near["source"] == "library"
     assert (near["album"], near["album_artist"], near["year"]) == ("Doolittle", "Pixies", 1989)
-    assert (near["title"], near["track"], near["disc"]) == ("Here Comes Your Man", 7, 1)
+    # Doolittle's Debaser has no disc, so neither will it (issue 39).
+    assert (near["title"], near["track"], near["disc"]) == ("Here Comes Your Man", 7, None)
     assert near["musicbrainz_albumid"] is None
     assert near["fits_existing_album"] is True
     assert near["library_fit"]["kind"] == "joins"
@@ -691,3 +693,97 @@ async def test_another_release_of_an_equally_named_album_is_offered_once_and_joi
     assert response.json()["final_tags"].get("musicbrainz_albumid") is None
     path = library_dir / "Nine Inch Nails/The Slip/02 - Discipline.flac"
     assert read_tags(path).musicbrainz_albumid is None  # so its album key is the Library album's
+
+
+async def _preview(client, candidate_id):
+    response = await client.post(
+        "/api/importer/pending/p1/library-target", json={"candidate_id": candidate_id}
+    )
+    assert response.status_code == 200, response.text
+    return response.json()["target_path"]
+
+
+async def test_into_a_library_album_without_discs_a_disc_1_track_is_written_without_one(
+    client, library_track, incoming, library_dir
+):
+    # Issue 39's steps: Square Wave, tagged disc 1, goes "Into Waveforms (your Library)", whose
+    # only track has no disc. Navidrome would split them into "Disc 0" and "Disc 1".
+    waveforms = {"album": "Waveforms", "album_artist": "The Oscillators",
+                 "artist": "The Oscillators"}  # fmt: skip
+    await library_track("The Oscillators/Waveforms/01 - Pure Tone.flac", **waveforms,
+                        title="Pure Tone", track=1)  # fmt: skip
+    file_tags = {**waveforms, "album": "Waveforms (Remastered)", "title": "Square Wave",
+                 "track": 3, "disc": 1}  # fmt: skip
+    await incoming([{"id": "tags", "source": "tags-only", "confidence": 0.3, **file_tags}],
+                   **file_tags)  # fmt: skip
+    expected = library_dir / "The Oscillators/Waveforms/03 - Square Wave.flac"
+
+    near = (await _candidates(client))[1]
+
+    assert near["library_fit"]["kind"] == "joins"
+    # What the tag comparison shows: no disc, the file's own removed (not kept).
+    assert (near["disc"], near["disc_cleared"], near["disc_warning"]) == (None, True, None)
+    assert await _preview(client, near["id"]) == str(expected)
+
+    response = await client.post(
+        "/api/importer/pending/p1/accept", json={"candidate_id": near["id"]}
+    )
+
+    assert response.status_code == 200, response.text
+    assert response.json()["library_path"] == str(expected)
+    assert response.json()["final_tags"].get("disc") is None
+    assert read_tags(expected).disc is None
+
+
+async def test_a_candidate_joining_a_one_disc_existing_album_takes_its_disc(
+    client, doolittle, incoming
+):
+    await incoming([_edition("Doolittle", musicbrainz_albumid=None, disc=2), OTHER])
+
+    joining = (await _candidates(client))[0]
+
+    assert joining["fits_existing_album"] is True
+    assert (joining["disc"], joining["disc_cleared"]) == (None, True)
+
+
+async def test_a_track_without_a_disc_joining_a_two_disc_album_is_warned_about(
+    client, library_track, incoming
+):
+    for disc, title in ((1, "Debaser"), (2, "Tame")):
+        await library_track(f"Pixies/1989 Doolittle/{disc}-01 - {title}.flac",
+                            **DOOLITTLE_TRACK, title=title, track=1, disc=disc)  # fmt: skip
+    await incoming([_edition("Doolittle (Remastered)", disc=None), OTHER])
+
+    near = (await _candidates(client))[1]
+
+    warning = (
+        "“Here Comes Your Man” has no disc number, so Navidrome will show it as Disc 0 in "
+        "“Doolittle”. Set one in the track's Disc field after the move."
+    )
+    assert (near["disc"], near["disc_warning"]) == (None, warning)
+    response = await client.post(
+        "/api/importer/pending/p1/accept", json={"candidate_id": near["id"]}
+    )
+    assert response.status_code == 200, response.text
+    assert warning in response.json()["warning"]
+
+
+@pytest.mark.parametrize(
+    ("own", "disc", "cleared"),
+    [(2, 2, False), (1, None, True)],
+    ids=["another disc of the release stays", "disc 1 agrees with the album's blank"],
+)
+async def test_on_the_release_the_album_is_keyed_by_only_blank_and_disc_1_agree(
+    client, library_track, incoming, own, disc, cleared
+):
+    # The album is keyed by the Candidate's Release id: a disc it has no track on yet is that
+    # Release's next disc, not a stray one.
+    album_id = "5b6c7d8e-0000-4000-8000-000000000001"
+    await library_track("Pixies/Doolittle/01 - Debaser.flac", **DOOLITTLE_TRACK,
+                        title="Debaser", track=1, musicbrainz_albumid=album_id)  # fmt: skip
+    await incoming([_edition("Doolittle", disc=own, musicbrainz_albumid=album_id)])
+
+    joining = (await _candidates(client))[0]
+
+    assert joining["fits_existing_album"] is True
+    assert (joining["disc"], joining["disc_cleared"]) == (disc, cleared)

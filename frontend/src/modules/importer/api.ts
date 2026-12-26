@@ -34,6 +34,11 @@ export type TrackCandidate = {
   existing_album_track_count?: number | null
   existing_album_tracks?: ExistingAlbumTrack[] | null
   track_number_taken?: boolean
+  /** Joining a Library album whose disc no Release track gave, `disc` is the one it takes there
+   * (Move to album's rule); `disc_cleared` when that is none, so Accept removes the file's own;
+   * `disc_warning` when it will stand apart as "Disc 0". */
+  disc_cleared?: boolean
+  disc_warning?: string | null
   /** File name of the Existing album's Folder cover (served at `folderCoverUrl`); null for a new
    * album or one without a cover file. */
   folder_cover?: string | null

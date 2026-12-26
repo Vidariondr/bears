@@ -22,6 +22,12 @@ export function ExistingAlbumDetails({ candidate }: { candidate: TrackCandidate 
         </p>
       )}
 
+      {candidate.disc_warning && (
+        <p role="status" className="mb-2 rounded bg-warning/10 px-2 py-1 text-fg">
+          {candidate.disc_warning}
+        </p>
+      )}
+
       <ol className="max-h-48 overflow-y-auto">
         {rows.map((row) => (
           <li

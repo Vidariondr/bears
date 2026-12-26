@@ -67,7 +67,13 @@ steps, endpoints, the 409 / `force` collision rule, the Reject area and its 7-da
   warns and flags the track holding it instead; its
   Folder cover is the one in the album's folder (the first folder of a Scattered album). All
   computed when the track is served, and only for tracks awaiting review. The layout template
-  still decides only where Accept puts the file.
+  still decides only where Accept puts the file. Its disc follows Move to album's rule (issue
+  39, `bears.core.library.disc_joining`): when the album's tracks share one disc (a blank
+  counting as disc 1) the Candidate takes it, blank included (`disc_cleared`: Accept removes the
+  file's own); with several discs it keeps its own, warning when that is blank
+  (`disc_warning`, shown in the detail panel and after Accept). Left alone: a recording-based
+  Library Candidate's tracklist disc, a Replacement's, and on the Release the album is keyed by,
+  a disc the album has no track on yet.
 - **Library Candidates** (`importer/library_candidates.py`, fit in `bears.core.library.fit`):
   when a Candidate's recording (or, without a tags-only Candidate, the file's own tags) is on a
   *linked* Library album's cached tracklist (by recording id, then ISRC from the Candidate or
@@ -90,7 +96,7 @@ steps, endpoints, the 409 / `force` collision rule, the Reject area and its 7-da
   below the best stored Candidate (never first, so never the default pick; none when there is
   no stored Candidate to go below). Not for an album a stored Candidate already joins or a
   recording-based one already offers; one per album. Tags: the album's fields, everything else
-  (disc and track included) from the Candidate. Accepting any Library Candidate clears the
+  (track included) from the Candidate, the disc by the Existing album rule above. Accepting any Library Candidate clears the
   file's own MusicBrainz Album Id and release track id where the Candidate has none, so the
   track joins the album in Navidrome too.
 - **Requested files** (`importer/requested_files.py`): the watcher links a file to the Download
