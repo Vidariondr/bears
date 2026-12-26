@@ -1,12 +1,20 @@
 from fastapi import APIRouter, HTTPException, Request, UploadFile
-from fastapi.responses import FileResponse
+from fastapi.responses import FileResponse, JSONResponse
 from pydantic import BaseModel
 
 from bears.config import settings
 from bears.core.library.download_requests import NotRequestable
 from bears.core.tags import audio_media_type
-from bears.modules.downloader import quality, service, supervisor, user_settings, youtube
+from bears.modules.downloader import (
+    pasted,
+    quality,
+    service,
+    supervisor,
+    user_settings,
+    youtube,
+)
 from bears.modules.downloader.slskd import SlskdState, slskd_status
+from bears.modules.downloader.youtube_port import YouTubeFailed
 
 router = APIRouter(prefix="/api/downloader", tags=["downloader"])
 
@@ -36,6 +44,78 @@ async def cancel(row_id: int) -> None:
         raise HTTPException(404, "This download isn't there any more.") from None
     except service.AlreadyFinished:
         raise HTTPException(409, "This download has already ended.") from None
+
+
+class PasteBody(BaseModel):
+    url: str
+
+
+class PlaylistQuestion(BaseModel):
+    title: str
+    count: int  # the videos it would download
+    unavailable: int  # private or removed: skipped
+    on_its_way: int  # already on their way: skipped
+    text: str  # the question to ask, for the user
+
+
+class Pasted(BaseModel):
+    # How many downloads were made; for a playlist link, none yet: `confirm` asks first.
+    made: int
+    confirm: PlaylistQuestion | None
+
+
+async def _pasting(action):
+    """Run a paste, turning its refusals into 4xx with the message for the user. A video already
+    on its way is a 409 (`X-Error-Code: on_its_way`) whose `request_id` names its request on
+    this page (null while it isn't listed yet)."""
+    try:
+        return await action()
+    except youtube.BadLink as exc:
+        raise HTTPException(422, str(exc)) from None  # exc-text-ok: BadLink is for the user
+    except YouTubeFailed as exc:
+        raise HTTPException(422, str(exc)) from None  # exc-text-ok: written for the user
+    except pasted.NothingToDownload as exc:
+        raise HTTPException(409, str(exc)) from None  # exc-text-ok: written for the user
+    except pasted.OnItsWay as exc:
+        return JSONResponse(
+            {"detail": pasted.ON_ITS_WAY, "request_id": exc.row_id},
+            status_code=409,
+            headers={"X-Error-Code": "on_its_way"},
+        )
+
+
+@router.post("/paste", response_model=None)
+async def paste(body: PasteBody, request: Request) -> Pasted | JSONResponse:
+    """A pasted YouTube link: a video is downloaded at once; a playlist is read and its counts
+    come back to confirm (`/paste/playlist` downloads it)."""
+
+    async def run():
+        confirm = await pasted.paste(body.url, request.app.state.job_queue)
+        if confirm is None:
+            return Pasted(made=1, confirm=None)
+        return Pasted(
+            made=0,
+            confirm=PlaylistQuestion(
+                title=confirm.title,
+                count=confirm.count,
+                unavailable=confirm.unavailable,
+                on_its_way=confirm.on_its_way,
+                text=confirm.text,
+            ),
+        )
+
+    return await _pasting(run)
+
+
+@router.post("/paste/playlist", response_model=None)
+async def paste_playlist(body: PasteBody, request: Request) -> Pasted | JSONResponse:
+    """A confirmed playlist: one download per video still to download, in playlist order."""
+
+    async def run():
+        made = await pasted.download_playlist(body.url, request.app.state.job_queue)
+        return Pasted(made=made, confirm=None)
+
+    return await _pasting(run)
 
 
 class PickBody(BaseModel):

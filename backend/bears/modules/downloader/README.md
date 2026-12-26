@@ -44,6 +44,15 @@ Router prefix: `/api/downloader`.
   fetches it and sends it on unchecked (`Downloaded(picked=True)`). A failed fetch goes back to
   waiting with the error. `youtube_port.py` is the port (`set_youtube` swaps it in tests);
   `ytdlp.py` the real one, yt-dlp as a library (needs deno, which the image and dev shell have).
+- `pasted.py`: the Downloader page's paste box (`POST /paste`, `POST /paste/playlist`). A video
+  link is read (`youtube_port.video`) and becomes a core `request_pasted` (origin `pasted`,
+  `video_url` in the job's payload); `admit` stores its video as the current attempt, and the
+  supervisor runs only the YouTube step for it, whatever the source order (no search, no
+  Verification). A playlist is read flat (`youtube_port.playlist`) and comes back as counts to
+  confirm, then one request per video. `video_names.py`: its artist and title (track + artist
+  fields, else the title split at " - ", else the channel) and the `Artist - Title.<ext>` file
+  name the fetched file is renamed to. `youtube.pasted_link` tells a video, a playlist and a
+  refused Mix apart.
 - `steps.py`: what a source's step returns, and the cancellation check (`is_cancelled`, or
   Cancel on the page) made between calls and on each progress poll.
 - `clock.py`: the injectable clock (`set_clock`), for the polls' waits and the stuck timeout.

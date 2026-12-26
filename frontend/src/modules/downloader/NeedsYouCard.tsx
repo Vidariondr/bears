@@ -10,6 +10,11 @@ const STILL_TRYING: DownloadRequest['state'][] = ['searching', 'queued-remote', 
 
 export type PickChoice = { option_id: string } | { url: string }
 
+/** The element id of a request's card or row on the page, for scrolling to it. */
+export function requestElementId(id: number): string {
+  return `download-${id}`
+}
+
 /** One request under Needs you: its downloaded files that weren't confirmed as the song (Let
  * through or Discard each), its YouTube videos to Pick from once it waits for a pick (with a box
  * for a link of the user's own), what it's doing meanwhile, and what was tried. `head` is the
@@ -23,9 +28,12 @@ export function NeedsYouCard({
   onPick,
   playingId,
   onPlay,
+  highlighted = false,
 }: {
   request: DownloadRequest
   head: ReactNode
+  /** Pointed at: a pasted link was refused because this request already has it on its way. */
+  highlighted?: boolean
   tried: ReactNode
   /** The Unverified download in the page's player, if any. */
   playingId: number | null
@@ -42,7 +50,10 @@ export function NeedsYouCard({
       ? 'Nothing more to try: let one through, or discard them all.'
       : null
   return (
-    <li className="rounded-lg border border-accent bg-raised px-4 py-3">
+    <li
+      id={requestElementId(request.id)}
+      className={`rounded-lg border border-accent bg-raised px-4 py-3 ${highlighted ? 'ring-2 ring-accent' : ''}`}
+    >
       <div className="flex flex-col gap-2 md:flex-row md:items-center md:justify-between md:gap-4">{head}</div>
       {request.unverified.length > 0 && (
         <div className="mt-3">
@@ -147,9 +158,11 @@ function YouTubePick({
   }
   return (
     <div className="mt-3 space-y-3">
-      <p className="text-xs text-muted">
-        {options.length > 0 ? 'Pick one from YouTube, or paste a link.' : 'Paste a link to the song on YouTube.'}
-      </p>
+      {request.origin !== 'pasted' && (
+        <p className="text-xs text-muted">
+          {options.length > 0 ? 'Pick one from YouTube, or paste a link.' : 'Paste a link to the song on YouTube.'}
+        </p>
+      )}
       {(pickError ?? request.error) && (
         <p role="alert" className="text-xs text-danger">
           {pickError ?? request.error}
@@ -162,7 +175,17 @@ function YouTubePick({
           ))}
         </ul>
       )}
-      <PasteLink request={request} onPick={onPick} />
+      <PasteLink
+        request={request}
+        onPick={onPick}
+        placeholder={
+          options.length > 0
+            ? 'None of these? Paste a YouTube link'
+            : request.origin === 'pasted'
+              ? 'Paste another YouTube link'
+              : 'Paste a YouTube link'
+        }
+      />
     </div>
   )
 }
@@ -221,9 +244,11 @@ function YouTubeRow({
 function PasteLink({
   request,
   onPick,
+  placeholder,
 }: {
   request: DownloadRequest
   onPick: (id: number, choice: PickChoice) => Promise<void>
+  placeholder: string
 }) {
   const [link, setLink] = useState('')
   const [error, setError] = useState<string | null>(null)
@@ -250,7 +275,7 @@ function PasteLink({
           inputMode="url"
           value={link}
           onChange={(e) => setLink(e.target.value)}
-          placeholder="None of these? Paste a YouTube link"
+          placeholder={placeholder}
           aria-label={`YouTube link for ${request.title}`}
           className={`${INPUT} min-w-0 flex-1`}
         />

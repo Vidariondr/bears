@@ -30,7 +30,13 @@ from bears.modules.discovery import listenbrainz_check
 from bears.modules.downloader import clock, user_settings, youtube_port
 from bears.modules.downloader.admit import register_download_job
 from bears.modules.downloader.supervisor import Supervisor
-from bears.modules.downloader.youtube_port import YouTubeFailed, YouTubeOption
+from bears.modules.downloader.youtube_port import (
+    Fetched,
+    Playlist,
+    VideoDetails,
+    YouTubeFailed,
+    YouTubeOption,
+)
 from bears.tests.conftest import AUDIO_FIXTURES
 from bears.tests.http_wire import recorded
 
@@ -287,10 +293,17 @@ def video(
     )
 
 
+def details(
+    video_id: str, title: str, *, channel: str | None = "a-ha", duration: float | None = 228, **more
+) -> VideoDetails:
+    return VideoDetails(id=video_id, title=title, channel=channel, duration=duration, **more)
+
+
 class FakeYouTube:
     """YouTube as the port shows it: `music` and `plain` are what each search finds (best
-    first); a fetch writes a small file named after the video into the folder it's given,
-    unless `failing` says why not."""
+    first); `videos` (by id) and `playlists` (by list id) what reading a pasted link finds,
+    `unreadable` why reading one fails. A fetch writes a small file named after the video into
+    the folder it's given, unless `failing` says why not."""
 
     def __init__(self) -> None:
         self.music: list[YouTubeOption] = [
@@ -304,11 +317,17 @@ class FakeYouTube:
             video("plainE", "Take on me - cover", duration=200),
             video("plainF", "Take On Me lyrics", duration=229),
         ]
+        self.videos: dict[str, VideoDetails] = {}
+        self.playlists: dict[str, Playlist] = {}
+        self.unreadable: str | None = None
+        self.read: list[str] = []  # the links read, videos and playlists
         self.searches: list[tuple[str, int, bool]] = []
         # The cookies file each search and fetch was given, as its text (None without one).
         self.cookies: list[str | None] = []
         self.fetched: list[str] = []
         self.failing: str | None = None
+        # A fetch that says it's done but leaves no file (something went wrong after it).
+        self.lose_file = False
         # Whether a fetch was told to stop (and did).
         self.stopped = False
         # Fetches wait until this is set (for looking at the page while one runs).
@@ -322,9 +341,23 @@ class FakeYouTube:
         self.searches.append((query, count, music))
         return (self.music if music else self.plain)[:count]
 
+    async def video(self, url: str, *, cookies: Path | None) -> VideoDetails:
+        self.read.append(url)
+        video_id = url.rsplit("=", 1)[-1]
+        if self.unreadable is not None or video_id not in self.videos:
+            raise YouTubeFailed(self.unreadable or "This video isn't available.")
+        return self.videos[video_id]
+
+    async def playlist(self, url: str, *, cookies: Path | None) -> Playlist:
+        self.read.append(url)
+        list_id = url.rsplit("=", 1)[-1]
+        if self.unreadable is not None or list_id not in self.playlists:
+            raise YouTubeFailed(self.unreadable or "This playlist is private or was removed.")
+        return self.playlists[list_id]
+
     async def fetch(
         self, url: str, folder: Path, *, cookies: Path | None, stop: threading.Event
-    ) -> Path:
+    ) -> Fetched:
         self.cookies.append(cookies.read_text() if cookies else None)
         self.fetched.append(url)
         folder.mkdir(parents=True, exist_ok=True)
@@ -338,8 +371,10 @@ class FakeYouTube:
         if self.failing is not None:
             raise YouTubeFailed(self.failing)
         (folder / f"{path.name}.part").unlink()
-        path.write_bytes(b"OggS fake opus")
-        return path
+        if not self.lose_file:
+            path.write_bytes(b"OggS fake opus")
+        video_id = path.stem
+        return Fetched(path, self.videos.get(video_id) or details(video_id, video_id))
 
 
 class NoYouTube:
@@ -347,6 +382,12 @@ class NoYouTube:
 
     async def search(self, query, count, *, music, cookies):
         raise AssertionError("this test didn't expect a YouTube search")
+
+    async def video(self, url, *, cookies):
+        raise AssertionError("this test didn't expect a pasted video")
+
+    async def playlist(self, url, *, cookies):
+        raise AssertionError("this test didn't expect a pasted playlist")
 
     async def fetch(self, url, folder, *, cookies, stop):
         raise AssertionError("this test didn't expect a YouTube download")

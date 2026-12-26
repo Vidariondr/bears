@@ -17,6 +17,7 @@ from bears.modules.downloader.models import (
     FAILED,
     FINISHED,
     MISSING_TRACK,
+    PASTED,
     QUEUED,
     REDOWNLOAD,
     WAITING_FOR_PICK,
@@ -43,6 +44,8 @@ class Target:
     duration: float | None
     recording_id: str | None
     album_key: str | None
+    # A pasted link: its video is the only thing to fetch, and its file is named after it.
+    pasted: bool = False
 
 
 def target(row: DownloaderRequest) -> Target:
@@ -55,6 +58,7 @@ def target(row: DownloaderRequest) -> Target:
         duration=row.duration,
         recording_id=row.recording_id,
         album_key=row.album_key,
+        pasted=row.origin == PASTED,
     )
 
 
@@ -238,6 +242,17 @@ async def current_attempt(row_id: int, running: bool = True) -> DownloaderAttemp
         return attempt
 
 
+async def rows_for(download_request_ids: list[int]) -> dict[int, int]:
+    """The downloader rows of these Download requests (the ones admitted), by request id."""
+    async with db.async_session() as session:
+        rows = await session.execute(
+            select(DownloaderRequest.download_request_id, DownloaderRequest.id).where(
+                DownloaderRequest.download_request_id.in_(download_request_ids)
+            )
+        )
+        return {request_id: row_id for request_id, row_id in rows}
+
+
 async def album_sources(target: Target) -> list[tuple[str, str]]:
     """(peer, file) of the Soulseek files other requests of the same album got, or are getting:
     the same album key, or for requests without one (Discovery) the same artist and album
@@ -270,7 +285,9 @@ async def album_sources(target: Target) -> list[tuple[str, str]]:
 
 def origin_of(request: DownloadRequest) -> str:
     """Where a core Download request came from: a Library track (Redownload), an album's
-    Missing track, or Discovery."""
+    Missing track, a pasted link, or Discovery."""
+    if request.video_url is not None:
+        return PASTED
     if request.track_id is not None:
         return REDOWNLOAD
     if request.album_key and request.release_track_id:
@@ -282,6 +299,8 @@ def _same_target(request: DownloadRequest):
     """The Download requests for the same target as `request`, in SQL (Discovery's are narrowed
     further by `same_track`)."""
     origin = origin_of(request)
+    if origin == PASTED:
+        return DownloadRequest.video_url == request.video_url
     if origin == REDOWNLOAD:
         return DownloadRequest.track_id == request.track_id
     if origin == MISSING_TRACK:
@@ -295,14 +314,15 @@ def _same_target(request: DownloadRequest):
     return and_(
         DownloadRequest.track_id.is_(None),
         DownloadRequest.release_track_id.is_(None),
+        DownloadRequest.video_url.is_(None),
         or_(DownloadRequest.match_key == request.match_key, by_recording),
     )
 
 
 async def _for_same_target(session, request: DownloadRequest, *where) -> list[DownloadRequest]:
     """The other Download requests for the same target as `request` (`where` narrows them): the
-    same Library track, the same Missing track, or for Discovery the same track by
-    `same_track`."""
+    same Library track, the same Missing track, the same pasted video, or for Discovery the same
+    track by `same_track`."""
     found = list(
         await session.scalars(
             select(DownloadRequest).where(

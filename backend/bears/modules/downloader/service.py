@@ -19,6 +19,7 @@ from bears.modules.downloader.models import (
     FAILED,
     FINISHED,
     MISSING_TRACK,
+    PASTED,
     QUEUED,
     RAN_OUT,
     REDOWNLOAD,
@@ -108,6 +109,12 @@ def _shown_file(attempt: DownloaderAttempt, titles: dict[str, str]) -> str:
     return _file_name(attempt.file)
 
 
+def _source(row: DownloaderRequest, order: list[str]) -> str | None:
+    if row.origin == PASTED:
+        return youtube.SOURCE  # whatever the order: its video is picked
+    return order[row.source_index] if row.source_index < len(order) else None
+
+
 def _view(
     row: DownloaderRequest,
     attempt: DownloaderAttempt | None,
@@ -124,7 +131,7 @@ def _view(
         duration=row.duration,
         origin=row.origin,
         state=row.state,
-        source=order[row.source_index] if row.source_index < len(order) else None,
+        source=_source(row, order),
         attempt=CurrentAttempt(attempt.peer, _shown_file(attempt, titles), attempt.quality)
         if attempt is not None
         else None,
@@ -271,7 +278,8 @@ class AlreadyTriedAgain(Exception):
 
 async def try_again(row_id: int, queue: JobQueue) -> None:
     """A new Download request for a failed request's track, the way its Library or Discovery row
-    asks for one (the request already on its way when there is one). The downloader then skips
+    asks for one, or for a pasted link the same video again (the request already on its way when
+    there is one). The downloader then skips
     the Soulseek files this one tried. Raises `AlreadyTriedAgain` when a newer request for the
     track exists, and `download_requests.NotRequestable` when the Library track or Missing
     track is gone."""
@@ -291,6 +299,15 @@ async def try_again(row_id: int, queue: JobQueue) -> None:
         elif row.origin == MISSING_TRACK:
             await download_requests.request_missing(
                 session, queue, request.album_key, [request.release_track_id]
+            )
+        elif row.origin == PASTED and request.video_url:
+            await download_requests.request_pasted(
+                session,
+                queue,
+                artist=row.artist,
+                title=row.title,
+                duration=row.duration,
+                video_url=request.video_url,
             )
         else:
             await download_requests.request_discovery(

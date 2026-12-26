@@ -16,7 +16,8 @@ import {
   type UnverifiedDownload,
 } from './api'
 import { announceNeedsYou } from './needsYou'
-import { NeedsYouCard, type PickChoice } from './NeedsYouCard'
+import { NeedsYouCard, requestElementId, type PickChoice } from './NeedsYouCard'
+import { PasteBox } from './PasteBox'
 import { anythingActive, parseUtc, sourceLabel, speedText, stateText, triedText } from './requestText'
 
 const POLL_INTERVAL_MS = 2000
@@ -29,6 +30,8 @@ export default function DownloaderPage() {
   // The page's one player, on an Unverified download (`playing` is its id).
   const [player, setPlayer] = useState<PreviewTrack | null>(null)
   const [playing, setPlaying] = useState<number | null>(null)
+  // The request a refused pasted link is already on its way as, pointed at.
+  const [highlighted, setHighlighted] = useState<number | null>(null)
 
   const refresh = useCallback(async () => {
     try {
@@ -83,6 +86,11 @@ export default function DownloaderPage() {
   }
   const retry = (id: number) => act(() => tryAgain(id))
 
+  function pointAt(id: number) {
+    setHighlighted(id)
+    document.getElementById(requestElementId(id))?.scrollIntoView({ behavior: 'smooth', block: 'center' })
+  }
+
   /** Pick a video (or a pasted link); a refused link is the caller's to show, so it throws. */
   async function pick(id: number, choice: PickChoice) {
     try {
@@ -95,6 +103,13 @@ export default function DownloaderPage() {
   return (
     <section className={`space-y-8 ${player ? 'pb-36 md:pb-28' : ''}`}>
       <h1 className="text-2xl font-bold">Downloader</h1>
+      <PasteBox
+        onMade={async () => {
+          setHighlighted(null)
+          await refresh()
+        }}
+        onOnItsWay={pointAt}
+      />
       {error && (
         <p role="alert" className="text-sm text-danger">
           {error}
@@ -122,6 +137,7 @@ export default function DownloaderPage() {
                   onPick={pick}
                   playingId={playing}
                   onPlay={play}
+                  highlighted={highlighted === r.id}
                 />
               ))}
             </ul>
@@ -130,7 +146,7 @@ export default function DownloaderPage() {
           <Section title="Active" count={sections.active.length}>
             <List>
               {sections.active.map((r) => (
-                <ActiveRow key={r.id} request={r} onCancel={cancel} />
+                <ActiveRow key={r.id} request={r} onCancel={cancel} highlighted={highlighted === r.id} />
               ))}
             </List>
           </Section>
@@ -138,7 +154,7 @@ export default function DownloaderPage() {
           <Section title="Queued" count={sections.queued.length}>
             <List>
               {sections.queued.map((r) => (
-                <Row key={r.id}>
+                <Row key={r.id} id={r.id} highlighted={highlighted === r.id}>
                   <TrackName request={r} />
                   <CancelButton request={r} onCancel={cancel} />
                 </Row>
@@ -197,9 +213,23 @@ function List({ children }: { children: ReactNode }) {
   return <ul className="divide-y divide-line rounded-lg border border-line bg-raised">{children}</ul>
 }
 
-function Row({ children, below }: { children: ReactNode; below?: ReactNode }) {
+function Row({
+  children,
+  below,
+  id,
+  highlighted = false,
+}: {
+  children: ReactNode
+  below?: ReactNode
+  /** The request's id, for scrolling to its row. */
+  id?: number
+  highlighted?: boolean
+}) {
   return (
-    <li className="px-4 py-2">
+    <li
+      id={id === undefined ? undefined : requestElementId(id)}
+      className={`px-4 py-2 ${highlighted ? 'rounded-lg ring-2 ring-accent' : ''}`}
+    >
       <div className="flex flex-col gap-2 md:flex-row md:items-center md:justify-between md:gap-4">
         {children}
       </div>
@@ -241,11 +271,19 @@ function TrackName({ request }: { request: DownloadRequest }) {
   )
 }
 
-function ActiveRow({ request, onCancel }: { request: DownloadRequest; onCancel: (id: number) => void }) {
+function ActiveRow({
+  request,
+  onCancel,
+  highlighted,
+}: {
+  request: DownloadRequest
+  onCancel: (id: number) => void
+  highlighted: boolean
+}) {
   const attempt = request.attempt
   const where = [request.state === 'queued-remote' ? null : attempt?.peer, attempt?.quality].filter(Boolean)
   return (
-    <Row below={<WhatWasTried request={request} />}>
+    <Row id={request.id} highlighted={highlighted} below={<WhatWasTried request={request} />}>
       <TrackName request={request} />
       <div className="min-w-0 text-xs md:flex-1">
         <div className="mb-1 flex justify-between gap-2 text-muted">
