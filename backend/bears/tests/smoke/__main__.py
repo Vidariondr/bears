@@ -190,6 +190,8 @@ def _run_checks(run: SmokeRun, work: Path) -> None:
         checks_importer.check_flows(run, browser, library_dir)
         # Last: it takes the Incoming album out of the import folder.
         checks_importer.check_accept_album(run, browser)
+        # After every other importer check: it adds an Incoming track they don't count.
+        checks_importer.check_upload(run, browser)
         browser.close()
 
 
