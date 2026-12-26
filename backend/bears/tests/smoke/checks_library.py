@@ -2,8 +2,8 @@
 tracks, and search and the artist filter narrow the table; then a track edit in the track modal
 and Change cover on the coverless album, each undone again, Find Release links an album and
 Unlink takes it back, Link all albums proposes a Release that Link checked links and Unlink
-takes back, and Gather gathers the Scattered album and Undo scatters it again, so the library
-ends as seeded.
+takes back, Gather gathers the Scattered album and Undo scatters it again, and the Leftover
+folder is deleted and put back by Undo, so the library ends as seeded.
 """
 
 import re
@@ -459,4 +459,36 @@ def check_gather(run: SmokeRun, browser: Browser) -> None:
         panel.get_by_role("button", name="Undo").click()
         expect(panel).to_contain_text("Undone: every file is back where it was.")
         expect(scattered_note).to_be_visible()
+        pg.context.close()
+
+
+def check_leftover_folders(run: SmokeRun, browser: Browser) -> None:
+    """The seeded Leftover folder is linked from the Library page with what's in it; Delete
+    removes it (one Recent edit) and Undo brings it back."""
+    with run.group("library leftover folders"):
+        pg = run.new_page(browser, 1440, 900, "light")
+        chip = pg.get_by_role("button", name="Leftover folders · 1")
+
+        run.step("the Library links its Leftover folders, each with its files")
+        pg.goto(f"{run.base_url}/library")
+        chip.click()
+        listed = pg.get_by_role("list", name="Leftover folders")
+        expect(listed).to_contain_text(scenario.LEFTOVER_FOLDER)
+        expect(listed).to_contain_text("cover.png")
+
+        run.step("Delete asks first, then deletes it as one Recent edit")
+        listed.get_by_role("checkbox").check()
+        pg.get_by_role("button", name="Delete…").click()
+        question = pg.get_by_role("alert").filter(has_text="Delete 1 folder and 1 file?")
+        question.get_by_role("button", name="Delete", exact=True).click()
+        expect(chip).to_be_hidden()
+        expect(listed).to_be_hidden()
+        pg.get_by_text("Recent edits").click()
+        recent = pg.get_by_role("list", name="Recent edits")
+        line = recent.get_by_role("listitem").filter(has_text="Delete 1 Leftover folder")
+
+        run.step("Undo puts the folder back")
+        line.get_by_role("button", name="Undo").click()
+        expect(line).to_contain_text("Undone")
+        expect(chip).to_be_visible()
         pg.context.close()

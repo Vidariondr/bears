@@ -1,8 +1,10 @@
 """Gather a Scattered album into one folder (Library ticket 08): every track moves to its full
 layout path, as the importer's Accept would place it, without a retag (so no Navidrome id
 changes). Sidecars named like a track (`Title.lrc`) move with it, a Folder cover moves in when
-the target folder has none, and folders left completely empty are deleted. Everything else
-stays where it is and is listed. One edit through the Library edit engine: all or nothing, one
+the target folder has none, and folders left completely empty are deleted. A folder that would
+be left with only Folder covers (and empty sub-folders) has those set aside with the edit, so it
+is deleted too rather than left as a Leftover folder. Everything else stays where it is and is
+listed. One edit through the Library edit engine: all or nothing, one
 Undo entry, one Navidrome scan."""
 
 import os
@@ -25,6 +27,7 @@ from bears.core.library_edits import (
     apply,
     moves,
     preview,
+    set_aside,
 )
 from bears.modules.library.track_edits import ALBUM_GONE
 
@@ -80,6 +83,26 @@ def _contents(folder: Path, leaving: set[Path]) -> list[str]:
     )
 
 
+def _set_aside(sources: list[Path], leaving: set[Path]) -> list[FileMove]:
+    """For each folder the Gather empties of audio, the Folder covers and empty sub-folders that
+    would be all that's left of it: set aside with the edit (Undo restores them)."""
+    folder: Path | None = None
+    root = settings.library_dir.resolve()
+    found: list[FileMove] = []
+    for source in sources:
+        if any(a not in leaving for a in moves.audio_files(source)):
+            continue
+        for path in moves.left_after(source, leaving) or []:
+            folder = folder or set_aside.planned_folder()
+            found.append(
+                FileMove(
+                    path,
+                    folder / (path.relative_to(root) if path.is_relative_to(root) else path.name),
+                )
+            )
+    return found
+
+
 async def plan_gather(session: AsyncSession, album_id: int) -> GatherPlan | None:
     """What Gather would do to the album; None when there's no such album. Raises
     NotScatteredError when the album already sits in one folder."""
@@ -119,15 +142,18 @@ async def plan_gather(session: AsyncSession, album_id: int) -> GatherPlan | None
                 used.add(covers[0])
                 break
 
+    leaving = {f.path for f in moving} | {m.src for m in others}
+    aside = _set_aside(sources, leaving)
+    leaving |= {m.src for m in aside}
+
     edit = Edit(
         LABEL,
         tuple(FileChange(f.track_id, relayout=True) for f in moving),
-        moves=tuple(others),
+        moves=tuple(others + aside),
         prune_folders=True,
     )
     final: EditPreview = await preview(edit) if moving else first
     titles = {r.id: r.title for r in rows}
-    leaving = {f.path for f in moving} | {m.src for m in others}
     left = [LeftBehind(s, names) for s in sources if (names := _contents(s, leaving))]
     into = Path(os.path.commonpath(targets)) if targets else None
     return GatherPlan(
@@ -138,7 +164,7 @@ async def plan_gather(session: AsyncSession, album_id: int) -> GatherPlan | None
             for f in final.files
             if f.new_path != f.path
         ],
-        others=[OtherMove(m.src, m.dst, m.clash) for m in final.moves],
+        others=[OtherMove(m.src, m.dst, m.clash) for m in final.moves[: len(others)]],
         left_behind=left,
         blocked=final.blocked,
         edit=edit,

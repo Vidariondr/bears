@@ -20,9 +20,16 @@ def area() -> Path:
     return settings.state_dir / "set-aside"
 
 
+def planned_folder() -> Path:
+    """A fresh folder for one edit's set-aside files, not made yet: an edit that plans what it
+    sets aside (a Leftover folder's files, a left-behind Folder cover) names it before it runs,
+    and moving the first file in makes it."""
+    return area() / f"{int(time.time())}-{uuid.uuid4().hex[:8]}"
+
+
 def new_folder() -> Path:
     """A fresh folder for one edit's set-aside files."""
-    folder = area() / f"{int(time.time())}-{uuid.uuid4().hex[:8]}"
+    folder = planned_folder()
     folder.mkdir(parents=True)
     return folder
 

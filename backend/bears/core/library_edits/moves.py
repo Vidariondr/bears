@@ -12,6 +12,7 @@ Navidrome". Pending moves are rows of the edit history, so they survive a restar
 import asyncio
 import json
 import logging
+import os
 from contextlib import suppress
 from dataclasses import fields, replace
 from pathlib import Path
@@ -20,6 +21,7 @@ import httpx
 from sqlalchemy import select
 
 from bears.config import settings
+from bears.core.covers import folder_cover_files
 from bears.core.db import async_session
 from bears.core.files import atomic_move
 from bears.core.library import mark_in_use, register_file, unmark_in_use
@@ -63,6 +65,13 @@ def matches_record(tags: TrackTags | None, text: str) -> bool:
 
 SIDECAR = "sidecar"  # `Title.lrc` beside `Title.flac`: always goes with its track
 COVER = "cover"  # a Folder cover: goes only once no audio is left in its folder
+# A Folder cover or empty sub-folder that would be all that's left of a folder the edit empties:
+# set aside with the edit (Undo restores it), so the folder is pruned rather than left behind as
+# a Leftover folder. Like COVER, only once no audio is left in its folder.
+ASIDE = "aside"
+# The companions the edit history records as moves, so Undo puts them back exactly (sidecars are
+# found again by the Undo itself: they sit beside the track it moves back).
+RECORDED = (COVER, ASIDE)
 
 
 def sidecars(track: Path) -> list[Path]:
@@ -79,22 +88,66 @@ def sidecars(track: Path) -> list[Path]:
     )
 
 
+def relocate(src: Path, dst: Path) -> None:
+    """Move a file, or an empty folder (made at `dst`, removed at `src`): how an edit moves
+    what it sets aside, file by file, so it works across filesystems too."""
+    if src.is_dir() and not src.is_symlink():
+        dst.mkdir(parents=True)
+        try:
+            src.rmdir()
+        except OSError:
+            dst.rmdir()
+            raise
+    else:
+        atomic_move(src, dst)
+
+
 def audio_files(folder: Path) -> list[Path]:
     if not folder.is_dir():
         return []
     return [p for p in folder.iterdir() if p.suffix.lower() in AUDIO_EXTENSIONS and p.is_file()]
 
 
-def carry(companions: list[tuple[Path, Path, str]]) -> list[tuple[Path, Path]]:
+def left_after(folder: Path, gone: set[Path]) -> list[Path] | None:
+    """When the files in `gone` have left `folder`: what would still be there, if that is only
+    its Folder covers and empty sub-folders (the covers, and each empty folder with nothing in
+    it, deepest first); None when anything else would stay (audio, any other file)."""
+    if not folder.is_dir():
+        return None
+    covers = set(folder_cover_files(folder))
+    left: list[Path] = []
+    empty: list[Path] = []
+    for dirpath, dirnames, filenames in os.walk(folder):
+        here = Path(dirpath)
+        if any(os.path.islink(here / d) for d in dirnames):
+            return None
+        for name in filenames:
+            path = here / name
+            if path in gone:
+                continue
+            if path not in covers:
+                return None
+            left.append(path)
+        if here != folder and not dirnames and not filenames:
+            empty.append(here)
+    return sorted(left) + sorted(empty, key=lambda p: len(p.parts), reverse=True)
+
+
+def carry(companions: list[tuple[Path, Path, str]]) -> list[tuple[Path, Path, str]]:
     """Move each companion that can go now: one whose file is gone, whose target is taken, or (a
-    Folder cover) whose folder still holds audio stays where it is. Returns the moves made; a
-    failed move raises, after the ones before it."""
+    Folder cover, or one to set aside) whose folder still holds audio stays where it is; a
+    folder to set aside goes only while it is empty. Returns the moves made; a failed move
+    raises, after the ones before it."""
     moved = []
     for src, dst, kind in companions:
-        if not src.is_file() or dst.exists() or (kind == COVER and audio_files(src.parent)):
+        if not src.exists() or dst.exists():
             continue
-        atomic_move(src, dst)
-        moved.append((src, dst))
+        if kind in RECORDED and audio_files(src.parent):
+            continue
+        if src.is_dir() and any(src.iterdir()):
+            continue
+        relocate(src, dst)
+        moved.append((src, dst, kind))
     return moved
 
 
@@ -243,9 +296,14 @@ async def _carry_companions(session, row: LibraryEditFile, src: Path) -> None:
     companions = [(Path(a), Path(b), kind) for a, b, kind in json.loads(row.companions or "[]")]
     row.companions = None
     try:
-        await asyncio.to_thread(carry, companions)
+        carried = await asyncio.to_thread(carry, companions)
         edit = await session.get(LibraryEdit, row.edit_id)
-        if edit is not None and edit.prune_folders:
-            await asyncio.to_thread(prune, {src.parent})
+        if edit is None:
+            return
+        recorded = [[str(a), str(b)] for a, b, kind in carried if kind in RECORDED]
+        if recorded:  # so Undo moves them back
+            edit.file_moves = json.dumps(json.loads(edit.file_moves or "[]") + recorded)
+        if edit.prune_folders:
+            await asyncio.to_thread(prune, {src.parent} | {a.parent for a, _, _ in carried})
     except OSError:
         logger.exception("files beside %s didn't follow its Pending move", src)
