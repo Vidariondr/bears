@@ -245,7 +245,9 @@ async def test_a_trim_keeps_format_quality_tags_and_path_and_undo_restores_it(
     assert _track_gain(path) != gain_before  # the fade out made it quieter
     entry = (await list_history())[0]
     assert entry.id == body["entry_id"]
-    assert entry.label == "Trim: 0:00.5 off the start, 0:01.5 off the end, 1.5 s fade out"
+    assert entry.label == (
+        "Trim “Debaser”: 0:00.5 off the start, 0:01.5 off the end, 1.5 s fade out"
+    )
 
     preview = await client.post(
         f"/api/audio-editor/edits/{body['entry_id']}/undo", json={"dry_run": True}
@@ -305,7 +307,38 @@ async def test_a_track_gets_trimmed_again_as_a_new_edit(client, lossless):
     assert second.status_code == 200, second.text
     assert second.json()["entry_id"] != first.json()["entry_id"]
     assert second.json()["length"] == pytest.approx(2.0, abs=0.01)
-    assert (await list_history())[0].label == "Trim: 0:01.0 off the start, 0.5 s fade in"
+    assert (await list_history())[0].label == "Trim “Debaser”: 0:01.0 off the start, 0.5 s fade in"
+
+
+async def test_a_trims_label_names_its_track_and_so_does_its_undo(client, song):
+    track_id, _ = await song(title="Bad Reputation")
+
+    response = await client.post(f"/api/audio-editor/tracks/{track_id}/trim", json=_trim())
+    undone = await client.post(
+        f"/api/audio-editor/edits/{response.json()['entry_id']}/undo", json={}
+    )
+
+    assert undone.status_code == 200, undone.text
+    undo, trimmed = await list_history()
+    assert trimmed.label == (
+        "Trim “Bad Reputation”: 0:00.5 off the start, 0:00.5 off the end, 1.5 s fade out"
+    )
+    assert undo.label == (
+        "Undo: Trim “Bad Reputation”: 0:00.5 off the start, 0:00.5 off the end, 1.5 s fade out"
+    )
+
+
+async def test_a_track_without_a_title_is_named_by_its_file_name(client, music, tone_file):
+    path = tone_file("flac", dest=music / "Unsorted/01 Some Song.flac")
+    await scan_library()
+    track_id = await register_file(path)
+
+    response = await client.post(
+        f"/api/audio-editor/tracks/{track_id}/trim", json=_trim(1, 3, 0, 0)
+    )
+
+    assert response.status_code == 200, response.text
+    assert (await list_history())[0].label == "Trim “01 Some Song”: 0:01.0 off the start"
 
 
 @pytest.mark.parametrize(

@@ -10,7 +10,7 @@ marker promises a value the path doesn't use.
 
 **Category:** bug
 
-**Status:** ready-for-agent
+**Status:** resolved (implemented 2026-12-26)
 
 Found while building issue 30 (branch `backlog`, 2026-12-20): the new HTTP-seam test in
 `backend/bears/tests/modules/importer/test_accept_history_http.py` accepts a file tagged track 7 with a

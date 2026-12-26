@@ -1,10 +1,10 @@
-# Reference/dev stack: Bears alongside the sibling Navidrome and slskd containers it expects
-# to find on the network. Adjust image tags and credentials to match the versions you're
-# actually running.
-# All three run as PUID:PGID from .env, never as root, so the files they write into shared
-# folders belong to your host user and each container can move or delete what the others wrote.
-# Every folder is a host folder under DATA_DIR that you create yourself first (see README):
-# Docker would create a missing one owned by root, which none of them can write.
+# Bears alone. Navidrome, slskd (and any VPN in front of slskd) are your own containers: Bears
+# takes their URLs and keys from .env and shares folders with them (see README's production
+# section for which folders, and why slskd's downloads folder must be at the same path in both).
+# Bears runs as PUID:PGID from .env, never as root; run Navidrome and slskd as the same PUID:PGID
+# so each can move or delete what the others wrote.
+# Every folder is a host folder you create yourself first (see README): Docker would create a
+# missing one owned by root, which Bears can't write.
 services:
   bears:
     build: .
@@ -12,56 +12,25 @@ services:
     restart: unless-stopped
     ports:
       - "8000:8000"
+    # Lets NAVIDROME_URL / SLSKD_URL reach a container published on this host's ports.
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
     volumes:
       - ${DATA_DIR:-./data}/import:/data/import
-      - ${DATA_DIR:-./data}/library:/data/library
+      # Navidrome's music folder: Bears writes it, Navidrome reads it.
+      - ${LIBRARY_DIR:-${DATA_DIR:-./data}/library}:/data/library
       - ${DATA_DIR:-./data}/bears:/app/state
-      # The downloader's own folder, which is also slskd's downloads folder (below): finished
-      # downloads wait here until Bears moves them to the import folder.
-      - ${DATA_DIR:-./data}/downloads:/data/downloads
+      # The downloader's own folder, which is also your slskd's downloads folder, mounted at
+      # /data/downloads in slskd too: finished downloads wait here until Bears moves them to the
+      # import folder.
+      - ${DOWNLOADS_DIR:-${DATA_DIR:-./data}/downloads}:/data/downloads
     environment:
-      BEARS_NAVIDROME_URL: http://navidrome:4533
+      BEARS_NAVIDROME_URL: ${NAVIDROME_URL:?set NAVIDROME_URL in .env to your Navidrome's address, e.g. http://navidrome:4533}
       BEARS_NAVIDROME_USERNAME: ${NAVIDROME_USERNAME:-admin}
       BEARS_NAVIDROME_PASSWORD: ${NAVIDROME_PASSWORD:-changeme}
       BEARS_ACOUSTID_API_KEY: ${ACOUSTID_API_KEY:-}
       BEARS_DISCOGS_TOKEN: ${DISCOGS_TOKEN:-}
       BEARS_APP_CONTACT: ${APP_CONTACT:-}
-      BEARS_SLSKD_URL: http://slskd:5030
-      BEARS_SLSKD_API_KEY: ${SLSKD_API_KEY:?set SLSKD_API_KEY in .env (16 to 255 characters)}
-    depends_on:
-      - navidrome
-      - slskd
-
-  navidrome:
-    image: deluan/navidrome:latest
-    user: "${PUID:-1000}:${PGID:-1000}"
-    restart: unless-stopped
-    ports:
-      - "4533:4533"
-    environment:
-      ND_MUSICFOLDER: /music
-      ND_DATAFOLDER: /data
-      # Navidrome's default PID.Track/PID.Album are already tag-based (see
-      # docs/navidrome-pid.md) and safe for Bears to edit against. Only set ND_PID_ALBUM /
-      # ND_PID_TRACK here if you've customized them, and mirror the same values into
-      # BEARS_PID_ALBUM_EXPR / BEARS_PID_TRACK_EXPR on the bears service.
-    volumes:
-      - ${DATA_DIR:-./data}/library:/music:ro
-      - ${DATA_DIR:-./data}/navidrome:/data
-
-  slskd:
-    image: slskd/slskd:latest
-    user: "${PUID:-1000}:${PGID:-1000}"
-    restart: unless-stopped
-    ports:
-      - "5030:5030"
-    environment:
-      SLSKD_SLSK_USERNAME: ${SOULSEEK_USERNAME:-}
-      SLSKD_SLSK_PASSWORD: ${SOULSEEK_PASSWORD:-}
-      # The key Bears sends as X-API-Key (slskd's `web.authentication.api_keys`).
-      SLSKD_API_KEY: ${SLSKD_API_KEY:?set SLSKD_API_KEY in .env (16 to 255 characters)}
-      # Finished downloads go to Bears' downloads folder, at the same path in both containers.
-      SLSKD_DOWNLOADS_DIR: /data/downloads
-    volumes:
-      - ${DATA_DIR:-./data}/slskd:/app
-      - ${DATA_DIR:-./data}/downloads:/data/downloads
+      # Optional: without them Soulseek isn't set up and downloads go to YouTube.
+      BEARS_SLSKD_URL: ${SLSKD_URL:-}
+      BEARS_SLSKD_API_KEY: ${SLSKD_API_KEY:-}

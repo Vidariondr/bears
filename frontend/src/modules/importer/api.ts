@@ -1,4 +1,4 @@
-import { apiDelete, apiGet, apiPost, apiPut, apiPutForm } from '../../shared/api'
+import { ApiError, apiDelete, apiGet, apiPost, apiPut, apiPutForm } from '../../shared/api'
 import type { CoverSearchAnswer, LinkPick } from '../../shared/covers'
 
 export type TrackCandidate = {
@@ -24,6 +24,8 @@ export type TrackCandidate = {
   /** The Release's type when it isn't a plain Album ("Single", "Compilation", "EP · Live"); for
    * display only, never a tag. */
   release_type?: string | null
+  /** The Release's disambiguation comment ("Streaming release"), written as a tag. */
+  album_comment?: string | null
   /** The recording's ISRC, for matching only (never written). */
   isrc?: string | null
   /** Set on a Library Candidate only (source "library"). */
@@ -34,6 +36,11 @@ export type TrackCandidate = {
   existing_album_track_count?: number | null
   existing_album_tracks?: ExistingAlbumTrack[] | null
   track_number_taken?: boolean
+  /** Joining a Library album whose disc no Release track gave, `disc` is the one it takes there
+   * (Move to album's rule); `disc_cleared` when that is none, so Accept removes the file's own;
+   * `disc_warning` when it will stand apart as "Disc 0". */
+  disc_cleared?: boolean
+  disc_warning?: string | null
   /** File name of the Existing album's Folder cover (served at `folderCoverUrl`); null for a new
    * album or one without a cover file. */
   folder_cover?: string | null
@@ -105,6 +112,9 @@ export type PendingImport = {
    * Candidate source, "embedded", "folder", "upload" or what a link pick named; `url` is the link it
    * was downloaded from (null for an embedded, folder or uploaded one). Null without one. */
   chosen_cover?: { source: string; url?: string | null } | null
+  /** "This cover isn't square (1280 × 720)." when the Chosen cover, else the Embedded cover, isn't
+   * square; null otherwise. Only checked while it awaits review. */
+  cover_warning?: string | null
   /** Where Reject moved the file (the import folder's rejected area); null otherwise. */
   rejected_path: string | null
   /** The Incoming album it is a member of (`listIncomingAlbums`); null for a single Incoming track. */
@@ -112,6 +122,9 @@ export type PendingImport = {
   /** Its Download request already says where it goes (a Replacement or pinned Library Candidate):
    * it can't be grouped by hand. */
   requested?: boolean
+  /** What the review page points out while it awaits review (e.g. it doesn't sound like the
+   * recording picked in Discovery); served, never stored. */
+  review_warnings?: string[]
   /** The final tags Accept wrote (Candidate field names); null unless accepted, or if not recorded. */
   final_tags: Record<string, string | number | string[]> | null
   /** The library path Accept moved the file to; null unless accepted, or if not recorded. */
@@ -446,6 +459,39 @@ export function searchCandidates(id: string, query: string): Promise<PendingImpo
 
 export function rescanImportFolder(): Promise<{ status: string }> {
   return apiPost<{ status: string }>('/importer/rescan')
+}
+
+/** Sends one file of an upload into the import folder, as the raw request body (XHR, for its
+ * upload progress). `path` is its path inside the upload; `uploadId` ties one upload's files
+ * together. Resolves with where it landed; rejects with an ApiError, or an AbortError when
+ * `signal` aborts (the server then deletes the partial file). */
+export function uploadToImportFolder(
+  uploadId: string,
+  path: string,
+  file: Blob,
+  onProgress: (sentBytes: number) => void,
+  signal: AbortSignal,
+): Promise<{ path: string }> {
+  return new Promise((resolve, reject) => {
+    const xhr = new XMLHttpRequest()
+    const url = `/api/importer/uploads/${encodeURIComponent(uploadId)}?path=${encodeURIComponent(path)}`
+    xhr.open('PUT', url)
+    xhr.upload.onprogress = (event) => onProgress(event.loaded)
+    xhr.onload = () => {
+      if (xhr.status >= 200 && xhr.status < 300) resolve(JSON.parse(xhr.responseText))
+      else reject(new ApiError(xhr.status, xhr.responseText || `request failed: ${xhr.status}`))
+    }
+    xhr.onerror = () => reject(new Error('The upload lost its connection to the server.'))
+    const abort = () => xhr.abort()
+    xhr.onabort = () => reject(new DOMException('Upload cancelled', 'AbortError'))
+    if (signal.aborted) {
+      reject(new DOMException('Upload cancelled', 'AbortError'))
+      return
+    }
+    signal.addEventListener('abort', abort, { once: true })
+    xhr.onloadend = () => signal.removeEventListener('abort', abort)
+    xhr.send(file)
+  })
 }
 
 /** URL the player streams an Incoming track from (supports range requests for seeking). */

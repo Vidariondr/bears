@@ -89,6 +89,12 @@ class TrackCandidate(BaseModel):
     # The track's id on its Release (TrackTags.musicbrainz_releasetrackid).
     musicbrainz_releasetrackid: str | None = None
     musicbrainz_albumid: str | None = None
+    # The Release's disambiguation comment ("Streaming release": TrackTags.album_comment) and
+    # its number of media (TrackTags.disc_total). From MusicBrainz only: the comment with the
+    # Release, the medium count looked up when Accept places the track (a recording lookup
+    # lists only the medium the recording is on).
+    album_comment: str | None = None
+    disc_total: int | None = None
     # The Deezer album a Deezer Candidate is on, never a tag: an Incoming album offers it as a
     # Release. None for every other source (and Deezer Candidates stored before it was kept).
     deezer_album_id: str | None = None
@@ -113,6 +119,12 @@ class TrackCandidate(BaseModel):
     # Both computed at serve time; None/False when the Candidate doesn't add to an Existing album.
     existing_album_tracks: list[ExistingAlbumTrack] | None = None
     track_number_taken: bool = False
+    # Computed when served (issue 39), for a Candidate joining a Library album whose disc no
+    # Release track gave: `disc` is then the one it takes there (`bears.core.library.
+    # disc_joining`); `disc_cleared` when that is none, so Accept removes the file's own;
+    # `disc_warning` when it will stand apart as "Disc 0".
+    disc_cleared: bool = False
+    disc_warning: str | None = None
     # The file name of the Existing album's Folder cover (GET .../folder-cover serves it), which
     # Navidrome shows before any Embedded cover; None for a new album or one without a cover file.
     folder_cover: str | None = None
@@ -152,6 +164,10 @@ class PendingImportOut(BaseModel):
     has_embedded_pictures: bool = False
     # The cover the user picked for Accept to use instead of the default one; None without one.
     chosen_cover: ChosenCoverOut | None = None
+    # "This cover isn't square (1280 × 720)." when the cover Accept will put on the track (the
+    # Chosen cover, else the Embedded cover) isn't square; None otherwise, or when its size can't be
+    # read. Only checked while awaiting review; served, never stored.
+    cover_warning: str | None = None
     # Where Reject moved the file (inside the import folder's rejected area); None otherwise.
     rejected_path: str | None = None
     # The Incoming album it is a member of (`GET /albums`); None for a single Incoming track.
@@ -159,6 +175,9 @@ class PendingImportOut(BaseModel):
     # Whether its Download request already says where it goes (a Replacement or pinned Library
     # Candidate): such a file can't be grouped by hand.
     requested: bool = False
+    # What the review page points out about the Incoming track while it awaits review (e.g. "This
+    # doesn't sound like the recording you picked in Discovery."); served, never stored.
+    review_warnings: list[str] = []
     # The final tags Accept wrote (TrackTags field names) and the library path it moved the file
     # to; None unless accepted, and for rows accepted before these were recorded.
     final_tags: dict[str, Any] | None = None

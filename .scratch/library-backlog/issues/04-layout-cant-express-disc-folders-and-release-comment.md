@@ -18,7 +18,7 @@ can't be written as a Bears layout template, so a Library edit to those tracks m
 
 **Category:** enhancement
 
-**Status:** ready-for-agent
+**Status:** resolved (implemented 2026-12-26)
 
 Found while picking tracks for `.scratch/manual-env-real-music/` (2026-12-21), rendering every
 track in `test_music/` with the default template: 32 of 203 differ from where the file is; 18
@@ -51,6 +51,16 @@ Not raised in the grilling (found while writing issue 01): triage decides whethe
 >
 > Maintainer approved the draft: the template gets **optional parts**
 > and two fields, and Bears **keeps and writes** both tags rather than reading them only.
+
+> *Built (2026-12-26):*
+>
+> - `{album_comment}` renders empty when the album name already contains `(<comment>)`, so
+>   Picard's `{album}[ ({album_comment})]` doesn't name it twice: `test_music` has "From Zero
+>   (deluxe edition)". This changes the brief's field definition ("the release's
+>   disambiguation comment (empty when none)").
+> - Release comments now keep editions apart in the importer's Candidate list: a Release's
+>   disambiguation is part of the Release-dedup key, so editions that differ only by comment are
+>   separate Candidates (The Slip now gives 5).
 
 ## Agent Brief
 

@@ -13,7 +13,7 @@ for. The importer's Accept puts new tracks of those albums in the `:` folder too
 
 **Category:** enhancement
 
-**Status:** ready-for-agent
+**Status:** resolved (implemented 2026-12-26)
 
 Found while picking tracks for `.scratch/manual-env-real-music/` (2026-12-21): the user's library
 copy in `test_music/`, rendered with the default template

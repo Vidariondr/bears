@@ -57,11 +57,19 @@ COVERLESS_LIBRARY_TRACK = Track(
     TrackTags(title="Low Hum", artist="Quiet Room", album="Hum", track=1),
 )
 
-# A lossless library track the Audio editor saves a Trim of (and undoes it).
+# A lossless library track the Audio editor saves a Trim of (and undoes it). Its guest is
+# COVERLESS_LIBRARY_TRACK's artist with another case: the one artist Spelled two ways.
+SPELLED_TWO_WAYS = "Quiet room"
 TRIM_TRACK = Track(
     "Edit Bay/Splices/01 - Long Splice.flac",
     523,
-    TrackTags(title="Long Splice", artist="Edit Bay", album="Splices", track=1),
+    TrackTags(
+        title="Long Splice",
+        artist=f"Edit Bay feat. {SPELLED_TWO_WAYS}",
+        album_artist="Edit Bay",
+        album="Splices",
+        track=1,
+    ),
 )
 
 # A Scattered album: its two tracks sit in two sibling folders, so the Library offers Gather.
@@ -99,6 +107,9 @@ LINKED_TRACK = Track(
 FOLDER_COVER = "The Oscillators/Waveforms/folder.png"
 FOLDER_COVER_SIZE = 500
 FOLDER_COVER_PNG = solid_png((0x5A, 0x7D, 0x6B), FOLDER_COVER_SIZE)
+# A Leftover folder: an album folder with only its old cover left in it.
+LEFTOVER_FOLDER = "The Oscillators/Waveforms (Old)"
+LEFTOVER_COVER = f"{LEFTOVER_FOLDER}/cover.png"
 
 # A byte-for-byte copy of LIBRARY_TRACK: already in library → Replace anyway.
 ALREADY_IN_LIBRARY = Track("The Oscillators - Pure Tone.mp3", 440, LIBRARY_TRACK.tags)
@@ -217,6 +228,8 @@ def generate(import_dir: Path, library_dir: Path) -> None:
     for track in LIBRARY:
         make_track(track, library_dir / track.filename)
     (library_dir / FOLDER_COVER).write_bytes(FOLDER_COVER_PNG)
+    (library_dir / LEFTOVER_COVER).parent.mkdir(parents=True)
+    (library_dir / LEFTOVER_COVER).write_bytes(FOLDER_COVER_PNG)
     for track in INCOMING:
         dest = import_dir / track.filename
         if track is ALREADY_IN_LIBRARY:

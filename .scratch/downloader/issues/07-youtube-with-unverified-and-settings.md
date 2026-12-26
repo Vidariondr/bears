@@ -6,7 +6,7 @@ options and a cookies file. Spec: `.scratch/downloader/spec.md` ("YouTube", "Ver
 
 **Blocked by:** 05, 06
 
-**Status:** resolved (implemented 2026-12-22; manual check pending)
+**Status:** resolved (implemented 2026-12-22)
 
 - [x] A Needs you card lists the request's Unverified downloads first, then its YouTube options
       and the paste box. Let through or Pick ends the request; the other leftovers are deleted.

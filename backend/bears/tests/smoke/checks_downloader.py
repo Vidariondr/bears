@@ -1,12 +1,61 @@
 """Downloader smoke checks, with slskd unreachable (the smoke server points it at port 9): the
 Settings page's Downloader section says so in plain words, and (no AcoustID key) warns that
-downloads aren't checked."""
+downloads aren't checked; and the Downloader page plays the Unverified downloads of a request
+seeded into its tables (the smoke server's downloader takes no requests of its own)."""
+
+import shutil
+import sqlite3
+from datetime import UTC, datetime
+from pathlib import Path
 
 from playwright.sync_api import Browser, expect
 
+from bears.tests.smoke import scenario
 from bears.tests.smoke.harness import SmokeRun
 
 SLSKD_URL = "http://127.0.0.1:9"
+
+# The seeded request (Every source ran out; waits for Let through or Discard) and its files: two
+# the browser can play, and an AIFF it can't.
+SEEDED_ARTIST, SEEDED_TITLE = "Smoke Artist", "Unverified Song"
+UNVERIFIED_FILES = ("01 - Unverified Song.mp3", "Unverified Song (live).mp3", "Unverified.aiff")
+
+
+def _seed_unverified(work: Path) -> None:
+    """A Ran-out request with `UNVERIFIED_FILES` waiting under Needs you, its files generated
+    tones in the downloads folder."""
+    folder = work / "downloads" / "bears-smoke-1"
+    folder.mkdir(parents=True)
+    now = datetime.now(UTC).replace(tzinfo=None).isoformat(sep=" ")  # the tables keep naive UTC
+    with sqlite3.connect(work / "bears.db") as db:
+        row = db.execute(
+            "INSERT INTO downloader_requests (download_request_id, artist, title, origin, state,"
+            " source_index, created_at, updated_at) VALUES (900001, ?, ?, 'discovery', 'ran-out',"
+            " 1, ?, ?)",
+            (SEEDED_ARTIST, SEEDED_TITLE, now, now),
+        ).lastrowid
+        for i, name in enumerate(UNVERIFIED_FILES):
+            path = folder / name
+            if path.suffix == ".mp3":
+                scenario.make_track(scenario.Track(name, 440 + 110 * i), path)
+            else:
+                path.write_bytes(b"FORM")  # never played: only its name matters
+            db.execute(
+                "INSERT INTO downloader_unverified (request_id, path, file_name, quality, peer,"
+                " reason, created_at) VALUES (?, ?, ?, 'MP3 320', 'smokepeer', 'unknown', ?)",
+                (row, str(path), name, now),
+            )
+
+
+def _unseed_unverified(work: Path) -> None:
+    """Puts the fakes back: deletes what `_seed_unverified` added (the request, its rows and its
+    folder), so the request no longer waits under Needs you."""
+    with sqlite3.connect(work / "bears.db") as db:
+        ids = "SELECT id FROM downloader_requests WHERE download_request_id = 900001"
+        db.execute(f"DELETE FROM downloader_unverified WHERE request_id IN ({ids})")
+        db.execute(f"DELETE FROM downloader_attempts WHERE request_id IN ({ids})")
+        db.execute("DELETE FROM downloader_requests WHERE download_request_id = 900001")
+    shutil.rmtree(work / "downloads" / "bears-smoke-1", ignore_errors=True)
 
 
 def check_settings_status(run: SmokeRun, browser: Browser) -> None:
@@ -64,3 +113,49 @@ def check_quality_range(run: SmokeRun, browser: Browser) -> None:
         section.get_by_role("button", name="Save downloader settings").click()
         expect(section.get_by_role("status").filter(has_text="Saved")).to_be_visible()
         pg.context.close()
+
+
+def check_unverified_preview(run: SmokeRun, browser: Browser, work: Path) -> None:
+    """Needs you's ▶ plays an Unverified download in the page's one player, switches to another,
+    and Discard on the playing one closes it. Seeds its own request and deletes it at the end."""
+    with run.group("downloader unverified preview"):
+        _seed_unverified(work)
+        first, second, aiff = UNVERIFIED_FILES
+        pg = run.new_page(browser, 1440, 900, "light")
+        pg.goto(f"{run.base_url}/downloader")
+        player = pg.get_by_role("region", name="Preview player")
+        playing = (
+            "(n) => { const a = [...document.querySelectorAll('audio')];"
+            " return a.length === 1 && a[0].src.includes(`/unverified/`) && a[0].currentTime > 0"
+            " && document.querySelector('[aria-label=\"Preview player\"]')"
+            ".textContent.includes(n) }"
+        )
+
+        run.step("▶ plays the file in one player, with the request's artist and title")
+        pg.get_by_role("button", name=f"Play {first}", exact=True).click()
+        expect(player).to_contain_text(first)
+        expect(player).to_contain_text(f"{SEEDED_ARTIST} – {SEEDED_TITLE}")
+        pg.wait_for_function(playing, arg=first)
+        expect(pg.get_by_role("button", name=f"Play {first}", exact=True)).to_have_attribute(
+            "aria-pressed", "true"
+        )
+
+        run.step("another row's ▶ switches the player to its file")
+        pg.get_by_role("button", name=f"Play {second}", exact=True).click()
+        expect(player).to_contain_text(second)
+        pg.wait_for_function(playing, arg=second)
+        expect(pg.get_by_role("button", name=f"Play {first}", exact=True)).to_have_attribute(
+            "aria-pressed", "false"
+        )
+
+        run.step("a file the browser can't play has its ▶ disabled")
+        expect(pg.get_by_role("button", name="Your browser can't play AIFF")).to_be_disabled()
+
+        run.step("Discard on the playing file closes the player")
+        pg.get_by_role("button", name=f"Discard {second}", exact=True).click()
+        expect(player).to_be_hidden()
+        expect(pg.get_by_role("button", name=f"Play {second}", exact=True)).to_have_count(0)
+        run.check(pg.evaluate("document.querySelectorAll('audio').length") == 0,
+                  "an audio player is left after Discard", pg)  # fmt: skip
+        pg.context.close()
+        _unseed_unverified(work)

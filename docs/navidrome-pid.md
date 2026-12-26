@@ -27,12 +27,14 @@ names; the evidence is Navidrome's own tag mappings in `navidrome-tags.md`):
 | `musicbrainz_albumid` | the MusicBrainz release id: `TXXX:MusicBrainz Album Id` / `musicbrainz_albumid` / `----:com.apple.iTunes:MusicBrainz Album Id` | `musicbrainz_albumid` |
 | `title`, `tracknumber`, `discnumber` | the standard title, track and disc tags | `title`, `track`, `disc` |
 | `albumartistid`, `album` | the album artist (from the album artist, Separate album artists or artist tags: "Album artist" below) and the album tag | `album_artist`, `album_artists`, `artist`, `artists`, `album` |
+| `albumversion` | the Release's disambiguation comment: `TXXX:MusicBrainz Album Comment` / `musicbrainz_albumcomment` / `----:com.apple.iTunes:MusicBrainz Album Comment` (library-backlog 04) | `album_comment` |
 
 The tag Picard calls "MusicBrainz Track Id" (`TXXX:MusicBrainz Track Id` / `musicbrainz_trackid`)
 is the **recording** id, Bears' `TrackTags.musicbrainz_trackid`. Navidrome reads it as
 `musicbrainz_recordingid`, which no default PID expression uses, so changing it changes no PID.
-Fields Bears doesn't model (`albumversion`, `musicbrainz_recordingid`) never count as present or
-edited.
+Fields Bears doesn't model (`musicbrainz_recordingid`) never count as present or edited. So
+writing, changing or clearing the album comment on an album without a `musicbrainz_albumid`
+changes its album PID, like an album rename.
 
 Expression syntax: `priority_field|fallback_field1,fallback_field2,...`. The priority field
 wins when present; otherwise the PID is derived from concatenating the fallback fields.
@@ -169,6 +171,13 @@ onto the trimmed file unchanged, the file keeps its path (no move), and the only
 is its track gain, which is ReplayGain (exempt, above). The length changes, but that's the
 audio, not a tag. So `trim.save` doesn't call `check_pid_impact`. A Trim that ever changed a
 tag beyond ReplayGain, or moved the file, would have to run the check for that change.
+
+## Deleting a Leftover folder is exempt
+
+A Leftover folder (`bears.core.library.leftovers`) holds no file Navidrome counts as audio
+(every `audio/*` extension in its `mime_types.yaml`, and more), so it has no track and no PID
+to lose: the Library's Leftover delete (`modules/library/leftovers.py`) doesn't call
+`check_pid_impact`, and refuses a folder that has gained audio since it was listed.
 
 ## Why PID expressions are configurable in Bears, not hardcoded
 

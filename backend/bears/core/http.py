@@ -47,8 +47,8 @@ class _ServiceConfig:
     timeout_s: float = 10
     # Cover URLs (the Cover Art Archive's especially) redirect to where the image lives.
     follow_redirects: bool = False
-    # MusicBrainz's API etiquette and Discogs' API terms ask for a descriptive User-Agent with
-    # contact info.
+    # MusicBrainz's API etiquette, Discogs' API terms and MetaBrainz (for ListenBrainz) ask for a
+    # descriptive User-Agent with contact info.
     bears_user_agent: bool = False
     # A service at an address the user configures: the `Settings` field holding its base URL,
     # used when the call doesn't pass its own `base_url`.
@@ -67,8 +67,9 @@ _SERVICES: dict[Service, _ServiceConfig] = {
     # Cover images are the only downloads of any size.
     "covers": _ServiceConfig(timeout_s=15, follow_redirects=True),
     "navidrome": _ServiceConfig(),
-    # Not paced: a check makes a handful of calls a day.
-    "listenbrainz": _ServiceConfig(),
+    # Not paced: a check makes a handful of calls a day. Its one retry, which also covers the
+    # "Verifying your browser" page, is in `metadata_apis.listenbrainz`.
+    "listenbrainz": _ServiceConfig(bears_user_agent=True),
     # The sibling slskd container: X-API-Key is its API key header, for the key set on slskd as
     # SLSKD_API_KEY. A short timeout: it's on the same Docker network, and the Settings page
     # waits on its status.

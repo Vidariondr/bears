@@ -40,7 +40,7 @@ export function saveQualitySettings(floor: string, ceiling: string): Promise<Qua
 }
 
 /** Where a request came from. */
-export type RequestSource = 'redownload' | 'missing' | 'discovery'
+export type RequestSource = 'redownload' | 'missing' | 'discovery' | 'pasted'
 
 /** A request's state on the Downloader page (the backend's `models.py`). */
 export type RequestState =
@@ -153,6 +153,34 @@ export function pickRequest(id: number, pick: { option_id: string } | { url: str
   return apiPost<void>(`/downloader/requests/${id}/pick`, pick)
 }
 
+/** What a pasted playlist would download, for the user to confirm. */
+export type PlaylistConfirmation = {
+  title: string
+  /** The videos it would download. */
+  count: number
+  /** Private or removed: skipped. */
+  unavailable: number
+  /** Already on their way: skipped. */
+  on_its_way: number
+  /** The question to ask, written by the backend. */
+  text: string
+}
+
+/** What a paste made: a video is requested at once (`made: 1`); a playlist only asks (`confirm`). */
+export type Pasted = { made: number; confirm: PlaylistConfirmation | null }
+
+/** Download a pasted YouTube video, or read a pasted playlist for its confirmation. A refusal is
+ * a 4xx whose detail is for the user; a video already on its way is a 409 with `X-Error-Code:
+ * on_its_way` and its `request_id`. */
+export function pasteLink(url: string): Promise<Pasted> {
+  return apiPost<Pasted>('/downloader/paste', { url })
+}
+
+/** Download every video of a confirmed playlist, in playlist order. */
+export function pastePlaylist(url: string): Promise<Pasted> {
+  return apiPost<Pasted>('/downloader/paste/playlist', { url })
+}
+
 /** A new request for a failed one's track, skipping the files it tried. */
 export function tryAgain(id: number): Promise<void> {
   return apiPost<void>(`/downloader/requests/${id}/try-again`)
@@ -161,6 +189,11 @@ export function tryAgain(id: number): Promise<void> {
 /** Send a file that wasn't confirmed to the importer anyway; the request ends. */
 export function letThrough(requestId: number, unverifiedId: number): Promise<void> {
   return apiPost<void>(`/downloader/requests/${requestId}/unverified/${unverifiedId}/let-through`)
+}
+
+/** Where the page's player streams a file that wasn't confirmed (seekable). */
+export function unverifiedAudioUrl(requestId: number, unverifiedId: number): string {
+  return `/api/downloader/requests/${requestId}/unverified/${unverifiedId}/audio`
 }
 
 /** Delete a file that wasn't confirmed. */

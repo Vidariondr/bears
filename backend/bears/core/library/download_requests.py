@@ -1,11 +1,13 @@
 """Download requests: asking for one track to be downloaded, a Redownload of a Library track, a
-Missing track of a linked album or a Playlist track from Discovery (GLOSSARY.md). Kept in
-`bears.core` because four modules share them without calling each other: the Library and
-Discovery create them, the downloader fulfils them and the importer reviews what arrives.
+Missing track of a linked album, a Playlist track from Discovery or a YouTube video pasted on the
+Downloader page (GLOSSARY.md). Kept in `bears.core` because four modules share them without
+calling each other: the Library and Discovery create them, the downloader fulfils them (and makes
+the pasted ones) and the importer reviews what arrives.
 
 Creating a request enqueues a `download.request` job whose payload is the search text: `artist`,
 `title`, `album`, `duration` (seconds or null) and `request_id`, plus `recording_id` (the
-recording MBID or null) for a Discovery request. The downloader registers the
+recording MBID or null) for a Discovery request, or `video_url` (the watch URL, already picked)
+for a pasted one. The downloader registers the
 handler for it and reports back with `record_arrival` (the file is in the import folder) or
 `record_failure`, checking `is_cancelled` as it goes; meanwhile it may set the request Waiting
 for a pick (`record_waiting`) and back (`record_resumed`); a job that fails marks its request failed
@@ -92,6 +94,7 @@ async def _create(
     release_track_id: str | None = None,
     recording_id: str | None = None,
     match_key: str | None = None,
+    video_url: str | None = None,
 ) -> DownloadRequest:
     now = _now()
     request = DownloadRequest(
@@ -100,6 +103,7 @@ async def _create(
         release_track_id=release_track_id,
         recording_id=recording_id,
         match_key=match_key,
+        video_url=video_url,
         status=REQUESTED,
         created_at=now,
         updated_at=now,
@@ -217,6 +221,42 @@ async def request_discovery(
         "recording_id": recording_id,
     }
     return await _create(session, queue, search, recording_id=recording_id, match_key=key)
+
+
+async def request_pasted(
+    session: AsyncSession,
+    queue: JobQueue,
+    *,
+    artist: str,
+    title: str,
+    duration: float | None,
+    video_url: str,
+) -> DownloadRequest:
+    """A Download request for a YouTube video the user pasted on the Downloader page (its watch
+    URL), or the one already on its way for the same video. It has no Library target, and the
+    downloader fetches the video straight away: the job's payload carries `video_url`."""
+    existing = await session.scalar(_latest(DownloadRequest.video_url == video_url))
+    if existing is not None and existing.status in NOT_ARRIVED:
+        return existing
+    search = {
+        "artist": artist,
+        "title": title,
+        "album": None,
+        "duration": duration,
+        "video_url": video_url,
+    }
+    return await _create(session, queue, search, video_url=video_url)
+
+
+async def pasted_on_its_way(session: AsyncSession, video_urls: list[str]) -> dict[str, int]:
+    """The pasted videos among `video_urls` (watch URLs) that are on their way (not yet arrived,
+    failed or cancelled), with their request's id."""
+    rows = await session.execute(
+        select(DownloadRequest.video_url, DownloadRequest.id).where(
+            DownloadRequest.video_url.in_(video_urls), DownloadRequest.status.in_(NOT_ARRIVED)
+        )
+    )
+    return {url: request_id for url, request_id in rows}
 
 
 # --- What the Library shows -------------------------------------------------------------------

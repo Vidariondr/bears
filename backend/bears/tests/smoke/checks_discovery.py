@@ -71,13 +71,46 @@ def check_edit_rows(run: SmokeRun, browser: Browser) -> None:
         pg.goto(f"{run.base_url}/discovery")
         expect(pg.get_by_role("region", name="Daily Jams")).to_be_visible()
 
-        run.step("move Daily Jams to the top and hide Weekly Jams")
+        row_names = pg.locator("main section[aria-labelledby] h2")
         pg.get_by_role("button", name="Edit rows").click()
         panel = pg.get_by_role("group", name="Edit rows")
-        panel.get_by_role("button", name="Move Daily Jams up").click()
-        expect(panel.get_by_role("button", name="Move Daily Jams up")).to_be_enabled()
-        panel.get_by_role("button", name="Move Daily Jams up").click()
-        expect(panel.get_by_role("button", name="Move Daily Jams up")).to_be_disabled()
+        said = panel.get_by_role("status")
+        expect(panel.get_by_role("button", name=re.compile(r"^Move "))).to_have_count(0)
+
+        run.step("dragging Weekly Jams' grip above the first row saves it first")
+        grip = panel.get_by_role("button", name="Reorder Weekly Jams").bounding_box()
+        top = panel.get_by_role("listitem").first.bounding_box()
+        assert grip is not None and top is not None
+        x, y = grip["x"] + grip["width"] / 2, grip["y"] + grip["height"] / 2
+        pg.mouse.move(x, y)
+        pg.mouse.down()
+        pg.mouse.move(x, top["y"] - 10, steps=8)
+        pg.mouse.up()
+        expect(said).to_have_text("Weekly Jams moved to position 1 of 3")
+        expect(row_names).to_have_text(["Weekly Jams", "Weekly Exploration", "Daily Jams"])
+
+        run.step("a focused grip: Space, ↑, Space moves Daily Jams up one and saves it")
+        panel.get_by_role("button", name="Reorder Daily Jams").focus()
+        pg.keyboard.press("Space")
+        pg.keyboard.press("ArrowUp")
+        pg.keyboard.press("Space")
+        expect(said).to_have_text("Daily Jams moved to position 2 of 3")
+        expect(row_names).to_have_text(["Weekly Jams", "Daily Jams", "Weekly Exploration"])
+
+        run.step("Esc puts a picked-up row back")
+        pg.keyboard.press("Enter")
+        pg.keyboard.press("ArrowUp")
+        pg.keyboard.press("Escape")
+        expect(said).to_have_text("Daily Jams put back at position 2 of 3")
+        expect(panel.get_by_role("listitem")).to_have_text(
+            [re.compile(name) for name in ("Weekly Jams", "Daily Jams", "Weekly Exploration")]
+        )
+
+        run.step("after Done the home keeps the order; then hide Weekly Jams")
+        panel.get_by_role("button", name="Done").click()
+        expect(panel).to_have_count(0)
+        expect(row_names).to_have_text(["Weekly Jams", "Daily Jams", "Weekly Exploration"])
+        pg.get_by_role("button", name="Edit rows").click()
         panel.get_by_role("button", name="Hide Weekly Jams").click()
         expect(pg.get_by_role("region", name="Weekly Jams")).to_have_count(0)
         panel.get_by_role("button", name="Done").click()
@@ -272,14 +305,33 @@ def check_preview(run: SmokeRun, browser: Browser) -> None:
         pg.wait_for_function(playing, arg=fake_listenbrainz.PREVIEWS_PATH)
         one_player("the Deezer clip")
 
-        run.step("a track Deezer has nothing for shows No preview found instead of ▶")
+        run.step("a track Deezer has nothing for toasts No preview found and leaves a disabled ▶")
         row = pg.locator("main tbody tr").filter(has_text=missing.title)
+        no_preview = f"No preview found for “{missing.title}”"
+        toast = pg.get_by_role("status").filter(has_text=no_preview)
         with run.expect_http_errors(404):
             row.get_by_role("button", name=f"Play {missing.title}").click()
-            expect(row).to_contain_text("No preview found")
+            expect(toast).to_be_visible()
+        expect(row.get_by_role("button", name=no_preview)).to_be_disabled()
         expect(row.get_by_role("button", name=f"Play {missing.title}")).to_have_count(0)
         expect(player).to_contain_text(from_deezer.title)
         one_player("the Deezer clip")
+
+        run.step("the toast sits clear of the floating player, and × dismisses it")
+        toast_box, player_box = toast.bounding_box(), player.bounding_box()
+        run.check(
+            toast_box is not None
+            and player_box is not None
+            and (
+                toast_box["y"] + toast_box["height"] <= player_box["y"]
+                or toast_box["x"] + toast_box["width"] <= player_box["x"]
+            ),
+            "the toast doesn't cover the floating player",
+            pg,
+        )
+        toast.get_by_role("button", name="Dismiss").click()
+        expect(toast).to_have_count(0)
+        expect(pg.get_by_role("status").filter(has_text="No preview found")).to_have_count(0)
 
         player.get_by_role("button", name="Close player").click()
         expect(player).to_be_hidden()

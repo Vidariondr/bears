@@ -8,7 +8,7 @@ quietly becomes a muted "–" (`PlayCell` in `frontend/src/modules/discovery/Pla
 
 **Category:** enhancement
 
-**Status:** ready-for-agent
+**Status:** resolved (implemented 2026-12-26)
 
 ## Found at /manual-test
 

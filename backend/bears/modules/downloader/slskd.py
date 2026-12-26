@@ -68,7 +68,7 @@ async def slskd_status() -> SlskdStatus:
     return SlskdStatus(
         "logged_out",
         "The Soulseek client is running but isn't logged in to Soulseek.",
-        "slskd isn't logged in: check SOULSEEK_USERNAME and SOULSEEK_PASSWORD in .env.",
+        "slskd isn't logged in: check the Soulseek username and password in your slskd's settings.",
     )
 
 

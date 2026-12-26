@@ -27,7 +27,9 @@ class LibraryTrack(Base):
     album_artist: Mapped[str | None] = mapped_column(String, nullable=True)
     track: Mapped[int | None] = mapped_column(Integer, nullable=True)
     disc: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    disc_total: Mapped[int | None] = mapped_column(Integer, nullable=True)
     year: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    album_comment: Mapped[str | None] = mapped_column(String, nullable=True)
     musicbrainz_trackid: Mapped[str | None] = mapped_column(String, nullable=True)
     musicbrainz_releasetrackid: Mapped[str | None] = mapped_column(String, nullable=True)
     musicbrainz_albumid: Mapped[str | None] = mapped_column(String, nullable=True)
@@ -77,10 +79,14 @@ class LibraryReleaseLink(Base):
     source: Mapped[str] = mapped_column(String)  # "musicbrainz" | "deezer"
     release_id: Mapped[str] = mapped_column(String)
     origin: Mapped[str] = mapped_column(String)  # "tags" | "hand"
+    # When the source answered that it doesn't know the Release: the background tracklist fetch
+    # after a scan (`bears.core.library.tracklists`) doesn't ask again for this link.
+    not_found_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
 
 
 class LibraryReleaseTracklist(Base):
-    """A linked Release's tracklist, fetched the first time the album is opened and kept until
+    """A linked Release's tracklist, fetched the first time the album is opened (a tags link's:
+    after the scan that linked it) and kept until
     "Refresh Release" or the link changes, so Missing tracks show offline."""
 
     __tablename__ = "library_release_tracklists"
@@ -204,7 +210,8 @@ class DownloadRequest(Base):
     """A Download request (`bears.core.library.download_requests`): asking for one track to be
     downloaded, a Redownload of a Library track (`track_id`), a Missing track of a linked album
     (`album_key` + `release_track_id`) or a Playlist track from Discovery (`recording_id` +
-    `match_key`, no target in the Library). The downloader records the arrived file's
+    `match_key`, no target in the Library) or a YouTube video pasted on the Downloader page
+    (`video_url`, no target either). The downloader records the arrived file's
     import-folder path; the importer finds the request by that path."""
 
     __tablename__ = "download_requests"
@@ -218,6 +225,8 @@ class DownloadRequest(Base):
     # same track (`same_track.same_track`) shows the request.
     recording_id: Mapped[str | None] = mapped_column(String, nullable=True, index=True)
     match_key: Mapped[str | None] = mapped_column(String, nullable=True, index=True)
+    # A YouTube video the user pasted on the Downloader page (its watch URL; no other target).
+    video_url: Mapped[str | None] = mapped_column(String, nullable=True, index=True)
     # "requested", "waiting" (for a pick), "arrived", "failed", "closed" (Accept or Reject) or
     # "cancelled".
     status: Mapped[str] = mapped_column(String)

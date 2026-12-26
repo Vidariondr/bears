@@ -12,7 +12,7 @@ Layout: the prototype's list (branch `prototype/incoming-album`, commit `6b9273b
 
 **Blocked by:** None
 
-**Status:** resolved (implemented 2026-12-25; manual check pending)
+**Status:** resolved (implemented 2026-12-25)
 
 - [x] Grouping rule as a pure function, unit-tested: the audio files directly in one
       subfolder make an Incoming album when there are at least 2; a lone file in a folder

@@ -46,7 +46,7 @@ from bears.core.library.models import (
 from bears.core.library_edits import moves, set_aside
 from bears.core.library_layout import UnusableLayoutError, layout_tags, render_library_path
 from bears.core.navidrome_client import NavidromeClient, navidrome_configured
-from bears.core.settings_store import get_setting
+from bears.core.settings_store import library_layout
 from bears.core.tags import (
     TrackTags,
     UnsupportedTagFormatError,
@@ -127,10 +127,13 @@ class Edit:
     # Delete the folders the edit's moves leave completely empty (and parents that become empty,
     # up to the music folder). Undo moves the files back, which recreates them.
     prune_folders: bool = False
-    # Each track that moves takes its sidecars (`Title.lrc`) along, and when every track of a
-    # folder moves to one new folder with no audio or Folder cover of its own, the Folder cover
-    # goes too. With a Pending move they wait for it. Never a clash: one whose target is taken
-    # stays behind.
+    # Each track that moves takes its sidecars (`Title.lrc`) along. When the last audio of a
+    # folder leaves it, its Folder cover goes along to the tracks' one new folder when that has
+    # no Folder cover; when it has one (or the tracks go to several), and with `prune_folders`,
+    # the covers and empty sub-folders that would be all that's left are set aside with the edit
+    # instead, so no Leftover folder stays behind. Undo puts both back. With a Pending move they
+    # wait for it. Never a clash: one whose target is taken stays behind. A file among `moves`
+    # isn't carried again.
     carry_companions: bool = False
 
 
@@ -218,6 +221,8 @@ class HistoryEntry:
     undo_of: int | None
     waiting_for_navidrome: bool
     files: list[HistoryFile]
+    # Recent edits only: the Undo of this edit, folded into it (`recent_edits`).
+    undo: "HistoryEntry | None" = None
 
 
 # --- Messages ---------------------------------------------------------------------------------
@@ -299,7 +304,7 @@ async def _plan(session: AsyncSession, edit: Edit) -> _Plan:
     if state is None or not state.first_scan_done:
         blocked.append(FIRST_SCAN)
 
-    template = await get_setting(session, "library.layout_template")
+    layout = await library_layout(session)
     plans: list[_FilePlan] = []
     layout_failed = False
     for change in edit.files:
@@ -314,7 +319,7 @@ async def _plan(session: AsyncSession, edit: Edit) -> _Plan:
         if change.relayout:
             try:
                 new_path = render_library_path(
-                    settings.library_dir, template, layout_tags(result.as_dict(), here)
+                    settings.library_dir, layout, layout_tags(result.as_dict(), here)
                 )
             except UnusableLayoutError:
                 logger.warning("layout template can't place track %s", row.id, exc_info=True)
@@ -350,7 +355,7 @@ async def _plan(session: AsyncSession, edit: Edit) -> _Plan:
         )
 
     if edit.carry_companions:
-        await asyncio.to_thread(_plan_companions, plans)
+        await asyncio.to_thread(_plan_companions, plans, edit)
 
     # Two files of the edit headed for the same place clash too.
     targets: dict[Path, int] = {}
@@ -403,33 +408,51 @@ async def _plan(session: AsyncSession, edit: Edit) -> _Plan:
     )
 
 
-def _plan_companions(plans: list[_FilePlan]) -> None:
+def _plan_companions(plans: list[_FilePlan], edit: Edit) -> None:
     """Each moving file's companions (`Edit.carry_companions`); a folder's Folder cover goes
-    with the last of its tracks."""
+    with the last of its tracks, or is set aside with it."""
+    explicit = {m.src for m in edit.moves}
     moving = [p for p in plans if p.new_path != p.here]
     for plan in moving:
         plan.companions = [
             (side, plan.new_path.with_name(plan.new_path.stem + side.suffix), moves.SIDECAR)
             for side in moves.sidecars(plan.path)
+            if side not in explicit
         ]
+    # Folders that will have a Folder cover once the edit is done.
+    covered = {m.dst.parent for m in edit.moves if m.src in folder_cover_files(m.src.parent)}
+    aside: Path | None = None
     by_folder: dict[Path, list[_FilePlan]] = {}
     for plan in moving:
         by_folder.setdefault(plan.path.parent, []).append(plan)
     for folder, group in by_folder.items():
         targets = {p.new_path.parent for p in group}
-        if len(targets) != 1:
-            continue
-        target = targets.pop()
         leaving = {p.path for p in group}
-        if (
-            target == folder
-            or any(f not in leaving for f in moves.audio_files(folder))
-            or moves.audio_files(target)
-            or folder_cover_files(target)
-        ):
+        if folder in targets or any(f not in leaving for f in moves.audio_files(folder)):
             continue
-        group[-1].companions += [
-            (cover, target / cover.name, moves.COVER) for cover in folder_cover_files(folder)
+        last = group[-1]
+        gone = leaving | explicit | {c[0] for p in group for c in p.companions}
+        covers = [c for c in folder_cover_files(folder) if c not in explicit]
+        target = next(iter(targets)) if len(targets) == 1 else None
+        if (
+            covers
+            and target is not None
+            and target not in covered
+            and not folder_cover_files(target)
+        ):
+            last.companions += [(c, target / c.name, moves.COVER) for c in covers]
+            covered.add(target)
+            gone |= set(covers)
+        if not edit.prune_folders:
+            continue
+        rest = moves.left_after(folder, gone)
+        if not rest:
+            continue
+        aside = aside or set_aside.planned_folder()
+        root = settings.library_dir.resolve()
+        last.companions += [
+            (p, aside / (p.relative_to(root) if p.is_relative_to(root) else p.name), moves.ASIDE)
+            for p in rest
         ]
 
 
@@ -586,7 +609,7 @@ def _move_new(src: Path, dst: Path) -> None:
     """Move without ever overwriting: the preview checked, but the disk may have changed."""
     if dst.exists():
         raise FileExistsError(f"{dst} appeared since the preview")
-    atomic_move(src, dst)
+    moves.relocate(src, dst)
 
 
 def _put_back(written: list[_Written], undo_moves: list[Callable[[], None]]) -> None:
@@ -630,6 +653,7 @@ async def _apply(plan: _Plan) -> EditResult:
     written: list[_Written] = []
     moved: list[_Written] = []  # moved now, not a Pending move
     undo_moves: list[Callable[[], None]] = []
+    carried: list[tuple[Path, Path, str]] = []  # companions moved now
     covers_undo: list[Callable[[], None]] = []
     failing = "a file"
     with files_in_use(touched):
@@ -655,12 +679,13 @@ async def _apply(plan: _Plan) -> EditResult:
                 await asyncio.to_thread(_move_new, here, new_path)
                 w.undo.append(lambda here=here, new_path=new_path: atomic_move(new_path, here))
                 moved.append(w)
-                for src, dst in await asyncio.to_thread(moves.carry, w.plan.companions):
-                    undo_moves.append(lambda src=src, dst=dst: atomic_move(dst, src))
+                for src, dst, kind in await asyncio.to_thread(moves.carry, w.plan.companions):
+                    undo_moves.append(lambda src=src, dst=dst: moves.relocate(dst, src))
+                    carried.append((src, dst, kind))
             for move in edit.moves:
                 failing = f"“{move.src.name}”"
                 await asyncio.to_thread(_move_new, move.src, move.dst)
-                undo_moves.append(lambda m=move: atomic_move(m.dst, m.src))
+                undo_moves.append(lambda m=move: moves.relocate(m.dst, m.src))
         except Exception as exc:
             logger.exception("Library edit %r failed; putting the files back", edit.label)
             await asyncio.to_thread(_put_back, written, undo_moves)
@@ -684,6 +709,7 @@ async def _apply(plan: _Plan) -> EditResult:
         removed: list[Path] = []
         if edit.prune_folders:
             left = {w.plan.path.parent for w in moved} | {m.src.parent for m in edit.moves}
+            left |= {src.parent for src, _, _ in carried}
             removed = await asyncio.to_thread(moves.prune, left)
         pending = [w for w in written if w.plan.new_path != w.plan.here and w not in moved]
         for w in written:
@@ -695,7 +721,8 @@ async def _apply(plan: _Plan) -> EditResult:
         # Pending moves stay off the scan's hands after this edit lets go of its files.
         mark_in_use(p for w in pending for p in (w.plan.here, w.plan.new_path))
 
-    entry_id = await _record(plan, written, pending, covers)
+    recorded = [(src, dst) for src, dst, kind in carried if kind in moves.RECORDED]
+    entry_id = await _record(plan, written, pending, covers, recorded)
     if pending:
         moves.kick()
     elif navidrome_configured():
@@ -722,7 +749,10 @@ async def _record(
     written: list[_Written],
     pending: list[_Written],
     covers: list[dict],
+    carried: list[tuple[Path, Path]],
 ) -> int:
+    """One edit-history entry. `carried`: the Folder covers and set-aside files that went with
+    the tracks, recorded with the edit's own moves so Undo moves them back too."""
     async with async_session() as session:
         entry = LibraryEdit(
             label=plan.edit.label,
@@ -730,7 +760,10 @@ async def _record(
             undone=False,
             undo_of=plan.edit.undo_of,
             folder_covers=json.dumps(covers),
-            file_moves=json.dumps([[str(m.src), str(m.dst)] for m in plan.edit.moves]),
+            file_moves=json.dumps(
+                [[str(m.src), str(m.dst)] for m in plan.edit.moves]
+                + [[str(src), str(dst)] for src, dst in carried]
+            ),
             prune_folders=plan.edit.prune_folders,
             carry_companions=plan.edit.carry_companions,
         )
@@ -943,3 +976,15 @@ async def list_history(limit: int = 50, track_id: int | None = None) -> list[His
         )
         for e in entries
     ]
+
+
+async def recent_edits(limit: int = 50) -> list[HistoryEntry]:
+    """Recent edits as the Library shows them, newest first: an Undo is folded into the edit it
+    undid (its `undo`), so the pair is one line; an Undo whose edit is older than the history
+    read here stays a line of its own. The history itself keeps both entries."""
+    # Each line folds in at most one Undo (an Undo can't be undone), so twice the limit in
+    # entries always gives `limit` lines when the history has them.
+    entries = await list_history(limit=2 * limit)
+    ids = {e.id for e in entries}
+    undos = {e.undo_of: e for e in entries if e.undo_of in ids}
+    return [replace(e, undo=undos.get(e.id)) for e in entries if e.undo_of not in ids][:limit]

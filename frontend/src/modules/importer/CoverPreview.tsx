@@ -18,6 +18,8 @@ type CoverOutcome = {
   source: string
   /** What Accept does, e.g. ["kept"] or ["will be the folder cover", "embedded will be cleared"]. */
   actions: string[]
+  /** The image is the track's own Chosen or Embedded cover, the one `cover_warning` is about. */
+  fromTrack?: boolean
 }
 
 function candidateCover(candidate: TrackCandidate | undefined) {
@@ -38,11 +40,11 @@ function chosenOutcome(track: PendingImport, folderCover: string | null, mode: C
   const source = coverSourceLabel(track.chosen_cover.source)
   if (mode === 'file') {
     const action = folderCover ? 'will replace album cover' : 'will be the folder cover'
-    return { url, source, actions: [action, ...clearedInFileMode(track)] }
+    return { url, source, actions: [action, ...clearedInFileMode(track)], fromTrack: true }
   }
   const shadowed = folderCover ? ['Navidrome will show the folder cover'] : []
   const action = track.has_embedded_cover ? 'will replace embedded' : 'will embed'
-  return { url, source, actions: [action, ...shadowed] }
+  return { url, source, actions: [action, ...shadowed], fromTrack: true }
 }
 
 /** Embedded Cover art mode (GLOSSARY.md): the file's own Embedded cover is kept; without one, the
@@ -51,7 +53,7 @@ function chosenOutcome(track: PendingImport, folderCover: string | null, mode: C
 function embeddedOutcome(track: PendingImport, candidate: TrackCandidate | undefined, folderCover: string | null): CoverOutcome {
   const shadowed = folderCover ? ['Navidrome will show the folder cover'] : []
   if (track.has_embedded_cover) {
-    return { url: pendingCoverUrl(track.id), source: INSIDE_THE_FILE, actions: ['kept', ...shadowed] }
+    return { url: pendingCoverUrl(track.id), source: INSIDE_THE_FILE, actions: ['kept', ...shadowed], fromTrack: true }
   }
   const fromCandidate = candidateCover(candidate)
   if (fromCandidate) return { ...fromCandidate, actions: ['will embed', ...shadowed] }
@@ -72,13 +74,19 @@ function fileOutcome(track: PendingImport, candidate: TrackCandidate | undefined
     return { ...fromCandidate, actions: ['will be the folder cover', ...clearedInFileMode(track)] }
   }
   if (track.has_embedded_cover && track.embedded_cover_is_jpeg_or_png) {
-    return { url: pendingCoverUrl(track.id), source: INSIDE_THE_FILE, actions: ['moves to the folder cover'] }
+    return {
+      url: pendingCoverUrl(track.id),
+      source: INSIDE_THE_FILE,
+      actions: ['moves to the folder cover'],
+      fromTrack: true,
+    }
   }
   if (track.has_embedded_cover) {
     return {
       url: pendingCoverUrl(track.id),
       source: INSIDE_THE_FILE,
       actions: ["kept: it isn't a JPEG or PNG, so it can't move to the folder"],
+      fromTrack: true,
     }
   }
   return { url: null, source: 'No cover', actions: [] }
@@ -89,7 +97,8 @@ function fileOutcome(track: PendingImport, candidate: TrackCandidate | undefined
  * size) and what Accept does with it, e.g. "1000×1000 · kept" or "600×600 · kept · embedded will
  * be cleared"; "No cover" without one. Its source ("From iTunes") is the caption's tooltip.
  * `folderCover` is the URL of the Folder cover in the album folder Accept will use, or null when
- * it has none.
+ * it has none. `warning` is the track's `cover_warning` while the preview shows that cover (not a
+ * Candidate's or the album folder's).
  */
 export function useCoverPreview(
   track: PendingImport,
@@ -101,7 +110,7 @@ export function useCoverPreview(
   const outcome =
     chosenOutcome(track, folderCover, mode) ??
     (mode === 'file' ? fileOutcome(track, candidate, folderCover) : embeddedOutcome(track, candidate, folderCover))
-  return useCaptionedCover(outcome)
+  return { ...useCaptionedCover(outcome), warning: outcome.fromTrack ? (track.cover_warning ?? null) : null }
 }
 
 /** An Incoming album's cover (`AlbumCover`, worked out by the server) with the same caption as a

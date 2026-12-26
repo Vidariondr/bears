@@ -1,7 +1,7 @@
 import asyncio
 import json
 import logging
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
@@ -23,6 +23,7 @@ from bears.core.covers import (
     find_front_cover,
     folder_cover_files,
     has_pictures,
+    image_size,
     replace_folder_cover,
     write_folder_cover,
     write_front_cover,
@@ -34,19 +35,21 @@ from bears.core.library_edits import EditFailed, EditRefused, set_aside
 from bears.core.library_layout import UnusableLayoutError, layout_tags, render_library_path
 from bears.core.navidrome_client import NavidromeClient
 from bears.core.replaygain import LoudnessMeasurementError, measure_track_gain, write_track_gain
-from bears.core.settings_store import get_setting
+from bears.core.settings_store import get_setting, library_layout
 from bears.core.tags import (
     TrackTags,
     UnsupportedTagFormatError,
     remove_leftover_tags,
     replacement_pid_impact,
+    tags_after_write,
     write_tags,
 )
-from bears.modules.importer import chosen_cover, requested_files
-from bears.modules.importer.candidate_sources import get_candidate_sources
+from bears.modules.importer import chosen_cover, picked_recording, requested_files
+from bears.modules.importer.candidate_sources import get_candidate_sources, with_disc_total
 from bears.modules.importer.existing_album import (
     annotate_existing_album,
     existing_album,
+    join_album_discs,
 )
 from bears.modules.importer.library_candidates import SOURCE as LIBRARY_SOURCE
 from bears.modules.importer.library_candidates import album_name_candidates, library_candidates
@@ -90,10 +93,6 @@ class PidCollisionError(Exception):
         super().__init__(message)
 
 
-async def _layout_template(session: AsyncSession) -> str:
-    return await get_setting(session, "library.layout_template")
-
-
 def _file_length(path: Path) -> float | None:
     """How long the file plays, in seconds; None when mutagen can't read it."""
     try:
@@ -101,6 +100,15 @@ def _file_length(path: Path) -> float | None:
     except Exception:  # mutagen raises its own error per format
         return None
     return getattr(getattr(audio, "info", None), "length", None) or None
+
+
+def _not_square_warning(cover: CoverImage | None) -> str | None:
+    """The review page's word on a cover that isn't square, e.g. a video thumbnail a YouTube
+    download embedded; None for a square one, or one whose size can't be read."""
+    size = image_size(cover) if cover else None
+    if size is None or size[0] == size[1]:
+        return None
+    return f"This cover isn't square ({size[0]} × {size[1]})."
 
 
 async def _to_out(session: AsyncSession, pending: PendingImport) -> PendingImportOut:
@@ -112,13 +120,22 @@ async def _to_out(session: AsyncSession, pending: PendingImport) -> PendingImpor
     embedded: CoverImage | None = None
     has_embedded_pictures = False
     length: float | None = None
+    review_warnings: list[str] = []
+    cover_warning: str | None = None
     if pending.status == IncomingStatus.NEEDS_REVIEW:
+        stored = [TrackCandidate(**c) for c in json.loads(pending.candidates_json)]
+        _, not_picked = await picked_recording.picked_first(session, pending, stored)
+        review_warnings = [not_picked] if not_picked else []
         source_path = Path(pending.source_path)
-        await annotate_existing_album(session, candidates)
-        existing_tags = read_existing_tags(source_path).as_dict()
+        file_tags = read_existing_tags(source_path)
+        # Each Candidate as Accept would leave the file, so a kept track number counts too.
+        final = [_final_tags(c.model_dump(), file_tags) for c in candidates]
+        await annotate_existing_album(session, candidates, final)
+        existing_tags = file_tags.as_dict()
         embedded = find_front_cover(source_path)
         has_embedded_pictures = has_pictures(source_path)
         length = _file_length(source_path)
+        cover_warning = _not_square_warning(chosen_cover.load(pending.id) or embedded)
     return PendingImportOut(
         id=pending.id,
         source_path=pending.source_path,
@@ -140,6 +157,8 @@ async def _to_out(session: AsyncSession, pending: PendingImport) -> PendingImpor
         rejected_path=pending.rejected_path,
         incoming_album_id=pending.incoming_album_id,
         requested=await requested_files.is_requested(session, pending),
+        review_warnings=review_warnings,
+        cover_warning=cover_warning,
         final_tags=json.loads(pending.final_tags_json) if pending.final_tags_json else None,
         library_path=pending.library_path,
         handled_at=pending.handled_at,
@@ -178,7 +197,7 @@ async def _album_folder_cover(session: AsyncSession, target: "LibraryTarget") ->
     """The Folder cover of the Existing album these tags join (its folder in the Library, the
     first one of a Scattered album), else of the folder Accept would put the track in; None when
     that folder doesn't exist yet or has none. Matches the Candidate's `folder_cover`."""
-    album = await existing_album(session, target.tags)
+    album = await existing_album(session, target.final_tags)
     return find_folder_cover(album.folder if album is not None else target.path.parent)
 
 
@@ -504,26 +523,36 @@ _UNKNOWN_CANDIDATE = "This result is gone. Reload the track and pick again."
 
 async def _candidates(session: AsyncSession, pending: PendingImport) -> list[TrackCandidate]:
     """The Incoming track's Candidates as served: while it awaits review, what its Download
-    request asks for (a Replacement Candidate or a pinned Library Candidate, `requested_files`)
-    on top, then its Library Candidates (computed now), then the stored ones in their order,
-    with the Library Candidates found by album name right below the best stored one (never
-    first, so never the default pick)."""
+    request asks for (a Replacement Candidate or a pinned Library Candidate, `requested_files`;
+    for a Discovery request, its picked recording's Candidate, `picked_recording`) on top,
+    then its Library Candidates (computed now), then the stored ones in their order, with the
+    Library Candidates found by album name right below the first stored one not already on top
+    (when the picked recording's Candidate is the best stored one, that's the second best).
+    Never first, so never the default pick."""
     stored = [TrackCandidate(**c) for c in json.loads(pending.candidates_json)]
     if pending.status != IncomingStatus.NEEDS_REVIEW:
         return stored
     source_path = Path(pending.source_path)
     requested = await requested_files.requested_candidate(session, pending)
-    top = [requested] if requested is not None else []
+    picked, _ = await picked_recording.picked_first(session, pending, stored)
+    top = [c for c in (requested, picked) if c is not None]
+    rest = [c for c in stored if c is not picked]
     library = [
         c
         for c in await library_candidates(session, stored, source_path)
         if all(c.id != t.id for t in top)
     ]
-    first = top + library + stored[:1]
+    first = top + library + rest[:1]
     if not first:
         return []
     by_name = await album_name_candidates(session, stored, source_path, top + library)
-    return first + by_name + stored[1:]
+    served = first + by_name + rest[1:]
+    # Each with the disc it takes in the Library album it joins, so the tag comparison, the
+    # library path and Accept all use it (issue 39).
+    file_tags = read_existing_tags(source_path)
+    final = [_final_tags(c.model_dump(), file_tags) for c in served]
+    await join_album_discs(session, served, final, source_path.stem)
+    return served
 
 
 async def _candidate_by_id(
@@ -541,8 +570,8 @@ async def _candidate_by_id(
 
 @dataclass(frozen=True)
 class LibraryTarget:
-    """What Accept builds on: the selected Candidate (or {} without one), the final tags, and
-    the library path the file goes to. `replaces`: the Library file a duplicate Library
+    """What Accept builds on: the selected Candidate (or {} without one), the tags it writes,
+    and the library path the file goes to. `replaces`: the Library file a duplicate Library
     Candidate replaces, when that is another file than `path` (another format)."""
 
     candidate: dict[str, Any]
@@ -551,16 +580,29 @@ class LibraryTarget:
     replaces: Path | None = None
     # The fields to clear, when the caller decides them (Accept album: by the Release's source).
     clear_fields: tuple[str, ...] | None = None
+    # The Incoming file's own tags, before Accept (issue 38: they fill `final_tags`).
+    file_tags: TrackTags = TrackTags()
+
+    @property
+    def final_tags(self) -> TrackTags:
+        """The tags the file holds after Accept writes `tags`: where they leave a field blank,
+        the file keeps its own value unless Accept clears it. What places the file."""
+        return tags_after_write(self.file_tags, self.tags, clear=self.clear)
 
     @property
     def clear(self) -> tuple[str, ...]:
         """The fields Accept removes from the file where `tags` leaves them blank: a Library
         Candidate takes the album's Release ids, so where the album has none, neither may the
         file keep its own (it would put the track on another Navidrome album). The PID check
-        uses the same, so its verdict describes the file Accept writes."""
-        if self.clear_fields is not None:
-            return self.clear_fields
-        return _RELEASE_ID_FIELDS if self.candidate.get("source") == LIBRARY_SOURCE else ()
+        uses the same, so its verdict describes the file Accept writes. And a disc the Library
+        album it joins has none of (`disc_cleared`, issue 39)."""
+        return self.clear_fields if self.clear_fields is not None else _cleared(self.candidate)
+
+
+def _cleared(candidate: dict[str, Any]) -> tuple[str, ...]:
+    """The fields Accept with this Candidate clears, unless its caller decides them."""
+    fields = _RELEASE_ID_FIELDS if candidate.get("source") == LIBRARY_SOURCE else ()
+    return (*fields, "disc") if candidate.get("disc_cleared") else fields
 
 
 async def _library_target(
@@ -570,18 +612,32 @@ async def _library_target(
     none) plus any manual-edit overrides. A duplicate Library Candidate goes where the Library
     track it duplicates is (ticket 03: Replace it, or Reject); a track joining an Existing album
     goes into that album's folder (so it doesn't become Scattered); else the layout template
-    places it."""
-    candidate = await _selected_candidate(session, pending, body.candidate_id)
-    # Both lists always set, so Accept never leaves the download's own (a Candidate stored before
-    # it had lists counts as having none).
-    no_lists = {"artists": [], "album_artists": []}
-    tags = TrackTags.from_mapping({**no_lists, **candidate, **(body.tags_override or {})})
+    places it. A MusicBrainz Candidate brings its Release's disc total (`with_disc_total`)."""
+    candidate = await with_disc_total(
+        await _selected_candidate(session, pending, body.candidate_id)
+    )
+    tags = _written_tags(candidate, body.tags_override)
     source_path = Path(pending.source_path)
+    target = LibraryTarget(candidate, tags, source_path, file_tags=read_existing_tags(source_path))
     present = await _duplicated_track(session, candidate)
     if present is not None:
         here = present.with_suffix(source_path.suffix)
-        return LibraryTarget(candidate, tags, here, present if here != present else None)
-    return LibraryTarget(candidate, tags, await library_path_for(session, tags, source_path))
+        return replace(target, path=here, replaces=present if here != present else None)
+    # Placed by the tags the file will have, so a value kept from the file reaches its path.
+    return replace(target, path=await library_path_for(session, target.final_tags, source_path))
+
+
+def _written_tags(candidate: dict[str, Any], overrides: dict[str, Any] | None = None) -> TrackTags:
+    """The tags Accept writes for this Candidate plus any manual-edit overrides."""
+    # Both lists always set, so Accept never leaves the download's own (a Candidate stored before
+    # it had lists counts as having none).
+    no_lists = {"artists": [], "album_artists": []}
+    return TrackTags.from_mapping({**no_lists, **candidate, **(overrides or {})})
+
+
+def _final_tags(candidate: dict[str, Any], file_tags: TrackTags) -> TrackTags:
+    """The tags a file with `file_tags` would hold after Accept with this Candidate."""
+    return tags_after_write(file_tags, _written_tags(candidate), clear=_cleared(candidate))
 
 
 async def library_path_for(session: AsyncSession, tags: TrackTags, source_path: Path) -> Path:
@@ -590,7 +646,7 @@ async def library_path_for(session: AsyncSession, tags: TrackTags, source_path: 
     UnusableLayoutError."""
     path = render_library_path(
         settings.library_dir,
-        await _layout_template(session),
+        await library_layout(session),
         layout_tags(tags.as_dict(), source_path),
     )
     folder = _album_folder_for(await existing_album(session, tags), tags.disc)
@@ -720,6 +776,9 @@ async def accept_pending(
         raise PidCollisionError(collision.message())
 
     warnings = await accept_into_library(session, pending, target)
+    disc_warning = target.candidate.get("disc_warning")
+    if disc_warning and target.final_tags.disc is None:
+        warnings.insert(0, disc_warning)
 
     try:
         await NavidromeClient().start_scan()

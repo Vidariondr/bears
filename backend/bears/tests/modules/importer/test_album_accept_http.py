@@ -336,6 +336,7 @@ async def test_accept_album_puts_every_member_in_one_album_folder_with_the_relea
         )
         assert tags.musicbrainz_albumid == DOOLITTLE
         assert tags.musicbrainz_releasetrackid == f"{DOOLITTLE}-rt-{n}"
+        assert (tags.disc, tags.disc_total, tags.album_comment) == (1, 1, None)
     async with maker() as s:
         paths = [(await s.get(PendingImport, f"p{n}")).library_path for n in (1, 2, 3)]
     assert len({str(p).rsplit("/", 1)[0] for p in paths}) == 1
@@ -349,6 +350,32 @@ async def test_accept_album_puts_every_member_in_one_album_folder_with_the_relea
     assert (client.import_dir / "Pixies").exists() is False or not any(
         (client.import_dir / "Pixies").iterdir()
     )
+
+
+async def test_accept_album_writes_the_releases_comment_and_disc_total(
+    client, maker, audio_file, http_wire, length, queue
+) -> None:
+    # Track 3 on a second medium of a Release with a comment (library-backlog 04).
+    await _album(client, maker, audio_file, [1, 2])
+    release = _release(length)
+    first, second = release["media"][0]["tracks"][:2], release["media"][0]["tracks"][2:]
+    release["media"] = [{"position": 1, "tracks": first}, {"position": 2, "tracks": second}]
+    release["disambiguation"] = "2014 remaster"
+
+    def reply(request: httpx.Request) -> httpx.Response:
+        if request.url.path == f"/ws/2/release/{DOOLITTLE}":
+            return httpx.Response(200, json=release)
+        return _services(length)(request)
+
+    http_wire.respond(reply)
+    started = await client.post("/api/importer/albums/a1/accept", json={})
+    assert started.status_code == 200, started.text
+    await _drain(queue)
+
+    for n in (1, 2):
+        async with maker() as s:
+            tags = read_tags((await s.get(PendingImport, f"p{n}")).library_path)
+        assert (tags.disc, tags.disc_total, tags.album_comment) == (1, 2, "2014 remaster")
 
 
 async def test_the_dropped_folder_stays_while_it_still_holds_audio(

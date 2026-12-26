@@ -11,11 +11,13 @@ import {
   getScan,
   linkProposals,
   listAlbums,
+  listLeftoverFolders,
   startScan,
   unlinkRelease,
   type AlbumFilter,
   type AlbumPage,
   type AlbumQuery,
+  type LeftoverFolder,
   type LibraryAlbum,
   type PlayableTrack,
   type Proposal,
@@ -23,11 +25,14 @@ import {
 } from './api'
 import { ArtistNames } from './ArtistNames'
 import { checkedForLink, proposalDetails } from './linkAll'
+import { LEFTOVER_FOLDERS_ID, LeftoverFolders } from './LeftoverFolders'
 import { LinkAllControl } from './LinkAllControl'
 import { RecentEdits } from './RecentEdits'
 import { RenameArtistModal } from './RenameArtistModal'
 import { RELEASE_SOURCE_NAMES, trackCount } from './releaseRows'
 import { ScanControl } from './ScanControl'
+import { SpellingsPanel } from './SpellingsPanel'
+import { renameOnto } from './spellingsText'
 import { readingProgress } from './scanText'
 import { TrackModal } from './TrackModal'
 
@@ -62,8 +67,8 @@ export default function LibraryPage() {
   const [editing, setEditing] = useState<number | null>(null)
   // The album open in Edit album.
   const [editingAlbum, setEditingAlbum] = useState<{ id: number; name: string | null } | null>(null)
-  // The artist open in Rename artist.
-  const [renaming, setRenaming] = useState<string | null>(null)
+  // The artist open in Rename artist: `also` and `newName` when Use this spelling opened it.
+  const [renaming, setRenaming] = useState<{ name: string; also?: string[]; newName?: string } | null>(null)
   // Bumped when an edit, an Undo or a Pending move changed the library: the open album and
   // Recent edits load again.
   const [edits, setEdits] = useState(0)
@@ -79,6 +84,9 @@ export default function LibraryPage() {
   const [linkError, setLinkError] = useState<string | null>(null)
   // The ambiguous album whose "Choose…" opens Link Release as its row expands.
   const [choosing, setChoosing] = useState<number | null>(null)
+  // Leftover folders: loaded with the page and after every edit (a move can leave or take one).
+  const [leftovers, setLeftovers] = useState<LeftoverFolder[]>([])
+  const [leftoversOpen, setLeftoversOpen] = useState(false)
 
   const reloadList = useCallback(() => setReload((n) => n + 1), [])
 
@@ -106,6 +114,19 @@ export default function LibraryPage() {
     setEdits((n) => n + 1)
     setReload((n) => n + 1)
   }, [])
+
+  useEffect(() => {
+    listLeftoverFolders()
+      .then((loaded) => setLeftovers(loaded.folders))
+      .catch(() => {
+        // The next edit loads them again; the page works without them.
+      })
+  }, [edits])
+
+  function showLeftovers() {
+    setLeftoversOpen(true)
+    document.getElementById(LEFTOVER_FOLDERS_ID)?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+  }
 
   // The search box asks the server once typing pauses.
   useEffect(() => {
@@ -150,7 +171,8 @@ export default function LibraryPage() {
     try {
       const state = await getScan()
       setScan(state)
-      const seen = `${state.finished_at}|${state.running ? (state.progress?.done ?? 0) : 'idle'}`
+      // Getting tracklists' counts arrive album by album: the table reloads as they do.
+      const seen = `${state.finished_at}|${state.running ? (state.progress?.done ?? 0) : 'idle'}|${state.tracklists?.done ?? 'idle'}`
       if (lastSeen.current !== null && lastSeen.current !== seen && (!state.first_scan_done || !state.running)) {
         setReload((n) => n + 1)
       }
@@ -160,7 +182,7 @@ export default function LibraryPage() {
     }
   }, [])
 
-  const scanRunning = scan?.running ?? false
+  const scanRunning = (scan?.running ?? false) || scan?.tracklists != null
   useEffect(() => {
     void pollScan()
     const interval = setInterval(pollScan, scanRunning ? SCAN_POLL_RUNNING_MS : SCAN_POLL_IDLE_MS)
@@ -330,7 +352,21 @@ export default function LibraryPage() {
               </button>
             )
           })}
+        {leftovers.length > 0 && (
+          <button
+            type="button"
+            onClick={showLeftovers}
+            className="rounded-full border border-line px-2.5 py-0.5 text-xs text-muted hover:bg-fg/5 hover:text-fg"
+          >
+            Leftover folders · {leftovers.length.toLocaleString('en-US')}
+          </button>
+        )}
       </div>
+
+      <SpellingsPanel
+        version={listLoads}
+        onUse={(spellings, keep) => setRenaming(renameOnto(spellings, keep))}
+      />
 
       {query.artist && (
         <div
@@ -343,7 +379,7 @@ export default function LibraryPage() {
               {plural(page.artist.albums, 'album')} · {plural(page.artist.tracks, 'track')}
             </span>
           )}
-          <button type="button" onClick={() => setRenaming(query.artist)} className={`${BUTTON_SECONDARY} ml-auto`}>
+          <button type="button" onClick={() => setRenaming(query.artist ? { name: query.artist } : null)} className={`${BUTTON_SECONDARY} ml-auto`}>
             Rename artist…
           </button>
           <button
@@ -537,6 +573,12 @@ export default function LibraryPage() {
           </div>
         </>
       )}
+      <LeftoverFolders
+        folders={leftovers}
+        open={leftoversOpen}
+        onOpenChange={setLeftoversOpen}
+        onChanged={() => setEdits((n) => n + 1)}
+      />
       <RecentEdits version={edits} onChanged={changed} />
       {editing !== null && (
         <TrackModal
@@ -563,13 +605,16 @@ export default function LibraryPage() {
       )}
       {renaming !== null && (
         <RenameArtistModal
-          key={renaming}
-          name={renaming}
+          key={[renaming.name, ...(renaming.also ?? [])].join('|')}
+          name={renaming.name}
+          also={renaming.also}
+          initialName={renaming.newName}
           onClose={() => setRenaming(null)}
           onRenamed={(newName) => {
             // The strip follows the artist to its new name; albums that got a new id close.
             setExpanded(null)
-            setQuery((prev) => (prev.artist === renaming ? { ...prev, artist: newName } : prev))
+            const old = [renaming.name, ...(renaming.also ?? [])]
+            setQuery((prev) => (prev.artist !== null && old.includes(prev.artist) ? { ...prev, artist: newName } : prev))
             changed()
           }}
         />

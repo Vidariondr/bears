@@ -10,7 +10,7 @@ track (`requested_candidate` returns None when the request has no Library target
 
 **Category:** enhancement
 
-**Status:** ready-for-agent
+**Status:** resolved (implemented 2026-12-26)
 
 Open questions for triage: should the Candidate be pinned like a Replacement Candidate, or only
 sorted first? What happens when the file's audio identifies as a different recording (the

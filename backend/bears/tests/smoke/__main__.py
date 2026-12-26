@@ -19,7 +19,6 @@ import sys
 import tempfile
 import time
 import urllib.request
-from importlib.metadata import version
 from pathlib import Path
 
 from playwright.sync_api import sync_playwright
@@ -34,6 +33,7 @@ from bears.tests.smoke import (
     fake_listenbrainz,
     scenario,
 )
+from bears.tests.smoke.browser import launch_chromium, playwright_mismatch
 from bears.tests.smoke.harness import SmokeRun
 
 REPO = Path(__file__).resolve().parents[4]
@@ -129,11 +129,10 @@ def _listen_on_listenbrainz(base_url: str) -> None:
     raise RuntimeError(f"Discovery didn't store the fake Playlists within {STARTUP_TIMEOUT_S}s")
 
 
-def _run_checks(run: SmokeRun, library_dir: Path) -> None:
+def _run_checks(run: SmokeRun, work: Path) -> None:
+    library_dir = work / "library"
     with sync_playwright() as p:
-        # Full Chromium in headless mode: the flake ships nixpkgs' Chromium-only browser set,
-        # which has no separate headless shell.
-        browser = p.chromium.launch(channel="chromium")
+        browser = launch_chromium(p)
         # Everything that leaves the import folder and library as they were, then the flows that
         # accept and reject for real.
         checks_app.check_pages(run, browser)
@@ -145,6 +144,8 @@ def _run_checks(run: SmokeRun, library_dir: Path) -> None:
         checks_app.check_phone_band(run, browser)
         checks_downloader.check_settings_status(run, browser)
         checks_downloader.check_quality_range(run, browser)
+        # Seeds a Ran-out request with Unverified downloads, and deletes it at the end.
+        checks_downloader.check_unverified_preview(run, browser, work)
         checks_discovery.check_rows(run, browser)
         checks_discovery.check_edit_rows(run, browser)
         checks_discovery.check_playlist_page(run, browser)
@@ -169,8 +170,10 @@ def _run_checks(run: SmokeRun, library_dir: Path) -> None:
         checks_library.check_link_all(run, browser)
         checks_library.check_edit_album(run, browser)
         checks_library.check_rename_artist(run, browser)
+        checks_library.check_spelled_two_ways(run, browser)
         checks_library.check_move_to_album(run, browser)
         checks_library.check_gather(run, browser)
+        checks_library.check_leftover_folders(run, browser)
         checks_audio_editor.check_open_track(run, browser)
         checks_audio_editor.check_listen(run, browser)
         checks_audio_editor.check_cut(run, browser)
@@ -189,27 +192,13 @@ def _run_checks(run: SmokeRun, library_dir: Path) -> None:
         checks_importer.check_flows(run, browser, library_dir)
         # Last: it takes the Incoming album out of the import folder.
         checks_importer.check_accept_album(run, browser)
+        # After every other importer check: it adds an Incoming track they don't count.
+        checks_importer.check_upload(run, browser)
         browser.close()
 
 
-def _playwright_mismatch() -> str | None:
-    """The browsers come from nixpkgs (flake.nix), the Python package from uv; they only work
-    together at the version nixpkgs pairs them at. Without this, a nixpkgs bump surfaces as
-    Playwright's misleading "run `playwright install`" error."""
-    nixpkgs = os.environ.get("BEARS_PLAYWRIGHT_VERSION")
-    installed = version("playwright")
-    if nixpkgs is None:
-        return "BEARS_PLAYWRIGHT_VERSION is unset; run inside the dev shell (`nix develop`)"
-    if installed != nixpkgs:
-        return (
-            f"nixpkgs ships playwright {nixpkgs} but pyproject.toml pins {installed}: "
-            f"change the pin to playwright=={nixpkgs} and run `uv sync`"
-        )
-    return None
-
-
 def main() -> int:
-    mismatch = _playwright_mismatch()
+    mismatch = playwright_mismatch()
     if mismatch:
         print(f"smoke: {mismatch}", file=sys.stderr)
         return 2
@@ -231,7 +220,7 @@ def main() -> int:
         try:
             _wait_until_matched(base_url, server)
             _listen_on_listenbrainz(base_url)
-            _run_checks(run, work / "library")
+            _run_checks(run, work)
         except Exception as exc:
             run.fail(f"stopped: {exc}")
         finally:

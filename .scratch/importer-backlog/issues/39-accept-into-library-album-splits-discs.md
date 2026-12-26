@@ -10,7 +10,7 @@ Move to album (a single-disc target's disc is taken over) and left the importer 
 
 **Category:** bug
 
-**Status:** ready-for-agent
+**Status:** resolved (implemented 2026-12-26)
 
 Found in `/manual-test` of the backlog run (commits `4d0c75e..ada752f`, loaded `ada752f`,
 2026-12-21), case "An edition of a Library album is offered "Into" it (issue 01)".
@@ -75,6 +75,10 @@ Questions for triage:
 > field after the move."). The importer has no counterpart: a name-near Library Candidate takes
 > disc from itself, and an Existing album join keeps the file's/Candidate's. Maintainer's
 > decision: **the importer applies issue 35's rule**, shared through `bears.core`.
+
+> *Decision (2026-12-26):* the user keeps the extra disc rule as built: a Candidate on the same
+> Release the Library album is keyed by keeps a disc the album has no track on yet (it isn't
+> cleared or taken over).
 
 ## Agent Brief
 

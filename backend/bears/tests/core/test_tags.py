@@ -1,6 +1,6 @@
 import mutagen
 import pytest
-from mutagen.id3 import ID3, SYLT, TDRC, TXXX, Encoding
+from mutagen.id3 import ID3, SYLT, TDRC, TPOS, TXXX, Encoding
 from mutagen.mp4 import MP4, MP4FreeForm
 
 from bears.core.tags import (
@@ -353,3 +353,92 @@ def test_genres_are_written_and_read_back_as_a_list(audio_file, ext):
     write_tags(path, TrackTags(genre=("Rock", "Indie")))
 
     assert read_tags(path).genre == ("Rock", "Indie")
+
+
+# --- Disc total and album comment (library-backlog 04) ----------------------------------------
+
+
+def _write_like_picard(path, *, disc: str, comment: str, disctotal: str | None = None) -> None:
+    """The disc and release comment as Picard writes them, via raw mutagen."""
+    audio = mutagen.File(path)
+    if audio.tags is None:
+        audio.add_tags()
+    if isinstance(audio.tags, ID3):
+        audio.tags.add(TPOS(encoding=Encoding.UTF8, text=[disc]))
+        audio.tags.add(
+            TXXX(encoding=Encoding.UTF8, desc="MusicBrainz Album Comment", text=[comment])
+        )
+    elif isinstance(audio, MP4):
+        number, _, total = disc.partition("/")
+        audio.tags["disk"] = [(int(number), int(total or 0))]
+        audio.tags["----:com.apple.iTunes:MusicBrainz Album Comment"] = [
+            MP4FreeForm(comment.encode())
+        ]
+    else:
+        audio.tags["DISCNUMBER"] = [disc]
+        audio.tags["MUSICBRAINZ_ALBUMCOMMENT"] = [comment]
+        if disctotal is not None:
+            audio.tags["DISCTOTAL"] = [disctotal]
+    audio.save()
+
+
+@pytest.mark.parametrize("ext", SUPPORTED)
+def test_the_disc_total_and_album_comment_are_read(audio_file, ext):
+    path = audio_file(ext)
+    _write_like_picard(path, disc="2/2", comment="Streaming release")
+
+    tags = read_tags(path)
+
+    assert (tags.disc, tags.disc_total, tags.album_comment) == (2, 2, "Streaming release")
+
+
+@pytest.mark.parametrize("key", ["DISCTOTAL", "TOTALDISCS"])
+def test_a_vorbis_disc_total_is_read_from_its_own_tag(audio_file, key):
+    path = audio_file("flac")
+    audio = mutagen.File(path)
+    audio.tags["DISCNUMBER"] = ["1"]
+    audio.tags[key] = ["3"]
+    audio.save()
+
+    assert (read_tags(path).disc, read_tags(path).disc_total) == (1, 3)
+
+
+@pytest.mark.parametrize("ext", SUPPORTED)
+def test_rewriting_the_disc_keeps_the_total_and_album_comment(audio_file, ext):
+    path = audio_file(ext)
+    _write_like_picard(path, disc="2/2", comment="Streaming release", disctotal="2")
+
+    write_tags(path, TrackTags(disc=1, title="Changes"))
+
+    tags = read_tags(path)
+    assert (tags.disc, tags.disc_total, tags.album_comment) == (1, 2, "Streaming release")
+
+
+@pytest.mark.parametrize("ext", SUPPORTED)
+def test_the_disc_total_and_album_comment_are_written_and_read_back(audio_file, ext):
+    path = audio_file(ext)
+    tags = TrackTags(disc=2, disc_total=3, album_comment="Exclusive Version")
+
+    write_tags(path, tags)
+
+    assert read_tags(path) == tags
+    assert _raw_values(path, _COMMENT_NAME[ext]) == ["Exclusive Version"]
+
+
+# Picard's names for it: TXXX and MP4 freeform by description, Vorbis by key.
+_COMMENT_NAME = {
+    "mp3": "MusicBrainz Album Comment",
+    "m4a": "MusicBrainz Album Comment",
+    "flac": "MUSICBRAINZ_ALBUMCOMMENT",
+    "ogg": "MUSICBRAINZ_ALBUMCOMMENT",
+}
+
+
+@pytest.mark.parametrize("ext", SUPPORTED)
+def test_an_exact_write_without_a_total_leaves_none(audio_file, ext):
+    path = audio_file(ext)
+    _write_like_picard(path, disc="2/2", comment="Streaming release", disctotal="2")
+
+    write_tags(path, TrackTags(disc=2), exact=True)
+
+    assert read_tags(path) == TrackTags(disc=2)

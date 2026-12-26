@@ -44,7 +44,7 @@ def _cover(track: DiscoveryPlaylistTrack) -> str | None:
 
 
 def _library_track_id(library: LibraryIndex, track: DiscoveryPlaylistTrack) -> int | None:
-    return library.match(track.recording_mbid, track.artist, track.title)
+    return library.match(track.recording_mbid, track.artist, track.title, track.duration)
 
 
 def _card(

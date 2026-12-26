@@ -7,6 +7,7 @@ import { DownloadStatus } from '../../shared/DownloadStatus'
 import { downloadStateLabel, type DownloadState } from '../../shared/downloadState'
 import { errorDetail } from '../../shared/errorDetail'
 import type { PreviewTrack } from '../../shared/FloatingPlayer'
+import { useToast } from '../../shared/Toast'
 import { trackLength } from '../../shared/trackLength'
 import { findClip } from './api'
 import { downloadButtonLabel, pickable, sameSongTaken, tickable } from './picks'
@@ -134,10 +135,11 @@ export type TrackPreview = ReturnType<typeof useTrackPreview>
 /**
  * The page's one preview player: the page renders `player` in its one `FloatingPlayer`. A row
  * plays its `preview`: its Library file, or Deezer's 30-second clip looked up on each press
- * (Deezer's URLs expire). A row Deezer has nothing for is remembered for the rest of the page's
- * life ("No preview found").
+ * (Deezer's URLs expire). A failed lookup is toasted; a row Deezer has nothing for is
+ * remembered for the rest of the page's life (`noPreviewLabel`).
  */
 export function useTrackPreview() {
+  const toast = useToast()
   const [player, setPlayer] = useState<PreviewTrack | null>(null)
   const [playingKey, setPlayingKey] = useState<string | null>(null)
   const [lookingUp, setLookingUp] = useState<string | null>(null)
@@ -178,8 +180,11 @@ export function useTrackPreview() {
       .catch((err) => {
         if (err instanceof ApiError && err.status === 404) {
           setNoPreview((prev) => new Set(prev).add(row.key))
+          toast.show(noPreviewLabel(row))
         } else {
-          setFailed((prev) => new Map(prev).set(row.key, errorDetail(err)))
+          const detail = errorDetail(err)
+          setFailed((prev) => new Map(prev).set(row.key, detail))
+          toast.show(`Couldn't find a preview for “${row.title}”: ${detail}`)
         }
       })
       .finally(() => press === latest.current && setLookingUp(null))
@@ -321,14 +326,23 @@ function NameLink({ name, href }: { name: string | null; href?: string }) {
   )
 }
 
-/** ▶ for the row, or a dash once Deezer turned out to have no preview of it. */
+function noPreviewLabel(row: TrackRow) {
+  return `No preview found for “${row.title}”`
+}
+
+/** ▶ for the row, muted and disabled once Deezer turned out to have no preview of it. */
 function PlayCell({ row, preview }: { row: TrackRow; preview: TrackPreview }) {
   if (preview.noPreview.has(row.key)) {
     return (
-      <span title="No preview found" className="flex size-7 items-center justify-center text-muted/50">
-        <span aria-hidden="true">–</span>
-        <span className="sr-only">No preview found</span>
-      </span>
+      <button
+        type="button"
+        disabled
+        aria-label={noPreviewLabel(row)}
+        title={noPreviewLabel(row)}
+        className="flex size-7 cursor-not-allowed items-center justify-center rounded-full text-xs text-muted opacity-40"
+      >
+        ▶
+      </button>
     )
   }
   const playing = preview.playingKey === row.key

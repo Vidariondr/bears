@@ -9,7 +9,8 @@ one new album; a split or merge drops it. Write Release to files turns a hand li
 link (keeping its cached tracklist), and its Undo turns it back. An album that disappears
 takes its link and tracklist with it.
 
-The tracklist is fetched from MusicBrainz or Deezer the first time a linked album is opened, then
+The tracklist is fetched from MusicBrainz or Deezer the first time a linked album is opened (or,
+for a tags link, by Getting tracklists after a scan: `bears.core.library.tracklists`), then
 served from the cache until refreshed. Each album keeps its Release track count and Missing
 track count, matched with `match_tracks`, so the album table can show `12/14` and filter on it.
 
@@ -56,6 +57,9 @@ class Tracklist:
     # a cached tracklist has neither.
     artist: str | None = None
     artists: tuple[str, ...] = ()
+    # MusicBrainz's disambiguation comment ("Streaming release"), None without one; a cached
+    # tracklist has none either.
+    comment: str | None = None
 
 
 class NoReleaseLinked(LookupError):
@@ -119,6 +123,7 @@ def _musicbrainz_tracklist(body: dict) -> Tracklist:
         tracks=tracks,
         artist=_artist_credit(body.get("artist-credit")),
         artists=_artist_names(body.get("artist-credit")),
+        comment=(body.get("disambiguation") or "").strip() or None,
     )
 
 

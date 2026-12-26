@@ -2,8 +2,9 @@
 tracks, and search and the artist filter narrow the table; then a track edit in the track modal
 and Change cover on the coverless album, each undone again, Find Release links an album and
 Unlink takes it back, Link all albums proposes a Release that Link checked links and Unlink
-takes back, and Gather gathers the Scattered album and Undo scatters it again, so the library
-ends as seeded.
+takes back, Spelled two ways hides and flags its seeded pair again and opens Rename artist on
+it (cancelled), Gather gathers the Scattered album and Undo scatters it again, and the Leftover
+folder is deleted and put back by Undo, so the library ends as seeded.
 """
 
 import re
@@ -273,6 +274,7 @@ def check_track_modal(run: SmokeRun, browser: Browser) -> None:
         recent.get_by_role("button", name="Undo").first.click()
         recent.get_by_role("button", name="Undo anyway").click()
         expect(recent).to_contain_text("Undone")
+        expect(recent).not_to_contain_text("Undo: ")  # the Undo shows on the edit it undid
         expect(tracks.get_by_role("button", name=tags.title, exact=True)).to_be_visible()
         pg.context.close()
 
@@ -362,6 +364,42 @@ def check_rename_artist(run: SmokeRun, browser: Browser) -> None:
         expect(prompt).to_contain_text("star and rating move")
         prompt.get_by_role("button", name="Undo anyway").click()
         expect(recent).to_contain_text("Undone")
+        pg.context.close()
+
+
+def check_spelled_two_ways(run: SmokeRun, browser: Browser) -> None:
+    """The seeded pair: the line, its panel, Not the same artist and Flag again (so it ends as
+    seeded), and Use this spelling opening Rename artist's preview, cancelled."""
+    with run.group("library spelled two ways"):
+        pg = run.new_page(browser, 1440, 900, "light")
+        kept = scenario.COVERLESS_LIBRARY_TRACK.tags.artist
+        other = scenario.SPELLED_TWO_WAYS
+
+        run.step("The line opens a panel with the pair, most tracks first")
+        pg.goto(f"{run.base_url}/library")
+        pg.get_by_role("button", name="1 artist is spelled two ways").click()
+        rows = pg.get_by_role("list", name="Spelled two ways")
+        expect(rows.get_by_role("listitem")).to_have_count(1)
+        expect(rows).to_contain_text(f"{kept} · 1 track")
+        expect(rows).to_contain_text(f"{other} · 1 track")
+
+        run.step("Not the same artist hides the row; Flag again brings it back")
+        rows.get_by_role("button", name="Not the same artist").click()
+        expect(rows.get_by_role("listitem")).to_have_count(0)
+        pg.get_by_role("button", name="Show 1 hidden").click()
+        pg.get_by_role("list", name="Hidden spellings").get_by_role(
+            "button", name="Flag again"
+        ).click()
+        expect(rows.get_by_role("listitem")).to_have_count(1)
+
+        run.step("Use this spelling opens Rename artist's preview of the other spelling")
+        rows.get_by_role("button", name=f"Use this spelling: {kept}", exact=True).click()
+        modal = pg.get_by_role("dialog", name=f"Rename artist “{other}”")
+        expect(modal.get_by_label("New name")).to_have_value(kept)
+        expect(modal).to_contain_text(f"Edit Bay feat. {other} → Edit Bay feat. {kept}")
+        expect(modal).to_contain_text(f"Merges with {kept}")
+        modal.get_by_role("button", name="Cancel").click()
+        expect(modal).to_be_hidden()
         pg.context.close()
 
 
@@ -458,4 +496,36 @@ def check_gather(run: SmokeRun, browser: Browser) -> None:
         panel.get_by_role("button", name="Undo").click()
         expect(panel).to_contain_text("Undone: every file is back where it was.")
         expect(scattered_note).to_be_visible()
+        pg.context.close()
+
+
+def check_leftover_folders(run: SmokeRun, browser: Browser) -> None:
+    """The seeded Leftover folder is linked from the Library page with what's in it; Delete
+    removes it (one Recent edit) and Undo brings it back."""
+    with run.group("library leftover folders"):
+        pg = run.new_page(browser, 1440, 900, "light")
+        chip = pg.get_by_role("button", name="Leftover folders · 1")
+
+        run.step("the Library links its Leftover folders, each with its files")
+        pg.goto(f"{run.base_url}/library")
+        chip.click()
+        listed = pg.get_by_role("list", name="Leftover folders")
+        expect(listed).to_contain_text(scenario.LEFTOVER_FOLDER)
+        expect(listed).to_contain_text("cover.png")
+
+        run.step("Delete asks first, then deletes it as one Recent edit")
+        listed.get_by_role("checkbox").check()
+        pg.get_by_role("button", name="Delete…").click()
+        question = pg.get_by_role("alert").filter(has_text="Delete 1 folder and 1 file?")
+        question.get_by_role("button", name="Delete", exact=True).click()
+        expect(chip).to_be_hidden()
+        expect(listed).to_be_hidden()
+        pg.get_by_text("Recent edits").click()
+        recent = pg.get_by_role("list", name="Recent edits")
+        line = recent.get_by_role("listitem").filter(has_text="Delete 1 Leftover folder")
+
+        run.step("Undo puts the folder back")
+        line.get_by_role("button", name="Undo").click()
+        expect(line).to_contain_text("Undone")
+        expect(chip).to_be_visible()
         pg.context.close()

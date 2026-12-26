@@ -10,7 +10,7 @@ ReplayGain", "Reject album"; Layout "The album panel").
 
 **Blocked by:** 02
 
-**Status:** resolved (implemented 2026-12-25; manual check pending)
+**Status:** resolved (implemented 2026-12-25)
 
 - [x] Clicking a file in the tracklist opens, inline, its track picker ("Not on this Release"
       or any Release track) and its detail: path, format, length, player, "In the file | Will

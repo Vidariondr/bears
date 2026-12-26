@@ -169,6 +169,8 @@ export type ScanState = {
   unreadable: number
   unreadable_paths: string[]
   first_scan_done: boolean
+  /** Getting tracklists (after a scan): albums done / total while it is queued or running. */
+  tracklists: { done: number; total: number | null; text: string } | null
 }
 
 export type AlbumQuery = { q: string; artist: string | null; filters: AlbumFilter[] }
@@ -356,14 +358,25 @@ export type EditFile = {
   note: string | null
 }
 
+/** The Undo of a Recent edit, folded into that edit's line: its own files' outcomes. */
+export type EditUndo = {
+  id: number
+  created_at: string
+  waiting_for_navidrome: boolean
+  files: EditFile[]
+}
+
 export type EditEntry = {
   id: number
   label: string
   created_at: string
   undone: boolean
+  /** Set on an Undo listed alone (the edit it undid is past the list). */
   undo_of: number | null
   waiting_for_navidrome: boolean
   files: EditFile[]
+  /** The Undo of this edit, which isn't listed again. */
+  undo: EditUndo | null
 }
 
 export function getTrack(id: number): Promise<TrackDetail> {
@@ -397,6 +410,26 @@ export function previewMoveToAlbum(trackId: number, albumId: number): Promise<Al
 /** Moves; a 409 (code `confirmation_needed` or `edit_refused`) says why it didn't. */
 export function moveToAlbum(trackId: number, albumId: number, confirm: string | null): Promise<TrackDetail> {
   return apiPost<TrackDetail>(`/library/tracks/${trackId}/move-to-album`, { album_id: albumId, confirm })
+}
+
+/** A folder in the music folder with no audio under it, only files left behind. */
+export type LeftoverFolder = {
+  /** Relative to the music folder. */
+  path: string
+  /** Names relative to the folder ("Disc 2/cover.jpg"), sizes in bytes. */
+  files: { name: string; size: number }[]
+  /** Sub-folders with nothing in them, relative to the folder. */
+  empty_folders: string[]
+}
+
+export function listLeftoverFolders(): Promise<{ folders: LeftoverFolder[] }> {
+  return apiGet('/library/leftover-folders')
+}
+
+/** Deletes them as one Library edit (Undo in Recent edits puts them back); a 409 says which
+ * folder is gone or has gained audio since it was listed (nothing is deleted then). */
+export function deleteLeftoverFolders(paths: string[]): Promise<{ entry_id: number; deleted: number }> {
+  return apiPost('/library/leftover-folders/delete', { paths })
 }
 
 /** Undoes an edit; a 409 (code `confirmation_needed` or `edit_refused`) says why it didn't. */
@@ -523,13 +556,46 @@ export type RenameArtistPreview = {
   confirm: string | null
 }
 
-export function previewRenameArtist(name: string, newName: string): Promise<RenameArtistPreview> {
-  return apiPost<RenameArtistPreview>('/library/artists/rename', { name, new_name: newName, dry_run: true })
+/** `also`: other names renamed onto `newName` in the same edit (Spelled two ways). */
+export function previewRenameArtist(name: string, newName: string, also: string[] = []): Promise<RenameArtistPreview> {
+  return apiPost<RenameArtistPreview>('/library/artists/rename', { name, also, new_name: newName, dry_run: true })
 }
 
 /** Renames on every track or none: one Undo entry. */
-export function renameArtist(name: string, newName: string, confirm: string | null): Promise<{ entry_id: number }> {
-  return apiPost<{ entry_id: number }>('/library/artists/rename', { name, new_name: newName, confirm })
+export function renameArtist(
+  name: string,
+  newName: string,
+  confirm: string | null,
+  also: string[] = [],
+): Promise<{ entry_id: number }> {
+  return apiPost<{ entry_id: number }>('/library/artists/rename', { name, also, new_name: newName, confirm })
+}
+
+// --- Spelled two ways ------------------------------------------------------------------------
+
+export type Spelling = { name: string; tracks: number }
+
+/** One artist Spelled two ways: its spellings, most tracks first (ASCII first on a tie). */
+export type SpellingGroup = { spellings: Spelling[] }
+
+export type SpellingGroups = {
+  groups: SpellingGroup[]
+  /** Not the same artist: hidden until another spelling joins. */
+  hidden: SpellingGroup[]
+}
+
+export function listSpellings(): Promise<SpellingGroups> {
+  return apiGet<SpellingGroups>('/library/spellings')
+}
+
+/** Not the same artist: hides the group of exactly these spellings. */
+export function dismissSpellings(spellings: string[]): Promise<void> {
+  return apiPost('/library/spellings/dismiss', { spellings })
+}
+
+/** Flag again: shows a hidden group again. */
+export function flagSpellings(spellings: string[]): Promise<void> {
+  return apiPost('/library/spellings/flag', { spellings })
 }
 
 // --- Write Release to files -------------------------------------------------------------------

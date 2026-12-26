@@ -8,6 +8,7 @@ from pathlib import Path
 
 from sqlalchemy import or_, select
 
+from bears.config import settings
 from bears.core import db
 from bears.core.jobs import JobQueue
 from bears.core.library import download_requests
@@ -18,6 +19,7 @@ from bears.modules.downloader.models import (
     FAILED,
     FINISHED,
     MISSING_TRACK,
+    PASTED,
     QUEUED,
     RAN_OUT,
     REDOWNLOAD,
@@ -107,6 +109,12 @@ def _shown_file(attempt: DownloaderAttempt, titles: dict[str, str]) -> str:
     return _file_name(attempt.file)
 
 
+def _source(row: DownloaderRequest, order: list[str]) -> str | None:
+    if row.origin == PASTED:
+        return youtube.SOURCE  # whatever the order: its video is picked
+    return order[row.source_index] if row.source_index < len(order) else None
+
+
 def _view(
     row: DownloaderRequest,
     attempt: DownloaderAttempt | None,
@@ -123,7 +131,7 @@ def _view(
         duration=row.duration,
         origin=row.origin,
         state=row.state,
-        source=order[row.source_index] if row.source_index < len(order) else None,
+        source=_source(row, order),
         attempt=CurrentAttempt(attempt.peer, _shown_file(attempt, titles), attempt.quality)
         if attempt is not None
         else None,
@@ -145,7 +153,8 @@ def _view(
 
 async def sections() -> Sections:
     """The page's sections: Needs you (waiting for a pick, or with Unverified downloads), Active,
-    Queued (oldest first) and Finished in the last 7 days (newest first)."""
+    Queued (oldest first) and Finished in the last 7 days (newest first; a failed request tried
+    again isn't listed)."""
     async with db.async_session() as session:
         rows = list(
             await session.scalars(
@@ -176,8 +185,14 @@ async def sections() -> Sections:
         ):
             unverified.setdefault(u.request_id, []).append(u)
     order = await source_order()
+    # A failed request that's been tried again is history: the newer request shows instead.
+    tried_again = await store.tried_again(
+        [r.download_request_id for r in rows if r.state == FAILED]
+    )
     result = Sections([], [], [], [])
     for row in rows:
+        if row.state == FAILED and row.download_request_id in tried_again:
+            continue
         view = _view(
             row,
             attempts.get(row.current_attempt_id or 0),
@@ -257,16 +272,24 @@ class NotFailed(Exception):
     pass
 
 
+class AlreadyTriedAgain(Exception):
+    pass
+
+
 async def try_again(row_id: int, queue: JobQueue) -> None:
     """A new Download request for a failed request's track, the way its Library or Discovery row
-    asks for one (the request already on its way when there is one). The downloader then skips
-    the Soulseek files this one tried. Raises `download_requests.NotRequestable` when the
-    Library track or Missing track is gone."""
+    asks for one, or for a pasted link the same video again (the request already on its way when
+    there is one). The downloader then skips
+    the Soulseek files this one tried. Raises `AlreadyTriedAgain` when a newer request for the
+    track exists, and `download_requests.NotRequestable` when the Library track or Missing
+    track is gone."""
     row = await store.get(row_id)
     if row is None:
         raise NotFound(row_id)
     if row.state != FAILED:
         raise NotFailed(row_id)
+    if await store.tried_again([row.download_request_id]):
+        raise AlreadyTriedAgain(row_id)
     async with db.async_session() as session:
         request = await session.get(DownloadRequest, row.download_request_id)
         if request is None:
@@ -276,6 +299,15 @@ async def try_again(row_id: int, queue: JobQueue) -> None:
         elif row.origin == MISSING_TRACK:
             await download_requests.request_missing(
                 session, queue, request.album_key, [request.release_track_id]
+            )
+        elif row.origin == PASTED and request.video_url:
+            await download_requests.request_pasted(
+                session,
+                queue,
+                artist=row.artist,
+                title=row.title,
+                duration=row.duration,
+                video_url=request.video_url,
             )
         else:
             await download_requests.request_discovery(
@@ -303,6 +335,18 @@ async def _unfinished_with(row_id: int, unverified_id: int):
     if unverified is None:
         raise NotFound(unverified_id)
     return row, unverified
+
+
+async def unverified_file(row_id: int, unverified_id: int) -> Path:
+    """An Unverified download's file, to listen to. The path comes only from the row, and must
+    still be a file inside the downloads folder."""
+    unverified = await store.get_unverified(row_id, unverified_id)
+    if unverified is None:
+        raise NotFound(unverified_id)
+    path = Path(unverified.path).resolve()
+    if not path.is_relative_to(settings.downloads_dir.resolve()) or not path.is_file():
+        raise FileGone(unverified_id)
+    return path
 
 
 async def let_through(row_id: int, unverified_id: int) -> None:

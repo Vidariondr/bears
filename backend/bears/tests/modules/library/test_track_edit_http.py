@@ -124,6 +124,49 @@ async def test_a_title_edit_saves_with_no_confirmation(client, album, music):
     assert [e["label"] for e in edits] == ["Edit “Debaser”"]
 
 
+async def _picard_named_track(music, audio_file) -> int:
+    """A track Picard laid out with Windows-compatible names: `:` in the album became `_`."""
+    path = audio_file(
+        "mp3", dest=music / "Backstreet Boys/The Hits_ Chapter One/01 - I Want It That Way.mp3"
+    )
+    artist = "Backstreet Boys"
+    tags = TrackTags(album="The Hits: Chapter One", album_artist=artist, artist=artist,
+                     title="I Want It That Way", track=1)  # fmt: skip
+    write_tags(path, tags)
+    await scan_library()
+    return await register_file(path)
+
+
+async def test_a_title_edit_keeps_a_picard_named_track_in_its_folder(client, music, audio_file):
+    track_id = await _picard_named_track(music, audio_file)
+
+    shown = await client.patch(
+        f"/api/library/tracks/{track_id}",
+        json={"tags": {"title": "I Want It That Way (radio edit)"}, "dry_run": True},
+    )
+
+    assert shown.json()["moves_to"] == (
+        "Backstreet Boys/The Hits_ Chapter One/01 - I Want It That Way (radio edit).mp3"
+    )
+
+
+async def test_without_windows_compatible_names_the_edit_keeps_the_colon(client, music, audio_file):
+    track_id = await _picard_named_track(music, audio_file)
+    turned_off = await client.put(
+        "/api/settings/library.windows_compatible_names", json={"value": "off"}
+    )
+
+    shown = await client.patch(
+        f"/api/library/tracks/{track_id}",
+        json={"tags": {"title": "I Want It That Way (radio edit)"}, "dry_run": True},
+    )
+
+    assert turned_off.status_code == 200
+    assert shown.json()["moves_to"] == (
+        "Backstreet Boys/The Hits: Chapter One/01 - I Want It That Way (radio edit).mp3"
+    )
+
+
 async def test_an_album_edit_needs_confirmation_and_says_why(client, album):
     tracks = await album("Debaser", "Tame")
     track_id, path = tracks["Tame"]
@@ -209,8 +252,49 @@ async def test_undo_puts_the_track_back(client, album):
 
     assert undone.status_code == 200
     assert read_tags(old).title == "Debaser"
-    assert edits[0]["label"] == "Undo: Edit “Debaser”"
-    assert edits[1]["undone"] is True
+    assert edits[0]["label"] == "Edit “Debaser”"
+    assert edits[0]["undone"] is True
+
+
+async def test_an_edit_and_its_undo_list_as_one_undone_entry(client, album):
+    ((track_id, _),) = (await album("Debaser", musicbrainz_releasetrackid="rt-1")).values()
+    await client.patch(f"/api/library/tracks/{track_id}", json={"tags": {"title": "Debaser!"}})
+    await client.patch(f"/api/library/tracks/{track_id}", json={"tags": {"title": "Debaser?"}})
+    first, second = reversed((await client.get("/api/library/edits")).json())
+
+    undone = await client.post(f"/api/library/edits/{second['id']}/undo", json={})
+    edits = (await client.get("/api/library/edits")).json()
+
+    assert [(e["id"], e["undone"]) for e in edits] == [(second["id"], True), (first["id"], False)]
+    assert edits[0]["created_at"] == second["created_at"]
+    undo = edits[0]["undo"]
+    assert undo["id"] == undone.json()["entry_id"]
+    assert undo["created_at"] >= second["created_at"]
+    assert [f["outcome"] for f in undo["files"]] == ["done"]
+    assert edits[1]["undo"] is None
+
+
+async def test_an_undo_whose_move_back_waits_shows_on_the_undone_entry(client, album, navidrome):
+    ((track_id, _),) = (await album("Debaser", musicbrainz_releasetrackid="rt-1")).values()
+    await client.patch(f"/api/library/tracks/{track_id}", json={"tags": {"title": "Debaser!"}})
+    await moves.settled()
+    (entry,) = (await client.get("/api/library/edits")).json()
+    navidrome.scanning = True
+
+    await client.post(f"/api/library/edits/{entry['id']}/undo", json={})
+    await asyncio.sleep(0.05)
+    (shown,) = (await client.get("/api/library/edits")).json()
+
+    assert shown["id"] == entry["id"]
+    assert shown["undone"] is True
+    assert [f["outcome"] for f in shown["files"]] == ["done"]
+    assert [f["outcome"] for f in shown["undo"]["files"]] == ["pending_move"]
+    assert shown["undo"]["files"][0]["move_to"] == "Pixies/Doolittle/01 - Debaser.mp3"
+
+    navidrome.scanning = False
+    await moves.settled()
+    (settled,) = (await client.get("/api/library/edits")).json()
+    assert [f["outcome"] for f in settled["undo"]["files"]] == ["done"]
 
 
 @pytest.mark.parametrize("dry_run", [False, True])
@@ -218,11 +302,11 @@ async def test_an_undo_cant_itself_be_undone(client, album, dry_run):
     ((track_id, old),) = (await album("Debaser", musicbrainz_releasetrackid="rt-1")).values()
     await client.patch(f"/api/library/tracks/{track_id}", json={"tags": {"title": "Debaser!"}})
     entry = (await client.get("/api/library/edits")).json()[0]
-    await client.post(f"/api/library/edits/{entry['id']}/undo", json={})
+    undone = await client.post(f"/api/library/edits/{entry['id']}/undo", json={})
     before = (await client.get("/api/library/edits")).json()
 
     refused = await client.post(
-        f"/api/library/edits/{before[0]['id']}/undo", json={"dry_run": dry_run}
+        f"/api/library/edits/{undone.json()['entry_id']}/undo", json={"dry_run": dry_run}
     )
 
     assert refused.status_code == 409

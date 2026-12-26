@@ -1,10 +1,20 @@
 from fastapi import APIRouter, HTTPException, Request, UploadFile
+from fastapi.responses import FileResponse, JSONResponse
 from pydantic import BaseModel
 
 from bears.config import settings
 from bears.core.library.download_requests import NotRequestable
-from bears.modules.downloader import quality, service, supervisor, user_settings, youtube
+from bears.core.tags import audio_media_type
+from bears.modules.downloader import (
+    pasted,
+    quality,
+    service,
+    supervisor,
+    user_settings,
+    youtube,
+)
 from bears.modules.downloader.slskd import SlskdState, slskd_status
+from bears.modules.downloader.youtube_port import YouTubeFailed
 
 router = APIRouter(prefix="/api/downloader", tags=["downloader"])
 
@@ -36,6 +46,64 @@ async def cancel(row_id: int) -> None:
         raise HTTPException(409, "This download has already ended.") from None
 
 
+class PasteBody(BaseModel):
+    url: str
+
+
+class Pasted(BaseModel):
+    # How many downloads were made; for a playlist link, none yet: `confirm` asks first.
+    made: int
+    confirm: pasted.Confirmation | None
+
+
+# A paste's refusals whose message is written for the user, with their status codes.
+_PASTE_REFUSALS: dict[type[Exception], int] = {
+    youtube.BadLink: 422,
+    YouTubeFailed: 422,
+    pasted.NothingToDownload: 409,
+}
+
+
+async def _pasting(action):
+    """Run a paste, turning its refusals into 4xx with the message for the user. A video already
+    on its way is a 409 (`X-Error-Code: on_its_way`) whose `request_id` names its request on
+    this page (null while it isn't listed yet)."""
+    try:
+        return await action()
+    except tuple(_PASTE_REFUSALS) as exc:
+        status = next(code for kind, code in _PASTE_REFUSALS.items() if isinstance(exc, kind))
+        raise HTTPException(status, str(exc)) from None  # exc-text-ok: each is for the user
+    except pasted.OnItsWay as exc:
+        return JSONResponse(
+            {"detail": pasted.ON_ITS_WAY, "request_id": exc.row_id},
+            status_code=409,
+            headers={"X-Error-Code": "on_its_way"},
+        )
+
+
+@router.post("/paste", response_model=None)
+async def paste(body: PasteBody, request: Request) -> Pasted | JSONResponse:
+    """A pasted YouTube link: a video is downloaded at once; a playlist is read and its counts
+    come back to confirm (`/paste/playlist` downloads it)."""
+
+    async def run():
+        confirm = await pasted.paste(body.url, request.app.state.job_queue)
+        return Pasted(made=1 if confirm is None else 0, confirm=confirm)
+
+    return await _pasting(run)
+
+
+@router.post("/paste/playlist", response_model=None)
+async def paste_playlist(body: PasteBody, request: Request) -> Pasted | JSONResponse:
+    """A confirmed playlist: one download per video still to download, in playlist order."""
+
+    async def run():
+        made = await pasted.download_playlist(body.url, request.app.state.job_queue)
+        return Pasted(made=made, confirm=None)
+
+    return await _pasting(run)
+
+
 class PickBody(BaseModel):
     # One of the request's YouTube videos (its id), or a pasted link.
     option_id: str | None = None
@@ -63,6 +131,8 @@ async def try_again(row_id: int, request: Request) -> None:
         raise HTTPException(404, "This download isn't there any more.") from None
     except service.NotFailed:
         raise HTTPException(409, "Only a failed download can be tried again.") from None
+    except service.AlreadyTriedAgain:
+        raise HTTPException(409, "This download has already been tried again.") from None
     except NotRequestable:
         raise HTTPException(
             409, "This track can't be downloaded any more: it's gone from the Library."
@@ -82,6 +152,17 @@ async def let_through(row_id: int, unverified_id: int) -> None:
         ) from None
     except service.AlreadyFinished:
         raise HTTPException(409, "This download has already ended.") from None
+
+
+@router.get("/requests/{row_id}/unverified/{unverified_id}/audio")
+async def unverified_audio(row_id: int, unverified_id: int) -> FileResponse:
+    """Streams an Unverified download for the page's player. FileResponse handles Range requests
+    (206) so the player can seek."""
+    try:
+        path = await service.unverified_file(row_id, unverified_id)
+    except (service.NotFound, service.FileGone):
+        raise HTTPException(404, "This file isn't there any more.") from None
+    return FileResponse(path, media_type=audio_media_type(path))
 
 
 @router.post("/requests/{row_id}/unverified/{unverified_id}/discard", status_code=204)

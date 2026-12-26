@@ -254,8 +254,9 @@ The cut rules (prototyped)
   ```
 
 - A close-up shows a 10-second window, or the whole track if it's shorter. The windows start
-  centred on the cut points. A window moves only when its box is dragged, or when Trim silence,
-  Reset or Save sets a new cut (they re-centre both). A drag inside a close-up clamps to what it
+  centred on the cut points. A window moves only when its box is dragged, when Trim silence,
+  Reset or Save sets a new cut (they re-centre both), or when a typed or nudged cut point lands
+  outside it (that window re-centres on it). A drag inside a close-up clamps to what it
   shows.
 - A press on a box starts moving it only after the pointer travels 4 px. A press that doesn't
   travel is a click, which seeks.
@@ -283,8 +284,8 @@ Rendering a Trim
 - Then `replace_track_audio(track_id, scratch, label)` swaps the file in. The path is unchanged
   and the old audio is set aside for 7 days. The track is re-registered, and the edit appears in
   Recent edits with Undo.
-- The label starts with "Trim" and says what was done, e.g. "Trim: 0:04.2 off the start, 3 s
-  fade out". The implementer checks what in the Library reads the label (Recent edits,
+- The label starts with "Trim", names the track (its title, else its file name) and says what
+  was done, e.g. "Trim “Debaser”: 0:04.2 off the start, 3 s fade out" (audio-editor-backlog 03). The implementer checks what in the Library reads the label (Recent edits,
   `editOutcome`) before choosing the format.
 - Navidrome PID rule: a Trim changes no PID-contributing tag and doesn't move the file, and
   ReplayGain is exempt (`docs/navidrome-pid.md`), so no `check_pid_impact` result needs showing.

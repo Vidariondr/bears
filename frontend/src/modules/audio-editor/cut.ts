@@ -95,8 +95,9 @@ export function closeUpWidth(length: number): number {
 }
 
 /** Where the Start and End close-ups look: each box's left edge in track seconds (its window is
- * `[left, left + closeUpWidth(length)]`). They move only when their box is dragged, or when a
- * new cut is set (Reset, Trim silence, Save re-centre both with `centredBoxes`). */
+ * `[left, left + closeUpWidth(length)]`). They move only when their box is dragged, when a
+ * new cut is set (Reset, Trim silence, Save re-centre both with `centredBoxes`), or when a typed
+ * or nudged cut point lands outside its box (`typeField` re-centres that one). */
 export type Boxes = { start: number; end: number }
 
 export function boxWindow(boxes: Boxes, edge: 'start' | 'end', length: number): CloseUpWindow {
@@ -107,6 +108,23 @@ export function boxWindow(boxes: Boxes, edge: 'start' | 'end', length: number): 
 export function centredBoxes(cut: Cut, length: number): Boxes {
   const half = closeUpWidth(length) / 2
   return { start: placeBox(cut.start - half, length), end: placeBox(cut.end - half, length) }
+}
+
+/** A value typed (or nudged) in a field: `setField`, and a Start or End that lands outside its
+ * close-up re-centres that close-up on it, so the cut line and its fade knob stay in view. A
+ * value inside the window, a fade length and the other box leave the boxes where they are. */
+export function typeField(
+  cut: Cut,
+  boxes: Boxes,
+  field: CutField,
+  value: number,
+  length: number,
+): { cut: Cut; boxes: Boxes } {
+  const next = setField(cut, field, value, length)
+  if (field !== 'start' && field !== 'end') return { cut: next, boxes }
+  const view = boxWindow(boxes, field, length)
+  if (next[field] >= view.from && next[field] <= view.to) return { cut: next, boxes }
+  return { cut: next, boxes: { ...boxes, [field]: placeBox(next[field] - closeUpWidth(length) / 2, length) } }
 }
 
 function placeBox(left: number, length: number): number {

@@ -1,3 +1,4 @@
+import asyncio
 import logging
 import mimetypes
 from datetime import UTC, datetime
@@ -25,17 +26,20 @@ from bears.core.library import (
 )
 from bears.core.library.audio import track_file
 from bears.core.library.download_requests import RequestState
+from bears.core.library.leftovers import leftover_folders
 from bears.core.library_edits import EditFailed, EditRefused
 from bears.core.tags import audio_media_type
 from bears.modules.library import (
     album_edits,
     covers,
     gather,
+    leftovers,
     link_all,
     service,
     track_edits,
 )
 from bears.modules.library import rename_artist as renaming
+from bears.modules.library import spellings as spelling
 
 ALBUM_GONE = track_edits.ALBUM_GONE
 
@@ -74,6 +78,7 @@ class ScanState(BaseModel):
     unreadable: int
     unreadable_paths: list[str]
     first_scan_done: bool
+    tracklists: ScanProgress | None  # Getting tracklists, while queued or running
 
 
 @router.post("/scan")
@@ -90,6 +95,7 @@ async def get_scan(request: Request) -> ScanState:
         **{
             **vars(state),
             "progress": ScanProgress(**vars(progress)) if progress else None,
+            "tracklists": ScanProgress(**vars(state.tracklists)) if state.tracklists else None,
             "started_at": _utc(state.started_at),
             "finished_at": _utc(state.finished_at),
         }
@@ -709,6 +715,65 @@ async def run_gather(
     )
 
 
+# --- Leftover folders -------------------------------------------------------------------------
+
+
+class LeftoverFileOut(BaseModel):
+    name: str  # relative to its folder, e.g. "Disc 2/cover.jpg"
+    size: int  # bytes
+
+
+class LeftoverFolderOut(BaseModel):
+    path: str  # relative to the music folder
+    files: list[LeftoverFileOut]
+    empty_folders: list[str]  # relative to the folder
+
+
+class LeftoverFoldersOut(BaseModel):
+    folders: list[LeftoverFolderOut]
+
+
+class DeleteLeftoversRequest(BaseModel):
+    paths: list[str]  # as listed: relative to the music folder
+
+
+class DeleteLeftoversOut(BaseModel):
+    entry_id: int  # the edit history entry, for Undo
+    deleted: int  # folders
+
+
+@router.get("/leftover-folders")
+async def list_leftover_folders() -> LeftoverFoldersOut:
+    """Every Leftover folder in the music folder (no audio under it), outermost only, with the
+    files in it and its empty sub-folders."""
+    root = settings.library_dir.resolve()
+    found = await asyncio.to_thread(leftover_folders, root)
+    return LeftoverFoldersOut(
+        folders=[
+            LeftoverFolderOut(
+                path=str(f.path.relative_to(root)),
+                files=[LeftoverFileOut(name=x.name, size=x.size) for x in f.files],
+                empty_folders=f.empty_folders,
+            )
+            for f in found
+        ]
+    )
+
+
+@router.post("/leftover-folders/delete", response_model=None)
+async def delete_leftover_folders(
+    body: DeleteLeftoversRequest,
+) -> DeleteLeftoversOut | JSONResponse:
+    """Delete the picked Leftover folders and everything in them, as one Library edit (Undo puts
+    them back). 409 (`edit_refused`) when one is gone or has gained audio since it was listed:
+    nothing is deleted then."""
+    try:
+        result = await leftovers.delete_leftover_folders(body.paths)
+    except _EDIT_ERRORS as exc:
+        return library_edits.refused(exc)
+    return DeleteLeftoversOut(entry_id=result.entry_id, deleted=len(set(body.paths)))
+
+
 @router.get("/tracks/{track_id}/audio")
 async def stream_track_audio(
     track_id: int, session: AsyncSession = Depends(get_session)
@@ -783,14 +848,24 @@ class HistoryFileOut(BaseModel):
     note: str | None  # e.g. "not moved: changed outside Bears"
 
 
+class UndoOut(BaseModel):
+    """The Undo of a Recent edit, shown on that edit's line rather than as its own."""
+
+    id: int
+    created_at: datetime
+    waiting_for_navidrome: bool
+    files: list[HistoryFileOut]  # its own outcomes: a move back can wait, or not happen
+
+
 class HistoryEntryOut(BaseModel):
     id: int
     label: str
     created_at: datetime
     undone: bool
-    undo_of: int | None
+    undo_of: int | None  # set on an Undo listed alone (the edit it undid is past the list)
     waiting_for_navidrome: bool
     files: list[HistoryFileOut]
+    undo: UndoOut | None
 
 
 def _preview_out(preview: library_edits.EditPreview) -> EditPreviewOut:
@@ -884,9 +959,23 @@ async def move_track_to_album(
     return _track_out(request, track)
 
 
+def _files_out(files: list[library_edits.HistoryFile]) -> list[HistoryFileOut]:
+    return [
+        HistoryFileOut(
+            track_id=f.track_id,
+            path=track_edits.relative(f.after_path),
+            move_to=track_edits.relative(f.move_to) if f.move_to else None,
+            outcome=f.outcome,
+            note=f.note,
+        )
+        for f in files
+    ]
+
+
 @router.get("/edits")
 async def list_edits(limit: Annotated[int, Query(ge=1, le=200)] = 50) -> list[HistoryEntryOut]:
-    """Recent edits, newest first."""
+    """Recent edits, newest first, one line each: an undone edit carries its Undo (`undo`), which
+    isn't listed again."""
     return [
         HistoryEntryOut(
             id=e.id,
@@ -895,18 +984,17 @@ async def list_edits(limit: Annotated[int, Query(ge=1, le=200)] = 50) -> list[Hi
             undone=e.undone,
             undo_of=e.undo_of,
             waiting_for_navidrome=e.waiting_for_navidrome,
-            files=[
-                HistoryFileOut(
-                    track_id=f.track_id,
-                    path=track_edits.relative(f.after_path),
-                    move_to=track_edits.relative(f.move_to) if f.move_to else None,
-                    outcome=f.outcome,
-                    note=f.note,
-                )
-                for f in e.files
-            ],
+            files=_files_out(e.files),
+            undo=UndoOut(
+                id=e.undo.id,
+                created_at=_utc(e.undo.created_at),
+                waiting_for_navidrome=e.undo.waiting_for_navidrome,
+                files=_files_out(e.undo.files),
+            )
+            if e.undo
+            else None,
         )
-        for e in await library_edits.list_history(limit=limit)
+        for e in await library_edits.recent_edits(limit=limit)
     ]
 
 
@@ -1093,6 +1181,7 @@ async def edit_album(
 class RenameArtistRequest(BaseModel):
     name: str  # the artist as the Library credits it now
     new_name: str
+    also: list[str] = []  # other names renamed in the same edit (Spelled two ways)
     dry_run: bool = False  # only preview: nothing is written
     confirm: str | None = None  # the preview's `confirm`, when there is one
 
@@ -1144,7 +1233,7 @@ async def rename_artist(
     which needs the preview's `confirm` back when it has one. 404 when no track credits the
     name, 400 for no new name; other errors as for PATCH /tracks/{id}."""
     try:
-        plan = await renaming.plan_rename(session, body.name, body.new_name)
+        plan = await renaming.plan_rename(session, body.name, body.new_name, body.also)
     except renaming.RenameRefused as exc:
         status = 404 if str(exc) == renaming.NOTHING_CREDITED else 400
         raise HTTPException(status_code=status, detail=str(exc)) from exc
@@ -1180,6 +1269,60 @@ async def rename_artist(
     except _EDIT_ERRORS as exc:
         return library_edits.refused(exc)
     return ArtistRenamedOut(entry_id=result.entry_id)
+
+
+# --- Spelled two ways -------------------------------------------------------------------------
+
+
+class SpellingOut(BaseModel):
+    name: str
+    tracks: int  # tracks crediting it, as artist or album artist
+
+
+class SpellingGroupOut(BaseModel):
+    spellings: list[SpellingOut]  # most tracks first; on a tie, an ASCII-only spelling first
+
+
+class SpellingGroupsOut(BaseModel):
+    groups: list[SpellingGroupOut]
+    hidden: list[SpellingGroupOut]  # Not the same artist, until a new spelling joins
+
+
+class SpellingsRequest(BaseModel):
+    spellings: list[str] = Field(min_length=2)  # every spelling of the group, as listed
+
+
+def _groups_out(groups: list[spelling.SpellingGroup]) -> list[SpellingGroupOut]:
+    return [
+        SpellingGroupOut(spellings=[SpellingOut(name=s.name, tracks=s.tracks) for s in g.spellings])
+        for g in groups
+    ]
+
+
+@router.get("/spellings")
+async def list_spellings(session: AsyncSession = Depends(get_session)) -> SpellingGroupsOut:
+    """Artists Spelled two ways: names Navidrome makes into separate artists that differ only in
+    case, accents, hyphens and dashes, or punctuation. Rename artist keeps one spelling."""
+    shown, hidden = await spelling.spelling_groups(session)
+    return SpellingGroupsOut(groups=_groups_out(shown), hidden=_groups_out(hidden))
+
+
+@router.post("/spellings/dismiss", status_code=204)
+async def dismiss_spellings(
+    body: SpellingsRequest, session: AsyncSession = Depends(get_session)
+) -> Response:
+    """Not the same artist: hide this group of spellings, until another spelling joins it."""
+    await spelling.dismiss(session, body.spellings)
+    return Response(status_code=204)
+
+
+@router.post("/spellings/flag", status_code=204)
+async def flag_spellings(
+    body: SpellingsRequest, session: AsyncSession = Depends(get_session)
+) -> Response:
+    """Flag again: show a hidden group of spellings again."""
+    await spelling.undismiss(session, body.spellings)
+    return Response(status_code=204)
 
 
 # --- Write Release to files -------------------------------------------------------------------

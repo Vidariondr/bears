@@ -16,13 +16,14 @@ from bears.core.library import (
     LibraryAlbum,
     LibraryTrack,
     cached_tracklist,
+    disc_joining,
     match_tracks,
     release_link,
 )
 from bears.core.library.models import LibraryEditFile
 from bears.core.library_edits import Edit, FileChange, moves
-from bears.core.library_layout import UnusableLayoutError, layout_tags, render_library_path
-from bears.core.settings_store import get_setting
+from bears.core.library_layout import Layout, UnusableLayoutError, layout_tags, render_library_path
+from bears.core.settings_store import library_layout
 from bears.core.tags import TrackTags, UnsupportedTagFormatError, read_tags
 from bears.core.tallies import most_common
 
@@ -108,11 +109,9 @@ def _read(path: Path) -> TrackTags | None:
         return None
 
 
-def _layout_path(template: str, tags: TrackTags, path: Path) -> Path | None:
+def _layout_path(layout: Layout, tags: TrackTags, path: Path) -> Path | None:
     try:
-        return render_library_path(
-            settings.library_dir, template, layout_tags(tags.as_dict(), path)
-        )
+        return render_library_path(settings.library_dir, layout, layout_tags(tags.as_dict(), path))
     except UnusableLayoutError:
         return None
 
@@ -130,8 +129,8 @@ async def track_edit(session: AsyncSession, track_id: int, values: dict[str, Any
     current = await asyncio.to_thread(_read, path) or TrackTags()
     result = current.merged_with(tags)
     result = replace(result, **dict.fromkeys(blank))
-    template = await get_setting(session, "library.layout_template")
-    relayout = _layout_path(template, result, path) != _layout_path(template, current, path)
+    layout = await library_layout(session)
+    relayout = _layout_path(layout, result, path) != _layout_path(layout, current, path)
     name = row.title or path.stem
     return Edit(
         f"Edit “{name}”",
@@ -195,18 +194,13 @@ async def move_to_album(session: AsyncSession, track_id: int, album_id: int) -> 
     if fit is not None:
         values["disc"], values["track"], values["musicbrainz_releasetrackid"] = fit
     else:
-        # A blank disc counts as disc 1, as the taken-check below counts it.
-        discs = {t.disc or 1 for t in others}
-        if len(discs) == 1:
-            # A single-disc album: the track joins its disc (blank only when all are blank), so
-            # Navidrome shows no stray "Disc 0" or "Disc 2" beside it.
-            values["disc"] = max((t.disc for t in others if t.disc is not None), default=None)
-        elif len(discs) > 1 and row.disc is None:
-            warnings.append(
-                f"“{title}” has no disc number, so Navidrome will show it as Disc 0 in “{where}”. "
-                "Set one in the track's Disc field after the move."
-            )
-        disc = values.get("disc", row.disc)
+        # Navidrome shows no stray "Disc 0" or "Disc 2" beside a single-disc album's tracks.
+        joined = disc_joining((t.disc for t in others), row.disc, title=title, album=where)
+        if joined.disc != row.disc:
+            values["disc"] = joined.disc
+        if joined.warning is not None:
+            warnings.append(joined.warning)
+        disc = joined.disc
         if row.track is not None and any(
             (t.disc or 1, t.track) == (disc or 1, row.track) for t in others
         ):

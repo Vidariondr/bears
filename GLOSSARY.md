@@ -204,7 +204,9 @@ _UI label_: yes
 **Leftover tag**:
 A tag an Incoming track arrived with that Bears neither writes nor keeps (a download site's
 comment or URL, an encoder name, another tagger's ids). Accept removes leftover tags; it keeps
-genre, lyrics, composer, ReplayGain and embedded pictures (the Embedded cover among them).
+genre, lyrics, composer, ReplayGain and embedded pictures (the Embedded cover among them). The
+Release's comment (Picard's MusicBrainz Album Comment) and the disc total are Bears' own tags,
+never leftover.
 _Avoid_: junk tags, extra tags, stale tags
 
 **Release**:

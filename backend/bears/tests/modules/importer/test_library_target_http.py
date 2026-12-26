@@ -290,6 +290,39 @@ async def test_an_added_release_id_changes_the_album_but_keeps_the_track(
     assert verdict == ALBUM_CHANGES
 
 
+COMMENT = {"album_comment": "Streaming release"}
+MB_ALBUM_ID = "4ec4805d-0000-4000-8000-000000000004"
+
+
+async def test_an_album_comment_on_an_album_without_a_release_id_changes_the_album(
+    client, incoming, library_track
+):
+    # Navidrome's default album PID falls back to albumartistid, album and albumversion, which
+    # it reads from the MusicBrainz Album Comment (library-backlog 04).
+    body = {"candidate_id": "pixies", "tags_override": COMMENT}
+
+    check, verdict = await _verdict(client, library_track, body)
+
+    assert check["album_pid_changes"] is True
+    assert "albumversion" in check["pid_reason"]
+    assert verdict == ALBUM_CHANGES
+
+
+async def test_an_album_comment_on_an_album_with_a_release_id_keeps_the_album(
+    client, incoming, library_track
+):
+    write_tags(library_track, TrackTags(musicbrainz_albumid=MB_ALBUM_ID))
+    body = {
+        "candidate_id": "pixies",
+        "tags_override": {**COMMENT, "musicbrainz_albumid": MB_ALBUM_ID},
+    }
+
+    check, verdict = await _verdict(client, library_track, body)
+
+    assert check["album_pid_changes"] is False
+    assert verdict == SAFE
+
+
 async def test_a_change_to_no_pid_field_is_a_safe_replace(client, incoming, library_track):
     check, verdict = await _verdict(
         client, library_track, {"candidate_id": "pixies", "tags_override": {"year": 1989}}
@@ -391,3 +424,49 @@ async def test_a_candidate_added_at_the_top_does_not_change_which_one_accept_use
         library_dir / "Pixies" / "Doolittle" / "03 - Wave of Mutilation.mp3"
     )
     assert response.json()["chosen_candidate_id"] == "pixies"
+
+
+# --- A MusicBrainz Release's comment and media (library-backlog 04) ---------------------------
+
+PICARD_TEMPLATE = (
+    "{album_artist}/{album}[ ({album_comment})]/[Disc {disc_of_many}/]{track:02d} - {title}.{ext}"
+)
+TWO_DISC_RELEASE = "4ec4805d-0000-4000-8000-000000000042"
+# As AcoustID + MusicBrainz make it: the Release's comment, its disc, no medium count.
+MUSICBRAINZ_CANDIDATE = {
+    **CANDIDATE,
+    "id": "doolittle-streaming",
+    "source": "acoustid+musicbrainz",
+    "disc": 2,
+    "musicbrainz_albumid": TWO_DISC_RELEASE,
+    "album_comment": "Streaming release",
+}
+
+
+def _release_lookup(request: httpx.Request) -> httpx.Response:
+    assert request.url.path == f"/ws/2/release/{TWO_DISC_RELEASE}"
+    media = [{"position": n, "track-count": 10, "tracks": []} for n in (1, 2)]
+    return httpx.Response(200, json={"id": TWO_DISC_RELEASE, "media": media})
+
+
+async def test_accept_from_a_musicbrainz_release_writes_its_comment_and_disc_total(
+    client, maker, incoming, library_dir, http_wire
+):
+    async with maker() as s:
+        s.add(Setting(key="library.layout_template", value=PICARD_TEMPLATE))
+        pending = await s.get(PendingImport, "p1")
+        pending.candidates_json = json.dumps([MUSICBRAINZ_CANDIDATE])
+        await s.commit()
+    http_wire.respond(_release_lookup)
+    body = {"candidate_id": "doolittle-streaming"}
+
+    check = await _check(client, **body)
+    response = await client.post("/api/importer/pending/p1/accept", json=body)
+
+    placed = library_dir / "Pixies" / "Doolittle (Streaming release)" / "Disc 2"
+    assert check.json()["target_path"] == str(placed / "03 - Wave of Mutilation.mp3")
+    assert response.status_code == 200
+    assert response.json()["library_path"] == str(placed / "03 - Wave of Mutilation.mp3")
+    tags = read_tags(placed / "03 - Wave of Mutilation.mp3")
+    assert (tags.disc, tags.disc_total, tags.album_comment) == (2, 2, "Streaming release")
+    assert len(http_wire.requests) == 1  # the Release's media looked up once

@@ -2,6 +2,7 @@
 like Navidrome's album PID, Scattered albums, the last scan), kept here rather than in the library
 module so the importer can read it too (`docs/architecture.md`)."""
 
+from bears.core.library.discs import DiscJoin, disc_joining
 from bears.core.library.fit import Fit, Recording, fits
 from bears.core.library.grouping import album_artist_name, album_key, album_key_of, artist_names
 from bears.core.library.lookup import AlbumInLibrary, albums_by_album_artist, albums_by_key
@@ -54,6 +55,7 @@ from bears.core.library.scan import (
 __all__ = [
     "SCAN_JOB",
     "AlbumInLibrary",
+    "DiscJoin",
     "Fit",
     "LibraryAlbum",
     "LibraryProposedRelease",
@@ -78,6 +80,7 @@ __all__ = [
     "albums_by_key",
     "artist_names",
     "cached_tracklist",
+    "disc_joining",
     "fetch_tracklist",
     "fingerprint",
     "files_in_use",

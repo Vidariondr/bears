@@ -5,7 +5,9 @@ import { apiGet, apiPut } from '../shared/api'
 import { errorDetail } from '../shared/errorDetail'
 import { useEnabledModules } from '../shared/modules'
 
-const LAYOUT_FIELDS = ['album_artist', 'album', 'track', 'title', 'ext']
+const LAYOUT_FIELDS = ['album_artist', 'album', 'album_comment', 'track', 'disc', 'disc_of_many', 'title', 'ext']
+// A Picard-style layout: the Release's comment after the album, Disc N folders for multi-disc albums.
+const PICARD_EXAMPLE = '{album_artist}/{album}[ ({album_comment})]/[Disc {disc_of_many}/]{track:02d} - {title}.{ext}'
 
 // Cover art mode (GLOSSARY.md): where Bears keeps cover art.
 const COVER_ART_MODES = [
@@ -22,6 +24,7 @@ export default function SettingsPage() {
   const [layoutTemplate, setLayoutTemplate] = useState('')
   const [coverArtMode, setCoverArtMode] = useState('embedded')
   const [replayGain, setReplayGain] = useState(true)
+  const [windowsNames, setWindowsNames] = useState(true)
   const [listenBrainzUser, setListenBrainzUser] = useState('')
   const modules = useEnabledModules()
   const [saving, setSaving] = useState(false)
@@ -40,6 +43,7 @@ export default function SettingsPage() {
         setLayoutTemplate(data['library.layout_template'] ?? '')
         setCoverArtMode(data['library.cover_art_mode'] ?? 'embedded')
         setReplayGain(data['library.replaygain'] !== 'off')
+        setWindowsNames(data['library.windows_compatible_names'] !== 'off')
         setListenBrainzUser(data[USERNAME_SETTING] ?? '')
       })
       .catch((err) => {
@@ -62,6 +66,7 @@ export default function SettingsPage() {
     try {
       const values: Record<string, string> = {
         'library.layout_template': layoutTemplate,
+        'library.windows_compatible_names': windowsNames ? 'on' : 'off',
         'library.cover_art_mode': coverArtMode,
         'library.replaygain': replayGain ? 'on' : 'off',
         [USERNAME_SETTING]: listenBrainzUser.trim(),
@@ -137,6 +142,31 @@ export default function SettingsPage() {
                   </code>
                 ))}
               </p>
+              <p className="text-xs text-muted">
+                A part in <code className="font-mono text-fg">[ ]</code> appears only when every field in it has a
+                value: <code className="font-mono text-fg">{'{album_comment}'}</code> is the release's comment
+                (&ldquo;Streaming release&rdquo;), <code className="font-mono text-fg">{'{disc_of_many}'}</code> the
+                disc number on an album of more than one disc. Write <code className="font-mono text-fg">[[</code>{' '}
+                and <code className="font-mono text-fg">]]</code> for brackets in a name. Picard&rsquo;s layout, for
+                example: <code className="break-all font-mono text-fg">{PICARD_EXAMPLE}</code>
+              </p>
+              <label className="flex items-start gap-2 text-sm">
+                <input
+                  id="windows-compatible-names"
+                  type="checkbox"
+                  checked={windowsNames}
+                  onChange={(e) => setWindowsNames(e.target.checked)}
+                  className="mt-1 accent-accent"
+                />
+                <span>
+                  <span className="font-semibold">Windows-compatible file names</span>
+                  <span className="block text-xs text-muted">
+                    Replace : * ? " &lt; &gt; | with _ in folder and file names, as Picard does.
+                    Turn off to keep those characters. Changing this moves no files by itself: a
+                    track moves only when an edit changes where the layout puts it.
+                  </span>
+                </span>
+              </label>
             </div>
           </div>
 
