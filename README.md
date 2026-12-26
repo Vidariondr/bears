@@ -27,24 +27,19 @@ track's Navidrome Persistent ID without warning you first (see `docs/navidrome-p
 ## Running locally
 
 This repo ships a Nix flake (`flake.nix`) that provides Python, uv, Node, pnpm, ffmpeg, and
-chromaprint — enter it with `nix develop` before running anything below. (If you're not on
-Nix, install those tools yourself and skip straight to the commands.)
+chromaprint. `scripts/dev` enters it itself, migrates the database and starts the backend
+(`uvicorn --reload`) and the frontend dev server together; Ctrl-C stops both:
 
 ```sh
-nix develop
-
-# backend
-uv sync --dev
-uv run alembic upgrade head
-uv run uvicorn bears.main:app --reload --app-dir backend --port 8000
-
-# frontend (separate terminal)
-cd frontend
-pnpm install
-pnpm dev
+scripts/dev                                  # API on :8000, web on http://localhost:5173
+scripts/dev --api-port 8001 --web-port 5174  # beside another run
 ```
 
-The frontend dev server proxies `/api/*` to `localhost:8000`.
+It runs against throwaway folders under `.dev-data/` (gitignored; delete it to start over) with
+an empty library: the import, library and downloads folders and the database default to the
+Docker image's paths (`/data/...`, `/app/state/bears.db`), which a local run can't write.
+`BEARS_IMPORT_DIR`, `BEARS_LIBRARY_DIR`, `BEARS_DOWNLOADS_DIR` or `BEARS_DB_PATH` already set in
+the environment wins. The frontend dev server proxies `/api/*` to the backend's port.
 
 The backend reads `.env` from the repo root (copy it from `.env.example`), so a local run gets the
 same Navidrome credentials, AcoustID key and MusicBrainz contact as the Docker stack. To reach a
