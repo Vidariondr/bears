@@ -29,6 +29,9 @@ FINISHED = (SENT, FAILED, CANCELLED)
 
 # Where a request came from, read off its core Download request.
 REDOWNLOAD, MISSING_TRACK, DISCOVERY = "redownload", "missing", "discovery"
+# A YouTube link pasted on the Downloader page: admitted with its video already picked, it only
+# ever runs the YouTube step, whatever the source order.
+PASTED = "pasted"
 
 
 class DownloaderRequest(Base):
@@ -45,7 +48,7 @@ class DownloaderRequest(Base):
     album: Mapped[str | None] = mapped_column(String, nullable=True)
     duration: Mapped[float | None] = mapped_column(Float, nullable=True)  # seconds
     recording_id: Mapped[str | None] = mapped_column(String, nullable=True)
-    # REDOWNLOAD, MISSING_TRACK or DISCOVERY; a Missing track keeps its album's key, for
+    # REDOWNLOAD, MISSING_TRACK, DISCOVERY or PASTED; a Missing track keeps its album's key, for
     # preferring the peer an earlier track of the same album came from.
     origin: Mapped[str] = mapped_column(String)
     album_key: Mapped[str | None] = mapped_column(String, nullable=True, index=True)

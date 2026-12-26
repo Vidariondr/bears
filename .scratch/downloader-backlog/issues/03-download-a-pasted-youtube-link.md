@@ -30,7 +30,7 @@ Material to reuse:
 
 **Category:** enhancement
 
-**Status:** ready-for-agent
+**Status:** resolved (implemented 2026-12-26; manual check pending)
 
 Asked for by the user on 2026-12-24, after the Audio editor's `/manual-test`: "add a youtube
 link input box to the downloader".

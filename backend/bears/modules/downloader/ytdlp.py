@@ -7,6 +7,8 @@ yt-dlp-ejs and a JavaScript runtime (deno), which the image and the dev shell pr
 - Search: plain YouTube is yt-dlp's `ytsearchN:` key, read flat (one request). YouTube Music has
   no key, so it's the music.youtube.com search page's songs section; its flat entries carry only
   an id and title, so each video is read in full (about 3 seconds a video).
+- A pasted video is read in full without downloading; a pasted playlist is read flat (one
+  request: each entry's id, title and channel).
 - Fetch: the best audio-only stream as it comes; Opus arrives in WebM and is remuxed into
   `.opus` (a copy, never a re-encode), AAC stays `.m4a`. No tags or covers are written: the
   importer does that."""
@@ -24,7 +26,13 @@ from urllib.parse import quote_plus
 from yt_dlp import YoutubeDL
 from yt_dlp.utils import DownloadCancelled, DownloadError
 
-from bears.modules.downloader.youtube_port import YouTubeFailed, YouTubeOption
+from bears.modules.downloader.youtube_port import (
+    Fetched,
+    Playlist,
+    VideoDetails,
+    YouTubeFailed,
+    YouTubeOption,
+)
 
 log = logging.getLogger(__name__)
 
@@ -32,6 +40,7 @@ _QUIET = {"quiet": True, "no_warnings": True, "noprogress": True}
 
 # Known yt-dlp errors, in words the user reads (the first that matches).
 _FAILURES = (
+    ("playlist does not exist", "This playlist is private or was removed."),
     ("confirm your age", "YouTube wants a sign-in for this video (it's age-restricted)."),
     ("Sign in to confirm you", "YouTube asked to confirm this isn't a bot. Try again later."),
     ("Private video", "This video is private."),
@@ -41,12 +50,17 @@ _FAILURES = (
 )
 
 
-def _failure(error: Exception) -> str:
+_FETCH_FAILED = "The download from YouTube didn't work out."
+_READ_FAILED = "YouTube didn't say what this video is. Try again later."
+_PLAYLIST_FAILED = "YouTube didn't list this playlist's videos. Try again later."
+
+
+def _failure(error: Exception, otherwise: str = _FETCH_FAILED) -> str:
     text = str(error)  # exc-text-ok: only matched against, never shown
     for needle, message in _FAILURES:
         if needle.lower() in text.lower():
             return message
-    return "The download from YouTube didn't work out."
+    return otherwise
 
 
 def _thumbnail(entry: dict, video_id: str) -> str:
@@ -107,7 +121,52 @@ def _search(query: str, count: int, music: bool, cookies: Path | None) -> list[Y
     return [o for o in found if o is not None][:count]
 
 
-def _fetch(url: str, folder: Path, cookies: Path | None, stop: threading.Event) -> Path:
+def _details(entry: dict) -> VideoDetails:
+    """A video's details from yt-dlp's info (full, or a playlist's flat entry)."""
+    video_id = entry.get("id") or ""
+    artists = entry.get("artists")
+    artist = ", ".join(artists) if artists else entry.get("artist")
+    duration = entry.get("duration")
+    return VideoDetails(
+        id=video_id,
+        title=entry.get("title") or video_id,
+        channel=entry.get("channel") or entry.get("uploader"),
+        duration=float(duration) if duration is not None else None,
+        track=entry.get("track"),
+        artist=artist,
+    )
+
+
+def _video(url: str, cookies: Path | None) -> VideoDetails:
+    options = {**_QUIET, "noplaylist": True, "skip_download": True}
+    try:
+        with _youtube_dl(options, cookies) as ydl:
+            info = ydl.extract_info(url, download=False) or {}
+    except DownloadError as exc:
+        log.warning("yt-dlp couldn't read %s: %s", url, exc)
+        raise YouTubeFailed(_failure(exc, _READ_FAILED)) from exc
+    if not info.get("id"):
+        raise YouTubeFailed(_READ_FAILED)
+    return _details(info)
+
+
+def _playlist(url: str, cookies: Path | None) -> Playlist:
+    options = {**_QUIET, "extract_flat": "in_playlist", "skip_download": True}
+    try:
+        with _youtube_dl(options, cookies) as ydl:
+            info = ydl.extract_info(url, download=False) or {}
+    except DownloadError as exc:
+        log.warning("yt-dlp couldn't read the playlist %s: %s", url, exc)
+        raise YouTubeFailed(_failure(exc, _PLAYLIST_FAILED)) from exc
+    videos = [
+        _details(entry)
+        for entry in info.get("entries") or []
+        if entry and entry.get("id") and entry.get("ie_key") in (None, "Youtube")
+    ]
+    return Playlist(title=info.get("title") or "this playlist", videos=videos)
+
+
+def _fetch(url: str, folder: Path, cookies: Path | None, stop: threading.Event) -> Fetched:
     def stop_when_told(_status: dict) -> None:
         # yt-dlp calls its progress hooks as the download goes, and lets DownloadCancelled from
         # one out of extract_info.
@@ -135,8 +194,8 @@ def _fetch(url: str, folder: Path, cookies: Path | None, stop: threading.Event) 
     downloads = info.get("requested_downloads") or []
     path = Path(downloads[0]["filepath"]) if downloads else None
     if path is None or not path.is_file():
-        raise YouTubeFailed("The download from YouTube didn't work out.")
-    return path
+        raise YouTubeFailed(_FETCH_FAILED)
+    return Fetched(path, _details(info))
 
 
 class YtDlp:
@@ -145,7 +204,13 @@ class YtDlp:
     ) -> list[YouTubeOption]:
         return await asyncio.to_thread(_search, query, count, music, cookies)
 
+    async def video(self, url: str, *, cookies: Path | None) -> VideoDetails:
+        return await asyncio.to_thread(_video, url, cookies)
+
+    async def playlist(self, url: str, *, cookies: Path | None) -> Playlist:
+        return await asyncio.to_thread(_playlist, url, cookies)
+
     async def fetch(
         self, url: str, folder: Path, *, cookies: Path | None, stop: threading.Event
-    ) -> Path:
+    ) -> Fetched:
         return await asyncio.to_thread(_fetch, url, folder, cookies, stop)

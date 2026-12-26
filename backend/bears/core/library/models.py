@@ -210,7 +210,8 @@ class DownloadRequest(Base):
     """A Download request (`bears.core.library.download_requests`): asking for one track to be
     downloaded, a Redownload of a Library track (`track_id`), a Missing track of a linked album
     (`album_key` + `release_track_id`) or a Playlist track from Discovery (`recording_id` +
-    `match_key`, no target in the Library). The downloader records the arrived file's
+    `match_key`, no target in the Library) or a YouTube video pasted on the Downloader page
+    (`video_url`, no target either). The downloader records the arrived file's
     import-folder path; the importer finds the request by that path."""
 
     __tablename__ = "download_requests"
@@ -224,6 +225,8 @@ class DownloadRequest(Base):
     # same track (`same_track.same_track`) shows the request.
     recording_id: Mapped[str | None] = mapped_column(String, nullable=True, index=True)
     match_key: Mapped[str | None] = mapped_column(String, nullable=True, index=True)
+    # A YouTube video the user pasted on the Downloader page (its watch URL; no other target).
+    video_url: Mapped[str | None] = mapped_column(String, nullable=True, index=True)
     # "requested", "waiting" (for a pick), "arrived", "failed", "closed" (Accept or Reject) or
     # "cancelled".
     status: Mapped[str] = mapped_column(String)

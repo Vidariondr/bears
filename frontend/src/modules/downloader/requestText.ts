@@ -5,6 +5,7 @@ const SOURCE_LABELS: Record<RequestSource, string> = {
   redownload: 'Redownload',
   missing: 'Missing track',
   discovery: 'Discovery',
+  pasted: 'Pasted link',
 }
 
 /** Where the request came from, as its tag shows it. */

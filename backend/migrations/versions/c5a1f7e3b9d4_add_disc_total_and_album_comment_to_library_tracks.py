@@ -6,7 +6,7 @@ the Library keeps every TrackTags field. Every row's mtime is reset so the next 
 file's tags again and fills them in.
 
 Revision ID: c5a1f7e3b9d4
-Revises: b8e4f2a6c1d3
+Revises: d3f9b5c7a2e4
 Create Date: 2026-12-26 16:00:00.000000
 
 """
@@ -17,7 +17,7 @@ import sqlalchemy as sa
 from alembic import op
 
 revision: str = "c5a1f7e3b9d4"
-down_revision: str | None = "b8e4f2a6c1d3"
+down_revision: str | None = "d3f9b5c7a2e4"
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
 
