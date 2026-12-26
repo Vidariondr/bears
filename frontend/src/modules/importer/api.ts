@@ -110,6 +110,9 @@ export type PendingImport = {
    * Candidate source, "embedded", "folder", "upload" or what a link pick named; `url` is the link it
    * was downloaded from (null for an embedded, folder or uploaded one). Null without one. */
   chosen_cover?: { source: string; url?: string | null } | null
+  /** "This cover isn't square (1280 × 720)." when the Chosen cover, else the Embedded cover, isn't
+   * square; null otherwise. Only checked while it awaits review. */
+  cover_warning?: string | null
   /** Where Reject moved the file (the import folder's rejected area); null otherwise. */
   rejected_path: string | null
   /** The Incoming album it is a member of (`listIncomingAlbums`); null for a single Incoming track. */

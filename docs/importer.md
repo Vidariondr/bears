@@ -232,6 +232,11 @@ backend: `album_review.py` for the panel, `album_accept.py` for what it does).
   adds "Navidrome will show the folder cover" when the album has one, since Navidrome's default
   cover priority puts the Folder cover first. The resolution is the image's natural size as the
   browser loaded it. The page reads the mode from `/api/settings` once per visit.
+- A cover that isn't square (width ≠ height, no tolerance), such as a YouTube video thumbnail,
+  gets a warning under the caption: "This cover isn't square (1280 × 720)." (issue 41). It is
+  about the track's own cover: the Chosen cover, else the Embedded cover, sized from its JPEG/PNG
+  header by `bears.core.covers.image_size` and served as `cover_warning`; the page shows it only
+  while the preview shows that cover. Accept stays allowed and nothing is picked for the user.
 - The Embedded cover is served by `GET /pending/{id}/cover`. Each Candidate's `folder_cover`
   names its Existing album's Folder cover, served by
   `GET /pending/{id}/folder-cover?candidate_id=ID` (404 for a new album or none).

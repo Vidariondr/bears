@@ -9,6 +9,7 @@ from bears.core.covers import (
     find_folder_cover,
     has_pictures,
     holds_pictures,
+    image_size,
     pictures_snapshot,
     read_front_cover,
     restore_pictures,
@@ -17,6 +18,7 @@ from bears.core.covers import (
     write_front_cover,
 )
 from bears.core.tags import TrackTags, UnsupportedTagFormatError, read_tags, write_tags
+from bears.tests.core import sized_images
 from bears.tests.core.picture_helpers import (
     BACK,
     FRONT,
@@ -272,3 +274,30 @@ def test_a_folder_cover_is_written_as_cover_with_the_extension_of_its_bytes(tmp_
     assert written == album / name
     assert written.read_bytes() == data
     assert find_folder_cover(album) == written
+
+
+@pytest.mark.parametrize(
+    "data, size",
+    [
+        (sized_images.jpeg(1280, 720), (1280, 720)),
+        (sized_images.jpeg(1000, 990, progressive=True), (1000, 990)),
+        (sized_images.png(1200, 1200), (1200, 1200)),
+    ],
+    ids=["baseline jpeg", "progressive jpeg", "png"],
+)
+def test_a_covers_pixel_size_is_read_from_its_header(data, size):
+    assert image_size(CoverImage.from_bytes(data)) == size
+
+
+@pytest.mark.parametrize(
+    "data",
+    [
+        sized_images.jpeg(1280, 720)[:30],
+        sized_images.png(1200, 1200)[:20],
+        JPEG,
+        PNG,
+    ],
+    ids=["truncated jpeg", "truncated png", "jpeg without a frame header", "png without ihdr"],
+)
+def test_a_cover_whose_size_cant_be_read_has_none(data):
+    assert image_size(CoverImage.from_bytes(data)) is None
