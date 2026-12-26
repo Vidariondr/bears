@@ -1,0 +1,78 @@
+#!/usr/bin/env bash
+# Runs Bears locally: the backend (uvicorn --reload) and the Vite dev server, against throwaway
+# folders under .dev-data/ (gitignored). Ctrl-C stops both.
+set -euo pipefail
+
+usage() {
+  cat <<'EOF'
+Usage: scripts/dev [--api-port PORT] [--web-port PORT]
+
+Starts the backend (uvicorn --reload) and the frontend (pnpm dev) against folders under
+.dev-data/ at the repo root, with an empty library. Prints both URLs; Ctrl-C stops both.
+
+  --api-port PORT   backend port (default 8000, or BEARS_DEV_API_PORT)
+  --web-port PORT   frontend port (default 5173, or BEARS_DEV_WEB_PORT)
+  -h, --help        print this and exit
+
+BEARS_IMPORT_DIR, BEARS_LIBRARY_DIR, BEARS_DOWNLOADS_DIR and BEARS_DB_PATH point at
+.dev-data/{import,library,downloads,state/bears.db} unless already set in the environment.
+Every other setting still comes from .env (Navidrome, slskd, keys). Other ports run beside a
+dev server on the defaults; delete .dev-data/ to start over.
+EOF
+}
+
+api_port="${BEARS_DEV_API_PORT:-8000}"
+web_port="${BEARS_DEV_WEB_PORT:-5173}"
+while [ $# -gt 0 ]; do
+  case "$1" in
+    --api-port) api_port="${2:?--api-port needs a port}"; shift 2 ;;
+    --web-port) web_port="${2:?--web-port needs a port}"; shift 2 ;;
+    -h|--help) usage; exit 0 ;;
+    *) echo "scripts/dev: unknown argument: $1" >&2; usage >&2; exit 2 ;;
+  esac
+done
+
+if [ -z "${BEARS_DEV_SHELL:-}" ]; then
+  exec nix develop --quiet --option warn-dirty false -c "$0" --api-port "$api_port" --web-port "$web_port"
+fi
+
+repo="$(git rev-parse --show-toplevel)"
+cd "$repo"
+data="$repo/.dev-data"
+export BEARS_IMPORT_DIR="${BEARS_IMPORT_DIR:-$data/import}"
+export BEARS_LIBRARY_DIR="${BEARS_LIBRARY_DIR:-$data/library}"
+export BEARS_DOWNLOADS_DIR="${BEARS_DOWNLOADS_DIR:-$data/downloads}"
+export BEARS_DB_PATH="${BEARS_DB_PATH:-$data/state/bears.db}"
+mkdir -p "$BEARS_IMPORT_DIR" "$BEARS_LIBRARY_DIR" "$BEARS_DOWNLOADS_DIR" "$(dirname "$BEARS_DB_PATH")"
+
+uv sync --quiet --dev
+uv run --quiet alembic upgrade head
+[ -d frontend/node_modules ] || (cd frontend && pnpm install)
+
+# Each server leads its own session (setsid), so Ctrl-C reaches only this script, which then
+# stops each whole process group: uvicorn's reloader child and the node process pnpm starts too.
+# No stdin, so neither reads the terminal. --bypass-lock: Vite 8 refuses a second dev server per
+# project, which a run beside another needs; --strictPort still refuses a port already in use.
+setsid uv run --quiet uvicorn bears.main:app --reload --app-dir backend --port "$api_port" </dev/null &
+api_pid=$!
+(cd frontend && BEARS_API_URL="http://localhost:$api_port" \
+  exec setsid pnpm dev --port "$web_port" --strictPort --bypass-lock) </dev/null &
+web_pid=$!
+
+stop() {
+  trap - INT TERM EXIT
+  kill -TERM -- "-$api_pid" "-$web_pid" 2>/dev/null || true
+  wait "$api_pid" "$web_pid" 2>/dev/null || true
+}
+trap 'stop; exit 130' INT TERM
+trap stop EXIT
+
+echo "scripts/dev: API http://localhost:$api_port, web http://localhost:$web_port (Ctrl-C stops both)"
+echo "scripts/dev: data in $data"
+
+status=0
+wait -n "$api_pid" "$web_pid" || status=$?
+echo "scripts/dev: a server exited (status $status); stopping the other" >&2
+stop
+[ "$status" -ne 0 ] || status=1
+exit "$status"

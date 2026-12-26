@@ -26,3 +26,6 @@ data/
 # The user's copy of part of their library, which manual-env seeds from. No trailing slash, so
 # a worktree's symlink to it is ignored too.
 /test_music
+
+# Local dev run (scripts/dev): import, library, downloads and database
+/.dev-data/

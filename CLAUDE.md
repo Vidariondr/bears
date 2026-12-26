@@ -27,12 +27,13 @@ Research and sources: `docs/navidrome-pid.md`.
 ## Running locally
 
 ```sh
-nix develop
-uv sync --dev && uv run alembic upgrade head
-uv run uvicorn bears.main:app --reload --app-dir backend --port 8000
-# separate terminal:
-cd frontend && pnpm install && pnpm dev
+scripts/dev                                  # API :8000, web http://localhost:5173; Ctrl-C stops both
+scripts/dev --api-port 8001 --web-port 5174  # beside another run (e.g. the user's)
 ```
+
+It enters the dev shell itself, migrates, and runs against an empty `.dev-data/` (gitignored);
+a `BEARS_{IMPORT,LIBRARY,DOWNLOADS}_DIR` or `BEARS_DB_PATH` already set wins, the rest comes
+from `.env`. `scripts/dev --help` has the rest.
 
 Everything `flake.nix` provides (`python3`, `uv`, `ruff`, `sqlite`, ...) is only on PATH inside
 the dev shell, and agent shells start outside it: run them as
