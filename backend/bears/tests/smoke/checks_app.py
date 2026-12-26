@@ -362,7 +362,7 @@ def _phone_band(run: SmokeRun, browser: Browser, scheme: str) -> None:
     importer.select(scenario.PLAIN_ACCEPT)
     pg.mouse.wheel(0, 900)
     importer.action("Edit tags").click()
-    title_field = pg.get_by_label("Title")
+    title_field = pg.get_by_label("Title", exact=True)  # not a row's "Pick …" tick box
     expect(title_field).to_be_in_viewport()
     pg.wait_for_timeout(600)  # the reveal scrolls smoothly
     run.check(

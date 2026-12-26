@@ -18,6 +18,9 @@ class ImporterPage:
         # One box per Incoming album (its rows are its members), then the Single tracks box.
         self.album_boxes = incoming_list.locator("[data-incoming-album]")
         self.single_tracks = incoming_list.locator("[data-single-tracks]")
+        # "N picked · Review as an album", once two or more single tracks are ticked.
+        self.picked_bar = incoming_list.locator("[data-picked-bar]")
+        self.hand_grouped = incoming_list.locator("[data-grouped-by-hand]")
         # The album panel: its album Candidate rows and its Tracks column.
         self.album_candidates = pg.locator("[data-album-candidate]")
         self.album_tracks = pg.get_by_role("region", name="Tracks")
@@ -42,6 +45,10 @@ class ImporterPage:
     def album_heading(self, box: Locator) -> Locator:
         """An Incoming album box's heading, which opens its album panel."""
         return box.locator("[data-album-heading]")
+
+    def pick(self, title: str) -> Locator:
+        """A single track's tick box for grouping by hand."""
+        return self.single_tracks.locator("li").filter(has_text=title).locator("[data-pick]")
 
     def album_file(self, file_name: str) -> Locator:
         """A file's row in the album panel's Tracks column; clicking it opens it inline."""

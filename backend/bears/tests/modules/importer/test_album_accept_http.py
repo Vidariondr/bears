@@ -7,6 +7,7 @@ Scenario: Pixies' *Doolittle* dropped as a folder, its files identified by Acous
 MusicBrainz."""
 
 import json
+from datetime import UTC, datetime
 
 import httpx
 import mutagen
@@ -18,6 +19,7 @@ from bears.core import jobs as jobs_module
 from bears.core.db import get_session
 from bears.core.jobs import JobQueue
 from bears.core.library import scan as library_scan
+from bears.core.library.models import DownloadRequest
 from bears.core.models import Base
 from bears.core.tags import TrackTags, read_tags, write_tags
 from bears.modules.importer import album_accept, album_review, service
@@ -484,3 +486,101 @@ async def test_reject_album_rejects_every_member_and_undo_brings_the_album_back(
     albums = (await client.get("/api/importer/albums")).json()
     assert albums[0]["member_ids"] == ["p1", "p2", "p3"]
     assert (await client.get("/api/importer/albums/handled")).json() == []
+
+
+# --- Grouping by hand -------------------------------------------------------------------------
+
+
+async def _singles(client, maker, audio_file, tracks: list[int], requested: int | None = None):
+    """Single Incoming tracks `s<n>` loose in the import folder, each identified as track n of
+    *Doolittle*; `requested` names one that answers a Redownload (a Replacement Candidate)."""
+    async with maker() as s:
+        if requested is not None:
+            now = datetime.now(UTC)
+            s.add(
+                DownloadRequest(id=1, track_id=7, status="arrived", created_at=now, updated_at=now)
+            )
+        for n in tracks:
+            path = audio_file("mp3", client.import_dir / f"{TITLES[n - 1]}.mp3")
+            s.add(
+                PendingImport(
+                    id=f"s{n}",
+                    source_path=str(path),
+                    status="needs_review",
+                    candidates_json=json.dumps([_candidate(n)]),
+                    download_request_id=1 if n == requested else None,
+                )
+            )
+        await s.commit()
+
+
+async def test_single_tracks_grouped_by_hand_make_an_incoming_album_with_no_folder(
+    client, maker, audio_file, http_wire, length
+) -> None:
+    await _singles(client, maker, audio_file, [1, 2, 3])
+    http_wire.respond(_services(length))
+
+    resp = await client.post("/api/importer/albums", json={"member_ids": ["s2", "s1"]})
+
+    assert resp.status_code == 200, resp.text
+    album_id = resp.json()["id"]
+    assert resp.json() == {"id": album_id, "folder": None, "member_ids": ["s1", "s2"]}
+    assert (await client.get("/api/importer/albums")).json() == [resp.json()]
+    pending = {p["id"]: p for p in (await client.get("/api/importer/pending")).json()}
+    assert pending["s1"]["incoming_album_id"] == album_id
+    assert pending["s3"]["incoming_album_id"] is None
+    detail = (await client.get(f"/api/importer/albums/{album_id}")).json()
+    assert detail["folder"] is None
+    assert _placed(detail) == {1: ["s1"], 2: ["s2"], 3: [], 4: []}
+    # The watcher's folder grouping leaves it alone.
+    await watcher_module.ImportWatcher(JobQueue())._group_by_folder(client.import_dir)
+    assert (await client.get("/api/importer/albums")).json() == [resp.json()]
+
+
+async def test_grouping_by_hand_needs_two_single_tracks(client, maker, audio_file) -> None:
+    await _album(client, maker, audio_file, [1, 2])
+    await _singles(client, maker, audio_file, [3])
+
+    one = await client.post("/api/importer/albums", json={"member_ids": ["s3"]})
+    assert one.status_code == 409
+    in_an_album = await client.post("/api/importer/albums", json={"member_ids": ["s3", "p1"]})
+    assert in_an_album.status_code == 409
+    gone = await client.post("/api/importer/albums", json={"member_ids": ["s3", "nope"]})
+    assert gone.status_code == 404
+    assert [a["id"] for a in (await client.get("/api/importer/albums")).json()] == ["a1"]
+
+
+async def test_a_requested_file_cant_be_grouped_by_hand(client, maker, audio_file) -> None:
+    await _singles(client, maker, audio_file, [1, 2], requested=2)
+
+    pending = {p["id"]: p for p in (await client.get("/api/importer/pending")).json()}
+    assert (pending["s1"]["requested"], pending["s2"]["requested"]) == (False, True)
+    refused = await client.post("/api/importer/albums", json={"member_ids": ["s1", "s2"]})
+
+    assert refused.status_code == 409
+    assert "already knows where it goes" in refused.json()["detail"]
+    assert (await client.get("/api/importer/albums")).json() == []
+
+
+async def test_an_album_grouped_by_hand_is_accepted_like_a_folders(
+    client, maker, audio_file, http_wire, length, queue
+) -> None:
+    await _singles(client, maker, audio_file, [1, 2])
+    http_wire.respond(_services(length))
+    grouped = await client.post("/api/importer/albums", json={"member_ids": ["s1", "s2"]})
+    album_id = grouped.json()["id"]
+
+    started = await client.post(f"/api/importer/albums/{album_id}/accept", json={})
+    assert started.status_code == 200, started.text
+    await _drain(queue)
+
+    assert [await _status(maker, f"s{n}") for n in (1, 2)] == ["accepted", "accepted"]
+    async with maker() as s:
+        row = await s.get(PendingImport, "s2")
+    tags = read_tags(row.library_path)
+    assert (tags.title, tags.album, tags.track) == ("Tame", "Doolittle", 2)
+    assert client.import_dir.is_dir()  # no folder to delete: the import folder stays
+    handled = (await client.get("/api/importer/albums/handled")).json()
+    assert [(h["action"], h["album"], h["tracks"]) for h in handled] == [
+        ("accepted", "Doolittle", 2)
+    ]

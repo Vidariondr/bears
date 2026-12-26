@@ -137,6 +137,19 @@ async def requested_candidate(
     return None
 
 
+async def is_requested(session: AsyncSession, pending: PendingImport) -> bool:
+    """Whether the Incoming track's open Download request already says where it goes (a
+    Redownload or a Missing track; a Discovery request names no target). Such a file is never
+    put in an Incoming album."""
+    if pending.download_request_id is None:
+        return False
+    request = await arrived_request(session, pending.download_request_id)
+    return request is not None and (
+        request.track_id is not None
+        or (request.album_key is not None and request.release_track_id is not None)
+    )
+
+
 async def close(pending: PendingImport) -> None:
     """Accept or Reject ends the Incoming track's Download request, if it has one."""
     if pending.download_request_id is not None:

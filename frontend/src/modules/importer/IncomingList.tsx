@@ -1,7 +1,8 @@
 import { chosenCoverUrl, type PendingImport } from './api'
 import { selectedCandidate } from './candidateSelection'
 import { CoverArt } from '../../shared/CoverArt'
-import type { IncomingGroups } from './incomingGroups'
+import { albumHeading, type IncomingGroups } from './incomingGroups'
+import { BUTTON_PRIMARY } from './tagFields'
 import { filenameTitle, incomingState, isNoMatchFound } from './incomingOrder'
 import { matchingStepText } from './matchingStep'
 import { type RowStatus, StatusGlyph } from './StatusGlyph'
@@ -38,7 +39,16 @@ type Props = {
   onSelectAlbum: (id: string) => void
   /** A member's row was clicked: open its album panel with that file shown inline. */
   onSelectMember: (albumId: string, memberId: string) => void
+  /** The single tracks ticked for grouping by hand (`pickedSingles`). */
+  picked: string[]
+  onTick: (id: string, ticked: boolean) => void
+  /** Review as an album: group the picked single tracks; true while that runs. */
+  onReviewAsAlbum: () => void
+  grouping: boolean
 }
+
+/** Why a requested file's tick box is disabled. */
+const REQUESTED_TICK = 'This file was requested: it already knows where it goes, so it can’t join an album.'
 
 /**
  * The Incoming tracks, ordered by `orderIncoming` and split by `groupIncoming`: one box per
@@ -53,11 +63,15 @@ export function IncomingList({
   onSelect,
   onSelectAlbum,
   onSelectMember,
+  picked,
+  onTick,
+  onReviewAsAlbum,
+  grouping,
 }: Props) {
   if (groups.shown.length === 0) {
     return <p className="text-sm text-muted">No incoming tracks.</p>
   }
-  const rows = (tracks: PendingImport[], select: (id: string) => void) => (
+  const rows = (tracks: PendingImport[], select: (id: string) => void, tickable = false) => (
     <ul className="divide-y divide-line">
       {tracks.map((track) => (
         <IncomingRow
@@ -66,18 +80,22 @@ export function IncomingList({
           selected={track.id === selectedId}
           pickedCandidate={pickedCandidate}
           onSelect={select}
+          tick={tickable ? { ticked: picked.includes(track.id), onTick } : undefined}
         />
       ))}
     </ul>
   )
   return (
     <div data-incoming-list="" className="space-y-3">
-      {groups.albums.map((album) => (
+      {groups.albums.map((album) => {
+        const heading = albumHeading(album)
+        return (
         <div
           key={album.id}
           role="group"
           data-incoming-album={album.folder ?? ''}
-          aria-label={`Incoming album ${folderName(album.folder)}`}
+          data-grouped-by-hand={album.folder ? undefined : ''}
+          aria-label={`Incoming album ${heading.name}`}
           className="overflow-hidden rounded border border-line"
         >
           <button
@@ -91,32 +109,39 @@ export function IncomingList({
                 : 'bg-fg/5 hover:bg-fg/10'
             }`}
           >
-            <span className="block truncate text-sm font-semibold text-fg" title={album.folder ?? undefined}>
-              {folderName(album.folder)}
+            <span className="block truncate text-sm font-semibold text-fg" title={album.folder ?? heading.name}>
+              {heading.name}
             </span>
             <span className="block truncate text-xs text-muted">
-              {album.folder ? `${album.folder}/ · ` : ''}
-              {album.members.length} files
+              {heading.where} · {album.members.length} files
             </span>
           </button>
           {rows(album.members, (id) => onSelectMember(album.id, id))}
         </div>
-      ))}
+        )
+      })}
       {groups.singles.length > 0 && (
         <div role="group" data-single-tracks="" aria-label="Single tracks" className="overflow-hidden rounded border border-line">
           <div className="border-b border-line bg-fg/5 px-2 py-1.5 text-xs font-semibold text-muted">
             Single tracks
           </div>
-          {rows(groups.singles, onSelect)}
+          {picked.length >= 2 && (
+            <div
+              role="status"
+              data-picked-bar=""
+              className="flex flex-wrap items-center justify-between gap-2 border-b border-line bg-accent/10 px-2 py-1.5 text-sm"
+            >
+              <span>{picked.length} picked</span>
+              <button type="button" disabled={grouping} onClick={onReviewAsAlbum} className={BUTTON_PRIMARY}>
+                {grouping ? 'Grouping…' : 'Review as an album'}
+              </button>
+            </div>
+          )}
+          {rows(groups.singles, onSelect, true)}
         </div>
       )}
     </div>
   )
-}
-
-/** An Incoming album's heading until it has an album name: its folder's own name. */
-function folderName(folder: string | null): string {
-  return folder?.split('/').pop() || 'Incoming album'
 }
 
 type RowProps = {
@@ -124,9 +149,11 @@ type RowProps = {
   selected: boolean
   pickedCandidate: Record<string, string>
   onSelect: (id: string) => void
+  /** Single tracks only: the tick box for grouping by hand. */
+  tick?: { ticked: boolean; onTick: (id: string, ticked: boolean) => void }
 }
 
-function IncomingRow({ track, selected, pickedCandidate, onSelect }: RowProps) {
+function IncomingRow({ track, selected, pickedCandidate, onSelect, tick }: RowProps) {
   // Title and artist are the file's own (its tags, else its cleaned filename), so picking a Candidate
   // never renames the row; the thumbnail is the Chosen cover when there is one, else the
   // selected Candidate's cover.
@@ -137,12 +164,28 @@ function IncomingRow({ track, selected, pickedCandidate, onSelect }: RowProps) {
   const status = rowStatus(track)
   const statusText = status === 'matching' ? matchingStepText(track) : STATUS_LABEL[status]
   return (
-    <li>
+    <li className="flex items-stretch">
+      {tick && (
+        <label
+          className="flex shrink-0 items-center pl-2"
+          title={track.requested ? REQUESTED_TICK : `Pick ${title} to review as an album`}
+        >
+          <input
+            type="checkbox"
+            data-pick=""
+            checked={tick.ticked && !track.requested}
+            disabled={track.requested}
+            onChange={(e) => tick.onTick(track.id, e.target.checked)}
+            aria-label={track.requested ? REQUESTED_TICK : `Pick ${title}`}
+            className="accent-accent disabled:opacity-50"
+          />
+        </label>
+      )}
       <button
         type="button"
         onClick={() => onSelect(track.id)}
         aria-current={selected ? 'true' : undefined}
-        className={`flex w-full items-center gap-2 px-2 py-1.5 text-left focus-visible:-outline-offset-2 ${
+        className={`flex min-w-0 flex-1 items-center gap-2 px-2 py-1.5 text-left focus-visible:-outline-offset-2 ${
           selected
             ? 'bg-fg/10 shadow-[inset_3px_0_0_var(--color-accent)]'
             : 'hover:bg-fg/5'

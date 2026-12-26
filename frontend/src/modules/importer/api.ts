@@ -109,6 +109,9 @@ export type PendingImport = {
   rejected_path: string | null
   /** The Incoming album it is a member of (`listIncomingAlbums`); null for a single Incoming track. */
   incoming_album_id?: string | null
+  /** Its Download request already says where it goes (a Replacement or pinned Library Candidate):
+   * it can't be grouped by hand. */
+  requested?: boolean
   /** The final tags Accept wrote (Candidate field names); null unless accepted, or if not recorded. */
   final_tags: Record<string, string | number | string[]> | null
   /** The library path Accept moved the file to; null unless accepted, or if not recorded. */
@@ -152,6 +155,11 @@ export type IncomingAlbum = { id: string; folder: string | null; member_ids: str
 
 export function listIncomingAlbums(): Promise<IncomingAlbum[]> {
   return apiGet<IncomingAlbum[]>('/importer/albums')
+}
+
+/** Review as an album: two or more single Incoming tracks become an Incoming album grouped by hand. */
+export function groupByHand(memberIds: string[]): Promise<IncomingAlbum> {
+  return apiPost<IncomingAlbum>('/importer/albums', { member_ids: memberIds })
 }
 
 /** One Release an Incoming album could be (an album Candidate). `id` is `<source>:<release_id>`;

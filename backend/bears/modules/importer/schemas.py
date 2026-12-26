@@ -156,6 +156,9 @@ class PendingImportOut(BaseModel):
     rejected_path: str | None = None
     # The Incoming album it is a member of (`GET /albums`); None for a single Incoming track.
     incoming_album_id: str | None = None
+    # Whether its Download request already says where it goes (a Replacement or pinned Library
+    # Candidate): such a file can't be grouped by hand.
+    requested: bool = False
     # The final tags Accept wrote (TrackTags field names) and the library path it moved the file
     # to; None unless accepted, and for rows accepted before these were recorded.
     final_tags: dict[str, Any] | None = None
@@ -295,6 +298,12 @@ class IncomingAlbumDetail(BaseModel):
     blockers: list[str] = []  # what holds Accept album back, for the user; empty: it can go
     accept: AlbumAcceptOut | None = None  # None until Accept album is asked for
     cover: AlbumCoverOut | None = None
+
+
+class GroupByHandRequest(BaseModel):
+    """Review as an album: the single Incoming tracks (`GET /pending` ids) to put together."""
+
+    member_ids: list[str]
 
 
 class AlbumPlacementRequest(BaseModel):
