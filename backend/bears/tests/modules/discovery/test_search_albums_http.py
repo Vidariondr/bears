@@ -171,6 +171,33 @@ async def test_album_page_rows_are_marked_in_library(client, http_wire, session_
     assert [t["library_track_id"] for t in tracks] == [None, song]
 
 
+async def test_album_page_counts_tracks_whose_files_credit_several_artists(
+    client, http_wire, session_maker
+):
+    """Deezer credits the main artist ("Avicii"); the Library files credit every one."""
+    lonely = await add_to_library(session_maker, "Lonely Together", "Avicii; Rita Ora")
+    friend = await add_to_library(
+        session_maker, "Friend of Mine", "Vargas & Lagola", artists=["Avicii", "Vargas", "Lagola"]
+    )
+    bad = await add_to_library(session_maker, "Bad Reputation", "Avicii feat. Joe Janiak")
+    await add_to_library(session_maker, "Without You", "Rita Ora; Sandro Cavazza")
+    http_wire.respond(
+        album_page_reply(
+            small_album(
+                deezer_track(1, "Friend Of Mine", "Avicii"),
+                deezer_track(2, "Lonely Together", "Avicii"),
+                deezer_track(3, "Bad Reputation", "Avicii"),
+                deezer_track(4, "Without You", "Avicii"),
+                deezer_track(5, "So Much Better (Avicii Remix)", "Avicii"),
+            )
+        )
+    )
+
+    tracks = (await album_page(client, 55)).json()["tracks"]
+
+    assert [t["library_track_id"] for t in tracks] == [friend, lonely, bad, None, None]
+
+
 async def test_tracks_without_their_album_get_the_pages_album(client, http_wire):
     bare = deezer_track(1, "Song A", "Artist")
     del bare["album"]

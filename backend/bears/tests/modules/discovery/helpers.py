@@ -2,6 +2,7 @@
 reading the home and a Playlist page, and putting a track in the Library. The fixtures they rely
 on (`session_maker`, `queue`, `client`, `downloader`) are in `conftest.py`."""
 
+import json
 from datetime import UTC, datetime
 
 import httpx
@@ -118,8 +119,11 @@ async def page(client, playlist_id) -> dict:
     return response.json()
 
 
-async def add_to_library(session_maker, title, artist, *, mbid=None, fmt="mp3") -> int:
-    """A bare Library track row (its file doesn't exist); returns its id."""
+async def add_to_library(
+    session_maker, title, artist, *, mbid=None, fmt="mp3", artists: list[str] | None = None
+) -> int:
+    """A bare Library track row (its file doesn't exist), with `artists` as its Separate
+    artists; returns its id."""
     async with session_maker() as session:
         track = LibraryTrack(
             path=f"/music/{artist}/{title}.{fmt}",
@@ -127,6 +131,7 @@ async def add_to_library(session_maker, title, artist, *, mbid=None, fmt="mp3") 
             mtime_ns=1,
             title=title,
             artist=artist,
+            artists=None if artists is None else json.dumps(artists),
             musicbrainz_trackid=mbid,
             format=fmt,
             album_key=f"tags:{artist}",
