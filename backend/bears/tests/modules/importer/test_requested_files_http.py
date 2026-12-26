@@ -29,11 +29,16 @@ from bears.core.library_edits import audio as audio_module
 from bears.core.library_edits import engine as engine_module
 from bears.core.models import Base
 from bears.core.tags import TrackTags, read_tags, write_tags
+from bears.modules.importer import candidate_sources as candidate_sources_module
 from bears.modules.importer import matcher, requested_files, service, watcher
+from bears.modules.importer.candidate_sources import AcoustidSource
 from bears.modules.importer.matcher import run_match_job
 from bears.modules.importer.models import PendingImport
 from bears.modules.importer.router import router as importer_router
+from bears.modules.importer.schemas import TrackCandidate
 from bears.modules.importer.watcher import ImportWatcher
+from bears.tests.http_wire import recorded
+from bears.tests.modules.importer.fake_candidate_source import FakeCandidateSource
 from bears.tests.modules.importer.test_library_candidates_http import (
     ALBUM_TAGS,
     DISCOVERY,
@@ -361,7 +366,7 @@ async def test_reject_closes_the_request(client, maker, queue, library_track, ar
     assert await _request_status(maker, request_id) == "closed"
 
 
-async def _request_from_discovery(maker, queue) -> int:
+async def _request_from_discovery(maker, queue, recording_id: str | None = None) -> int:
     async with maker() as session:
         request = await download_requests.request_discovery(
             session,
@@ -370,7 +375,7 @@ async def _request_from_discovery(maker, queue) -> int:
             title="Debaser",
             album="Doolittle",
             duration=172,
-            recording_id="rec-debaser",
+            recording_id=recording_id,
         )
         return request.id
 
@@ -427,3 +432,126 @@ async def test_a_replacements_target_is_the_library_tracks_place_not_a_collision
     target = response.json()
     assert target["target_path"] == str(old_path)
     assert target["exists"] is False
+
+
+# --- A Discovery request with a recording id: its Candidate first (issue 40) ------------------
+
+# AcoustID hears Nine Inch Nails, "999,999" (recorded replies, as in test_candidate_sources.py).
+NIN_RECORDING = "30f3f33e-8d0c-4e69-8539-cbd701d18f28"
+NIN_RELEASE = "12b57d46-a192-499e-a91f-7da66790a1c1"
+# Manual-env recording E: Kevin MacLeod, "Gymnopedie No 1", on Pretentious Game OST.
+GYMNOPEDIE = "5b9b9d94-82df-44c7-bfa9-9e02ee0905ca"
+NOT_PICKED = "This doesn't sound like the recording you picked in Discovery."
+
+# The text search's best hit, more confident than anything AcoustID says.
+SEARCH_HIT = TrackCandidate(
+    source="itunes",
+    confidence=1.0,
+    title="999,999",
+    artist="Nine Inch Nails",
+    album="Something Else",
+)
+
+
+def _services(request: httpx.Request) -> httpx.Response:
+    if request.url.host == "api.acoustid.org":
+        return httpx.Response(200, json=recorded("acoustid/lookup"))
+    if request.url.path == f"/ws/2/recording/{NIN_RECORDING}":
+        return httpx.Response(200, json=recorded("musicbrainz/lookup_recording"))
+    if request.url.path == f"/ws/2/recording/{GYMNOPEDIE}":
+        return httpx.Response(200, json=recorded("musicbrainz/lookup_recording_e"))
+    return httpx.Response(404)
+
+
+def _fingerprint(_path) -> tuple[int, str]:
+    request = recorded("acoustid/lookup_request")
+    return request["duration"], request["fingerprint"]
+
+
+@pytest.fixture
+def sources(candidate_sources, http_wire, monkeypatch):
+    """AcoustID (fingerprinting faked, its service and MusicBrainz on the wire) when `acoustid`,
+    and a text search whose one hit would otherwise come first."""
+
+    def _use(*, acoustid: bool = True) -> None:
+        monkeypatch.setattr(
+            candidate_sources_module.settings, "acoustid_api_key", "testkey" if acoustid else ""
+        )
+        http_wire.respond(_services)
+        candidate_sources(
+            identify=(AcoustidSource(fingerprint_file=_fingerprint, album_tag=lambda _p: None),),
+            match_search=(FakeCandidateSource(search_results=[SEARCH_HIT]),),
+        )
+
+    return _use
+
+
+async def _discovery_file(maker, queue, arrive, recording_id: str | None) -> None:
+    request_id = await _request_from_discovery(maker, queue, recording_id)
+    await arrive(request_id, "999999", title="999,999", artist="Nine Inch Nails")
+
+
+async def test_the_picked_recording_that_acoustid_hears_is_the_first_candidate(
+    client, maker, queue, arrive, sources
+):
+    sources()
+    await _discovery_file(maker, queue, arrive, NIN_RECORDING)
+
+    pending = await _only_pending(client)
+    first = pending["candidates"][0]
+    assert (first["source"], first["musicbrainz_trackid"]) == (
+        "acoustid+musicbrainz",
+        NIN_RECORDING,
+    )
+    assert first["musicbrainz_albumid"] == NIN_RELEASE  # its Release chosen as ever
+    assert any(c["source"] == "itunes" for c in pending["candidates"])
+    assert pending["review_warnings"] == []
+    assert pending["chosen_candidate_id"] is None  # not pinned: nothing picked for the user
+
+
+async def test_a_picked_recording_no_source_proposed_is_looked_up_and_first(
+    client, maker, queue, arrive, sources, http_wire
+):
+    sources(acoustid=False)
+    await _discovery_file(maker, queue, arrive, GYMNOPEDIE)
+
+    pending = await _only_pending(client)
+    first = pending["candidates"][0]
+    assert (first["source"], first["musicbrainz_trackid"]) == ("musicbrainz", GYMNOPEDIE)
+    assert (first["title"], first["artist"], first["album"]) == (
+        "Gymnopedie No 1",
+        "Kevin MacLeod",
+        "Pretentious Game OST",
+    )
+    assert pending["review_warnings"] == []
+    # Looked up once, when matching: serving the row asks nothing.
+    lookups = [r for r in http_wire.requests if r.url.path.startswith("/ws/2/recording/")]
+    assert len(lookups) == 1
+    await _only_pending(client)
+    assert len([r for r in http_wire.requests if r.url.path.startswith("/ws/2/recording/")]) == 1
+
+
+async def test_a_picked_recording_acoustid_doesnt_hear_isnt_first_and_is_pointed_out(
+    client, maker, queue, arrive, sources
+):
+    sources()
+    await _discovery_file(maker, queue, arrive, GYMNOPEDIE)
+
+    pending = await _only_pending(client)
+    candidates = pending["candidates"]
+    assert [c["source"] for c in candidates[:2]] == ["itunes", "acoustid+musicbrainz"]  # as ever
+    assert candidates[1]["musicbrainz_trackid"] == NIN_RECORDING
+    assert any(c["musicbrainz_trackid"] == GYMNOPEDIE for c in candidates[1:])  # still offered
+    assert pending["review_warnings"] == [NOT_PICKED]
+
+
+async def test_a_discovery_request_without_a_recording_id_keeps_the_usual_order(
+    client, maker, queue, arrive, sources, http_wire
+):
+    sources(acoustid=False)
+    await _discovery_file(maker, queue, arrive, None)
+
+    pending = await _only_pending(client)
+    assert pending["candidates"][0]["source"] == "itunes"
+    assert pending["review_warnings"] == []
+    assert not [r for r in http_wire.requests if r.url.path.startswith("/ws/2/recording/")]

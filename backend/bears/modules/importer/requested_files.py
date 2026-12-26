@@ -6,6 +6,9 @@
 - A Missing track gets a **pinned Library Candidate** "Fills track 3 of *Discovery*
   (requested)", built like any Library Candidate, even when ordinary fit wouldn't find it.
 
+(A Discovery request names no target; its picked recording is served first instead:
+`picked_recording.py`.)
+
 Computed each time the row is served, so a request cancelled since it arrived (its track removed,
 its Missing track filled another way) leaves an ordinary Incoming track. Accept or Reject closes
 the request (`close`)."""

@@ -117,6 +117,9 @@ export type PendingImport = {
   /** Its Download request already says where it goes (a Replacement or pinned Library Candidate):
    * it can't be grouped by hand. */
   requested?: boolean
+  /** What the review page points out while it awaits review (e.g. it doesn't sound like the
+   * recording picked in Discovery); served, never stored. */
+  review_warnings?: string[]
   /** The final tags Accept wrote (Candidate field names); null unless accepted, or if not recorded. */
   final_tags: Record<string, string | number | string[]> | null
   /** The library path Accept moved the file to; null unless accepted, or if not recorded. */

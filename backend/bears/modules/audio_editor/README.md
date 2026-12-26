@@ -16,7 +16,8 @@ Router prefix: `/api/audio-editor`.
 
 The Library's track modal links to `/audio-editor?track=<library track id>` (only while this
 module is enabled; `GET /api/modules` says so). The editor asks
-`bears.core.library_edits.track_for_editing(track_id)` for the file: its path, and `editable`
+`bears.core.library_edits.track_for_editing(track_id)` for the file: its path, its `name` (the
+title, else the file name; a Trim's label names it), and `editable`
 false with a `reason` ("Waiting for Navidrome to rescan") while the track has a Pending move, so
 the editor shows the reason instead of opening it (and the modal's link is disabled); None for
 an unknown id (`GET /tracks/{id}` is 404). The waveform comes from `GET /tracks/{id}/peaks`:

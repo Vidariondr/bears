@@ -18,6 +18,7 @@ WAITING = "Waiting for Navidrome to rescan"
 @dataclass(frozen=True)
 class TrackForEditing:
     path: Path
+    name: str  # the track's title, or its file name without extension
     editable: bool  # False: open it read-only, `reason` says why
     reason: str | None = None
 
@@ -34,9 +35,11 @@ async def track_for_editing(track_id: int) -> TrackForEditing | None:
                 LibraryEditFile.track_id == track_id, LibraryEditFile.outcome == moves.PENDING
             )
         )
+    path = Path(row.path)
+    name = row.title or path.stem
     if pending:
-        return TrackForEditing(Path(row.path), False, WAITING)
-    return TrackForEditing(Path(row.path), True)
+        return TrackForEditing(path, name, False, WAITING)
+    return TrackForEditing(path, name, True)
 
 
 async def replace_track_audio(track_id: int, new_file: Path, label: str = "Trim") -> EditResult:
