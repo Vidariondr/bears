@@ -17,6 +17,17 @@ whose input the rendering component never receives is missing, however complete 
 code looks. Issue 20: the tag comparison drew the "pills below" case, but never got the manual
 edit form's values, the only way to reach it.
 
+## Jobs and shared state
+
+A job's stored state reaches a terminal value (done, failed with its error) on every exit path,
+not only the ones its per-item `try` covers; a state left "running" blocks the next start for
+good. A job meant to survive a restart resumes from its stored progress and re-checks anything
+the user could have changed in between (a library path now taken). State that both requests and
+a job write is guarded against a write made from a stale read: a version column
+(`importer/album_state.py`) or a refusal while the job runs. Album-review's Accept album shipped
+all three gaps, caught only in review: a cover failure left it "running", and with
+`expire_on_commit=False` its stale copy of `state_json` wiped a Take out made mid-run.
+
 ## User-facing copy
 
 UI text speaks to the user in plain words about what happens to *their* music: "Replacing it is safe: favorites, ratings and playlists carry over", not "priority field present and untouched".

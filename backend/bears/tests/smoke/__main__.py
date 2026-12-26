@@ -5,6 +5,10 @@ throwaway import folder, library and database filled with generated audio, serve
 `frontend/dist` build, and runs every check headless in Chromium. Offline and deterministic:
 nothing leaves the machine, and nothing depends on leftovers from an earlier run. Exits non-zero
 on any failure, listing each with its group, page and step.
+
+Checks find elements by a `data-*` attribute or an exact accessible name, never a substring of
+visible text: album-review 04's tick box "Pick An Exceptionally Long Title…" matched the phone
+band check's loose Title lookup and broke it.
 """
 
 import json

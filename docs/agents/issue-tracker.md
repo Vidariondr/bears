@@ -50,7 +50,10 @@ Issues and specs for this repo live as markdown files in `.scratch/`.
   ("the Playlist rule without the MBID step") runs it again on its own service's pairs:
   Discovery Search's skipped that, and "Avicii; Rita Ora" against Deezer's "Avicii" reached
   `/manual-test` (discovery-backlog 06). Every rule, its real pairs and the pitfalls seen so far:
-  `docs/matching.md`. A brief
+  `docs/matching.md`. An issue that leaves the real pairs to its implementer ("ask the user
+  for some") isn't `ready-for-agent` yet: ask the user for the material at triage. Album-review
+  02 did that, and its run found two misses and a Deezer search gap after the code was written
+  (importer-backlog 44–46). A brief
   that constrains tests says whether it means its own tests or the whole suite: issue 24's "tests
   never read the developer's real `.env`" was kept for its new tests, while the rest of the suite
   started reading it

@@ -4,7 +4,11 @@ The Library build (`.scratch/library/`, 22 tickets) ran parallel implementers th
 140k–350k tokens each and hit the usage limit twice. Run it more cheaply:
 
 - **One merge, at the end.** Each implementer merges the integration branch into its own once,
-  when its ticket is done. The orchestrator doesn't send "the tip moved" messages. A merge that
+  when its ticket is done: just before its own commit (`git stash`, `git merge <integration>`,
+  `git stash pop`, then the one commit), so a single hook run checks the merged result. A
+  merge after the commit runs the whole hook again: album-review's tickets each paid two runs,
+  about 10 minutes apiece with three side by side. Only a tip that moves during that hook needs
+  a second merge. The orchestrator doesn't send "the tip moved" messages. A merge that
   can't fast-forward goes to a separate merger agent, not back to the implementer. A
   fast-forward is the orchestrator's own one-liner (`git fetch . <sha>:<branch>` refuses a bare
   sha): `git merge-base --is-ancestor <integration> <sha> && git update-ref
@@ -29,6 +33,10 @@ The Library build (`.scratch/library/`, 22 tickets) ran parallel implementers th
   commit has landed with the hook passed: it waits for that notification and reports the hash.
   Discovery-search's 01 reported mid-hook, and the orchestrator had to watch its `git commit`
   process instead; every implementer prompt says so.
+- **Pausing a run.** Stop each running agent with the task's stop tool; its worktree keeps the
+  uncommitted work, and a later SendMessage to the same agent resumes it with its context
+  (album-review paused 04–06 overnight this way). Before stopping, save a project memory with
+  the integration tip and each ticket's worktree: the scratchpad notes are lost on a reboot.
 - **Worktrees are locked and have no `.env`.** Remove a finished implementer's worktree with
   `git worktree unlock <path>` first; `git worktree remove --force` alone refuses. Live tests in
   a worktree skip without saying why, so point an implementer that needs a credential at the
