@@ -13,9 +13,17 @@ import re
 import unicodedata
 from pathlib import Path
 
+from sqlalchemy.ext.asyncio import AsyncSession
+
 from bears.core.db import async_session
 from bears.core.tags import TrackTags, UnsupportedTagFormatError, read_tags
-from bears.modules.importer.candidate_sources import StepCallback, get_candidate_sources, no_step
+from bears.modules.importer import picked_recording
+from bears.modules.importer.candidate_sources import (
+    StepCallback,
+    get_candidate_sources,
+    no_step,
+    recording_candidates,
+)
 from bears.modules.importer.models import PendingImport
 from bears.modules.importer.schemas import TrackCandidate
 from bears.modules.importer.status import IncomingStatus
@@ -203,6 +211,17 @@ async def gather_candidates(path: Path, on_step: StepCallback = no_step) -> list
     return deduped
 
 
+async def _with_picked_recording(
+    session: AsyncSession, pending: PendingImport, candidates: list[TrackCandidate], path: Path
+) -> list[TrackCandidate]:
+    """A file downloaded for a Discovery request gets a Candidate for the recording the user
+    picked, looked up when no source proposed it (served first: `picked_recording.picked_first`)."""
+    picked = await picked_recording.picked_recording(session, pending)
+    if picked is None or any(c.musicbrainz_trackid == picked for c in candidates):
+        return candidates
+    return dedupe_merge(candidates, await recording_candidates(picked, path))
+
+
 async def run_match_job(payload: dict) -> None:
     pending_import_id = payload["pending_import_id"]
     source_path = Path(payload["source_path"])
@@ -219,6 +238,7 @@ async def run_match_job(payload: dict) -> None:
 
         try:
             candidates = await gather_candidates(source_path, record_step)
+            candidates = await _with_picked_recording(session, pending, candidates, source_path)
             pending.candidates_json = json.dumps([c.model_dump() for c in candidates])
             pending.status = IncomingStatus.NEEDS_REVIEW
         except Exception as exc:

@@ -115,6 +115,12 @@ steps, endpoints, the 409 / `force` collision rule, the Reject area and its 7-da
   - Missing track → **pinned Library Candidate** ("Fills track 3 of *Discovery* (requested)"),
     built like any Library Candidate from the tracklist entry, even when fit wouldn't find it;
     `library_fit.length_differs` against the tracklist length.
+  - Discovery request with a recording id (`importer/picked_recording.py`, issue 40): no
+    target, but that recording's MusicBrainz Candidate is served first, not pinned. Matching
+    looks the recording up (`candidate_sources.recording_candidates`, Releases ranked as
+    AcoustID's are) when no source proposed it. When AcoustID heard only other recordings, the
+    list keeps its order and `review_warnings` says "This doesn't sound like the recording you
+    picked in Discovery." (shown under the review band).
   - Accept or Reject closes the request (Accept closes it before registering the file, so the
     filled Missing track doesn't cancel it first).
 - **Before Accept**, the UI calls `POST /pending/{id}/library-target`. If the target path
