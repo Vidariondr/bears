@@ -69,27 +69,22 @@ mark any new test that reads the repo's docs `@pytest.mark.docs`.
 
 ## Current state
 
-Built: the `core` kernel, the `importer` (`docs/importer.md`, cover art included), the Library
-(`.scratch/library/spec.md`), Discovery slice 1, ListenBrainz Playlists
-(`.scratch/discovery/spec.md`), and the `downloader` (`.scratch/downloader/spec.md`: Soulseek via
-slskd with Verification, YouTube picks via yt-dlp, the Downloader page and its settings), which
-fulfils the Library's and Discovery's Download requests, and the `audio_editor`
-(`.scratch/audio-editor/spec.md`: a Trim of one Library track, with cuts, fades and Trim
-silence, saved in the same format with Undo). All in `main` (the audio editor since 2026-12-24)
-and manual-tested (the downloader's tickets 02 and 07 on 2026-12-26). The manual env's Bears talks to a slskd the agent starts
-by hand behind the user's VPN container (`bears-manual-slskd`,
-`--network container:gluetun_slskd`). Discovery Search (`.scratch/discovery-search/spec.md`:
-Deezer artists, albums and tracks, with artist and album pages) is in `main` since 2026-12-25
-and manual-tested (one bug: discovery-backlog 06, multi-artist Library tags aren't In Library
-on Search rows). Later Discovery
-slices (Deezer playlists/m3u, charts) are still to be grilled.
+Built, in `main` and manual-tested (the last run 2026-12-26):
 
-What's pending (issues to triage or build, and what's built but not yet tried by hand):
-`scripts/issues`. Incoming albums (importer-backlog 02, `.scratch/album-review/spec.md`, 7
-tickets) and the 28 `ready-for-agent` issues of the 2026-12-25 triage are in `main` and were
-manual-tested on 2026-12-26; that run filed importer-backlog 49 and 50 and downloader-backlog 04,
-and added to 45. Next step: triage. Issues still needing triage (album-review's follow-ups importer-backlog
-44–48 among them) are in `scripts/issues`. Nothing is left to grill. Real-world importer
+- `core` kernel; `importer` (`docs/importer.md`) with Incoming albums
+  (`.scratch/album-review/spec.md`)
+- Library (`.scratch/library/spec.md`)
+- Discovery: ListenBrainz Playlists (`.scratch/discovery/spec.md`) and Search
+  (`.scratch/discovery-search/spec.md`)
+- `downloader` (`.scratch/downloader/spec.md`): Soulseek via slskd with Verification, YouTube
+  via yt-dlp; fulfils the Library's and Discovery's Download requests
+- `audio_editor` (`.scratch/audio-editor/spec.md`): Trim one Library track, with Undo
+
+Still to grill: later Discovery slices (Deezer playlists/m3u, charts). The manual env's Bears
+talks to a slskd the agent starts by hand behind the user's VPN container
+(`bears-manual-slskd`, `--network container:gluetun_slskd`).
+
+Pending work: `scripts/issues`. Next step: triage its `needs-triage` issues. Real-world importer
 feedback lands in `.scratch/importer-backlog/` and takes priority when the user reports it.
 
 Commit after each working increment. This section is the resume point after a break: keep it a
@@ -102,4 +97,4 @@ snapshot of what's built and the next step; pending work belongs in `.scratch` i
 - Domain docs: one `GLOSSARY.md` and `docs/adr/` at the repo root: `docs/agents/domain.md`.
 - Before an `/implement-spec` run (orchestrator and each implementer):
   `docs/agents/implement-spec.md`.
-- Before a `/prototype`: `docs/agents/prototype.md`.
+- Before a `/prototype`, or deleting a `prototype/*` branch: `docs/agents/prototype.md`.

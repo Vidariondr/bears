@@ -66,14 +66,22 @@ def _credit(artists: list[dict]) -> str:
     return "".join(f"{a.get('name', '')}{a.get('joinphrase', '')}" for a in artists)
 
 
-def _is_requested(target: Target, recording: dict) -> bool:
+def _confirmed_by(target: Target, recording: dict) -> str | None:
+    """Which rule makes `recording` the requested track ("recording id", "artist and title"),
+    or None."""
     if target.recording_id and recording.get("id") == target.recording_id:
-        return True
+        return "recording id"
     artists = recording.get("artists") or []
     # The whole credit ("Avicii feat. Sandro Cavazza") or any one artist in it.
     names = [_credit(artists), *(a.get("name", "") for a in artists)]
     wanted = _key(target.artist, target.title)
-    return any(same_track(None, wanted, None, _key(name, recording.get("title"))) for name in names)
+    if any(same_track(None, wanted, None, _key(name, recording.get("title"))) for name in names):
+        return "artist and title"
+    return None
+
+
+def _heard(recording: dict) -> str:
+    return f"{_credit(recording.get('artists') or [])} – {recording['title']}".removeprefix(" – ")
 
 
 async def verify(target: Target, path: Path) -> Verdict:
@@ -92,8 +100,18 @@ async def verify(target: Target, path: Path) -> Verdict:
         return Verdict(confirmed=False, reason=UNKNOWN)
     linked = [r for r in reply.get("results") or [] if r.get("recordings")]
     recordings = [rec for r in linked for rec in r["recordings"]]
-    if any(_is_requested(target, rec) for rec in recordings):
-        return Verdict(confirmed=True)
+    # One line per verdict, naming the rule: the two checks of a file (this one and the
+    # importer's) can be compared from Bears' log alone.
+    wanted = f"{target.artist} – {target.title}, recording {target.recording_id or '-'}"
+    for rec in recordings:
+        rule = _confirmed_by(target, rec)
+        if rule is not None:
+            log.info(
+                "Verified %s as %s by %s: AcoustID's recording %s (%s), of %d it named",
+                path.name, wanted, rule, rec.get("id"), _heard(rec) if rec.get("title") else "-",
+                len(recordings),
+            )  # fmt: skip
+            return Verdict(confirmed=True)
     named = [
         rec
         for r in sorted(linked, key=lambda r: r.get("score", 0), reverse=True)
@@ -101,7 +119,11 @@ async def verify(target: Target, path: Path) -> Verdict:
         if rec.get("title")
     ]
     if not named:
+        log.info("Not verified %s as %s: AcoustID named no recording", path.name, wanted)
         return Verdict(confirmed=False, reason=UNKNOWN)
-    best = named[0]
-    heard = f"{_credit(best.get('artists') or [])} – {best['title']}".removeprefix(" – ")
+    heard = _heard(named[0])
+    log.info(
+        "Not verified %s as %s: heard as %s (recording %s), of %d AcoustID named",
+        path.name, wanted, heard, named[0].get("id"), len(recordings),
+    )  # fmt: skip
     return Verdict(confirmed=False, reason=ANOTHER_RECORDING, heard_as=heard)

@@ -9,7 +9,7 @@ from starlette.responses import Response
 from starlette.types import Scope
 
 from bears.config import settings
-from bears.core import library_edits
+from bears.core import library_edits, logs
 from bears.core.db import init_models
 from bears.core.jobs import JobQueue
 from bears.core.library import register_scan_job, scan_on_schedule
@@ -28,6 +28,7 @@ from bears.modules.importer.watcher import ImportWatcher
 from bears.modules.library.link_all import register_link_all_job
 from bears.modules.library.router import router as library_router
 
+logs.configure()  # Bears' INFO lines into its log
 job_queue = JobQueue()
 job_queue.register("importer.match", run_match_job)
 register_accept_album_job(job_queue)

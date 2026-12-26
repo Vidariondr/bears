@@ -7,6 +7,7 @@ slskd is the fake in `conftest.py`; fingerprinting is injected (`verification.se
 and AcoustID answers through `http_wire` from the recorded lookups."""
 
 import asyncio
+import logging
 import threading
 
 import httpx
@@ -71,6 +72,11 @@ def acoustid(slskd, monkeypatch):
     verification.set_fingerprinter(None)
 
 
+def verdicts(caplog) -> list[str]:
+    """Bears' log lines for each file's Verification verdict."""
+    return [r.getMessage() for r in caplog.records if r.name == verification.__name__]
+
+
 def downloads(folders) -> list[str]:
     return sorted(p.name for p in folders["downloads"].rglob("*") if p.is_file())
 
@@ -83,8 +89,9 @@ def imported(folders) -> list[str]:
 
 
 async def test_a_file_heard_as_the_requested_recording_is_sent(
-    client, queue, http_wire, slskd, supervisor, folders, acoustid
+    client, queue, http_wire, slskd, supervisor, folders, acoustid, caplog
 ):
+    caplog.set_level(logging.INFO, logger=verification.__name__)
     # The artist doesn't match, so only the recording MBID can confirm it. (The peers' folders
     # name the artist, or Bears wouldn't pick their files.)
     slskd.responses = renamed(slskd.responses, A_HA, "Somebody Else")
@@ -99,11 +106,15 @@ async def test_a_file_heard_as_the_requested_recording_is_sent(
     assert acoustid.fingerprinted == [FIRST_FILE]
     assert imported(folders) == [FIRST_FILE]
     assert (await discovery_status(client, playlist_id))["status"] == "arrived"
+    (verdict,) = verdicts(caplog)
+    assert verdict.startswith(f"Verified {FIRST_FILE} as Somebody Else – Take On Me, recording ")
+    assert f"by recording id: AcoustID's recording {TAKE_ON_ME_MBID} " in verdict
 
 
 async def test_a_file_heard_as_the_same_artist_and_title_is_sent(
-    client, queue, http_wire, slskd, supervisor, folders, acoustid
+    client, queue, http_wire, slskd, supervisor, folders, acoustid, caplog
 ):
+    caplog.set_level(logging.INFO, logger=verification.__name__)
     # ListenBrainz spells a-ha with "-", MusicBrainz with "‐"; the MBIDs differ.
     await discovery_request(client, queue, http_wire, slskd, mbid="another-take-on-me")
     await in_section(client, "active", state="queued-remote")
@@ -112,6 +123,8 @@ async def test_a_file_heard_as_the_same_artist_and_title_is_sent(
     (done,) = await in_section(client, "finished")
     assert done["state"] == "sent"
     assert imported(folders) == [FIRST_FILE]
+    (verdict,) = verdicts(caplog)
+    assert "recording another-take-on-me by artist and title: AcoustID's recording " in verdict
 
 
 async def test_without_you_is_confirmed_by_artist_and_title_though_its_mbids_differ(
@@ -143,8 +156,9 @@ async def test_without_you_is_confirmed_by_artist_and_title_though_its_mbids_dif
 
 
 async def test_a_file_heard_as_another_recording_waits_under_needs_you_while_the_next_is_tried(
-    client, queue, http_wire, slskd, supervisor, folders, acoustid
+    client, queue, http_wire, slskd, supervisor, folders, acoustid, caplog
 ):
+    caplog.set_level(logging.INFO, logger=verification.__name__)
     acoustid.replies = ["lookup"]  # Nine Inch Nails, "999,999"
     slskd.responses = many_peers(3)
     playlist_id = await discovery_request(client, queue, http_wire, slskd)
@@ -163,6 +177,10 @@ async def test_a_file_heard_as_another_recording_waits_under_needs_you_while_the
     assert imported(folders) == []
     assert (await discovery_status(client, playlist_id))["status"] == "requested"
     assert (await client.get("/api/downloader/needs-you")).json() == {"count": 1}
+    assert verdicts(caplog)[0].startswith(
+        f"Not verified {PEERS_FILE} as a-ha – Take On Me, recording "
+    )
+    assert ": heard as Nine Inch Nails – 999,999 (recording " in verdicts(caplog)[0]
 
 
 async def test_a_file_nobody_recognises_waits_under_needs_you(
