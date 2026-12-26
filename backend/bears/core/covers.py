@@ -18,6 +18,7 @@ from `bears.core.pid.check_pid_impact` (docs/navidrome-pid.md, "Cover art is exe
 import base64
 import json
 import logging
+import struct
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
 from pathlib import Path
@@ -71,6 +72,47 @@ class CoverImage:
     @property
     def ext(self) -> str:
         return "png" if self.mime == "image/png" else "jpg"
+
+
+# JPEG Start Of Frame markers (they carry the size): SOF0-SOF15 but DHT (C4), JPG (C8), DAC (CC).
+_JPEG_SOF = {0xC0, 0xC1, 0xC2, 0xC3, 0xC5, 0xC6, 0xC7, 0xC9, 0xCA, 0xCB, 0xCD, 0xCE, 0xCF}
+# Markers without a length field: TEM and RST0-7 (SOI/EOI never appear between segments).
+_JPEG_STANDALONE = {0x01, *range(0xD0, 0xD8)}
+
+
+def image_size(image: CoverImage) -> tuple[int, int] | None:
+    """The cover's (width, height) in pixels, read from its header without decoding it: a PNG's
+    IHDR chunk or a JPEG's Start Of Frame segment. None when it isn't there (truncated or
+    malformed data, or not a JPEG or PNG)."""
+    data = image.data
+    if image.mime == "image/png":
+        if len(data) < 24 or data[12:16] != b"IHDR":
+            return None
+        width, height = struct.unpack(">II", data[16:24])
+        return (width, height) if width and height else None
+    if image.mime != "image/jpeg":
+        return None
+    pos = 2  # past SOI
+    while pos + 4 <= len(data):
+        if data[pos] != 0xFF:
+            return None
+        marker = data[pos + 1]
+        if marker == 0xFF:  # fill byte before a marker
+            pos += 1
+            continue
+        if marker in _JPEG_STANDALONE:
+            pos += 2
+            continue
+        (length,) = struct.unpack(">H", data[pos + 2 : pos + 4])
+        if marker in _JPEG_SOF:
+            if pos + 9 > len(data):
+                return None
+            height, width = struct.unpack(">HH", data[pos + 5 : pos + 9])
+            return (width, height) if width and height else None
+        if marker == 0xDA or length < 2:  # scan data before any frame header, or garbage
+            return None
+        pos += 2 + length
+    return None
 
 
 def _sniff(data: bytes, declared_mime: str | None) -> CoverImage:
