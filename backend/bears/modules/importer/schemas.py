@@ -164,6 +164,10 @@ class PendingImportOut(BaseModel):
     has_embedded_pictures: bool = False
     # The cover the user picked for Accept to use instead of the default one; None without one.
     chosen_cover: ChosenCoverOut | None = None
+    # "This cover isn't square (1280 × 720)." when the cover Accept will put on the track (the
+    # Chosen cover, else the Embedded cover) isn't square; None otherwise, or when its size can't be
+    # read. Only checked while awaiting review; served, never stored.
+    cover_warning: str | None = None
     # Where Reject moved the file (inside the import folder's rejected area); None otherwise.
     rejected_path: str | None = None
     # The Incoming album it is a member of (`GET /albums`); None for a single Incoming track.

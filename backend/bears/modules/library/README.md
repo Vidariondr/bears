@@ -35,9 +35,18 @@ files give the album its hand link back; it also means ids stripped outside Bear
 scan) leave a hand link to the same Release.
 
 Edits that move tracks (Edit track, Move to album, Edit album, Rename artist, Write Release)
-take each track's sidecars (`Title.lrc`) along, and a folder's Folder cover when all its tracks
-move to one new folder; folders they leave empty are deleted (`Edit.carry_companions`,
-`prune_folders`).
+take each track's sidecars (`Title.lrc`) along, and when a folder's last audio leaves, its
+Folder cover goes along to the tracks' one new folder when that has no cover of its own;
+otherwise the covers and empty sub-folders that would be all that's left are set aside with the
+edit (Gather does the same). Folders they leave empty are deleted (`Edit.carry_companions`,
+`prune_folders`), and Undo puts covers and set-aside files back, so no Leftover folder stays.
+
+Leftover folders (`leftovers.py`; the listing is `bears.core.library.leftovers`):
+`GET /api/library/leftover-folders` lists the folders with no audio under them (each with its
+files, sizes and empty sub-folders, at album-folder level), and `POST .../delete`
+(`{"paths"}`) moves everything in the picked ones to the set-aside area as one Library edit
+("Delete 2 Leftover folders"; Undo puts them back). 409 when one is gone or has gained audio
+since it was listed. No track is touched, so no PID check.
 
 Find Release (`bears.core.library.release_search`, Library ticket 18; the importer's album Candidates search with it too) links an album by hand, in Bears' database
 only (no file is written, so no PID check): `POST .../release-search` (`{artist, album}`, each

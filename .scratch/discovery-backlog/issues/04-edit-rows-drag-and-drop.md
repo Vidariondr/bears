@@ -7,7 +7,7 @@ instead of the up/down arrow buttons.
 
 **Category:** enhancement
 
-**Status:** ready-for-agent
+**Status:** resolved (implemented 2026-12-26; manual check pending)
 
 ## Found at /manual-test
 

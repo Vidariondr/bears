@@ -108,6 +108,11 @@ export function DetailBand({
                 <p className="text-xs text-muted" title={cover.source} data-cover-caption>
                   {cover.caption}
                 </p>
+                {cover.warning && (
+                  <p className="text-xs text-warning" data-cover-warning>
+                    {cover.warning}
+                  </p>
+                )}
                 <ChangeCover
                   track={track}
                   candidateId={candidateId}

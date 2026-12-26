@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { BUTTON_SECONDARY } from '../../shared/controls'
 import type { ScanState } from './api'
-import { lastScanned, scanChanges } from './scanText'
+import { lastScanned, scanChanges, tracklistsProgress } from './scanText'
 
 type Props = {
   scan: ScanState | null
@@ -17,6 +17,11 @@ export function ScanControl({ scan, starting, onRescan }: Props) {
   return (
     <div className="space-y-1 text-right">
       <div className="flex flex-wrap items-center justify-end gap-2">
+        {scan?.tracklists && (
+          <p role="status" className="text-xs text-muted">
+            {tracklistsProgress(scan.tracklists)}
+          </p>
+        )}
         {scan?.finished_at && (
           <p className="text-xs text-muted">
             {lastScanned(new Date(scan.finished_at), new Date())} · {scanChanges(scan)}

@@ -21,7 +21,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from bears.core import http
 from bears.core.db import async_session
-from bears.core.jobs import JobQueue
+from bears.core.jobs import JobFailed, JobQueue
 from bears.core.metadata_apis import listenbrainz
 from bears.core.models import Job, Setting
 from bears.core.settings_store import get_setting
@@ -43,7 +43,7 @@ _PLAYLIST_EXTENSION = "https://musicbrainz.org/doc/jspf#playlist"
 _TRACK_EXTENSION = "https://musicbrainz.org/doc/jspf#track"
 
 
-class CheckFailed(Exception):
+class CheckFailed(JobFailed):
     """A check couldn't get the Playlists from ListenBrainz; the message is for the user."""
 
 
@@ -78,6 +78,10 @@ def _track_row(position: int, track: dict) -> DiscoveryPlaylistTrack:
         caa_release_mbid=metadata.get("caa_release_mbid") or None,
         caa_id=metadata.get("caa_id") or None,
     )
+
+
+# A request that failed (after its one retry); anything else is a bug and keeps its traceback.
+_REQUEST_FAILED = (httpx.HTTPError, listenbrainz.NotJson)
 
 
 def _failure(exc: Exception, username: str) -> CheckFailed:
@@ -133,7 +137,7 @@ async def check_listenbrainz() -> None:
         series = {s.key for s in await checked_series(session)}
         try:
             listed = await listenbrainz.created_for(username)
-        except Exception as exc:
+        except _REQUEST_FAILED as exc:
             raise _failure(exc, username) from exc
         # Only once ListenBrainz answered: a username it doesn't know keeps the history.
         await _claim(session, username)
@@ -150,7 +154,7 @@ async def check_listenbrainz() -> None:
                 tracks = ((await listenbrainz.get_playlist(mbid)).get("playlist") or {}).get(
                     "track"
                 ) or []
-            except Exception as exc:
+            except _REQUEST_FAILED as exc:
                 raise _failure(exc, username) from exc
             row = DiscoveryPlaylist(
                 mbid=mbid,

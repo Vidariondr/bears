@@ -1,4 +1,4 @@
-import { apiDelete, apiGet, apiPost, apiPut, apiPutForm } from '../../shared/api'
+import { ApiError, apiDelete, apiGet, apiPost, apiPut, apiPutForm } from '../../shared/api'
 import type { CoverSearchAnswer, LinkPick } from '../../shared/covers'
 
 export type TrackCandidate = {
@@ -112,6 +112,9 @@ export type PendingImport = {
    * Candidate source, "embedded", "folder", "upload" or what a link pick named; `url` is the link it
    * was downloaded from (null for an embedded, folder or uploaded one). Null without one. */
   chosen_cover?: { source: string; url?: string | null } | null
+  /** "This cover isn't square (1280 × 720)." when the Chosen cover, else the Embedded cover, isn't
+   * square; null otherwise. Only checked while it awaits review. */
+  cover_warning?: string | null
   /** Where Reject moved the file (the import folder's rejected area); null otherwise. */
   rejected_path: string | null
   /** The Incoming album it is a member of (`listIncomingAlbums`); null for a single Incoming track. */
@@ -456,6 +459,39 @@ export function searchCandidates(id: string, query: string): Promise<PendingImpo
 
 export function rescanImportFolder(): Promise<{ status: string }> {
   return apiPost<{ status: string }>('/importer/rescan')
+}
+
+/** Sends one file of an upload into the import folder, as the raw request body (XHR, for its
+ * upload progress). `path` is its path inside the upload; `uploadId` ties one upload's files
+ * together. Resolves with where it landed; rejects with an ApiError, or an AbortError when
+ * `signal` aborts (the server then deletes the partial file). */
+export function uploadToImportFolder(
+  uploadId: string,
+  path: string,
+  file: Blob,
+  onProgress: (sentBytes: number) => void,
+  signal: AbortSignal,
+): Promise<{ path: string }> {
+  return new Promise((resolve, reject) => {
+    const xhr = new XMLHttpRequest()
+    const url = `/api/importer/uploads/${encodeURIComponent(uploadId)}?path=${encodeURIComponent(path)}`
+    xhr.open('PUT', url)
+    xhr.upload.onprogress = (event) => onProgress(event.loaded)
+    xhr.onload = () => {
+      if (xhr.status >= 200 && xhr.status < 300) resolve(JSON.parse(xhr.responseText))
+      else reject(new ApiError(xhr.status, xhr.responseText || `request failed: ${xhr.status}`))
+    }
+    xhr.onerror = () => reject(new Error('The upload lost its connection to the server.'))
+    const abort = () => xhr.abort()
+    xhr.onabort = () => reject(new DOMException('Upload cancelled', 'AbortError'))
+    if (signal.aborted) {
+      reject(new DOMException('Upload cancelled', 'AbortError'))
+      return
+    }
+    signal.addEventListener('abort', abort, { once: true })
+    xhr.onloadend = () => signal.removeEventListener('abort', abort)
+    xhr.send(file)
+  })
 }
 
 /** URL the player streams an Incoming track from (supports range requests for seeking). */

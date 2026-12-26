@@ -112,7 +112,7 @@ steps, endpoints, the 409 / `force` collision rule, the Reject area and its 7-da
     (`X-Error-Code: replacement_refused`) while the track has a Pending move; the UI disables
     Accept then. Manual edit doesn't apply. `library-target` reports the track's own path, no
     collision.
-  - Missing track → **pinned Library Candidate** ("Fills track 3 of *Discovery* (requested)"),
+  - Missing track → **pinned Library Candidate** ("Adds to *Discovery* in your Library · fills track 3 (requested)"),
     built like any Library Candidate from the tracklist entry, even when fit wouldn't find it;
     `library_fit.length_differs` against the tracklist length.
   - Discovery request with a recording id (`importer/picked_recording.py`, issue 40): no
@@ -154,6 +154,24 @@ steps, endpoints, the 409 / `force` collision rule, the Reject area and its 7-da
 - **Reject** is only allowed for tracks awaiting review or in error. **Undo** brings the track
   back for review. Recently handled lists the accepts and rejects from the last 7 days.
 - An Incoming track whose file disappears from the import folder is marked `missing`.
+
+**Uploading.** **Upload files** in the Importer's header (with **Upload folder** under its ▾),
+or files and folders dropped anywhere on the page, send files from the browser's computer into
+the import folder, where the watcher picks them up like any other file (`uploads.py`,
+`PUT /api/importer/uploads/{upload_id}?path=…`, one file per request as the raw body, streamed
+to disk). Loose files land in the import folder itself; a folder keeps its name and its
+subfolders (`CD1/`, `CD2/`), so it becomes an Incoming album. Only audio goes up (the
+`AUDIO_EXTENSIONS`, WAV and AIFF included), plus a folder's `cover.*`, `folder.*` or `front.*`
+JPEG or PNG; the browser skips and lists the rest, and the server refuses it again (422), as it
+does a path with `..` or an absolute one. Each file streams into `.uploading/` (a dot-directory
+the watcher skips) and is moved into place only once complete, so the watcher never matches half
+a file. A taken name becomes `name (2).flac`; a top-level folder whose name is taken becomes
+`Folder (2)`, the same for every file of that upload (the upload id ties them), so one album
+uploaded twice makes two Incoming albums. No size limit. The panel under the header counts
+files and MB, with **Cancel**: Cancel, or leaving the page, aborts the file being sent (the
+server deletes its partial copy) and keeps the finished ones. A full disk fails that file with
+"The server ran out of space" (507) and stops the upload; any other failure shows the server's
+message for that file and goes on with the rest.
 
 ## Incoming albums
 
@@ -232,6 +250,11 @@ backend: `album_review.py` for the panel, `album_accept.py` for what it does).
   adds "Navidrome will show the folder cover" when the album has one, since Navidrome's default
   cover priority puts the Folder cover first. The resolution is the image's natural size as the
   browser loaded it. The page reads the mode from `/api/settings` once per visit.
+- A cover that isn't square (width ≠ height, no tolerance), such as a YouTube video thumbnail,
+  gets a warning under the caption: "This cover isn't square (1280 × 720)." (issue 41). It is
+  about the track's own cover: the Chosen cover, else the Embedded cover, sized from its JPEG/PNG
+  header by `bears.core.covers.image_size` and served as `cover_warning`; the page shows it only
+  while the preview shows that cover. Accept stays allowed and nothing is picked for the user.
 - The Embedded cover is served by `GET /pending/{id}/cover`. Each Candidate's `folder_cover`
   names its Existing album's Folder cover, served by
   `GET /pending/{id}/folder-cover?candidate_id=ID` (404 for a new album or none).

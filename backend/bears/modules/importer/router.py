@@ -5,8 +5,10 @@ from pathlib import Path
 from typing import Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Request, UploadFile
+from fastapi import Path as PathParam
 from fastapi.responses import FileResponse, Response
 from sqlalchemy.ext.asyncio import AsyncSession
+from starlette.requests import ClientDisconnect
 
 from bears.config import settings
 from bears.core import cover_search, http
@@ -23,6 +25,7 @@ from bears.modules.importer import (
     chosen_cover,
     incoming_albums,
     service,
+    uploads,
 )
 from bears.modules.importer.models import PendingImport
 from bears.modules.importer.schemas import (
@@ -107,6 +110,28 @@ async def status() -> dict[str, str | bool | list[str]]:
 async def rescan(request: Request) -> dict[str, str]:
     await request.app.state.import_watcher.poll_once()
     return {"status": "ok"}
+
+
+@router.put("/uploads/{upload_id}", status_code=201)
+async def upload_file(
+    request: Request, upload_id: str = PathParam(pattern=r"^[A-Za-z0-9-]{1,64}$"), path: str = ""
+) -> dict[str, str]:
+    """One file of an upload from the browser, as the raw request body, streamed to disk.
+    `path` is the file's path inside the upload (`Album/CD2/01.flac`, or just `01.flac`);
+    `upload_id` ties one upload's files together, so its folders are named once. 422 for a
+    path or kind of file Bears won't take, 507 when the disk is full."""
+    try:
+        landed = await uploads.uploads.receive(
+            settings.import_dir, upload_id, path, request.stream()
+        )
+    except uploads.UploadRefused as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    except uploads.OutOfSpace as exc:
+        raise HTTPException(status_code=507, detail=str(exc)) from exc
+    except ClientDisconnect:
+        # Cancel, or the page was left: the partial file is gone and nobody reads the answer.
+        return Response(status_code=400)
+    return {"path": str(landed)}
 
 
 @router.get("/pending")

@@ -79,10 +79,14 @@ class LibraryReleaseLink(Base):
     source: Mapped[str] = mapped_column(String)  # "musicbrainz" | "deezer"
     release_id: Mapped[str] = mapped_column(String)
     origin: Mapped[str] = mapped_column(String)  # "tags" | "hand"
+    # When the source answered that it doesn't know the Release: the background tracklist fetch
+    # after a scan (`bears.core.library.tracklists`) doesn't ask again for this link.
+    not_found_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
 
 
 class LibraryReleaseTracklist(Base):
-    """A linked Release's tracklist, fetched the first time the album is opened and kept until
+    """A linked Release's tracklist, fetched the first time the album is opened (a tags link's:
+    after the scan that linked it) and kept until
     "Refresh Release" or the link changes, so Missing tracks show offline."""
 
     __tablename__ = "library_release_tracklists"

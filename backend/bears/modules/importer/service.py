@@ -23,6 +23,7 @@ from bears.core.covers import (
     find_front_cover,
     folder_cover_files,
     has_pictures,
+    image_size,
     replace_folder_cover,
     write_folder_cover,
     write_front_cover,
@@ -101,6 +102,15 @@ def _file_length(path: Path) -> float | None:
     return getattr(getattr(audio, "info", None), "length", None) or None
 
 
+def _not_square_warning(cover: CoverImage | None) -> str | None:
+    """The review page's word on a cover that isn't square, e.g. a video thumbnail a YouTube
+    download embedded; None for a square one, or one whose size can't be read."""
+    size = image_size(cover) if cover else None
+    if size is None or size[0] == size[1]:
+        return None
+    return f"This cover isn't square ({size[0]} × {size[1]})."
+
+
 async def _to_out(session: AsyncSession, pending: PendingImport) -> PendingImportOut:
     candidates = await _candidates(session, pending)
     # Existing album details and existing_tags only matter while a row awaits review; skip the
@@ -111,6 +121,7 @@ async def _to_out(session: AsyncSession, pending: PendingImport) -> PendingImpor
     has_embedded_pictures = False
     length: float | None = None
     review_warnings: list[str] = []
+    cover_warning: str | None = None
     if pending.status == IncomingStatus.NEEDS_REVIEW:
         stored = [TrackCandidate(**c) for c in json.loads(pending.candidates_json)]
         _, not_picked = await picked_recording.picked_first(session, pending, stored)
@@ -124,6 +135,7 @@ async def _to_out(session: AsyncSession, pending: PendingImport) -> PendingImpor
         embedded = find_front_cover(source_path)
         has_embedded_pictures = has_pictures(source_path)
         length = _file_length(source_path)
+        cover_warning = _not_square_warning(chosen_cover.load(pending.id) or embedded)
     return PendingImportOut(
         id=pending.id,
         source_path=pending.source_path,
@@ -146,6 +158,7 @@ async def _to_out(session: AsyncSession, pending: PendingImport) -> PendingImpor
         incoming_album_id=pending.incoming_album_id,
         requested=await requested_files.is_requested(session, pending),
         review_warnings=review_warnings,
+        cover_warning=cover_warning,
         final_tags=json.loads(pending.final_tags_json) if pending.final_tags_json else None,
         library_path=pending.library_path,
         handled_at=pending.handled_at,
