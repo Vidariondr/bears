@@ -10,7 +10,7 @@ names its row here and runs it against the pairs before it is `ready-for-agent`
 
 | Rule | Where | Compares |
 | --- | --- | --- |
-| Playlist row In Library (and the preview's Library file) | `discovery/in_library.py` `LibraryIndex.match` (`core/library/same_song.py` `same_song`) | recording MBID when both sides have one; otherwise `same_song`: a shared credited artist and the same `title_key` |
+| Playlist row In Library (and the preview's Library file) | `discovery/in_library.py` `LibraryIndex.match` (`core/library/same_song.py` `same_song`) the same recording MBID; otherwise `same_song` (a shared credited artist and the same `title_key`), and when both sides have a recording MBID and they differ, also both lengths known and within 3 s (`LENGTH_TOLERANCE`) |
 | Search row In Library (results, album page, Top songs) | the same, with no MBID (Deezer has none) | `same_song` |
 | Search album card | `in_library.LibraryAlbums.has_album` | `match_key(album artist, album title)` |
 | Search artist card | `in_library.LibraryAlbums.has_artist` | `normalised(album artist)` |
@@ -32,7 +32,8 @@ casefolded, whitespace collapsed; nothing else is stripped.
   to the next bracket or the end. Other groups stay: "(Remix)", "(Live)", "(Radio Edit)".
 - **Folding** (`folded`), artists and titles: `’ ‘ ” “` made straight, `‐ ‑ – —` made `-`,
   accents dropped (NFKD, combining marks removed), then `normalised`.
-- No length check: a Trimmed file is still the song.
+- No length check of its own: a Trimmed file is still the song. `LibraryIndex.match` adds one
+  only for two different recording MBIDs (below).
 
 Real pairs it matches (Library file → Deezer), unit-tested in
 `backend/bears/tests/core/test_same_song.py`: "Avicii; Rita Ora | Lonely Together" → "Avicii",
@@ -66,7 +67,13 @@ Known limitations (accepted):
   and accents Deezer drops ("España Cañi" / "Espana Cani"). `title_key` and `folded` set them
   aside.
 - **Two recording MBIDs for one song** on different editions of an album: "Without You",
-  `5e4fa98a…` in the file, `079ee901…` at ListenBrainz (issue discovery-backlog 01).
+  `5e4fa98a…` (clean, 182.0 s) in the file, `079ee901…` (explicit, 181.673 s) at ListenBrainz:
+  same work, a shared ISRC. Differing MBIDs no longer rule a file out: `same_song` decides, with
+  both lengths known and within 3 s, which keeps out a live take or an edit under the same title
+  (discovery-backlog 01). A missing length on either side keeps it out. No MusicBrainz lookups.
+  Unit-tested in `backend/bears/tests/modules/discovery/test_in_library.py`: the pair matches;
+  186 s, no Playlist length, "Without You (Otto Knows Remix)" (213 s) and another artist's
+  "Without You" at 182 s don't.
 - **Editions with another title** ("Doolittle" against "Doolittle (Remastered)"): cards don't
   match them. Accepted in `.scratch/discovery-search/spec.md`.
 

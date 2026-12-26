@@ -107,17 +107,22 @@ async def test_in_library_matches_by_recording_mbid_then_by_artist_and_title(
     assert (await card(client))["in_library"] == 2
 
 
-async def test_a_library_track_of_another_recording_is_not_in_library_by_its_name(
+async def test_a_library_track_of_another_recording_is_in_library_only_at_the_same_length(
     client, queue, http_wire, session_maker
 ):
-    library_id = await add_to_library(session_maker, "Song", "Artist", mbid="studio-take")
+    library_id = await add_to_library(
+        session_maker, "Song", "Artist", mbid="studio-take", length=200.0
+    )
     playlist_id = await store_playlist(
         client,
         queue,
         http_wire,
         [
-            # Both have a recording MBID and they differ: another recording of the same song.
-            lb_track("Song", "Artist", mbid="live-take"),
+            # Both have a recording MBID and they differ: another recording of the same song,
+            # which counts only when its length is within 3 s of the file's.
+            lb_track("Song", "Artist", mbid="live-take", duration=260_000),
+            lb_track("Song", "Artist", mbid="other-edition", duration=None),
+            lb_track("Song", "Artist", mbid="explicit-take", duration=202_000),
             # No recording MBID on the Playlist side: artist + title decide.
             lb_track("Song", "Artist", mbid=""),
         ],
@@ -125,7 +130,31 @@ async def test_a_library_track_of_another_recording_is_not_in_library_by_its_nam
 
     body = await page(client, playlist_id)
 
-    assert [t["library_track_id"] for t in body["tracks"]] == [None, library_id]
+    assert [t["library_track_id"] for t in body["tracks"]] == [None, None, library_id, library_id]
+
+
+async def test_another_editions_recording_of_a_library_song_counts_in_library(
+    client, queue, http_wire, session_maker
+):
+    # The user's "Without You" (discovery-backlog 01): the file has the clean take, ListenBrainz
+    # lists the explicit one, on another edition of the album.
+    await add_to_library(
+        session_maker,
+        "Without You",
+        "Avicii; Sandro Cavazza",
+        mbid="5e4fa98a-1303-4ed6-b751-4952ba24f190",
+        fmt="flac",
+        length=182.0,
+    )
+    track = lb_track(
+        "Without You",
+        "Avicii feat. Sandro Cavazza",
+        mbid="079ee901-df42-4b44-b32d-7973bad674c3",
+        duration=181_673,
+    )
+    await store_playlist(client, queue, http_wire, [track, lb_track("Other", "Artist")])
+
+    assert (await card(client))["in_library"] == 1
 
 
 async def test_in_library_is_worked_out_on_each_read(client, queue, http_wire, session_maker):

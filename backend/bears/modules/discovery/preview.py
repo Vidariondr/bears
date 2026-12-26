@@ -48,7 +48,7 @@ async def library_audio(session: AsyncSession, track_id: int) -> Path | None:
     Raises `TrackNotFound`."""
     track = await _track(session, track_id)
     library_id = (await library_index(session)).match(
-        track.recording_mbid, track.artist, track.title
+        track.recording_mbid, track.artist, track.title, track.duration
     )
     return None if library_id is None else await track_file(session, library_id)
 
