@@ -33,7 +33,8 @@ scripts/dev --api-port 8001 --web-port 5174  # beside another run (e.g. the user
 
 It enters the dev shell itself, migrates, and runs against an empty `.dev-data/` (gitignored);
 a `BEARS_{IMPORT,LIBRARY,DOWNLOADS}_DIR` or `BEARS_DB_PATH` already set wins, the rest comes
-from `.env`. `scripts/dev --help` has the rest.
+from `.env`. `scripts/dev --help` has the rest. To look at a page: `scripts/screenshot [--phone]
+/library ...` (PNGs in the gitignored `.screenshots/`, plus its console errors; `--help`).
 
 Everything `flake.nix` provides (`python3`, `uv`, `ruff`, `sqlite`, ...) is only on PATH inside
 the dev shell, and agent shells start outside it: run them as
