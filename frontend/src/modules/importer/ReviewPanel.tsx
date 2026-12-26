@@ -186,6 +186,16 @@ export function ReviewPanel({
       </BandPortal>
 
       <BandPortal slot={slots.notices}>
+        {track.review_warnings?.map((warning) => (
+          <p
+            key={warning}
+            role="status"
+            className="rounded border border-warning/60 bg-warning/10 p-2 text-sm text-fg"
+          >
+            {warning}
+          </p>
+        ))}
+
         {candidate && acceptable && (
           <LibraryTargetWarning target={target} />
         )}
