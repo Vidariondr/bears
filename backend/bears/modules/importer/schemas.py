@@ -165,6 +165,9 @@ class PendingImportOut(BaseModel):
     # Whether its Download request already says where it goes (a Replacement or pinned Library
     # Candidate): such a file can't be grouped by hand.
     requested: bool = False
+    # What the review page points out about the Incoming track while it awaits review (e.g. "This
+    # doesn't sound like the recording you picked in Discovery."); served, never stored.
+    review_warnings: list[str] = []
     # The final tags Accept wrote (TrackTags field names) and the library path it moved the file
     # to; None unless accepted, and for rows accepted before these were recorded.
     final_tags: dict[str, Any] | None = None

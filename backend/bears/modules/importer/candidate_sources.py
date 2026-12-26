@@ -472,6 +472,45 @@ class AcoustidSource(CandidateSource):
         ]
 
 
+# A looked-up recording's Candidates (`recording_candidates`) rank by where they're served, not
+# by confidence; this only places them among the stored ones (below any identified hit).
+LOOKED_UP_CONFIDENCE = 0.5
+
+
+async def recording_candidates(
+    mbid: str,
+    path: Path,
+    lookup_recording: Callable[[str], Awaitable[dict]] = musicbrainz_api.lookup_recording,
+) -> list[TrackCandidate]:
+    """MusicBrainz Candidates for one recording, by its id (a Discovery request's picked
+    recording, issue 40): one per Release, ranked as AcoustID's are (`_release_candidates`, the
+    file's album tag first), or one without a Release. [] when the lookup fails."""
+    try:
+        recording = await lookup_recording(mbid)
+    except Exception as exc:
+        logger.warning("MusicBrainz lookup failed for %s: %s", mbid, http.describe_error(exc))
+        return []
+    credit = _credit(recording.get("artist-credit"))
+    isrcs = recording.get("isrcs") or []
+    fields = {
+        "source": "musicbrainz",
+        "confidence": LOOKED_UP_CONFIDENCE,
+        "title": recording.get("title"),
+        "isrc": isrcs[0] if isrcs else None,
+    }
+    releases = recording.get("releases") or []
+    if not releases:
+        return [TrackCandidate(**fields, **_artist_fields(credit), musicbrainz_trackid=mbid)]
+    return _release_candidates(
+        **fields,
+        credit=credit,
+        recording_id=mbid,
+        releases=releases,
+        album_tag=_album_tag(path),
+        limit=IDENTIFY_RELEASE_LIMIT,
+    )
+
+
 @dataclass(frozen=True)
 class CandidateSources:
     """Which Candidate sources the importer asks, per use. Automatic matching identifies the

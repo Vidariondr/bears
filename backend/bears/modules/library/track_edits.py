@@ -22,8 +22,8 @@ from bears.core.library import (
 )
 from bears.core.library.models import LibraryEditFile
 from bears.core.library_edits import Edit, FileChange, moves
-from bears.core.library_layout import UnusableLayoutError, layout_tags, render_library_path
-from bears.core.settings_store import get_setting
+from bears.core.library_layout import Layout, UnusableLayoutError, layout_tags, render_library_path
+from bears.core.settings_store import library_layout
 from bears.core.tags import TrackTags, UnsupportedTagFormatError, read_tags
 from bears.core.tallies import most_common
 
@@ -109,11 +109,9 @@ def _read(path: Path) -> TrackTags | None:
         return None
 
 
-def _layout_path(template: str, tags: TrackTags, path: Path) -> Path | None:
+def _layout_path(layout: Layout, tags: TrackTags, path: Path) -> Path | None:
     try:
-        return render_library_path(
-            settings.library_dir, template, layout_tags(tags.as_dict(), path)
-        )
+        return render_library_path(settings.library_dir, layout, layout_tags(tags.as_dict(), path))
     except UnusableLayoutError:
         return None
 
@@ -131,8 +129,8 @@ async def track_edit(session: AsyncSession, track_id: int, values: dict[str, Any
     current = await asyncio.to_thread(_read, path) or TrackTags()
     result = current.merged_with(tags)
     result = replace(result, **dict.fromkeys(blank))
-    template = await get_setting(session, "library.layout_template")
-    relayout = _layout_path(template, result, path) != _layout_path(template, current, path)
+    layout = await library_layout(session)
+    relayout = _layout_path(layout, result, path) != _layout_path(layout, current, path)
     name = row.title or path.stem
     return Edit(
         f"Edit “{name}”",

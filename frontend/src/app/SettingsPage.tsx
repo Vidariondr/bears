@@ -22,6 +22,7 @@ export default function SettingsPage() {
   const [layoutTemplate, setLayoutTemplate] = useState('')
   const [coverArtMode, setCoverArtMode] = useState('embedded')
   const [replayGain, setReplayGain] = useState(true)
+  const [windowsNames, setWindowsNames] = useState(true)
   const [listenBrainzUser, setListenBrainzUser] = useState('')
   const modules = useEnabledModules()
   const [saving, setSaving] = useState(false)
@@ -40,6 +41,7 @@ export default function SettingsPage() {
         setLayoutTemplate(data['library.layout_template'] ?? '')
         setCoverArtMode(data['library.cover_art_mode'] ?? 'embedded')
         setReplayGain(data['library.replaygain'] !== 'off')
+        setWindowsNames(data['library.windows_compatible_names'] !== 'off')
         setListenBrainzUser(data[USERNAME_SETTING] ?? '')
       })
       .catch((err) => {
@@ -62,6 +64,7 @@ export default function SettingsPage() {
     try {
       const values: Record<string, string> = {
         'library.layout_template': layoutTemplate,
+        'library.windows_compatible_names': windowsNames ? 'on' : 'off',
         'library.cover_art_mode': coverArtMode,
         'library.replaygain': replayGain ? 'on' : 'off',
         [USERNAME_SETTING]: listenBrainzUser.trim(),
@@ -137,6 +140,23 @@ export default function SettingsPage() {
                   </code>
                 ))}
               </p>
+              <label className="flex items-start gap-2 text-sm">
+                <input
+                  id="windows-compatible-names"
+                  type="checkbox"
+                  checked={windowsNames}
+                  onChange={(e) => setWindowsNames(e.target.checked)}
+                  className="mt-1 accent-accent"
+                />
+                <span>
+                  <span className="font-semibold">Windows-compatible file names</span>
+                  <span className="block text-xs text-muted">
+                    Replace : * ? " &lt; &gt; | with _ in folder and file names, as Picard does.
+                    Turn off to keep those characters. Changing this moves no files by itself: a
+                    track moves only when an edit changes where the layout puts it.
+                  </span>
+                </span>
+              </label>
             </div>
           </div>
 

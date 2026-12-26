@@ -77,6 +77,7 @@ class ScanState(BaseModel):
     unreadable: int
     unreadable_paths: list[str]
     first_scan_done: bool
+    tracklists: ScanProgress | None  # Getting tracklists, while queued or running
 
 
 @router.post("/scan")
@@ -93,6 +94,7 @@ async def get_scan(request: Request) -> ScanState:
         **{
             **vars(state),
             "progress": ScanProgress(**vars(progress)) if progress else None,
+            "tracklists": ScanProgress(**vars(state.tracklists)) if state.tracklists else None,
             "started_at": _utc(state.started_at),
             "finished_at": _utc(state.finished_at),
         }

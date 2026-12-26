@@ -129,7 +129,8 @@ def _listen_on_listenbrainz(base_url: str) -> None:
     raise RuntimeError(f"Discovery didn't store the fake Playlists within {STARTUP_TIMEOUT_S}s")
 
 
-def _run_checks(run: SmokeRun, library_dir: Path) -> None:
+def _run_checks(run: SmokeRun, work: Path) -> None:
+    library_dir = work / "library"
     with sync_playwright() as p:
         browser = launch_chromium(p)
         # Everything that leaves the import folder and library as they were, then the flows that
@@ -143,6 +144,8 @@ def _run_checks(run: SmokeRun, library_dir: Path) -> None:
         checks_app.check_phone_band(run, browser)
         checks_downloader.check_settings_status(run, browser)
         checks_downloader.check_quality_range(run, browser)
+        # Seeds a Ran-out request with Unverified downloads, and discards one of them.
+        checks_downloader.check_unverified_preview(run, browser, work)
         checks_discovery.check_rows(run, browser)
         checks_discovery.check_edit_rows(run, browser)
         checks_discovery.check_playlist_page(run, browser)
@@ -214,7 +217,7 @@ def main() -> int:
         try:
             _wait_until_matched(base_url, server)
             _listen_on_listenbrainz(base_url)
-            _run_checks(run, work / "library")
+            _run_checks(run, work)
         except Exception as exc:
             run.fail(f"stopped: {exc}")
         finally:

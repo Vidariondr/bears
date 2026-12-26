@@ -1,12 +1,14 @@
-"""Opt-in (`uv run pytest -m live`): Search's In Library rule run against real pairs, as
-`docs/matching.md` asks. Each Library side is a seeded file's tags as `scripts/manual-env tags`
-prints them; each Deezer side is Deezer's own entry for the same song, fetched live."""
+"""Opt-in (`uv run pytest -m live`): Search's In Library rule and the preview's title rule run
+against real pairs, as `docs/matching.md` asks. Each Library side is a seeded file's tags as
+`scripts/manual-env tags` prints them; each Deezer side is Deezer's own entry for the same song,
+fetched live."""
 
 import httpx
 import pytest
 
 from bears.core.metadata_apis import deezer
 from bears.modules.discovery.in_library import IndexedTrack, LibraryIndex
+from bears.modules.discovery.preview import best_preview
 
 pytestmark = pytest.mark.live
 
@@ -54,3 +56,12 @@ async def test_an_owned_song_credited_to_several_artists_is_in_library(
 async def test_another_song_is_not_in_library(album_id, deezer_title, artist, title):
     track = await _deezer_track(album_id, deezer_title)
     assert _library(artist, title).match(None, track["artist"]["name"], track["title"]) is None
+
+
+async def test_a_preview_is_found_when_deezers_title_carries_the_featured_artists():
+    """Deezer has "Yeah!" only as "Yeah! (feat. Lil Jon & Ludacris)" (discovery-backlog 02)."""
+    try:
+        body = await deezer.search_track("Usher Yeah!")
+    except httpx.TransportError as error:
+        pytest.skip(f"Deezer unreachable: {error}")
+    assert best_preview(body.get("data") or [], "Usher", "Yeah!", 250)

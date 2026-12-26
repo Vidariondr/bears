@@ -169,7 +169,8 @@ export default function LibraryPage() {
     try {
       const state = await getScan()
       setScan(state)
-      const seen = `${state.finished_at}|${state.running ? (state.progress?.done ?? 0) : 'idle'}`
+      // Getting tracklists' counts arrive album by album: the table reloads as they do.
+      const seen = `${state.finished_at}|${state.running ? (state.progress?.done ?? 0) : 'idle'}|${state.tracklists?.done ?? 'idle'}`
       if (lastSeen.current !== null && lastSeen.current !== seen && (!state.first_scan_done || !state.running)) {
         setReload((n) => n + 1)
       }
@@ -179,7 +180,7 @@ export default function LibraryPage() {
     }
   }, [])
 
-  const scanRunning = scan?.running ?? false
+  const scanRunning = (scan?.running ?? false) || scan?.tracklists != null
   useEffect(() => {
     void pollScan()
     const interval = setInterval(pollScan, scanRunning ? SCAN_POLL_RUNNING_MS : SCAN_POLL_IDLE_MS)
