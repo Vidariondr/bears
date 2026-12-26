@@ -35,6 +35,13 @@ PRs. It is split into ordinary `.scratch` build issues. Publishing itself happen
 - [What do Bears's dependencies' licenses allow?](issues/07-dependency-licenses.md): mutagen
   makes the shipped whole GPL, so GPL-3.0/AGPL-3.0 fit cleanly; the image's GPL ffmpeg brings a
   source duty; several API terms bite (AcoustID filed as importer issue 51).
+- [What can someone do to a Bears instance?](issues/09-attack-surface.md): anyone who reaches
+  the port fully controls it (listens on all interfaces), and DNS rebinding, CSRF and a cover-type
+  XSS reach it from outside; the core hardening (paths, args, React) holds.
+- [What can GitHub Actions run, and how are images published to ghcr?](issues/05-ci-ghcr-facts.md):
+  all the checks run under Nix on free runners (~15–20 min, not through the hook as it is);
+  native arm runners are free; metadata-action gives the tags; attestations are cheap; fork PRs
+  use `pull_request`.
 
 ## Not yet specified
 
@@ -56,8 +63,6 @@ PRs. It is split into ordinary `.scratch` build issues. Publishing itself happen
   covers and needs an approved app; iTunes artwork is promo-only; the MusicBrainz/ListenBrainz
   User-Agent should default to the GitHub repo with the real version; Discogs' terms are still
   unread. Which of these block launch and which become README caveats. (Facts: issue 07.)
-- **Responding to the security research**: whatever the attack-surface review turns up
-  (no-login exposure, warnings in the README, fixes before launch).
 - **The publish cutover itself**: the order of steps (scan → clean → license → push → first
   release → install), as a checklist issue once the rest is decided.
 
