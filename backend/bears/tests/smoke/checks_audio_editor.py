@@ -222,10 +222,29 @@ def check_cut(run: SmokeRun, browser: Browser) -> None:
         pg.mouse.up()
         expect(start).to_have_value("0:00.00")
 
-        run.step("leaving asks first; Keep editing stays")
-        pg.get_by_role("navigation", name="Modules").get_by_role("link", name="Library").click()
-        expect(main.get_by_role("alert")).to_contain_text("Discard your changes?")
-        main.get_by_role("button", name="Keep editing").click()
+        run.step("leaving asks first, in a dialog; Keep editing stays")
+        nav = pg.get_by_role("navigation", name="Modules")
+        library_link = nav.get_by_role("link", name="Library")
+        library_link.click()
+        dialog = pg.get_by_role("dialog", name="Discard your changes?")
+        expect(dialog).to_be_visible()
+        run.check(dialog.evaluate("d => d.matches(':modal')"), "the question is a modal dialog", pg)
+        run.check(
+            main.get_by_role("alert").filter(has_text="Discard your changes?").count() == 0,
+            "no inline Discard your changes? row",
+            pg,
+        )
+        expect(dialog.get_by_role("button", name="Keep editing")).to_be_focused()
+        dialog.get_by_role("button", name="Keep editing").click()
+        expect(dialog).to_be_hidden()
+        expect(pg).to_have_url(re.compile(r"/audio-editor\?track=\d+$"))
+        expect(start).to_have_value("0:00.00")
+
+        run.step("Esc on the dialog keeps editing")
+        library_link.click()
+        expect(dialog).to_be_visible()
+        pg.keyboard.press("Escape")
+        expect(dialog).to_be_hidden()
         expect(pg).to_have_url(re.compile(r"/audio-editor\?track=\d+$"))
         expect(start).to_have_value("0:00.00")
 
@@ -236,12 +255,13 @@ def check_cut(run: SmokeRun, browser: Browser) -> None:
         main.get_by_role("link", name="Back to the Library").click()
         expect(pg).to_have_url(re.compile(r"/library$"))
 
-        run.step("Discard leaves with the changes")
+        run.step("Discard in the dialog leaves with the changes")
         _open_in_editor(run, pg)
         start.fill("1")
         start.press("Enter")
-        main.get_by_role("link", name="Back (discard changes)").click()
-        main.get_by_role("button", name="Discard").click()
+        expect(main.get_by_role("link", name="Back (discard changes)")).to_be_visible()
+        library_link.click()
+        dialog.get_by_role("button", name="Discard").click()
         expect(pg).to_have_url(re.compile(r"/library$"))
         pg.context.close()
 
@@ -412,14 +432,22 @@ def check_save(run: SmokeRun, browser: Browser, library_dir: Path) -> None:
         start.press("Enter")
         expect(notice.get_by_role("link", name="Back (discard changes)")).to_be_visible()
         notice.get_by_role("button", name="Undo").click()
-        expect(notice).to_contain_text("Discard your changes?")
-        notice.get_by_role("button", name="Keep editing").click()
-        expect(notice).not_to_contain_text("Discard your changes?")
+        dialog = pg.get_by_role("dialog", name="Discard your changes?")
+        expect(dialog).to_be_visible()
+        expect(dialog).to_contain_text("undone")
+        run.check(dialog.evaluate("d => d.matches(':modal')"), "the question is a modal dialog", pg)
+        run.check(
+            notice.get_by_text("Discard your changes?").count() == 0,
+            "no inline Discard your changes? row in the notice",
+            pg,
+        )
+        dialog.get_by_role("button", name="Keep editing").click()
+        expect(dialog).to_be_hidden()
         expect(start).to_have_value("0:01.00")
 
         run.step("Undo in the notice, changes discarded, puts the original back")
         notice.get_by_role("button", name="Undo").click()
-        notice.get_by_role("button", name="Discard").click()
+        dialog.get_by_role("button", name="Discard").click()
         expect(notice).to_contain_text("Trim undone.")
         expect(start).to_have_value("0:00.00")
         expect(readout).to_have_text("0:00.00 / 0:06")
