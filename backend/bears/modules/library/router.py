@@ -36,6 +36,7 @@ from bears.modules.library import (
     track_edits,
 )
 from bears.modules.library import rename_artist as renaming
+from bears.modules.library import spellings as spelling
 
 ALBUM_GONE = track_edits.ALBUM_GONE
 
@@ -1118,6 +1119,7 @@ async def edit_album(
 class RenameArtistRequest(BaseModel):
     name: str  # the artist as the Library credits it now
     new_name: str
+    also: list[str] = []  # other names renamed in the same edit (Spelled two ways)
     dry_run: bool = False  # only preview: nothing is written
     confirm: str | None = None  # the preview's `confirm`, when there is one
 
@@ -1169,7 +1171,7 @@ async def rename_artist(
     which needs the preview's `confirm` back when it has one. 404 when no track credits the
     name, 400 for no new name; other errors as for PATCH /tracks/{id}."""
     try:
-        plan = await renaming.plan_rename(session, body.name, body.new_name)
+        plan = await renaming.plan_rename(session, body.name, body.new_name, body.also)
     except renaming.RenameRefused as exc:
         status = 404 if str(exc) == renaming.NOTHING_CREDITED else 400
         raise HTTPException(status_code=status, detail=str(exc)) from exc
@@ -1205,6 +1207,60 @@ async def rename_artist(
     except _EDIT_ERRORS as exc:
         return library_edits.refused(exc)
     return ArtistRenamedOut(entry_id=result.entry_id)
+
+
+# --- Spelled two ways -------------------------------------------------------------------------
+
+
+class SpellingOut(BaseModel):
+    name: str
+    tracks: int  # tracks crediting it, as artist or album artist
+
+
+class SpellingGroupOut(BaseModel):
+    spellings: list[SpellingOut]  # most tracks first; on a tie, an ASCII-only spelling first
+
+
+class SpellingGroupsOut(BaseModel):
+    groups: list[SpellingGroupOut]
+    hidden: list[SpellingGroupOut]  # Not the same artist, until a new spelling joins
+
+
+class SpellingsRequest(BaseModel):
+    spellings: list[str] = Field(min_length=2)  # every spelling of the group, as listed
+
+
+def _groups_out(groups: list[spelling.SpellingGroup]) -> list[SpellingGroupOut]:
+    return [
+        SpellingGroupOut(spellings=[SpellingOut(name=s.name, tracks=s.tracks) for s in g.spellings])
+        for g in groups
+    ]
+
+
+@router.get("/spellings")
+async def list_spellings(session: AsyncSession = Depends(get_session)) -> SpellingGroupsOut:
+    """Artists Spelled two ways: names Navidrome makes into separate artists that differ only in
+    case, accents, hyphens and dashes, or punctuation. Rename artist keeps one spelling."""
+    shown, hidden = await spelling.spelling_groups(session)
+    return SpellingGroupsOut(groups=_groups_out(shown), hidden=_groups_out(hidden))
+
+
+@router.post("/spellings/dismiss", status_code=204)
+async def dismiss_spellings(
+    body: SpellingsRequest, session: AsyncSession = Depends(get_session)
+) -> Response:
+    """Not the same artist: hide this group of spellings, until another spelling joins it."""
+    await spelling.dismiss(session, body.spellings)
+    return Response(status_code=204)
+
+
+@router.post("/spellings/flag", status_code=204)
+async def flag_spellings(
+    body: SpellingsRequest, session: AsyncSession = Depends(get_session)
+) -> Response:
+    """Flag again: show a hidden group of spellings again."""
+    await spelling.undismiss(session, body.spellings)
+    return Response(status_code=204)
 
 
 # --- Write Release to files -------------------------------------------------------------------
