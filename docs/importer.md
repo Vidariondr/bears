@@ -112,7 +112,7 @@ steps, endpoints, the 409 / `force` collision rule, the Reject area and its 7-da
     (`X-Error-Code: replacement_refused`) while the track has a Pending move; the UI disables
     Accept then. Manual edit doesn't apply. `library-target` reports the track's own path, no
     collision.
-  - Missing track → **pinned Library Candidate** ("Fills track 3 of *Discovery* (requested)"),
+  - Missing track → **pinned Library Candidate** ("Adds to *Discovery* in your Library · fills track 3 (requested)"),
     built like any Library Candidate from the tracklist entry, even when fit wouldn't find it;
     `library_fit.length_differs` against the tracklist length.
   - Discovery request with a recording id (`importer/picked_recording.py`, issue 40): no
