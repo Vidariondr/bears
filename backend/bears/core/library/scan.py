@@ -6,7 +6,8 @@ from the table (a full rescan reads them all). A file gone plus a new one with t
 tags, both seen by one scan, is the same track moved outside Bears: it keeps its id. Unreadable
 audio files stay out of the tables and are listed in the scan state. Files another part of Bears
 holds (`files_in_use`) are skipped. One scan at a time, in its own job lane, at startup, every
-`library_scan_interval` seconds and on request.
+`library_scan_interval` seconds and on request; each one that finishes queues Getting tracklists
+(`bears.core.library.tracklists`).
 
 `register_file` / `forget_file` are how Bears' own writes reach the tables at once, recording the
 new mtime and size, so the next scan doesn't take them for outside changes."""
@@ -42,6 +43,11 @@ from bears.core.library.models import (
 )
 from bears.core.library.proposals import drop_stale_proposals
 from bears.core.library.releases import settle_links, sync_links
+from bears.core.library.tracklists import (
+    register_tracklists_job,
+    request_tracklists,
+    tracklists_progress,
+)
 from bears.core.tags import AUDIO_EXTENSIONS, TrackTags, tags_of
 
 logger = logging.getLogger(__name__)
@@ -449,12 +455,15 @@ async def _moved_track(
     return None
 
 
-async def run_scan_job(payload: dict) -> None:
-    await scan_library(full=bool(payload.get("full")))
-
-
 def register_scan_job(queue: JobQueue) -> None:
+    """The scan job, and the Getting tracklists job each finished scan queues."""
+
+    async def run_scan_job(payload: dict) -> None:
+        await scan_library(full=bool(payload.get("full")))
+        await request_tracklists(queue)
+
     queue.register(SCAN_JOB, run_scan_job, lane=SCAN_JOB)
+    register_tracklists_job(queue)
 
 
 async def request_scan(queue: JobQueue, full: bool = False) -> tuple[str, bool]:
@@ -490,6 +499,8 @@ class ScanStatus:
     unreadable: int
     unreadable_paths: list[str]
     first_scan_done: bool
+    # Getting tracklists' albums done / total while it is queued or running; None otherwise.
+    tracklists: JobProgress | None = None
 
 
 async def scan_status(queue: JobQueue) -> ScanStatus:
@@ -508,4 +519,5 @@ async def scan_status(queue: JobQueue) -> ScanStatus:
         unreadable=state.unreadable if state else 0,
         unreadable_paths=json.loads(state.unreadable_paths) if state else [],
         first_scan_done=state.first_scan_done if state else False,
+        tracklists=await tracklists_progress(queue),
     )
