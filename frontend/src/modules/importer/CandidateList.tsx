@@ -2,7 +2,7 @@ import { useState } from 'react'
 import type { TrackCandidate } from './api'
 import { CoverArt } from '../../shared/CoverArt'
 import { ArtistCredit } from './ArtistCredit'
-import { libraryFitText } from './libraryFit'
+import { joiningBadge, libraryFitText } from './libraryFit'
 import { audioChange, replacementText } from './replacement'
 import { BUTTON_PRIMARY, INPUT } from './tagFields'
 
@@ -15,45 +15,37 @@ type Props = {
   busy: boolean
 }
 
-/** Prominent marker that Accepting this Candidate would add to an Existing album. */
-function ExistingAlbumBadge({ candidate }: { candidate: TrackCandidate }) {
-  const count = candidate.existing_album_track_count
-  const already = count != null ? ` (${count} ${count === 1 ? 'track' : 'tracks'} already)` : ''
+/** The one look for "this joins an album in your Library": a Library Candidate filling a Missing
+ * track or joining by name, or a Candidate that fits an Existing album. The words and the icon
+ * say it, not the accent alone. */
+function JoiningBadge({ candidate }: { candidate: TrackCandidate }) {
+  const badge = joiningBadge(candidate)
+  if (!badge) return null
   return (
     <span
-      className="mt-1 inline-flex max-w-full items-center gap-1 rounded-full bg-fg/10 px-2 py-0.5 text-xs font-semibold text-fg"
-      title="This Candidate's album folder already exists in your library"
+      className="mt-1 inline-flex max-w-full items-center gap-1 rounded-full bg-accent/20 px-2 py-0.5 text-xs font-semibold text-fg"
+      title={badge.tooltip}
+      data-joining-badge
     >
-      <span aria-hidden="true">★</span>
+      <span aria-hidden="true">+</span>
       <span className="truncate">
-        Adds to <em>{candidate.album}</em>
-        {already}
+        Adds to <em>{badge.album}</em> in your Library{badge.detail && ` · ${badge.detail}`}
       </span>
+      {candidate.library_fit?.length_differs && <LengthWarning />}
     </span>
   )
 }
 
-/** What a Library Candidate does to its album: fills a Missing track, or duplicates one; one
- * joining an album by name says what name the track came with instead. */
-function LibraryFitBadge({ candidate }: { candidate: TrackCandidate }) {
+/** A Library Candidate that duplicates a track the album already has. */
+function DuplicateBadge({ candidate }: { candidate: TrackCandidate }) {
   const fit = candidate.library_fit
-  if (!fit) return null
-  if (fit.kind === 'joins') {
-    return <span className="mt-1 block truncate text-xs text-muted">{libraryFitText(fit)}</span>
-  }
-  const duplicate = fit.kind === 'duplicate'
+  if (fit?.kind !== 'duplicate') return null
   return (
     <span
-      className={`mt-1 inline-flex max-w-full items-center gap-1 rounded-full px-2 py-0.5 text-xs font-semibold ${
-        duplicate ? 'bg-fg/10 text-muted' : 'bg-accent/20 text-fg'
-      }`}
-      title={
-        duplicate
-          ? "Reject this one if you don't need it twice, or Accept it to replace the one you have."
-          : 'Accepting it adds the missing track to this album in your Library'
-      }
+      className="mt-1 inline-flex max-w-full items-center gap-1 rounded-full bg-fg/10 px-2 py-0.5 text-xs font-semibold text-muted"
+      title="Reject this one if you don't need it twice, or Accept it to replace the one you have."
     >
-      <span aria-hidden="true">{duplicate ? '=' : '+'}</span>
+      <span aria-hidden="true">=</span>
       <span className="truncate">{libraryFitText(fit)}</span>
       {fit.length_differs && <LengthWarning />}
     </span>
@@ -135,10 +127,11 @@ function CandidateRow({
         </span>
         {replacement ? (
           <ReplacementBadge candidate={candidate} />
-        ) : fromLibrary ? (
-          <LibraryFitBadge candidate={candidate} />
         ) : (
-          candidate.fits_existing_album && <ExistingAlbumBadge candidate={candidate} />
+          <>
+            <JoiningBadge candidate={candidate} />
+            <DuplicateBadge candidate={candidate} />
+          </>
         )}
       </span>
       <span className="shrink-0 text-right text-xs text-muted">

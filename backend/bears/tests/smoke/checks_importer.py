@@ -519,7 +519,8 @@ def check_flows(run: SmokeRun, browser: Browser, library_dir: Path) -> None:
         expect(importer.cover_caption).to_have_text(
             f"{size}×{size} · kept · Navidrome will show the folder cover"
         )
-        expect(importer.detail.get_by_text("Adds to Waveforms (1 track already)")).to_be_visible()
+        badge = importer.detail.get_by_text("Adds to Waveforms in your Library · 1 track already")
+        expect(badge).to_be_visible()
         # The Existing album as a numbered tracklist, the slot this track fills marked.
         existing = importer.detail.get_by_role("region", name="Existing album")
         expect(existing.locator("li")).to_have_text(["1.Pure Tone", "2.Square Deal would go here"])
@@ -651,5 +652,11 @@ def check_library_candidate(run: SmokeRun, browser: Browser) -> None:
         importer.select(scenario.LIBRARY_CANDIDATE)
         first = importer.candidates.first
         expect(first).to_contain_text(f"Into {album} (your Library)")
-        expect(first).to_contain_text(f"Fills track 2 of {album}")
+        # It wears the joining badge (importer-backlog 42); the Candidates that join nothing don't.
+        expect(first.locator("[data-joining-badge]")).to_have_text(
+            f"+Adds to {album} in your Library · fills track 2"
+        )
+        others = importer.candidates.filter(has_not_text="(your Library)")
+        expect(others.first).to_be_visible()
+        expect(others.locator("[data-joining-badge]")).to_have_count(0)
         pg.context.close()
