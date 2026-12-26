@@ -37,6 +37,11 @@ class JobCancelled(Exception):
     """Raised by a handler that saw `cancelled`: the job ends as `cancelled`, not `failed`."""
 
 
+class JobFailed(Exception):
+    """An expected failure (a service that didn't answer): the job ends `failed` with this
+    message, and the queue logs no traceback (the handler logs what went wrong itself)."""
+
+
 @dataclass(frozen=True)
 class JobProgress:
     done: int
@@ -171,6 +176,8 @@ class JobQueue:
             await handler(payload)
         except JobCancelled:
             status = "cancelled"
+        except JobFailed as exc:
+            status, error = "failed", str(exc)
         except Exception as exc:
             logger.exception("job %s (%s) failed", job.id, job.type)
             status, error = "failed", str(exc)

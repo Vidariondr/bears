@@ -6,6 +6,7 @@ import pytest
 
 from bears.config import Settings, settings
 from bears.core import http
+from bears.core.metadata_apis import listenbrainz
 from bears.tests.http_wire import Wire
 
 AUDIO_FIXTURES = Path(__file__).parent / "fixtures" / "audio"
@@ -57,7 +58,7 @@ def tone_file(tmp_path):
 
 
 @pytest.fixture(autouse=True)
-def http_wire(request):
+def http_wire(request, monkeypatch):
     """Every outbound request goes to a `Wire` instead of the network (see tests/http_wire.py);
     a request nobody set a reply for fails the test. Live tests (`-m live`) are left online."""
     if request.node.get_closest_marker("live"):
@@ -67,6 +68,7 @@ def http_wire(request):
     http.set_transport(wire.transport)
     # No waiting between calls unless a test asks for it (tests/core/test_outbound_pacing.py).
     http.set_pacing(http.Pacing())
+    monkeypatch.setattr(listenbrainz, "RETRY_PAUSE_S", 0)
     try:
         yield wire
     finally:
