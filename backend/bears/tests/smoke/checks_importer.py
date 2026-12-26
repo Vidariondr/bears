@@ -133,6 +133,55 @@ def check_incoming_album(run: SmokeRun, browser: Browser) -> None:
         pg.context.close()
 
 
+def check_album_tag_edits(run: SmokeRun, browser: Browser) -> None:
+    """Edit tags over the chosen Release (outlined, counted in the band, shown in a file's
+    Will be) and Tag by hand's form. Puts the album back as it was: the edits undone and the
+    Release chosen again, for `check_accept_album`."""
+    with run.group("importer album tag edits"):
+        pg = run.new_page(browser, 1440, 900)
+        pg.goto(f"{run.base_url}/importer")
+        importer = ImporterPage(pg)
+        importer.album_heading(importer.album_boxes.first).click()
+        first = scenario.INCOMING_ALBUM[0]
+        expect(importer.album_tracks).to_contain_text("Tracks · 3 of 4 with a file")
+
+        run.step("Edit tags: a track's title edited, outlined and counted")
+        importer.album_tracks.get_by_role("button", name="Edit tags").click()
+        title = importer.album_track(1).get_by_label("Title", exact=True)
+        expect(title).to_have_value(first.tags.title)
+        title.fill(f"{first.tags.title} (Edit)")
+        expect(title).to_have_attribute("data-edited", "true")
+        expect(importer.band).to_contain_text("1 tag edited")
+
+        run.step("the file's Will be shows the edit")
+        importer.album_file(Path(first.filename).name).click()
+        expect(importer.member_detail).to_contain_text(f"{first.tags.title} (Edit)")
+
+        run.step("Undo my changes, then Done")
+        importer.album_tracks.get_by_role("button", name="Undo my changes").click()
+        expect(title).to_have_value(first.tags.title)
+        expect(importer.band).not_to_contain_text("tag edited")
+        importer.album_tracks.get_by_role("button", name="Done").click()
+        expect(importer.album_track(1)).to_contain_text(first.tags.title)
+        expect(importer.member_detail).not_to_contain_text("(Edit)")
+
+        run.step("Tag by hand: a row per file, numbered in their order")
+        pg.locator("[data-tag-by-hand]").click()
+        form = pg.locator("[data-tag-by-hand-form]")
+        expect(form.locator("[data-hand-row]")).to_have_count(len(scenario.INCOMING_ALBUM))
+        for number, track in enumerate(scenario.INCOMING_ALBUM, start=1):
+            row = form.locator(f"[data-hand-row='{Path(track.filename).name}']")
+            expect(row.get_by_label("Title", exact=True)).to_have_value(track.tags.title)
+            expect(row.get_by_label("Track", exact=True)).to_have_value(str(number))
+        expect(importer.action("Accept album")).to_be_enabled()
+
+        run.step("choosing the Release again leaves Tag by hand")
+        importer.album_candidates.first.click()
+        expect(form).to_have_count(0)
+        expect(importer.album_tracks).to_contain_text("Tracks · 3 of 4 with a file")
+        pg.context.close()
+
+
 def check_accept_album(run: SmokeRun, browser: Browser) -> None:
     """Place a file by hand, Accept album, and find it in Recently handled. Runs last of the
     importer checks: it takes the Incoming album out of the import folder."""

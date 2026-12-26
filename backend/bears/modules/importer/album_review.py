@@ -45,6 +45,7 @@ from bears.core.library import (
 from bears.core.library.matching import same_track
 from bears.core.metadata_apis import coverartarchive
 from bears.core.tags import TrackTags, UnsupportedTagFormatError, open_audio, tags_of
+from bears.modules.importer import album_tags
 from bears.modules.importer.library_candidates import _album_fields
 from bears.modules.importer.models import IncomingAlbum, PendingImport
 from bears.modules.importer.schemas import (
@@ -52,7 +53,10 @@ from bears.modules.importer.schemas import (
     AlbumCandidate,
     AlbumMemberOut,
     AlbumReleaseSearchOut,
+    AlbumTagEdits,
     AlbumTrackOut,
+    HandAlbumFields,
+    HandTags,
     IncomingAlbumDetail,
     TrackCandidate,
 )
@@ -460,6 +464,8 @@ class Review:
     placed: list[list[str]] = field(default_factory=list)  # member ids per tracklist track
     unplaced: list[str] = field(default_factory=list)
     tracklist_error: str | None = None
+    edits: AlbumTagEdits = field(default_factory=AlbumTagEdits)  # state `tag_edits`
+    hand: HandTags | None = None  # state `tag_by_hand`, a row per member; None: a Release
 
     @property
     def matching(self) -> int:
@@ -467,9 +473,14 @@ class Review:
 
     @property
     def name(self) -> str | None:
-        """The album's name: the chosen Release's, else the members' mostly shared one."""
+        """The album's name: Tag by hand's, the edited or the chosen Release's, else the
+        members' mostly shared one."""
         return (
-            (self.chosen.album if self.chosen else None) or _shared_album(self.members)[1] or None
+            (self.hand.album.album if self.hand else None)
+            or self.edits.album.album
+            or (self.chosen.album if self.chosen else None)
+            or _shared_album(self.members)[1]
+            or None
         )
 
     def track_of(self, member_id: str) -> ReleaseTrack | None:
@@ -483,6 +494,10 @@ class Review:
     def blockers(self) -> list[str]:
         """What holds Accept album back, for the user; empty when it can go."""
         held: list[str] = []
+        if self.hand is not None:
+            if self.matching:
+                held.append(_count(self.matching, "file", "still matching"))
+            return held + album_tags.hand_blockers(self.hand)
         if self.tracklist is None:
             held.append(
                 "No tracks for this Release" if self.tracklist_error else "No Release chosen"
@@ -521,7 +536,13 @@ async def review(session: AsyncSession, album_id: str) -> Review:
     elif candidates:
         chosen = candidates[0]
 
+    hand = album_tags.tag_by_hand(album.state)
+    if hand is not None:
+        found = Review(album, members, candidates, None, outcome.failed)
+        found.hand = album_tags.with_rows_for(hand, _hand_files(members))
+        return found
     found = Review(album, members, candidates, chosen, outcome.failed)
+    found.edits = album_tags.tag_edits(album.state)
     if chosen is None:
         return found
     try:
@@ -551,22 +572,34 @@ _RELEASE_ID_FIELDS = ("musicbrainz_albumid", "musicbrainz_releasetrackid")
 def release_tags(found: Review, track: ReleaseTrack) -> TrackTags:
     """What Accept album writes to the file on `track`: the Release's album-wide tags plus the
     track's own title, artist, Separate artists, disc and number (and, from MusicBrainz, its
-    album, release track and recording ids). The seam where Edit tags (album-review 05) lays
-    the user's edits over them."""
+    album, release track and recording ids), with the user's Edit tags over them (the ids
+    stay)."""
     chosen = found.chosen
     assert chosen is not None and found.tracklist is not None and found.release is not None
     source, release_id = found.release
     date = chosen.date or found.tracklist.date
-    album_artist = chosen.album_artist or found.tracklist.artist
-    return TrackTags.from_mapping(
+    album = album_tags.edited_album(
         {
-            "title": track.title,
-            "artist": track.artist or album_artist,
-            "artists": list(track.artists),
             "album": chosen.album or found.tracklist.title,
-            "album_artist": album_artist,
+            "album_artist": chosen.album_artist or found.tracklist.artist,
             "album_artists": chosen.album_artists or list(found.tracklist.artists),
             "year": date[:4] if date else None,
+        },
+        found.edits,
+    )
+    own = album_tags.edited_track(
+        {
+            "title": track.title,
+            "artist": track.artist or album["album_artist"],
+            "artists": list(track.artists),
+        },
+        found.edits,
+        track_key(track),
+    )
+    return TrackTags.from_mapping(
+        {
+            **album,
+            **own,
             "disc": track.disc,
             "track": track.position,
             "musicbrainz_albumid": release_id if source == "musicbrainz" else None,
@@ -576,9 +609,35 @@ def release_tags(found: Review, track: ReleaseTrack) -> TrackTags:
     )
 
 
+def _hand_files(members: list[_Member]) -> list[album_tags.HandFile]:
+    return [album_tags.HandFile(m.id, Path(m.row.source_path), m.tags, m.best) for m in members]
+
+
+def planned_tags(found: Review) -> list[tuple[str, TrackTags]]:
+    """Each member Accept album puts in, in order, with the tags it writes: Tag by hand's rows,
+    else the members on the chosen Release's tracks (`release_tags`)."""
+    if found.hand is not None:
+        return [(row.member_id, album_tags.hand_tags(found.hand, row)) for row in found.hand.rows]
+    if found.tracklist is None or found.chosen is None:
+        return []
+    return [
+        (member_id, release_tags(found, track))
+        for track, ids in zip(found.tracklist.tracks, found.placed, strict=True)
+        for member_id in ids
+    ]
+
+
+def member_tags(found: Review, member_id: str) -> TrackTags | None:
+    """What Accept album writes to one member; None while it's on no track."""
+    return dict(planned_tags(found)).get(member_id)
+
+
 def cleared_fields(found: Review) -> tuple[str, ...]:
     """The Release ids Accept album removes from each file: all of them unless the Release is a
-    MusicBrainz one (a file's own would put it on another Navidrome album)."""
+    MusicBrainz one (a file's own would put it on another Navidrome album); Tag by hand writes
+    no MusicBrainz ids, so it also removes the recording id."""
+    if found.hand is not None:
+        return (*_RELEASE_ID_FIELDS, "musicbrainz_trackid")
     if found.release is not None and found.release[0] == "musicbrainz":
         return ()
     return _RELEASE_ID_FIELDS
@@ -614,9 +673,11 @@ async def album_detail(session: AsyncSession, album_id: str) -> IncomingAlbumDet
             for t, ids in zip(found.tracklist.tracks, found.placed, strict=True)
         ]
 
+    planned = dict(planned_tags(found))
+
     def will_be(member: _Member) -> dict[str, Any] | None:
-        track = found.track_of(member.id)
-        return _shown_tags(release_tags(found, track)) if track is not None else None
+        tags = planned.get(member.id)
+        return _shown_tags(tags) if tags is not None else None
 
     artist, name, _ = _shared_album(members)
     return IncomingAlbumDetail(
@@ -649,6 +710,8 @@ async def album_detail(session: AsyncSession, album_id: str) -> IncomingAlbumDet
         search_failed=found.search_failed,
         blockers=found.blockers(),
         accept=_accept_out(found.album),
+        tag_edits=found.edits,
+        tag_by_hand=found.hand,
     )
 
 
@@ -689,8 +752,56 @@ async def choose_release(
 ) -> IncomingAlbumDetail:
     """Make `candidate` the chosen Release. Raises `AlbumGone`."""
     album, _ = await _members(session, album_id)
-    # The user's placements were on the other Release's tracks.
-    album.set_state(chosen_release=candidate.model_dump(exclude={"held"}), placements=None)
+    # The user's placements and edits were of the other Release's tracks.
+    album.set_state(
+        chosen_release=candidate.model_dump(exclude={"held"}),
+        placements=None,
+        tag_edits=None,
+        tag_by_hand=None,
+    )
+    await session.commit()
+    return await album_detail(session, album_id)
+
+
+async def edit_tags(
+    session: AsyncSession, album_id: str, edits: AlbumTagEdits
+) -> IncomingAlbumDetail:
+    """Store Edit tags (all of them: what isn't in `edits` is no longer edited). Raises
+    `AlbumGone`."""
+    album, _ = await _members(session, album_id)
+    stored = edits.model_dump(exclude_none=True)
+    stored["tracks"] = {key: track for key, track in stored["tracks"].items() if track}
+    album.set_state(tag_edits=stored if stored["album"] or stored["tracks"] else None)
+    await session.commit()
+    return await album_detail(session, album_id)
+
+
+async def start_tag_by_hand(session: AsyncSession, album_id: str) -> IncomingAlbumDetail:
+    """Tag by hand: drop the Release (and its edits) for a form prefilled from the files.
+    Raises `AlbumGone`."""
+    album, members = await _members(session, album_id)
+    artist, name, year = _shared_album(members)
+    genre = _most_common(m.tags.genre[0] for m in members if m.tags.genre)
+    hand = HandTags(
+        album=HandAlbumFields(
+            album=name or None,
+            album_artist=artist or None,
+            year=year,
+            genre=[genre] if genre else [],
+        ),
+        rows=album_tags.prefilled_rows(_hand_files(members)),
+    )
+    album.set_state(tag_by_hand=hand.model_dump(), tag_edits=None)
+    await session.commit()
+    return await album_detail(session, album_id)
+
+
+async def save_tag_by_hand(
+    session: AsyncSession, album_id: str, hand: HandTags
+) -> IncomingAlbumDetail:
+    """Store Tag by hand's form. Raises `AlbumGone`."""
+    album, members = await _members(session, album_id)
+    album.set_state(tag_by_hand=album_tags.with_rows_for(hand, _hand_files(members)).model_dump())
     await session.commit()
     return await album_detail(session, album_id)
 

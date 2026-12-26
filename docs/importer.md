@@ -157,6 +157,16 @@ backend: `album_review.py` for the panel, `album_accept.py` for what it does).
   files on no track under **Not on this Release**. Clicking a file opens its track picker, path,
   format, length, player, "In the file | Will be", **Take out of album** and **Reject**.
   A file's track picked by hand is kept until another Release is chosen.
+- **Edit tags** (beside Tracks) turns the album fields (Album, Album artist, Year, Genre,
+  Separate album artists) and each track's Title, Artist and Separate artists into a form over
+  the chosen Release's tags, saved as you type; changed fields are outlined and the band counts
+  them. The Release's MusicBrainz ids stay. An edited Artist without Separate artists has none
+  (Navidrome's split applies); the same for the album artist. Choosing another Release asks
+  "Drop your N edits?" first. **Tag by hand** (under the Release list) drops Releases for a
+  form: the album fields and one row per file (disc, track number, title, artist, Separate
+  artists), prefilled from the files' tags and best Candidates, numbered in the files' order,
+  the disc from a disc subfolder; Accept album then writes no MusicBrainz ids and waits until
+  every row has a title and its own track number.
 - **Take out of album** makes a member single again (the watcher won't regroup it); an
   Incoming album left with one member dissolves. **Break up** makes every member single.
 - **Accept album** waits until every file is on its own track and none is still matching; the

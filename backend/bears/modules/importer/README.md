@@ -81,6 +81,18 @@ Several Incoming tracks reviewed together (`.scratch/album-review/spec.md`). Sto
     `member_ids` it covers, and the `plan` (per member: library `path`, `tags`, `clear`) the job
     carries out. While it isn't done the album is shown with any member left in flight.
   - `rejected` (album-review 03): Reject album's `member_ids`, `album`, `at`; Undo removes it.
+  - `tag_edits` (album-review 05): Edit tags, `AlbumTagEdits` JSON: `album` (album,
+    album_artist, year, genre, album_artists) and `tracks` (`"<disc>-<position>"` → title,
+    artist, artists), only the edited fields; laid over the Release's tags in
+    `album_review.release_tags` (`album_tags.py`), the MusicBrainz ids kept. An edited artist
+    without its own Separate artists writes none (Navidrome splits it). Dropped when another
+    Release is chosen or Tag by hand starts.
+  - `tag_by_hand` (album-review 05): Tag by hand's form, `HandTags` JSON (`album` fields and a
+    row per member: disc, track, title, artist, artists); while it's there no Release is used
+    and Accept album writes the form with no MusicBrainz ids. Dropped when a Release is chosen.
+- **Changing the tags** (album-review 05): `PUT /albums/{id}/tag-edits` (all the edits; empty:
+  Undo my changes), `POST /albums/{id}/tag-by-hand` (starts it, prefilled from the files),
+  `PUT /albums/{id}/tag-by-hand` (saves the form).
 - **Acting on it** (`album_accept.py`, album-review 03): `PUT /albums/{id}/placements/{member}
   {track}`, `POST /albums/{id}/members/{member}/take-out`, `POST /albums/{id}/break-up`,
   `POST /albums/{id}/library-check` (per member: target path, PID verdicts, track number taken),

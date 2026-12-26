@@ -53,6 +53,8 @@ ACCEPT_LANE = "importer-accept"
 # How an accepted member names what it was accepted as (`PendingImport.chosen_candidate_id` is
 # the album Candidate's id).
 ACCEPTED_AS = "incoming_album"
+# The accepted members' `chosen_candidate_id` after Tag by hand (no album Candidate).
+BY_HAND = "tag-by-hand"
 
 
 class AlbumActionRefused(Exception):
@@ -163,30 +165,31 @@ async def _planned(
     verdict for the library file already there (`service.collision_at`, which calls
     `bears.core.pid.check_pid_impact`), and whether its track number is taken in the Existing
     album it joins. Raises UnusableLayoutError."""
-    if found.tracklist is None or found.chosen is None:
-        return []
     rows = {m.id: m.row for m in found.members}
-    candidate = {"id": found.chosen.id, "source": ACCEPTED_AS, "cover_url": found.chosen.cover_url}
+    chosen = found.chosen
+    candidate = {
+        "id": chosen.id if chosen else BY_HAND,
+        "source": ACCEPTED_AS,
+        "cover_url": chosen.cover_url if chosen else None,
+    }
     planned = []
-    for track, ids in zip(found.tracklist.tracks, found.placed, strict=True):
-        for member_id in ids:
-            row = rows[member_id]
-            source = Path(row.source_path)
-            tags = album_review.release_tags(found, track)
-            target = LibraryTarget(
-                candidate=candidate,
-                tags=tags,
-                path=await service.library_path_for(session, tags, source),
-                clear_fields=album_review.cleared_fields(found),
+    for member_id, tags in album_review.planned_tags(found):
+        row = rows[member_id]
+        source = Path(row.source_path)
+        target = LibraryTarget(
+            candidate=candidate,
+            tags=tags,
+            path=await service.library_path_for(session, tags, source),
+            clear_fields=album_review.cleared_fields(found),
+        )
+        planned.append(
+            (
+                row,
+                target,
+                service.collision_at(target, source),
+                await _number_taken(session, tags),
             )
-            planned.append(
-                (
-                    row,
-                    target,
-                    service.collision_at(target, source),
-                    await _number_taken(session, tags),
-                )
-            )
+        )
     return planned
 
 

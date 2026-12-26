@@ -31,8 +31,10 @@ from bears.modules.importer.schemas import (
     AlbumPlacementRequest,
     AlbumReleaseSearchOut,
     AlbumReleaseSearchRequest,
+    AlbumTagEdits,
     ChooseCoverRequest,
     HandledAlbumOut,
+    HandTags,
     IncomingAlbumDetail,
     IncomingAlbumOut,
     LibraryTargetOut,
@@ -147,6 +149,41 @@ async def choose_album_release(
         raise HTTPException(status_code=400, detail="Bears doesn't know that Release source.")
     try:
         return await album_review.choose_release(session, album_id, body)
+    except album_review.AlbumGone:
+        raise HTTPException(status_code=404, detail=ALBUM_GONE) from None
+
+
+@router.put("/albums/{album_id}/tag-edits")
+async def edit_album_tags(
+    album_id: str, body: AlbumTagEdits, session: AsyncSession = Depends(get_session)
+) -> IncomingAlbumDetail:
+    """Edit tags: the user's changes over the chosen Release's tags (all of them; empty: Undo
+    my changes)."""
+    try:
+        return await album_review.edit_tags(session, album_id, body)
+    except album_review.AlbumGone:
+        raise HTTPException(status_code=404, detail=ALBUM_GONE) from None
+
+
+@router.post("/albums/{album_id}/tag-by-hand")
+async def start_album_tag_by_hand(
+    album_id: str, session: AsyncSession = Depends(get_session)
+) -> IncomingAlbumDetail:
+    """Tag by hand: no Release, a form prefilled from the files (choosing a Release leaves
+    it)."""
+    try:
+        return await album_review.start_tag_by_hand(session, album_id)
+    except album_review.AlbumGone:
+        raise HTTPException(status_code=404, detail=ALBUM_GONE) from None
+
+
+@router.put("/albums/{album_id}/tag-by-hand")
+async def save_album_tag_by_hand(
+    album_id: str, body: HandTags, session: AsyncSession = Depends(get_session)
+) -> IncomingAlbumDetail:
+    """Store Tag by hand's form."""
+    try:
+        return await album_review.save_tag_by_hand(session, album_id, body)
     except album_review.AlbumGone:
         raise HTTPException(status_code=404, detail=ALBUM_GONE) from None
 

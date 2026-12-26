@@ -178,6 +178,8 @@ def _run_checks(run: SmokeRun, library_dir: Path) -> None:
         checks_importer.check_library_candidate(run, browser)
         checks_importer.check_states(run, browser)
         checks_importer.check_incoming_album(run, browser)
+        # Edits the album's tags and Tags it by hand, then puts it back.
+        checks_importer.check_album_tag_edits(run, browser)
         checks_importer.check_flows(run, browser, library_dir)
         # Last: it takes the Incoming album out of the import folder.
         checks_importer.check_accept_album(run, browser)

@@ -245,6 +245,62 @@ class AlbumAcceptOut(BaseModel):
     warnings: list[str] = []
 
 
+class AlbumFieldEdits(BaseModel):
+    """Edit tags' album-wide fields; None: not edited. An edited `album_artist` without
+    `album_artists` drops the Release's Separate album artists (Navidrome's split applies)."""
+
+    album: str | None = None
+    album_artist: str | None = None
+    year: int | None = None
+    genre: list[str] | None = None
+    album_artists: list[str] | None = None  # empty: Navidrome splits the album artist
+
+
+class TrackFieldEdits(BaseModel):
+    """Edit tags' fields of one Release track; None: not edited. An edited `artist` without
+    `artists` drops the Release's Separate artists for it."""
+
+    title: str | None = None
+    artist: str | None = None
+    artists: list[str] | None = None  # empty: Navidrome splits the artist
+
+
+class AlbumTagEdits(BaseModel):
+    """Edit tags (state `tag_edits`): what the user changed of the chosen Release's tags, laid
+    over them at Accept album. `tracks` is keyed by "<disc>-<position>"."""
+
+    album: AlbumFieldEdits = AlbumFieldEdits()
+    tracks: dict[str, TrackFieldEdits] = {}
+
+
+class HandAlbumFields(BaseModel):
+    """Tag by hand's album-wide fields."""
+
+    album: str | None = None
+    album_artist: str | None = None
+    year: int | None = None
+    genre: list[str] = []
+
+
+class HandRow(BaseModel):
+    """Tag by hand's row of one member."""
+
+    member_id: str
+    disc: int | None = None
+    track: int | None = None
+    title: str | None = None
+    artist: str | None = None
+    artists: list[str] = []  # Separate artists; empty: Navidrome splits the artist
+
+
+class HandTags(BaseModel):
+    """Tag by hand (state `tag_by_hand`): no Release, a hand-filled form. `rows` in the
+    members' order, one per member."""
+
+    album: HandAlbumFields = HandAlbumFields()
+    rows: list[HandRow] = []
+
+
 class IncomingAlbumDetail(BaseModel):
     """The album panel (GET /albums/{id}): the band, album Candidates (best first, the chosen
     one among them), and the chosen Release's tracklist with each member on its track."""
@@ -266,6 +322,10 @@ class IncomingAlbumDetail(BaseModel):
     search_failed: list[str]  # one sentence per Release search source that failed
     blockers: list[str] = []  # what holds Accept album back, for the user; empty: it can go
     accept: AlbumAcceptOut | None = None  # None until Accept album is asked for
+    # The user's Edit tags over the chosen Release (`tracks`, `album`, ... stay the Release's).
+    tag_edits: AlbumTagEdits = AlbumTagEdits()
+    # Tag by hand's form; None while a Release is used.
+    tag_by_hand: HandTags | None = None
 
 
 class AlbumPlacementRequest(BaseModel):

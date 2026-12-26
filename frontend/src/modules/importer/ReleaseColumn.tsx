@@ -9,11 +9,13 @@ type Props = {
   /** The album Candidate being chosen right now (its tracklist loading). */
   choosing: string | null
   onChoose: (candidate: AlbumCandidate) => void
+  /** Tag by hand: no Release, a hand-filled form. */
+  onTagByHand: () => void
 }
 
 /** The album panel's Release column: the album Candidates, best first, the chosen one marked;
  * then a search box for another Release (a pasted link, "Artist - Album", or an album name). */
-export function ReleaseColumn({ album, choosing, onChoose }: Props) {
+export function ReleaseColumn({ album, choosing, onChoose, onTagByHand }: Props) {
   const [query, setQuery] = useState('')
   const [searching, setSearching] = useState(false)
   const [found, setFound] = useState<AlbumCandidate[] | null>(null)
@@ -60,6 +62,18 @@ export function ReleaseColumn({ album, choosing, onChoose }: Props) {
         ) : (
           <p className="px-2 py-1.5 text-sm text-muted">No Release found for these files yet.</p>
         )}
+        <button
+          type="button"
+          onClick={onTagByHand}
+          aria-pressed={album.tag_by_hand !== null}
+          data-tag-by-hand=""
+          className={`block w-full border-t border-line px-2 py-1.5 text-left text-sm focus-visible:-outline-offset-2 ${
+            album.tag_by_hand !== null ? 'bg-fg/10 shadow-[inset_3px_0_0_var(--color-accent)]' : 'hover:bg-fg/5'
+          }`}
+        >
+          Tag by hand
+          <span className="block text-xs text-muted">No Release fits: fill in every tag yourself</span>
+        </button>
         <form
           className="flex gap-2 border-t border-line p-2"
           onSubmit={(e) => {

@@ -232,6 +232,35 @@ export type IncomingAlbumDetail = {
   /** What holds Accept album back; empty when it can go. */
   blockers: string[]
   accept: AlbumAccept | null
+  /** Edit tags over the chosen Release (`tracks`, `album`, ... stay the Release's). */
+  tag_edits: AlbumTagEdits
+  /** Tag by hand's form; null while a Release is used. */
+  tag_by_hand: HandTags | null
+}
+
+type Edited<T> = { [K in keyof T]?: T[K] | null }
+
+/** Edit tags: only the edited fields. An edited artist without its own Separate artists has
+ * none (Navidrome splits it); `tracks` is keyed by "<disc>-<position>". */
+export type AlbumTagEdits = {
+  album: Edited<{ album: string; album_artist: string; year: number; genre: string[]; album_artists: string[] }>
+  tracks: Record<string, Edited<{ title: string; artist: string; artists: string[] }>>
+}
+
+/** One member's row of Tag by hand. */
+export type HandRow = {
+  member_id: string
+  disc: number | null
+  track: number | null
+  title: string | null
+  artist: string | null
+  artists: string[]
+}
+
+/** Tag by hand: no Release, the album fields and a row per member. */
+export type HandTags = {
+  album: { album: string | null; album_artist: string | null; year: number | null; genre: string[] }
+  rows: HandRow[]
 }
 
 export function getIncomingAlbum(id: string): Promise<IncomingAlbumDetail> {
@@ -279,6 +308,20 @@ export type AlbumLibraryRow = {
 
 export function checkAlbumLibrary(id: string): Promise<{ rows: AlbumLibraryRow[] }> {
   return apiPost(`${albumPath(id)}/library-check`)
+}
+
+/** Edit tags: store every edit (empty ones: Undo my changes). */
+export function editAlbumTags(id: string, edits: AlbumTagEdits): Promise<IncomingAlbumDetail> {
+  return apiPut<IncomingAlbumDetail>(`${albumPath(id)}/tag-edits`, edits)
+}
+
+/** Tag by hand: drop the Release for a form prefilled from the files. */
+export function startTagByHand(id: string): Promise<IncomingAlbumDetail> {
+  return apiPost<IncomingAlbumDetail>(`${albumPath(id)}/tag-by-hand`)
+}
+
+export function saveTagByHand(id: string, hand: HandTags): Promise<IncomingAlbumDetail> {
+  return apiPut<IncomingAlbumDetail>(`${albumPath(id)}/tag-by-hand`, hand)
 }
 
 /** Accept album (also Try again); `force` is Replace anyway. */

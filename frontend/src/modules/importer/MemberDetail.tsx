@@ -7,7 +7,8 @@ import { BUTTON_SECONDARY, INPUT } from './tagFields'
 
 type Props = {
   member: AlbumMember
-  tracks: AlbumTrack[]
+  /** The chosen Release's tracks for the track picker; null in Tag by hand (no picker). */
+  tracks: AlbumTrack[] | null
   busy: boolean
   onPlace: (track: string | null) => void
   onTakeOut: () => void
@@ -32,10 +33,11 @@ function shown(value: string | number | null | undefined): string {
  * a player, what's in the file next to what Accept album writes, Take out of album and Reject.
  * The panel's only player: one file is open at a time. */
 export function MemberDetail({ member, tracks, busy, onPlace, onTakeOut, onReject, onRetry, onClose }: Props) {
-  const placement = placementOf(member.id, tracks)
+  const placement = tracks ? placementOf(member.id, tracks) : null
   return (
     <div data-member-detail={member.id} className="mt-1 space-y-2 rounded border border-line bg-raised p-2 text-xs">
       <div className="flex flex-wrap items-center gap-2">
+        {tracks ? (
         <label className="flex min-w-0 flex-1 items-center gap-2">
           <span className="text-muted">Track</span>
           <select
@@ -51,6 +53,9 @@ export function MemberDetail({ member, tracks, busy, onPlace, onTakeOut, onRejec
             ))}
           </select>
         </label>
+        ) : (
+          <span className="flex-1" />
+        )}
         <button type="button" onClick={onClose} className={BUTTON_SECONDARY}>
           Close
         </button>
