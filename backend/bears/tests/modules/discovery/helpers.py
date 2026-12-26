@@ -120,10 +120,17 @@ async def page(client, playlist_id) -> dict:
 
 
 async def add_to_library(
-    session_maker, title, artist, *, mbid=None, fmt="mp3", artists: list[str] | None = None
+    session_maker,
+    title,
+    artist,
+    *,
+    mbid=None,
+    fmt="mp3",
+    artists: list[str] | None = None,
+    length: float | None = None,
 ) -> int:
     """A bare Library track row (its file doesn't exist), with `artists` as its Separate
-    artists; returns its id."""
+    artists and `length` in seconds; returns its id."""
     async with session_maker() as session:
         track = LibraryTrack(
             path=f"/music/{artist}/{title}.{fmt}",
@@ -134,6 +141,7 @@ async def add_to_library(
             artists=None if artists is None else json.dumps(artists),
             musicbrainz_trackid=mbid,
             format=fmt,
+            length=length,
             album_key=f"tags:{artist}",
             scanned_at=datetime.now(UTC),
         )
