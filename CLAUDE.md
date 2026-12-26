@@ -86,10 +86,9 @@ slices (Deezer playlists/m3u, charts) are still to be grilled.
 
 What's pending (issues to triage or build, and what's built but not yet tried by hand):
 `scripts/issues`. Incoming albums (importer-backlog 02, `.scratch/album-review/spec.md`, 7
-tickets, in `main`) and the 28 `ready-for-agent` issues of the 2026-12-25 triage (built on the
-branch `backlog-run`, not yet merged into `main`) were manual-tested on 2026-12-26; that run filed
-importer-backlog 49 and 50 and downloader-backlog 04, and added to 45. Next step: merge
-`backlog-run` into `main`, then triage. Issues still needing triage (album-review's follow-ups importer-backlog
+tickets) and the 28 `ready-for-agent` issues of the 2026-12-25 triage are in `main` and were
+manual-tested on 2026-12-26; that run filed importer-backlog 49 and 50 and downloader-backlog 04,
+and added to 45. Next step: triage. Issues still needing triage (album-review's follow-ups importer-backlog
 44–48 among them) are in `scripts/issues`. Nothing is left to grill. Real-world importer
 feedback lands in `.scratch/importer-backlog/` and takes priority when the user reports it.
 
