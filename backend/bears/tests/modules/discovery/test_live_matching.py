@@ -5,9 +5,8 @@ prints them; each Deezer side is Deezer's own entry for the same song, fetched l
 import httpx
 import pytest
 
-from bears.core.library.same_track import match_key
 from bears.core.metadata_apis import deezer
-from bears.modules.discovery.in_library import LibraryIndex
+from bears.modules.discovery.in_library import IndexedTrack, LibraryIndex
 
 pytestmark = pytest.mark.live
 
@@ -32,9 +31,7 @@ NOT_THE_SAME_SONG = [
 
 
 def _library(artist: str, title: str) -> LibraryIndex:
-    return LibraryIndex(
-        by_mbid={}, by_name={match_key(artist, title): [(1, None)]}, formats={1: "flac"}
-    )
+    return LibraryIndex.of([IndexedTrack(1, None, artist, None, title, "flac")])
 
 
 async def _deezer_track(album_id: str, title: str) -> dict:
@@ -45,10 +42,6 @@ async def _deezer_track(album_id: str, title: str) -> dict:
     return next(track for track in album["tracks"]["data"] if track["title"] == title)
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="issue discovery-backlog 06: the Library's whole artist tag is compared with Deezer's",
-)
 @pytest.mark.parametrize(("album_id", "deezer_title", "artist", "title"), SAME_SONG)
 async def test_an_owned_song_credited_to_several_artists_is_in_library(
     album_id, deezer_title, artist, title
