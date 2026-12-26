@@ -109,6 +109,9 @@ export type PendingImport = {
   rejected_path: string | null
   /** The Incoming album it is a member of (`listIncomingAlbums`); null for a single Incoming track. */
   incoming_album_id?: string | null
+  /** Its Download request already says where it goes (a Replacement or pinned Library Candidate):
+   * it can't be grouped by hand. */
+  requested?: boolean
   /** The final tags Accept wrote (Candidate field names); null unless accepted, or if not recorded. */
   final_tags: Record<string, string | number | string[]> | null
   /** The library path Accept moved the file to; null unless accepted, or if not recorded. */
@@ -152,6 +155,11 @@ export type IncomingAlbum = { id: string; folder: string | null; member_ids: str
 
 export function listIncomingAlbums(): Promise<IncomingAlbum[]> {
   return apiGet<IncomingAlbum[]>('/importer/albums')
+}
+
+/** Review as an album: two or more single Incoming tracks become an Incoming album grouped by hand. */
+export function groupByHand(memberIds: string[]): Promise<IncomingAlbum> {
+  return apiPost<IncomingAlbum>('/importer/albums', { member_ids: memberIds })
 }
 
 /** One Release an Incoming album could be (an album Candidate). `id` is `<source>:<release_id>`;
@@ -236,6 +244,8 @@ export type IncomingAlbumDetail = {
   tag_edits: AlbumTagEdits
   /** Tag by hand's form; null while a Release is used. */
   tag_by_hand: HandTags | null
+  /** The one cover Accept album gives every member. */
+  cover?: AlbumCover | null
 }
 
 type Edited<T> = { [K in keyof T]?: T[K] | null }
@@ -261,6 +271,44 @@ export type HandRow = {
 export type HandTags = {
   album: { album: string | null; album_artist: string | null; year: number | null; genre: string[] }
   rows: HandRow[]
+}
+
+/** The cover Accept album gives every member of an Incoming album. `source` says where it comes
+ * from (the caption's tooltip only: a Chosen cover's source, "dropped", "embedded", "folder",
+ * an album Candidate's source, or "none"); `actions` what Accept album does with it. The
+ * `*_url`s are Change cover's tiles, null when there's none. */
+export type AlbumCover = {
+  url: string | null
+  source: string
+  actions: string[]
+  chosen: { source: string; url?: string | null } | null
+  dropped_url: string | null
+  embedded_url: string | null
+  folder_url: string | null
+}
+
+/** Which cover to make the Incoming album's Chosen cover. */
+export type AlbumCoverPick =
+  | { kind: 'dropped' }
+  | { kind: 'embedded' }
+  | { kind: 'folder' }
+  | { kind: 'candidate'; candidate_id: string }
+  | LinkPick
+
+/** Change cover for an Incoming album: fetched and checked at once (a bad image is a 422). */
+export function chooseAlbumCover(id: string, pick: AlbumCoverPick): Promise<IncomingAlbumDetail> {
+  return apiPut<IncomingAlbumDetail>(`${albumPath(id)}/chosen-cover`, pick)
+}
+
+export function uploadAlbumCover(id: string, file: File): Promise<IncomingAlbumDetail> {
+  const form = new FormData()
+  form.append('file', file)
+  return apiPutForm<IncomingAlbumDetail>(`${albumPath(id)}/chosen-cover/upload`, form)
+}
+
+/** "Use default" for an Incoming album's cover. */
+export function clearAlbumCover(id: string): Promise<IncomingAlbumDetail> {
+  return apiDelete<IncomingAlbumDetail>(`${albumPath(id)}/chosen-cover`)
 }
 
 export function getIncomingAlbum(id: string): Promise<IncomingAlbumDetail> {

@@ -156,6 +156,9 @@ class PendingImportOut(BaseModel):
     rejected_path: str | None = None
     # The Incoming album it is a member of (`GET /albums`); None for a single Incoming track.
     incoming_album_id: str | None = None
+    # Whether its Download request already says where it goes (a Replacement or pinned Library
+    # Candidate): such a file can't be grouped by hand.
+    requested: bool = False
     # The final tags Accept wrote (TrackTags field names) and the library path it moved the file
     # to; None unless accepted, and for rows accepted before these were recorded.
     final_tags: dict[str, Any] | None = None
@@ -301,6 +304,34 @@ class HandTags(BaseModel):
     rows: list[HandRow] = []
 
 
+class AlbumCoverOut(BaseModel):
+    """The cover Accept album gives every member (`album_cover`): `url` the panel loads (None:
+    no cover), `source` where it comes from (a Chosen cover's source, "dropped", "embedded",
+    "folder" for a library album's Folder cover kept, an album Candidate's source, or "none"),
+    `actions` what Accept album does with it ("will embed", "kept", ...). The `*_url`s are the
+    Change cover tiles: the dropped folder's image, the first member's Embedded cover, the
+    library album folder's Folder cover (None when there's none)."""
+
+    url: str | None
+    source: str
+    actions: list[str]
+    chosen: ChosenCoverOut | None = None
+    dropped_url: str | None = None
+    embedded_url: str | None = None
+    folder_url: str | None = None
+
+
+class AlbumCoverPick(BaseModel):
+    """Which cover to make the Incoming album's Chosen cover: the dropped folder's image, the
+    first member's Embedded cover, the library album folder's Folder cover, an album
+    Candidate's cover (`candidate_id`), or any image `url` (`source` naming where from)."""
+
+    kind: Literal["dropped", "embedded", "folder", "candidate", "url"]
+    candidate_id: str | None = None
+    url: str | None = None
+    source: str | None = None
+
+
 class IncomingAlbumDetail(BaseModel):
     """The album panel (GET /albums/{id}): the band, album Candidates (best first, the chosen
     one among them), and the chosen Release's tracklist with each member on its track."""
@@ -326,6 +357,13 @@ class IncomingAlbumDetail(BaseModel):
     tag_edits: AlbumTagEdits = AlbumTagEdits()
     # Tag by hand's form; None while a Release is used.
     tag_by_hand: HandTags | None = None
+    cover: AlbumCoverOut | None = None
+
+
+class GroupByHandRequest(BaseModel):
+    """Review as an album: the single Incoming tracks (`GET /pending` ids) to put together."""
+
+    member_ids: list[str]
 
 
 class AlbumPlacementRequest(BaseModel):

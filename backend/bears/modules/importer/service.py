@@ -21,6 +21,7 @@ from bears.core.covers import (
     download_cover,
     find_folder_cover,
     find_front_cover,
+    folder_cover_files,
     has_pictures,
     replace_folder_cover,
     write_folder_cover,
@@ -138,6 +139,7 @@ async def _to_out(session: AsyncSession, pending: PendingImport) -> PendingImpor
         ),
         rejected_path=pending.rejected_path,
         incoming_album_id=pending.incoming_album_id,
+        requested=await requested_files.is_requested(session, pending),
         final_tags=json.loads(pending.final_tags_json) if pending.final_tags_json else None,
         library_path=pending.library_path,
         handled_at=pending.handled_at,
@@ -729,13 +731,27 @@ async def accept_pending(
     return out
 
 
+@dataclass(frozen=True)
+class AlbumCover:
+    """The one cover Accept album gives every member, fetched once (None: nothing to write,
+    e.g. it couldn't be had, or the library album's Folder cover is kept); `chosen`: the user
+    picked it, so in file mode it replaces the album's Folder cover."""
+
+    image: CoverImage | None
+    chosen: bool = False
+
+
 async def accept_into_library(
-    session: AsyncSession, pending: PendingImport, target: LibraryTarget
+    session: AsyncSession,
+    pending: PendingImport,
+    target: LibraryTarget,
+    album_cover: AlbumCover | None = None,
 ) -> list[str]:
     """Accept's work on one file, after the PID check: Leftover tags out, `target.tags` in,
-    ReplayGain, the move into its album folder, its cover; the row ACCEPTED and committed, the
-    track registered in the Library. No Navidrome rescan: the caller asks for one (Accept album
-    asks once for all its files). Returns the warnings for the user."""
+    ReplayGain, the move into its album folder, its cover (the album's one cover when
+    `album_cover` is given, else the track's own by today's rules); the row ACCEPTED and
+    committed, the track registered in the Library. No Navidrome rescan: the caller asks for
+    one (Accept album asks once for all its files). Returns the warnings for the user."""
     source_path = Path(pending.source_path)
     # Leftover tags go first, so a field the Candidate leaves blank keeps the file's value.
     remove_leftover_tags(source_path)
@@ -749,7 +765,10 @@ async def accept_into_library(
         # The file of another format it replaces: kept a while in the set-aside area, not lost.
         set_aside.move_aside(set_aside.new_folder(), target.replaces)
     # Only once the track is in its album folder: a failed move must leave nothing behind there.
-    cover_warning = await _apply_cover(session, pending, target.path, target.candidate)
+    if album_cover is not None:
+        cover_warning = await _apply_album_cover(session, target.path, album_cover)
+    else:
+        cover_warning = await _apply_cover(session, pending, target.path, target.candidate)
 
     if target.candidate.get("source") == LIBRARY_SOURCE:
         # Library Candidates aren't stored; keep the one accepted, so the record names it.
@@ -888,6 +907,40 @@ async def _apply_cover(
     else:
         warning = await _apply_embedded_cover(path, candidate_cover_url, chosen)
     return " ".join(w for w in (lost, warning) if w) or None
+
+
+async def _apply_album_cover(session: AsyncSession, path: Path, cover: AlbumCover) -> str | None:
+    """Give one member of an Incoming album, already at `path`, the album's one cover by the
+    Cover art mode. Embedded mode: it becomes the file's front cover (other pictures stay).
+    File mode: it becomes the album's Folder cover once, replacing any only when the user chose
+    it, else filling a missing one; then the embedded pictures are cleared, as for a single
+    track, only once the album has a Folder cover. Returns a warning for the user (the same
+    words for every file, so Accept album shows it once). Pictures aren't in any Navidrome PID
+    expression (docs/navidrome-pid.md)."""
+    image = cover.image
+    if await get_setting(session, "library.cover_art_mode") != "file":
+        if image is None:
+            return None
+        try:
+            write_front_cover(path, image)
+        except Exception:
+            logger.warning("album cover for %s not embedded", path, exc_info=True)
+            return "Couldn't embed the album's cover in every file."
+        return None
+
+    album_dir = path.parent
+    warning = None
+    present = folder_cover_files(album_dir)
+    already = len(present) == 1 and present[0].read_bytes() == image.data if image else False
+    if image is not None and not already and (cover.chosen or not present):
+        try:
+            (replace_folder_cover if cover.chosen else write_folder_cover)(album_dir, image)
+        except OSError:
+            logger.warning("album cover for %s not written", path, exc_info=True)
+            warning = "Couldn't write the album's folder cover."
+    if find_folder_cover(album_dir) is None and has_pictures(path):
+        return warning
+    return _clear_embedded(path) or warning
 
 
 async def _apply_embedded_cover(

@@ -30,3 +30,20 @@ export function groupIncoming(tracks: PendingImport[], albums: IncomingAlbum[]):
   const singles = tracks.filter((t) => !boxed.has(t.id))
   return { albums: boxes, singles, shown: [...boxes.flatMap((b) => b.members), ...singles] }
 }
+
+/** The ticked single tracks Review as an album would group, in list order: ones still single
+ * and not requested (a requested file already knows where it goes). */
+export function pickedSingles(ticked: string[], singles: PendingImport[]): string[] {
+  const picked = new Set(ticked)
+  return singles.filter((t) => picked.has(t.id) && !t.requested).map((t) => t.id)
+}
+
+/** An Incoming album box's heading: its folder's own name and path, or, grouped by hand, its
+ * first member's album tag. */
+export function albumHeading(album: AlbumBox): { name: string; where: string } {
+  if (album.folder) {
+    return { name: album.folder.split('/').pop() || album.folder, where: `${album.folder}/` }
+  }
+  const tag = album.members[0]?.existing_tags?.album
+  return { name: tag ? String(tag) : 'Incoming album', where: 'grouped by hand' }
+}

@@ -118,6 +118,16 @@ def check_incoming_album(run: SmokeRun, browser: Browser) -> None:
         )
         expect(chosen).to_contain_text("3 of 3 files")
 
+        run.step("the band shows the dropped folder's cover, which every file will get")
+        size = scenario.INCOMING_ALBUM_COVER_SIZE
+        expect(importer.band.locator("[data-cover-caption]")).to_have_text(
+            f"{size}×{size} · will embed"
+        )
+        expect(importer.band.locator("[data-cover-caption]")).to_have_attribute(
+            "title", "In the dropped folder"
+        )
+        expect(importer.band.get_by_role("button", name="Change cover")).to_be_visible()
+
         run.step("each file under its track, the fourth track Missing")
         expect(importer.album_tracks).to_contain_text("Tracks · 3 of 4 with a file")
         for number, track in enumerate(scenario.INCOMING_ALBUM, start=1):
@@ -179,6 +189,43 @@ def check_album_tag_edits(run: SmokeRun, browser: Browser) -> None:
         importer.album_candidates.first.click()
         expect(form).to_have_count(0)
         expect(importer.album_tracks).to_contain_text("Tracks · 3 of 4 with a file")
+        pg.context.close()
+
+
+def check_group_by_hand(run: SmokeRun, browser: Browser) -> None:
+    """Two single tracks ticked and Review as an album make an Incoming album grouped by hand,
+    opened; Break up puts them back as single tracks, so the fakes end as they started."""
+    with run.group("importer group by hand"):
+        pg = run.new_page(browser, 1440, 900)
+        pg.goto(f"{run.base_url}/importer")
+        importer = ImporterPage(pg)
+        expect(importer.rows).to_have_count(len(scenario.INCOMING))
+        picked = (scenario.PLAIN_ACCEPT, scenario.REJECT_THEN_EDIT)
+
+        run.step("one tick shows no bar; two show 'N picked · Review as an album'")
+        importer.pick(picked[0].title).check()
+        expect(importer.picked_bar).to_have_count(0)
+        importer.pick(picked[1].title).check()
+        expect(importer.picked_bar).to_contain_text("2 picked")
+
+        run.step("Review as an album makes its own box, grouped by hand, and opens it")
+        importer.picked_bar.get_by_role("button", name="Review as an album").click()
+        expect(importer.hand_grouped).to_have_count(1)
+        box = importer.hand_grouped
+        expect(box).to_contain_text("grouped by hand · 2 files")
+        for track in picked:
+            expect(box.locator("li button").filter(has_text=track.title)).to_have_count(1)
+            single = importer.single_tracks.locator("li").filter(has_text=track.title)
+            expect(single).to_have_count(0)
+        expect(importer.album_heading(box)).to_have_attribute("aria-current", "true")
+        expect(importer.action("Break up")).to_be_visible()
+        expect(importer.picked_bar).to_have_count(0)
+
+        run.step("Break up puts them back under Single tracks")
+        importer.action("Break up").click()
+        expect(importer.hand_grouped).to_have_count(0)
+        singles = len(scenario.INCOMING) - len(scenario.INCOMING_ALBUM)
+        expect(importer.single_tracks.locator("li button")).to_have_count(singles)
         pg.context.close()
 
 

@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react'
 import {
   getCoverArtMode,
   getImporterStatus,
+  groupByHand,
   listHandledAlbums,
   listIncomingAlbums,
   listPending,
@@ -16,7 +17,7 @@ import { selectedCandidate } from './candidateSelection'
 import { AlbumPanel } from './AlbumPanel'
 import { DetailPanel } from './DetailPanel'
 import { EmptyState } from './EmptyState'
-import { groupIncoming } from './incomingGroups'
+import { groupIncoming, pickedSingles } from './incomingGroups'
 import { IncomingList } from './IncomingList'
 import { incomingState, nextAwaitingReview, orderIncoming } from './incomingOrder'
 import { RecentlyHandled } from './RecentlyHandled'
@@ -37,6 +38,9 @@ export default function ImporterPage() {
   // The picked Candidate's id per Incoming track; ids are stable, so it survives refreshes and
   // the list growing or re-sorting.
   const [pickedCandidate, setPickedCandidate] = useState<Record<string, string>>({})
+  // Single tracks ticked for Review as an album.
+  const [ticked, setTicked] = useState<string[]>([])
+  const [grouping, setGrouping] = useState(false)
   const [rescanning, setRescanning] = useState(false)
   const [error, setError] = useState<string | null>(null)
   // From the last Accept, e.g. the track went in without its cover; shown until dismissed.
@@ -110,6 +114,28 @@ export default function ImporterPage() {
   function selectMember(albumId: string, memberId: string) {
     setSelectedAlbumId(albumId)
     setOpenMemberId(memberId)
+  }
+
+  const pickedIds = pickedSingles(ticked, groups.singles)
+
+  function tick(id: string, on: boolean) {
+    setTicked((prev) => (on ? [...prev.filter((t) => t !== id), id] : prev.filter((t) => t !== id)))
+  }
+
+  async function reviewAsAlbum() {
+    setGrouping(true)
+    setError(null)
+    try {
+      const album = await groupByHand(pickedIds)
+      setTicked([])
+      setAlbums((prev) => [...prev, album])
+      selectAlbum(album.id)
+      await refresh()
+    } catch (err) {
+      setError(err instanceof Error ? err.message : String(err))
+    } finally {
+      setGrouping(false)
+    }
   }
 
   function handleTrackUpdated(updated: PendingImport) {
@@ -190,6 +216,10 @@ export default function ImporterPage() {
             onSelect={selectTrack}
             onSelectAlbum={selectAlbum}
             onSelectMember={selectMember}
+            picked={pickedIds}
+            onTick={tick}
+            onReviewAsAlbum={() => void reviewAsAlbum()}
+            grouping={grouping}
           />
           {selectedAlbum ? (
             <AlbumPanel

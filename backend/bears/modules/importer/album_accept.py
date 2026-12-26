@@ -17,6 +17,7 @@ album is in and the folder holds no audio."""
 
 import logging
 import shutil
+import uuid
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
@@ -29,7 +30,7 @@ from bears.core.db import async_session
 from bears.core.jobs import JobQueue, current_job
 from bears.core.navidrome_client import NavidromeClient
 from bears.core.tags import AUDIO_EXTENSIONS, TrackTags
-from bears.modules.importer import album_review, service
+from bears.modules.importer import album_cover, album_review, requested_files, service
 from bears.modules.importer.album_review import AlbumGone, Review
 from bears.modules.importer.existing_album import album_tracks, existing_album
 from bears.modules.importer.folder_albums import MIN_MEMBERS
@@ -41,6 +42,7 @@ from bears.modules.importer.schemas import (
     AlbumLibraryRow,
     HandledAlbumOut,
     IncomingAlbumDetail,
+    IncomingAlbumOut,
 )
 from bears.modules.importer.service import LibraryCollision, LibraryTarget, PidCollisionError
 from bears.modules.importer.status import TERMINAL_STATUSES, IncomingStatus
@@ -109,6 +111,39 @@ async def place_member(
     album.set_state(placements=placements)
     await session.commit()
     return await album_review.album_detail(session, album_id)
+
+
+async def group_by_hand(session: AsyncSession, member_ids: list[str]) -> IncomingAlbumOut:
+    """Review as an album: these single Incoming tracks become one Incoming album grouped by
+    hand (no folder). Raises `MemberGone` (one isn't in flight) and `AlbumActionRefused`
+    (fewer than two, one already in an album, or a requested file)."""
+    ids = sorted(set(member_ids))
+    if len(ids) < MIN_MEMBERS:
+        raise AlbumActionRefused(f"Pick at least {MIN_MEMBERS} files to review as an album.")
+    rows = list(
+        (
+            await session.execute(
+                select(PendingImport)
+                .where(PendingImport.id.in_(ids), PendingImport.status.notin_(TERMINAL_STATUSES))
+                .order_by(PendingImport.source_path)
+            )
+        ).scalars()
+    )
+    if len(rows) < len(ids):
+        raise MemberGone(next(i for i in ids if all(r.id != i for r in rows)))
+    for row in rows:
+        if row.incoming_album_id is not None:
+            raise AlbumActionRefused(f"{Path(row.source_path).name} is already in an album.")
+        if await requested_files.is_requested(session, row):
+            raise AlbumActionRefused(
+                f"{Path(row.source_path).name} was requested: it already knows where it goes."
+            )
+    album = IncomingAlbum(id=str(uuid.uuid4()), folder=None)
+    session.add(album)
+    for row in rows:
+        row.incoming_album_id = album.id
+    await session.commit()
+    return IncomingAlbumOut(id=album.id, folder=None, member_ids=[r.id for r in rows])
 
 
 def _leave(album: IncomingAlbum, rows: list[PendingImport]) -> None:
@@ -280,6 +315,9 @@ async def start_accept(
             "warnings": [],
             "album": found.name,
             "candidate": planned[0][1].candidate,
+            "cover": album_cover.accept_cover(
+                found, await album_cover.file_mode(session), planned[0][1].path.parent
+            ),
             "member_ids": member_ids,
             "plan": plan,
             "at": _now(),
@@ -319,6 +357,14 @@ async def run_accept_album(payload: dict[str, Any]) -> None:
             return
         job = current_job()
         warnings: list[str] = list(accept.get("warnings", []))
+        # The album's one cover, fetched once for every file; its warning shows once.
+        cover = accept.get("cover")
+        one_cover = None
+        if cover is not None:
+            image, warning = await album_cover.image_for(session, album.id, cover["plan"])
+            one_cover = service.AlbumCover(image, cover["chosen"])
+            if warning and warning not in warnings:
+                warnings.append(warning)
         error = None
         moved = 0
         for step in accept["plan"]:
@@ -335,7 +381,7 @@ async def run_accept_album(payload: dict[str, Any]) -> None:
                 clear_fields=tuple(step["clear"]),
             )
             try:
-                found = await service.accept_into_library(session, row, target)
+                found = await service.accept_into_library(session, row, target, one_cover)
             except Exception:
                 logger.exception("Accept album %s: %s not accepted", payload["album_id"], source)
                 await session.rollback()
@@ -366,6 +412,8 @@ async def run_accept_album(payload: dict[str, Any]) -> None:
                 "plan": accept["plan"] if error else [],
             }
         )
+        if error is None:
+            album_cover.forget(album)
         await session.commit()
         folder = album.folder
 

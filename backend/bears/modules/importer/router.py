@@ -2,6 +2,7 @@ import json
 import logging
 import mimetypes
 from pathlib import Path
+from typing import Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Request, UploadFile
 from fastapi.responses import FileResponse, Response
@@ -16,6 +17,7 @@ from bears.core.library_layout import UnusableLayoutError
 from bears.core.tags import UnsupportedTagFormatError, audio_media_type
 from bears.modules.importer import (
     album_accept,
+    album_cover,
     album_review,
     chosen_cover,
     incoming_albums,
@@ -27,12 +29,14 @@ from bears.modules.importer.schemas import (
     AlbumAcceptOut,
     AlbumAcceptRequest,
     AlbumCandidate,
+    AlbumCoverPick,
     AlbumLibraryCheckOut,
     AlbumPlacementRequest,
     AlbumReleaseSearchOut,
     AlbumReleaseSearchRequest,
     AlbumTagEdits,
     ChooseCoverRequest,
+    GroupByHandRequest,
     HandledAlbumOut,
     HandTags,
     IncomingAlbumDetail,
@@ -126,6 +130,20 @@ async def list_handled_albums(
 ALBUM_GONE = "This Incoming album is no longer waiting for review. Reload the page."
 # The 404 for a member that's gone from its Incoming album (taken out, handled) meanwhile.
 MEMBER_GONE = "This file is no longer in the Incoming album. Reload the page."
+
+
+@router.post("/albums")
+async def group_by_hand(
+    body: GroupByHandRequest, session: AsyncSession = Depends(get_session)
+) -> IncomingAlbumOut:
+    """Review as an album: two or more single Incoming tracks become an Incoming album grouped
+    by hand. 409 for fewer than two, one already in an album, or a requested file."""
+    try:
+        return await album_accept.group_by_hand(session, body.member_ids)
+    except album_accept.MemberGone:
+        raise HTTPException(status_code=404, detail=TRACK_GONE) from None
+    except album_accept.AlbumActionRefused as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
 
 
 @router.get("/albums/{album_id}")
@@ -318,6 +336,75 @@ async def undo_reject_album(
     except UndoRejectError as exc:
         raise HTTPException(status_code=409, detail=str(exc)) from exc
     return {"status": "ok"}
+
+
+async def _album_review(
+    session: AsyncSession, album_id: str
+) -> tuple[album_review.Review, Path | None]:
+    """The album and its library album folder, for its cover. 404 when it's gone."""
+    try:
+        found = await album_review.review(session, album_id)
+    except album_review.AlbumGone:
+        raise HTTPException(status_code=404, detail=ALBUM_GONE) from None
+    return found, await album_review.target_folder(session, found)
+
+
+@router.get("/albums/{album_id}/cover/{kind}")
+async def get_album_cover(
+    album_id: str,
+    kind: Literal["chosen", "dropped", "folder"],
+    session: AsyncSession = Depends(get_session),
+) -> Response:
+    """The album band's cover images: its stored Chosen cover, the dropped folder's cover
+    image, or the library album folder's Folder cover; 404 when there's none. The file comes
+    from the album's row and the library layout, never from the request."""
+    found, folder = await _album_review(session, album_id)
+    image = album_cover.image_file(found, kind, folder)
+    if image is None:
+        raise HTTPException(status_code=404, detail="no such cover")
+    if isinstance(image, Path):
+        media_type = mimetypes.guess_type(image.name)[0] or "application/octet-stream"
+        return FileResponse(image, media_type=media_type)
+    return Response(content=image.data, media_type=image.mime)
+
+
+@router.put("/albums/{album_id}/chosen-cover")
+async def choose_album_cover(
+    album_id: str, body: AlbumCoverPick, session: AsyncSession = Depends(get_session)
+) -> IncomingAlbumDetail:
+    """Change cover: pick the cover every member gets. Fetched and checked right away: 422
+    with a message for the user when it can't be used."""
+    found, folder = await _album_review(session, album_id)
+    try:
+        await album_cover.choose(session, found, body, folder)
+    except ChooseCoverError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    return await get_incoming_album(album_id, session)
+
+
+@router.put("/albums/{album_id}/chosen-cover/upload")
+async def upload_album_cover(
+    album_id: str, file: UploadFile, session: AsyncSession = Depends(get_session)
+) -> IncomingAlbumDetail:
+    """Upload an image (multipart field `file`) as the album's Chosen cover; 422 when it
+    isn't a JPEG or PNG or is over the size cap."""
+    found, _ = await _album_review(session, album_id)
+    data = await file.read(MAX_COVER_BYTES + 1)
+    try:
+        await album_cover.choose_upload(session, found.album, data)
+    except ChooseCoverError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    return await get_incoming_album(album_id, session)
+
+
+@router.delete("/albums/{album_id}/chosen-cover")
+async def clear_album_cover(
+    album_id: str, session: AsyncSession = Depends(get_session)
+) -> IncomingAlbumDetail:
+    """Use default: drop the album's Chosen cover."""
+    found, _ = await _album_review(session, album_id)
+    await album_cover.clear(session, found.album)
+    return await get_incoming_album(album_id, session)
 
 
 @router.get("/pending/{pending_id}")

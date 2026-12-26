@@ -352,7 +352,7 @@ export function AlbumPanel({ albumId, membersKey, openMemberId, onChanged }: Pro
   return (
     // No overflow-hidden here: it would stop the band from sticking.
     <div data-album-panel={album.id} className="@container min-w-0 rounded border border-line">
-      <AlbumBand album={banded} chosen={chosen} actions={actions} notices={notices} />
+      <AlbumBand album={banded} actions={actions} notices={notices} onAlbumUpdated={setAlbum} />
       <div className="grid grid-cols-1 gap-4 p-3 @3xl:grid-cols-[2fr_3fr]">
         {error && <p className="text-sm text-danger @3xl:col-span-2">{error}</p>}
         <ReleaseColumn album={album} choosing={choosing} onChoose={choose} onTagByHand={() => void tagByHand()} />
