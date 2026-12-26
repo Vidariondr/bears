@@ -23,6 +23,12 @@ export function scanChanges(scan: { added: number; removed: number; changed: num
   return `${count(scan.added)} added, ${count(scan.removed)} removed, ${count(scan.changed)} changed`
 }
 
+/** The line while Bears fetches the tracklists of albums linked by their tags, after a scan. */
+export function tracklistsProgress(progress: { done: number; total: number | null }): string {
+  if (progress.total == null) return 'Getting tracklists…'
+  return `Getting tracklists · ${count(progress.done)} of ${count(progress.total)}`
+}
+
 /** The first-scan banner. */
 export function readingProgress(progress: { done: number; total: number | null }): string {
   if (progress.total == null) return 'Reading your library…'
