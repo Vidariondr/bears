@@ -9,7 +9,7 @@ shows only the file name, quality, peer and what AcoustID heard (`UnverifiedRow`
 
 **Category:** enhancement
 
-**Status:** resolved (implemented 2026-12-26; manual check pending)
+**Status:** resolved (implemented 2026-12-26)
 
 ## Found at /manual-test
 

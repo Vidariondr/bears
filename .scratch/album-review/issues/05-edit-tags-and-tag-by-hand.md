@@ -9,7 +9,7 @@ under Release) drops Releases altogether for a hand-filled form. Spec:
 
 **Blocked by:** 03
 
-**Status:** resolved (implemented 2026-12-26; manual check pending)
+**Status:** resolved (implemented 2026-12-26)
 
 - [x] **Edit tags:** the album fields become a form (Album, Album artist, Year, Genre, Separate
       album artists); each track row gets inputs labelled **Title**, **Artist** and **Separate

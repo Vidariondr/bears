@@ -9,7 +9,7 @@ one (`same_track`, since the code review's P4), so the artist + title match neve
 
 **Category:** bug
 
-**Status:** resolved (implemented 2026-12-26; manual check pending)
+**Status:** resolved (implemented 2026-12-26)
 
 ## Found at /manual-test
 

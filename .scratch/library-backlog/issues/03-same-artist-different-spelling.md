@@ -14,7 +14,7 @@ Alter       / Alter_        (Picard's "." replacement; Alter_ is a Leftover fold
 
 **Category:** enhancement
 
-**Status:** resolved (implemented 2026-12-26; manual check pending)
+**Status:** resolved (implemented 2026-12-26)
 
 **Proposal (from the grilling):** the Library flags artists whose names are equal once case,
 Unicode hyphen/dash variants and punctuation are ignored, and offers the existing Rename artist

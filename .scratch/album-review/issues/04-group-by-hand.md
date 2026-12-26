@@ -7,7 +7,7 @@ hand" and opens its panel. Spec: `.scratch/album-review/spec.md` (Decisions "By 
 
 **Blocked by:** 03
 
-**Status:** resolved (implemented 2026-12-26; manual check pending)
+**Status:** resolved (implemented 2026-12-26)
 
 - [x] Ticking two or more single Incoming tracks and **Review as an album** makes an Incoming
       album of them, stored like a folder's (with no folder), shown in the list as its own box

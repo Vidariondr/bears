@@ -18,7 +18,7 @@ drag carries the cut only while the cut is inside the box.
 
 **Category:** bug
 
-**Status:** resolved (implemented 2026-12-26; manual check pending)
+**Status:** resolved (implemented 2026-12-26)
 
 Found at `/manual-test` of `.scratch/audio-editor/` on 2026-12-24, commit `0ca5832`, case
 "Fade in and out" on Friend of Mine (Avicii): set **Start** to `0:10.00` and **End** to

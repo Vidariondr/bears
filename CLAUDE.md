@@ -76,8 +76,7 @@ slskd with Verification, YouTube picks via yt-dlp, the Downloader page and its s
 fulfils the Library's and Discovery's Download requests, and the `audio_editor`
 (`.scratch/audio-editor/spec.md`: a Trim of one Library track, with cuts, fades and Trim
 silence, saved in the same format with Undo). All in `main` (the audio editor since 2026-12-24)
-and manual-tested, except the downloader cases saved in `.scratch/downloader/manual-test.md`
-(tickets 02 and 07), skipped by choice. The manual env's Bears talks to a slskd the agent starts
+and manual-tested (the downloader's tickets 02 and 07 on 2026-12-26). The manual env's Bears talks to a slskd the agent starts
 by hand behind the user's VPN container (`bears-manual-slskd`,
 `--network container:gluetun_slskd`). Discovery Search (`.scratch/discovery-search/spec.md`:
 Deezer artists, albums and tracks, with artist and album pages) is in `main` since 2026-12-25
@@ -86,10 +85,11 @@ on Search rows). Later Discovery
 slices (Deezer playlists/m3u, charts) are still to be grilled.
 
 What's pending (issues to triage or build, and what's built but not yet tried by hand):
-`scripts/issues`. The 28 `ready-for-agent` issues of the 2026-12-25 triage were built and
-code-reviewed on 2026-12-26, and Incoming albums (importer-backlog 02,
-`.scratch/album-review/spec.md`, 7 tickets) on 2026-12-26: manual check pending for all. Next
-step: `/manual-test`. Issues still needing triage (album-review's follow-ups importer-backlog
+`scripts/issues`. Incoming albums (importer-backlog 02, `.scratch/album-review/spec.md`, 7
+tickets, in `main`) and the 28 `ready-for-agent` issues of the 2026-12-25 triage (built on the
+branch `backlog-run`, not yet merged into `main`) were manual-tested on 2026-12-26; that run filed
+importer-backlog 49 and 50 and downloader-backlog 04, and added to 45. Next step: merge
+`backlog-run` into `main`, then triage. Issues still needing triage (album-review's follow-ups importer-backlog
 44–48 among them) are in `scripts/issues`. Nothing is left to grill. Real-world importer
 feedback lands in `.scratch/importer-backlog/` and takes priority when the user reports it.
 

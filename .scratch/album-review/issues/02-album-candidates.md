@@ -12,7 +12,7 @@ rewrite, don't copy.
 
 **Blocked by:** 01
 
-**Status:** resolved (implemented 2026-12-25; manual check pending)
+**Status:** resolved (implemented 2026-12-25)
 
 - [x] The Library's Find Release search (`bears.modules.library.release_search`: fielded
       MusicBrainz + Deezer search, ranking, a failing source named in `failed`) moves into

@@ -10,7 +10,7 @@ Move to album (a single-disc target's disc is taken over) and left the importer 
 
 **Category:** bug
 
-**Status:** resolved (implemented 2026-12-26; manual check pending)
+**Status:** resolved (implemented 2026-12-26)
 
 Found in `/manual-test` of the backlog run (commits `4d0c75e..ada752f`, loaded `ada752f`,
 2026-12-21), case "An edition of a Library album is offered "Into" it (issue 01)".

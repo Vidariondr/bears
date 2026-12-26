@@ -10,7 +10,7 @@ Here `title_short` is the same feat. title and `title_version` is empty.
 
 **Category:** bug
 
-**Status:** resolved (implemented 2026-12-26; manual check pending)
+**Status:** resolved (implemented 2026-12-26)
 
 ## Found at /manual-test
 

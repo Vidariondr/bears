@@ -21,7 +21,7 @@ hand, which caches the tracklist at once.
 
 **Category:** bug
 
-**Status:** resolved (implemented 2026-12-26; manual check pending)
+**Status:** resolved (implemented 2026-12-26)
 
 Found while building `.scratch/manual-env-real-music/` ticket 03 (2026-12-21), on the seeded
 Adele *21* (2 of its 11 tracks) and the Incoming `11 - Someone Like You.flac`:

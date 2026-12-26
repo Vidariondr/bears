@@ -11,7 +11,7 @@ copy it.
 
 **Blocked by:** 01
 
-**Status:** resolved (implemented 2026-12-22; manual check pending)
+**Status:** resolved (implemented 2026-12-22)
 
 - [x] The downloader registers the `download.request` handler; the handler only stores a
       downloader request row (search text, origin, state `queued`) and returns. With the handler

@@ -13,7 +13,7 @@ album page contradicts its own card: the card says "In Library", the page "0 of 
 
 **Category:** bug
 
-**Status:** resolved (implemented 2026-12-26; manual check pending)
+**Status:** resolved (implemented 2026-12-26)
 
 ## Found at /manual-test
 

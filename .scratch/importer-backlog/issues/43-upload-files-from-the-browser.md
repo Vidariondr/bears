@@ -8,7 +8,7 @@ the only way to get a file in is to copy it into the import folder on the server
 
 **Category:** enhancement
 
-**Status:** resolved (implemented 2026-12-26; manual check pending)
+**Status:** resolved (implemented 2026-12-26)
 
 ## Origin
 

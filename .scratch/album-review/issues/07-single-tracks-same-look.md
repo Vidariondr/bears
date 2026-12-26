@@ -10,7 +10,7 @@ rewrite, don't copy.
 
 It reuses 02's highlighted artist credit and panel pieces.
 
-**Status:** resolved (implemented 2026-12-25; manual check pending)
+**Status:** resolved (implemented 2026-12-25)
 
 - [x] The band holds the cover with its caption and Change cover, the title, artist · format ·
       length, **Accept**, **Reject**, **Edit tags**, and the player.

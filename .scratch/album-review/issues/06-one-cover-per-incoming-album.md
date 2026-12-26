@@ -7,7 +7,7 @@ panel": the caption gives resolution and action, never the source).
 
 **Blocked by:** 03
 
-**Status:** resolved (implemented 2026-12-26; manual check pending)
+**Status:** resolved (implemented 2026-12-26)
 
 - [x] The default cover is the first that exists: a Chosen cover the user picked for the
       Incoming album; a cover image in the dropped folder itself (`cover.*`, `folder.*`,

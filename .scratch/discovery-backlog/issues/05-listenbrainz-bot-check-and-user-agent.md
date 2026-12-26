@@ -10,7 +10,7 @@ service no descriptive User-Agent (`bears_user_agent` is False; MusicBrainz and 
 
 **Category:** bug
 
-**Status:** resolved (implemented 2026-12-26; manual check pending)
+**Status:** resolved (implemented 2026-12-26)
 
 ## Found by the agent before /manual-test
 

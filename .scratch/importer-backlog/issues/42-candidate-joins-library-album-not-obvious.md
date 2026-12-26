@@ -8,7 +8,7 @@ make a separate album (another release of the same title). The user suggests a c
 
 **Category:** enhancement
 
-**Status:** resolved (implemented 2026-12-26; manual check pending)
+**Status:** resolved (implemented 2026-12-26)
 
 ## Found at /manual-test
 

@@ -12,7 +12,7 @@ modals); the question belongs in one, with **Discard** and **Keep editing**.
 
 **Category:** enhancement
 
-**Status:** resolved (implemented 2026-12-26; manual check pending)
+**Status:** resolved (implemented 2026-12-26)
 
 Found at `/manual-test` of `.scratch/audio-editor/` on 2026-12-24, commit `0ca5832`, case
 "Leaving with unsaved changes": change **Start**, click **Library** in the navigation, then
