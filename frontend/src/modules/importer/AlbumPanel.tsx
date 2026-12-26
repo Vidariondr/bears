@@ -139,7 +139,6 @@ export function AlbumPanel({ albumId, membersKey, openMemberId, onChanged }: Pro
       </div>
     )
   }
-  const chosen = album.candidates.find((c) => c.id === album.chosen_id) ?? null
   const replacing = library.filter((r) => r.exists)
   const numberTaken = library.filter((r) => r.track_number_taken)
   const accept = album.accept?.status === 'done' ? null : album.accept
@@ -219,7 +218,7 @@ export function AlbumPanel({ albumId, membersKey, openMemberId, onChanged }: Pro
   return (
     // No overflow-hidden here: it would stop the band from sticking.
     <div data-album-panel={album.id} className="@container min-w-0 rounded border border-line">
-      <AlbumBand album={album} chosen={chosen} actions={actions} notices={notices} />
+      <AlbumBand album={album} actions={actions} notices={notices} onAlbumUpdated={setAlbum} />
       <div className="grid grid-cols-1 gap-4 p-3 @3xl:grid-cols-[2fr_3fr]">
         {error && <p className="text-sm text-danger @3xl:col-span-2">{error}</p>}
         <ReleaseColumn album={album} choosing={choosing} onChoose={choose} />

@@ -118,6 +118,16 @@ def check_incoming_album(run: SmokeRun, browser: Browser) -> None:
         )
         expect(chosen).to_contain_text("3 of 3 files")
 
+        run.step("the band shows the dropped folder's cover, which every file will get")
+        size = scenario.INCOMING_ALBUM_COVER_SIZE
+        expect(importer.band.locator("[data-cover-caption]")).to_have_text(
+            f"{size}×{size} · will embed"
+        )
+        expect(importer.band.locator("[data-cover-caption]")).to_have_attribute(
+            "title", "In the dropped folder"
+        )
+        expect(importer.band.get_by_role("button", name="Change cover")).to_be_visible()
+
         run.step("each file under its track, the fourth track Missing")
         expect(importer.album_tracks).to_contain_text("Tracks · 3 of 4 with a file")
         for number, track in enumerate(scenario.INCOMING_ALBUM, start=1):

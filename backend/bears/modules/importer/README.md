@@ -81,6 +81,12 @@ Several Incoming tracks reviewed together (`.scratch/album-review/spec.md`). Sto
     `member_ids` it covers, and the `plan` (per member: library `path`, `tags`, `clear`) the job
     carries out. While it isn't done the album is shown with any member left in flight.
   - `rejected` (album-review 03): Reject album's `member_ids`, `album`, `at`; Undo removes it.
+  - `chosen_cover` (album-review 06): the album's Chosen cover, `{source, url, at}`; the image
+    is in the Chosen cover store under `album-<id>` (`album_cover.store_id`). Dropped by Use
+    default and once Accept album is done; the watcher prunes the image once no member could
+    still be accepted. `accept.cover` keeps Accept album's one cover: `{plan, chosen}`, the
+    plan one of `{kind: chosen}`, `{kind: file, path}`, `{kind: url, url}`,
+    `{kind: embedded, member_id}`, or null (nothing to write: a library Folder cover kept).
 - **Acting on it** (`album_accept.py`, album-review 03): `PUT /albums/{id}/placements/{member}
   {track}`, `POST /albums/{id}/members/{member}/take-out`, `POST /albums/{id}/break-up`,
   `POST /albums/{id}/library-check` (per member: target path, PID verdicts, track number taken),

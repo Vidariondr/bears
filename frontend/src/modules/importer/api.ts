@@ -232,6 +232,46 @@ export type IncomingAlbumDetail = {
   /** What holds Accept album back; empty when it can go. */
   blockers: string[]
   accept: AlbumAccept | null
+  /** The one cover Accept album gives every member. */
+  cover?: AlbumCover | null
+}
+
+/** The cover Accept album gives every member of an Incoming album. `source` says where it comes
+ * from (the caption's tooltip only: a Chosen cover's source, "dropped", "embedded", "folder",
+ * an album Candidate's source, or "none"); `actions` what Accept album does with it. The
+ * `*_url`s are Change cover's tiles, null when there's none. */
+export type AlbumCover = {
+  url: string | null
+  source: string
+  actions: string[]
+  chosen: { source: string; url?: string | null } | null
+  dropped_url: string | null
+  embedded_url: string | null
+  folder_url: string | null
+}
+
+/** Which cover to make the Incoming album's Chosen cover. */
+export type AlbumCoverPick =
+  | { kind: 'dropped' }
+  | { kind: 'embedded' }
+  | { kind: 'folder' }
+  | { kind: 'candidate'; candidate_id: string }
+  | LinkPick
+
+/** Change cover for an Incoming album: fetched and checked at once (a bad image is a 422). */
+export function chooseAlbumCover(id: string, pick: AlbumCoverPick): Promise<IncomingAlbumDetail> {
+  return apiPut<IncomingAlbumDetail>(`${albumPath(id)}/chosen-cover`, pick)
+}
+
+export function uploadAlbumCover(id: string, file: File): Promise<IncomingAlbumDetail> {
+  const form = new FormData()
+  form.append('file', file)
+  return apiPutForm<IncomingAlbumDetail>(`${albumPath(id)}/chosen-cover/upload`, form)
+}
+
+/** "Use default" for an Incoming album's cover. */
+export function clearAlbumCover(id: string): Promise<IncomingAlbumDetail> {
+  return apiDelete<IncomingAlbumDetail>(`${albumPath(id)}/chosen-cover`)
 }
 
 export function getIncomingAlbum(id: string): Promise<IncomingAlbumDetail> {

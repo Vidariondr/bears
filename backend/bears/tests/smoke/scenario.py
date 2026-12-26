@@ -164,6 +164,12 @@ INCOMING_ALBUM = tuple(
     )
 )
 
+# The dropped folder's own cover image (any case, JPEG or PNG): the album's default cover, which
+# Accept album embeds in every member (album-review 06).
+INCOMING_ALBUM_COVER = f"{INCOMING_ALBUM_FOLDER}/Cover.png"
+INCOMING_ALBUM_COVER_SIZE = 600
+INCOMING_ALBUM_COVER_PNG = solid_png((0x6B, 0x5A, 0x7D), INCOMING_ALBUM_COVER_SIZE)
+
 INCOMING = (
     *INCOMING_ALBUM,
     ALREADY_IN_LIBRARY,
@@ -218,3 +224,4 @@ def generate(import_dir: Path, library_dir: Path) -> None:
             shutil.copyfile(library_dir / LIBRARY_TRACK.filename, dest)
         else:
             make_track(track, dest)
+    (import_dir / INCOMING_ALBUM_COVER).write_bytes(INCOMING_ALBUM_COVER_PNG)

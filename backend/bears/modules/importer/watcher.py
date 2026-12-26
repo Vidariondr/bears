@@ -15,7 +15,7 @@ from bears.core.db import async_session
 from bears.core.jobs import JobQueue
 from bears.core.library.download_requests import request_for_import_path
 from bears.core.tags import AUDIO_EXTENSIONS, read_tags
-from bears.modules.importer import chosen_cover
+from bears.modules.importer import album_cover, chosen_cover
 from bears.modules.importer.folder_albums import IncomingFile, group_by_folder
 from bears.modules.importer.models import IncomingAlbum, PendingImport
 from bears.modules.importer.rejected_area import is_ignored, purge_expired
@@ -172,16 +172,24 @@ class ImportWatcher:
     async def _prune_chosen_covers(self) -> None:
         """A stored Chosen cover lives as long as its Incoming track can still be accepted:
         while in flight, or rejected with the file still in the rejected area (Undo can bring it
-        back). Once the file is purged or gone, so is the cover. Accept removes its own."""
+        back). Once the file is purged or gone, so is the cover. Accept removes its own. An
+        Incoming album's Chosen cover lives as long as any of its members could."""
         stored = chosen_cover.stored_ids()
         if not stored:
             return
+        albums = {
+            album_id: key
+            for key in stored
+            if (album_id := album_cover.album_of_store_id(key)) is not None
+        }
         async with async_session() as session:
             result = await session.execute(
-                select(PendingImport).where(PendingImport.id.in_(stored))
+                select(PendingImport).where(
+                    PendingImport.id.in_(stored) | PendingImport.incoming_album_id.in_(list(albums))
+                )
             )
-            keep = {
-                pending.id
+            live = [
+                pending
                 for pending in result.scalars()
                 if pending.status not in TERMINAL_STATUSES
                 or (
@@ -189,9 +197,12 @@ class ImportWatcher:
                     and pending.rejected_path is not None
                     and Path(pending.rejected_path).is_file()
                 )
-            }
-        for pending_id in stored - keep:
-            chosen_cover.remove(pending_id)
+            ]
+        keep = {p.id for p in live} | {
+            albums[p.incoming_album_id] for p in live if p.incoming_album_id in albums
+        }
+        for key in stored - keep:
+            chosen_cover.remove(key)
 
     async def _mark_missing_files(self) -> None:
         """A row whose source file vanished without going through accept/reject (e.g. the user

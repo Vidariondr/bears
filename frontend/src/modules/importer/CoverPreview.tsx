@@ -1,7 +1,14 @@
 import { useState } from 'react'
-import { chosenCoverUrl, pendingCoverUrl, type CoverArtMode, type PendingImport, type TrackCandidate } from './api'
+import {
+  chosenCoverUrl,
+  pendingCoverUrl,
+  type AlbumCover,
+  type CoverArtMode,
+  type PendingImport,
+  type TrackCandidate,
+} from './api'
 import { CoverArt } from '../../shared/CoverArt'
-import { coverSourceLabel, IN_THE_ALBUM_FOLDER, INSIDE_THE_FILE } from '../../shared/covers'
+import { coverSourceLabel, IN_THE_ALBUM_FOLDER, IN_THE_DROPPED_FOLDER, INSIDE_THE_FILE } from '../../shared/covers'
 
 type CoverOutcome = {
   /** The image Accept will leave the track with, if any. */
@@ -94,6 +101,24 @@ export function useCoverPreview(
   const outcome =
     chosenOutcome(track, folderCover, mode) ??
     (mode === 'file' ? fileOutcome(track, candidate, folderCover) : embeddedOutcome(track, candidate, folderCover))
+  return useCaptionedCover(outcome)
+}
+
+/** An Incoming album's cover (`AlbumCover`, worked out by the server) with the same caption as a
+ * single track's: resolution and what Accept album does, never the source (its tooltip). */
+export function useAlbumCover(cover: AlbumCover | null | undefined) {
+  const source = !cover || cover.source === 'none' ? 'No cover' : albumCoverSource(cover.source)
+  return useCaptionedCover({ url: cover?.url ?? null, source, actions: cover?.actions ?? [] })
+}
+
+/** Where an album's cover comes from, as its caption's tooltip says it. */
+function albumCoverSource(source: string): string {
+  if (source === 'dropped') return IN_THE_DROPPED_FOLDER
+  if (source === 'embedded') return 'Inside the first file'
+  return coverSourceLabel(source)
+}
+
+function useCaptionedCover(outcome: CoverOutcome) {
   const [measured, setMeasured] = useState<{ url: string; size: string } | null>(null)
   const [brokenUrl, setBrokenUrl] = useState<string | null>(null)
 

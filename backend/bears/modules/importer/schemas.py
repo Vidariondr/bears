@@ -245,6 +245,34 @@ class AlbumAcceptOut(BaseModel):
     warnings: list[str] = []
 
 
+class AlbumCoverOut(BaseModel):
+    """The cover Accept album gives every member (`album_cover`): `url` the panel loads (None:
+    no cover), `source` where it comes from (a Chosen cover's source, "dropped", "embedded",
+    "folder" for a library album's Folder cover kept, an album Candidate's source, or "none"),
+    `actions` what Accept album does with it ("will embed", "kept", ...). The `*_url`s are the
+    Change cover tiles: the dropped folder's image, the first member's Embedded cover, the
+    library album folder's Folder cover (None when there's none)."""
+
+    url: str | None
+    source: str
+    actions: list[str]
+    chosen: ChosenCoverOut | None = None
+    dropped_url: str | None = None
+    embedded_url: str | None = None
+    folder_url: str | None = None
+
+
+class AlbumCoverPick(BaseModel):
+    """Which cover to make the Incoming album's Chosen cover: the dropped folder's image, the
+    first member's Embedded cover, the library album folder's Folder cover, an album
+    Candidate's cover (`candidate_id`), or any image `url` (`source` naming where from)."""
+
+    kind: Literal["dropped", "embedded", "folder", "candidate", "url"]
+    candidate_id: str | None = None
+    url: str | None = None
+    source: str | None = None
+
+
 class IncomingAlbumDetail(BaseModel):
     """The album panel (GET /albums/{id}): the band, album Candidates (best first, the chosen
     one among them), and the chosen Release's tracklist with each member on its track."""
@@ -266,6 +294,7 @@ class IncomingAlbumDetail(BaseModel):
     search_failed: list[str]  # one sentence per Release search source that failed
     blockers: list[str] = []  # what holds Accept album back, for the user; empty: it can go
     accept: AlbumAcceptOut | None = None  # None until Accept album is asked for
+    cover: AlbumCoverOut | None = None
 
 
 class AlbumPlacementRequest(BaseModel):

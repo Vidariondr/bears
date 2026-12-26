@@ -43,8 +43,10 @@ from bears.core.library import (
     release_search,
 )
 from bears.core.library.matching import same_track
+from bears.core.library_layout import UnusableLayoutError
 from bears.core.metadata_apis import coverartarchive
 from bears.core.tags import TrackTags, UnsupportedTagFormatError, open_audio, tags_of
+from bears.modules.importer import album_cover, service
 from bears.modules.importer.library_candidates import _album_fields
 from bears.modules.importer.models import IncomingAlbum, PendingImport
 from bears.modules.importer.schemas import (
@@ -584,6 +586,25 @@ def cleared_fields(found: Review) -> tuple[str, ...]:
     return _RELEASE_ID_FIELDS
 
 
+async def target_folder(session: AsyncSession, found: Review) -> Path | None:
+    """The library album folder Accept album puts the files in (the first placed member's);
+    None while no member is on a track or the layout can't place it."""
+    if found.tracklist is None:
+        return None
+    for track, ids in zip(found.tracklist.tracks, found.placed, strict=True):
+        if not ids:
+            continue
+        row = next(m.row for m in found.members if m.id == ids[0])
+        try:
+            path = await service.library_path_for(
+                session, release_tags(found, track), Path(row.source_path)
+            )
+        except UnusableLayoutError:
+            return None
+        return path.parent
+    return None
+
+
 def _shown_tags(tags: TrackTags) -> dict[str, Any]:
     return {"title": tags.title, "artist": tags.artist, "album": tags.album, "track": tags.track}
 
@@ -649,6 +670,9 @@ async def album_detail(session: AsyncSession, album_id: str) -> IncomingAlbumDet
         search_failed=found.search_failed,
         blockers=found.blockers(),
         accept=_accept_out(found.album),
+        cover=album_cover.cover_out(
+            found, await album_cover.file_mode(session), await target_folder(session, found)
+        ),
     )
 
 
