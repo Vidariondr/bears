@@ -12,6 +12,7 @@ names its row here and runs it against the pairs before it is `ready-for-agent`
 | --- | --- | --- |
 | Playlist row In Library (and the preview's Library file) | `discovery/in_library.py` `LibraryIndex.match` (`core/library/same_song.py` `same_song`) the same recording MBID; otherwise `same_song` (a shared credited artist and the same `title_key`), and when both sides have a recording MBID and they differ, also both lengths known and within 3 s (`LENGTH_TOLERANCE`) |
 | Search row In Library (results, album page, Top songs) | the same, with no MBID (Deezer has none) | `same_song` |
+| Discovery preview (Deezer's clip of a Playlist track) | `discovery/preview.py` `best_preview` | a credited artist (its own `_credited`) against Deezer's one artist, the same `title_key` (Deezer's full title, or its `title_short` for a remaster), and length within 10 s (`DURATION_TOLERANCE_S`) when both have one |
 | Search album card | `in_library.LibraryAlbums.has_album` | `match_key(album artist, album title)` |
 | Search artist card | `in_library.LibraryAlbums.has_artist` | `normalised(album artist)` |
 | Incoming album: file on a Release track | `importer/album_review.py` `place` (`core/library/matching.py` `match_tracks`, `same_track`) | release track id, recording MBID, ISRC, then same disc + track number + `normalised` title + length within 3 s |
@@ -52,8 +53,25 @@ Known limitations (accepted):
 - A featuring version counts as the song: "… | What Have They Done To Us" (119 s) matches Mako's
   "(ft. Sasha Alex Sloan)" version (200 s).
 - The preview's Deezer lookup (`discovery/preview.py` `best_preview`) still splits credits with
-  its own `_CREDIT_JOINS` and compares whole titles; discovery-backlog 02 moves it onto
-  `title_key`.
+  its own `_CREDIT_JOINS` (no `/`, no folding of artist names); its titles use `title_key`.
+
+## The Discovery preview's rule
+
+`best_preview` (discovery-backlog 02): titles on both sides go
+through `title_key`, so a bracketed `(feat. …)` / `(with …)` credit is set aside and every other
+group stays. Real pairs (ListenBrainz artist / title → Deezer `search/track` result, 2026-12-25),
+unit-tested in `backend/bears/tests/modules/discovery/test_preview_title.py`, "Usher / Yeah!"
+also live in `test_live_matching.py`:
+
+- Matches: "Usher / Yeah!" → "Yeah! (feat. Lil Jon & Ludacris)" (USHER, 250 s); "Mark Ronson
+  feat. Bruno Mars / Uptown Funk" → "Uptown Funk (feat. Bruno Mars)"; "Ed Sheeran & Justin
+  Bieber / I Don't Care" → "I Don't Care (with Justin Bieber)"; a wanted "Uptown Funk (feat.
+  Bruno Mars)" → the same.
+- Near-misses: "Uptown Funk" → "Uptown Funk (feat. Bruno Mars) (Trinidad James Remix)"; "Old
+  Town Road" → "Old Town Road (feat. Billy Ray Cyrus) (Remix)"; "I Don't Care" → "I Don't Care
+  (Acoustic)"; "Lonely Together" → "Lonely Together (Alan Walker Remix)"; Drake's "One Dance" →
+  Michael Williams' "One Dance (Reprise Drake Feat. Kyla & Wizkid)" (the group starts with
+  "Reprise"); "Piercing Light (Mako remix)" → "Piercing Light".
 
 ## Pitfalls seen in real data
 

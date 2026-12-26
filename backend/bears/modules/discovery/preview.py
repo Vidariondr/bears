@@ -12,6 +12,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from bears.core import http
 from bears.core.library.audio import track_file
 from bears.core.library.grouping import normalised
+from bears.core.library.same_song import title_key
 from bears.core.metadata_apis import deezer
 from bears.modules.discovery.in_library import library_index
 from bears.modules.discovery.models import DiscoveryPlaylistTrack
@@ -61,21 +62,23 @@ def _credited(credit: str) -> set[str]:
 
 
 def _titles(result: dict) -> set[str]:
-    """A Deezer result's titles, normalised: its full title, and its short title too when the
-    version it drops is a remaster (the same recording); a live take or a remix isn't."""
-    titles = {normalised(result.get("title"))}
+    """A Deezer result's titles as `title_key` has them (featured-artist credits set aside): its
+    full title, and its short title too when the version it drops is a remaster (the same
+    recording); a live take or a remix isn't."""
+    titles = {title_key(result.get("title"))}
     if "remaster" in (result.get("title_version") or "").casefold():
-        titles.add(normalised(result.get("title_short")))
+        titles.add(title_key(result.get("title_short")))
     return titles
 
 
 def best_preview(results: list[dict], artist: str, title: str, duration: int | None) -> str | None:
     """The `preview` URL of the Deezer result that is this track: by one of the credited artists
-    (`_credited`), with the same title (`_titles`), once normalised, and within
+    (`_credited`), with the same title once featured-artist credits are set aside on both sides
+    ("Yeah!" is "Yeah! (feat. Lil Jon & Ludacris)": `title_key`, `_titles`), and within
     `DURATION_TOLERANCE_S` of `duration` when both have one. Among several, the closest in
     length. None: nothing fits."""
     artists = _credited(artist)
-    wanted = normalised(title)
+    wanted = title_key(title)
     fits: list[tuple[int, str]] = []
     for result in results:
         preview = result.get("preview")
