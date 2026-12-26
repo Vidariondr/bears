@@ -220,6 +220,15 @@ def tags_of(audio: Any) -> TrackTags:
     return TrackTags.from_mapping(raw)
 
 
+def tags_after_write(
+    current: TrackTags, tags: TrackTags, *, clear: Collection[str] = ()
+) -> TrackTags:
+    """The tags a file holding `current` ends up with after `write_tags(path, tags,
+    clear=clear)`: `tags`, with the file's own value wherever `tags` leaves a field None and
+    doesn't clear it."""
+    return replace(current, **{f: None for f in clear}).merged_with(tags)
+
+
 def write_tags(
     path: Path, tags: TrackTags, *, exact: bool = False, clear: Collection[str] = ()
 ) -> None:
@@ -611,6 +620,5 @@ def replacement_pid_impact(
         source_tags = read_tags(source)
     except UnsupportedTagFormatError:
         source_tags = TrackTags()
-    source_tags = replace(source_tags, **{f: None for f in clear})
-    result = source_tags.merged_with(proposed)
+    result = tags_after_write(source_tags, proposed, clear=clear)
     return _pid_verdict(current, _changed_pid_fields(current, result), track_expr, album_expr)
