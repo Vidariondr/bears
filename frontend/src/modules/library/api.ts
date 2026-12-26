@@ -556,13 +556,46 @@ export type RenameArtistPreview = {
   confirm: string | null
 }
 
-export function previewRenameArtist(name: string, newName: string): Promise<RenameArtistPreview> {
-  return apiPost<RenameArtistPreview>('/library/artists/rename', { name, new_name: newName, dry_run: true })
+/** `also`: other names renamed onto `newName` in the same edit (Spelled two ways). */
+export function previewRenameArtist(name: string, newName: string, also: string[] = []): Promise<RenameArtistPreview> {
+  return apiPost<RenameArtistPreview>('/library/artists/rename', { name, also, new_name: newName, dry_run: true })
 }
 
 /** Renames on every track or none: one Undo entry. */
-export function renameArtist(name: string, newName: string, confirm: string | null): Promise<{ entry_id: number }> {
-  return apiPost<{ entry_id: number }>('/library/artists/rename', { name, new_name: newName, confirm })
+export function renameArtist(
+  name: string,
+  newName: string,
+  confirm: string | null,
+  also: string[] = [],
+): Promise<{ entry_id: number }> {
+  return apiPost<{ entry_id: number }>('/library/artists/rename', { name, also, new_name: newName, confirm })
+}
+
+// --- Spelled two ways ------------------------------------------------------------------------
+
+export type Spelling = { name: string; tracks: number }
+
+/** One artist Spelled two ways: its spellings, most tracks first (ASCII first on a tie). */
+export type SpellingGroup = { spellings: Spelling[] }
+
+export type SpellingGroups = {
+  groups: SpellingGroup[]
+  /** Not the same artist: hidden until another spelling joins. */
+  hidden: SpellingGroup[]
+}
+
+export function listSpellings(): Promise<SpellingGroups> {
+  return apiGet<SpellingGroups>('/library/spellings')
+}
+
+/** Not the same artist: hides the group of exactly these spellings. */
+export function dismissSpellings(spellings: string[]): Promise<void> {
+  return apiPost('/library/spellings/dismiss', { spellings })
+}
+
+/** Flag again: shows a hidden group again. */
+export function flagSpellings(spellings: string[]): Promise<void> {
+  return apiPost('/library/spellings/flag', { spellings })
 }
 
 // --- Write Release to files -------------------------------------------------------------------
