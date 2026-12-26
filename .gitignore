@@ -29,3 +29,6 @@ data/
 
 # Local dev run (scripts/dev): import, library, downloads and database
 /.dev-data/
+
+# scripts/screenshot output
+/.screenshots/

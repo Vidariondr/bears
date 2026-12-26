@@ -26,7 +26,7 @@ _AUDIO_WATCH = """
 """
 
 # Chromium's own console line for a fetch that got an error status.
-_HTTP_ERROR = re.compile(r"Failed to load resource: the server responded with a status of (\d+)")
+HTTP_ERROR = re.compile(r"Failed to load resource: the server responded with a status of (\d+)")
 
 DEFAULT_TIMEOUT_MS = 10_000
 
@@ -128,7 +128,7 @@ class SmokeRun:
         def on_console(msg: ConsoleMessage) -> None:
             if msg.type != "error":
                 return
-            http = _HTTP_ERROR.search(msg.text)
+            http = HTTP_ERROR.search(msg.text)
             if http:
                 status = int(http.group(1))
                 response = next((r for r in error_responses if r.status == status), None)
