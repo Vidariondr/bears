@@ -1,7 +1,7 @@
 import asyncio
 import json
 import logging
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
@@ -40,6 +40,7 @@ from bears.core.tags import (
     UnsupportedTagFormatError,
     remove_leftover_tags,
     replacement_pid_impact,
+    tags_after_write,
     write_tags,
 )
 from bears.modules.importer import chosen_cover, requested_files
@@ -114,8 +115,11 @@ async def _to_out(session: AsyncSession, pending: PendingImport) -> PendingImpor
     length: float | None = None
     if pending.status == IncomingStatus.NEEDS_REVIEW:
         source_path = Path(pending.source_path)
-        await annotate_existing_album(session, candidates)
-        existing_tags = read_existing_tags(source_path).as_dict()
+        file_tags = read_existing_tags(source_path)
+        # Each Candidate as Accept would leave the file, so a kept track number counts too.
+        final = [_final_tags(c.model_dump(), file_tags) for c in candidates]
+        await annotate_existing_album(session, candidates, final)
+        existing_tags = file_tags.as_dict()
         embedded = find_front_cover(source_path)
         has_embedded_pictures = has_pictures(source_path)
         length = _file_length(source_path)
@@ -178,7 +182,7 @@ async def _album_folder_cover(session: AsyncSession, target: "LibraryTarget") ->
     """The Folder cover of the Existing album these tags join (its folder in the Library, the
     first one of a Scattered album), else of the folder Accept would put the track in; None when
     that folder doesn't exist yet or has none. Matches the Candidate's `folder_cover`."""
-    album = await existing_album(session, target.tags)
+    album = await existing_album(session, target.final_tags)
     return find_folder_cover(album.folder if album is not None else target.path.parent)
 
 
@@ -541,8 +545,8 @@ async def _candidate_by_id(
 
 @dataclass(frozen=True)
 class LibraryTarget:
-    """What Accept builds on: the selected Candidate (or {} without one), the final tags, and
-    the library path the file goes to. `replaces`: the Library file a duplicate Library
+    """What Accept builds on: the selected Candidate (or {} without one), the tags it writes,
+    and the library path the file goes to. `replaces`: the Library file a duplicate Library
     Candidate replaces, when that is another file than `path` (another format)."""
 
     candidate: dict[str, Any]
@@ -551,6 +555,14 @@ class LibraryTarget:
     replaces: Path | None = None
     # The fields to clear, when the caller decides them (Accept album: by the Release's source).
     clear_fields: tuple[str, ...] | None = None
+    # The Incoming file's own tags, before Accept (issue 38: they fill `final_tags`).
+    file_tags: TrackTags = TrackTags()
+
+    @property
+    def final_tags(self) -> TrackTags:
+        """The tags the file holds after Accept writes `tags`: where they leave a field blank,
+        the file keeps its own value unless Accept clears it. What places the file."""
+        return tags_after_write(self.file_tags, self.tags, clear=self.clear)
 
     @property
     def clear(self) -> tuple[str, ...]:
@@ -572,16 +584,30 @@ async def _library_target(
     goes into that album's folder (so it doesn't become Scattered); else the layout template
     places it."""
     candidate = await _selected_candidate(session, pending, body.candidate_id)
-    # Both lists always set, so Accept never leaves the download's own (a Candidate stored before
-    # it had lists counts as having none).
-    no_lists = {"artists": [], "album_artists": []}
-    tags = TrackTags.from_mapping({**no_lists, **candidate, **(body.tags_override or {})})
+    tags = _written_tags(candidate, body.tags_override)
     source_path = Path(pending.source_path)
+    target = LibraryTarget(candidate, tags, source_path, file_tags=read_existing_tags(source_path))
     present = await _duplicated_track(session, candidate)
     if present is not None:
         here = present.with_suffix(source_path.suffix)
-        return LibraryTarget(candidate, tags, here, present if here != present else None)
-    return LibraryTarget(candidate, tags, await library_path_for(session, tags, source_path))
+        return replace(target, path=here, replaces=present if here != present else None)
+    # Placed by the tags the file will have, so a value kept from the file reaches its path.
+    return replace(target, path=await library_path_for(session, target.final_tags, source_path))
+
+
+def _written_tags(candidate: dict[str, Any], overrides: dict[str, Any] | None = None) -> TrackTags:
+    """The tags Accept writes for this Candidate plus any manual-edit overrides."""
+    # Both lists always set, so Accept never leaves the download's own (a Candidate stored before
+    # it had lists counts as having none).
+    no_lists = {"artists": [], "album_artists": []}
+    return TrackTags.from_mapping({**no_lists, **candidate, **(overrides or {})})
+
+
+def _final_tags(candidate: dict[str, Any], file_tags: TrackTags) -> TrackTags:
+    """The tags a file with `file_tags` would hold after Accept with this Candidate."""
+    return LibraryTarget(
+        candidate, _written_tags(candidate), Path(), file_tags=file_tags
+    ).final_tags
 
 
 async def library_path_for(session: AsyncSession, tags: TrackTags, source_path: Path) -> Path:

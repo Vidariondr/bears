@@ -71,26 +71,34 @@ def album_tracks(album: AlbumInLibrary) -> list[ExistingAlbumTrack]:
     return tracks
 
 
-async def annotate_existing_album(session: AsyncSession, candidates: list[TrackCandidate]) -> None:
-    """Set each Candidate's Existing album fields (and its album's Folder cover) in place. Never
-    reorders the list."""
-    keys = [album_key_of(c) for c in candidates]
+class _PlacedTags(_AlbumTags, Protocol):
+    track: int | None
+    disc: int | None
+
+
+async def annotate_existing_album(
+    session: AsyncSession, candidates: list[TrackCandidate], final: Sequence[_PlacedTags]
+) -> None:
+    """Set each Candidate's Existing album fields (and its album's Folder cover) in place, by
+    `final`: per Candidate, the tags the file would hold after Accepting it (issue 38: a value
+    kept from the file counts). Never reorders the list."""
+    keys = [album_key_of(tags) for tags in final]
     albums = await albums_by_key(session, [k for k in keys if k is not None])
-    for candidate, key in zip(candidates, keys, strict=True):
+    for candidate, tags, key in zip(candidates, final, keys, strict=True):
         album = albums.get(key) if key is not None else None
         tracks = album_tracks(album) if album is not None else None
         candidate.fits_existing_album = tracks is not None
         candidate.existing_album_track_count = len(tracks) if tracks is not None else None
         candidate.existing_album_tracks = tracks
-        candidate.track_number_taken = tracks is not None and track_number_taken(candidate, tracks)
+        candidate.track_number_taken = tracks is not None and track_number_taken(tags, tracks)
         folder_cover = find_folder_cover(album.folder) if album is not None else None
         candidate.folder_cover = folder_cover.name if folder_cover is not None else None
 
 
-def track_number_taken(candidate: TrackCandidate, tracks: list[ExistingAlbumTrack]) -> bool:
-    """Whether another track in the album already has the Candidate's disc + track number. A
+def track_number_taken(tags: _PlacedTags, tracks: list[ExistingAlbumTrack]) -> bool:
+    """Whether another track in the album already has these tags' disc + track number. A
     missing disc number counts as disc 1 on both sides."""
-    if candidate.track is None:
+    if tags.track is None:
         return False
-    disc = candidate.disc or 1
-    return any(t.track == candidate.track and (t.disc or 1) == disc for t in tracks)
+    disc = tags.disc or 1
+    return any(t.track == tags.track and (t.disc or 1) == disc for t in tracks)

@@ -2,6 +2,7 @@
 and Recently handled lists accepted Incoming tracks with those details."""
 
 import json
+from dataclasses import replace
 from datetime import UTC, datetime, timedelta
 
 import httpx
@@ -10,6 +11,8 @@ from fastapi import FastAPI
 from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 
 from bears.core.db import get_session
+from bears.core.library import register_file
+from bears.core.library import scan as library_scan
 from bears.core.models import Base
 from bears.core.settings_store import set_setting
 from bears.core.tags import TrackTags, read_tags, write_tags
@@ -122,21 +125,86 @@ async def test_accept_writes_a_disc_number_set_by_hand(client, incoming):
     assert read_tags(body["library_path"]).disc == 2
 
 
-async def test_accept_records_the_year_and_track_it_kept_from_the_file(client, maker, incoming):
-    write_tags(incoming, TrackTags(year=2008, track=7))
-    without_year_or_track = {k: v for k, v in CANDIDATE.items() if k not in ("year", "track")}
+async def _offer(maker, candidate):
     async with maker() as s:
         pending = await s.get(PendingImport, "p1")
-        pending.candidates_json = json.dumps([without_year_or_track])
+        pending.candidates_json = json.dumps([candidate])
         await s.commit()
 
+
+async def _preview(client):
+    response = await client.post("/api/importer/pending/p1/library-target", json={})
+    assert response.status_code == 200
+    return response.json()["target_path"]
+
+
+async def test_accept_places_the_file_by_the_year_and_track_it_kept_from_the_file(
+    client, maker, incoming, library_dir
+):
+    # Issue 38: a value Accept keeps from the file reaches the file name, not only the tags.
+    write_tags(incoming, TrackTags(year=2008, track=7))
+    await _offer(maker, {k: v for k, v in CANDIDATE.items() if k not in ("year", "track")})
+    expected_path = library_dir / "Pixies" / "Doolittle" / "07 - Wave of Mutilation.mp3"
+
+    previewed = await _preview(client)
     response = await client.post("/api/importer/pending/p1/accept", json={"candidate_id": "c1"})
 
+    assert previewed == str(expected_path)
     assert response.status_code == 200
     body = response.json()
-    written = read_tags(body["library_path"])
+    assert body["library_path"] == str(expected_path)
+    written = read_tags(expected_path)
     assert (written.year, written.track) == (2008, 7)
     assert (body["final_tags"]["year"], body["final_tags"]["track"]) == (2008, 7)
+
+
+async def test_a_candidates_own_track_number_wins_over_the_files(client, incoming, library_dir):
+    write_tags(incoming, TrackTags(track=7))
+    expected_path = library_dir / "Pixies" / "Doolittle" / "03 - Wave of Mutilation.mp3"
+
+    previewed = await _preview(client)
+    response = await client.post("/api/importer/pending/p1/accept", json={"candidate_id": "c1"})
+
+    assert previewed == str(expected_path)
+    assert response.json()["library_path"] == str(expected_path)
+    assert read_tags(expected_path).track == 3
+
+
+async def test_a_kept_disc_number_joins_its_disc_folder_of_an_existing_album(
+    client, maker, incoming, library_dir, audio_file, monkeypatch
+):
+    # The Library's Doolittle has a folder per disc; the Candidate names no disc, the file says 2.
+    monkeypatch.setattr(library_scan, "async_session", maker)
+    album = library_dir / "Pixies" / "Doolittle"
+    for disc, name in ((1, "Debaser"), (2, "Tame")):
+        path = audio_file("mp3", album / f"CD{disc}" / f"01 - {name}.mp3")
+        tags = TrackTags(title=name, artist="Pixies", album="Doolittle", album_artist="Pixies")
+        write_tags(path, replace(tags, track=1, disc=disc))
+        await register_file(path)
+    write_tags(incoming, TrackTags(disc=2))
+    expected_path = album / "CD2" / "03 - Wave of Mutilation.mp3"
+
+    previewed = await _preview(client)
+    response = await client.post("/api/importer/pending/p1/accept", json={"candidate_id": "c1"})
+
+    assert previewed == str(expected_path)
+    assert response.json()["library_path"] == str(expected_path)
+    assert read_tags(expected_path).disc == 2
+
+
+async def test_a_kept_track_number_already_in_the_existing_album_is_taken(
+    client, maker, incoming, library_dir, audio_file, monkeypatch
+):
+    monkeypatch.setattr(library_scan, "async_session", maker)
+    there = audio_file("mp3", library_dir / "Pixies" / "Doolittle" / "07 - Monkey Gone.mp3")
+    write_tags(there, TrackTags(title="Monkey Gone", artist="Pixies", album="Doolittle", track=7))
+    await register_file(there)
+    write_tags(incoming, TrackTags(track=7))
+    await _offer(maker, {k: v for k, v in CANDIDATE.items() if k != "track"})
+
+    listed = (await client.get("/api/importer/pending")).json()
+
+    assert listed[0]["candidates"][0]["track_number_taken"] is True
 
 
 async def test_accept_records_the_path_rendered_from_a_custom_layout_template(
