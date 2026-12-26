@@ -1,0 +1,58 @@
+# Map: Going public
+
+Label: wayfinder:map
+
+## Destination
+
+A **launch spec**: every decision needed to put Bears on GitHub (canonical) with images on ghcr,
+installable by a stranger from the README, and to keep developing it with outside issues and
+PRs. It is split into ordinary `.scratch` build issues. Publishing itself happens after the map, as those issues.
+
+## Notes
+
+- Audience: ready for strangers (a person from r/selfhosted can install it and file a useful
+  bug), not announced. First real install: the user's own server (the Forgejo host), beside
+  their Navidrome and gluetun + slskd, from the published `docker-compose.yml` + a ghcr image,
+  no repo checkout on the server.
+- Settled while charting:
+  - GitHub is the canonical home (issues, PRs, Actions, ghcr).
+  - Keep the 504-commit history if the history scan comes back clean; otherwise squash.
+  - Default release shape: semver tags build `:X.Y.Z` + `:latest`, main builds `:edge`,
+    multi-arch (amd64 + arm64), and users update by hand. Details are a ticket.
+  - The agent workflow (`.scratch`, `/implement-spec`, `/manual-test`, hook, CLAUDE.md resume
+    point) is in scope to change.
+- Hazard until decided: `gluetun.yaml` sits untracked and not gitignored at the repo root (VPN
+  config: never read it). Nothing public may ever be pushed with a bare `git add -A`.
+- Every session: grilling tickets call the Skill tool for "grilling" and "domain-modeling".
+- Research findings live on `research/<name>` branches (never merged), pointed at from their
+  ticket. They must never quote a secret's value, only its location and kind.
+
+## Decisions so far
+
+## Not yet specified
+
+- **README and install docs for strangers**: what a first-time user needs (prereqs: their own
+  Navidrome, optional slskd/VPN; folder ownership/PUID; the AcoustID key; MusicBrainz contact),
+  screenshots, the "what Bears will never do to your library" promise (PID rule). Hangs on
+  what ships, the release shape and the license.
+- **Upgrades for users**: migrations run on start, so how a breaking DB/config change is
+  announced (changelog, release notes, version policy before 1.0) and whether downgrade
+  is ever supported.
+- **Configuration surface**: which `.env` keys are public API that must stay stable, and the
+  dev-only ones (`BEARS_MODULE_*`, manual-env) that need to be hidden or documented.
+- **GitHub repo settings**: branch protection vs the local hook (does the maintainer push
+  straight to main?), required checks, who can trigger CI on fork PRs, Discussions on/off.
+  Hangs on the CI and contribution tickets.
+- **Testing an outside PR by hand**: how `/manual-test` and the manual env run against a fork's
+  branch safely (running untrusted code on the machine with your VPN, slskd and library).
+- **Responding to the security research**: whatever the attack-surface review turns up
+  (no-login exposure, warnings in the README, fixes before launch).
+- **The publish cutover itself**: the order of steps (scan → clean → license → push → first
+  release → install), as a checklist issue once the rest is decided.
+
+## Out of scope
+
+- Turning Forgejo into a mirror of GitHub, or retiring it: the user handles it themselves.
+- Announcing Bears (r/selfhosted, awesome-selfhosted) and handling an inflow of users: a later
+  effort.
+- Doing the publish: this map ends with the spec; the build issues do it.
