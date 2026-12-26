@@ -299,29 +299,52 @@ def _same_target(request: DownloadRequest):
     )
 
 
+async def _for_same_target(session, request: DownloadRequest, *where) -> list[DownloadRequest]:
+    """The other Download requests for the same target as `request` (`where` narrows them): the
+    same Library track, the same Missing track, or for Discovery the same track by
+    `same_track`."""
+    found = list(
+        await session.scalars(
+            select(DownloadRequest).where(
+                _same_target(request), DownloadRequest.id != request.id, *where
+            )
+        )
+    )
+    if origin_of(request) != DISCOVERY:
+        return found
+    return [
+        r
+        for r in found
+        if same_track(
+            request.recording_id, request.match_key or "", r.recording_id, r.match_key or ""
+        )
+    ]
+
+
+async def tried_again(download_request_ids: list[int]) -> set[int]:
+    """Which of these Download requests have been tried again: a newer request exists for the
+    same target, made by Try again or by a Library or Discovery row's Retry."""
+    if not download_request_ids:
+        return set()
+    async with db.async_session() as session:
+        found = set()
+        for request_id in download_request_ids:
+            request = await session.get(DownloadRequest, request_id)
+            if request is not None and await _for_same_target(
+                session, request, DownloadRequest.id > request.id
+            ):
+                found.add(request_id)
+        return found
+
+
 async def tried_before(download_request_id: int, source: str) -> list[DownloaderAttempt]:
     """The `source` attempts of earlier requests for the same target as the Download request
-    (Try again makes a new request): the same Library track, the same Missing track, or for
-    Discovery the same track by `same_track`."""
+    (Try again makes a new request)."""
     async with db.async_session() as session:
         request = await session.get(DownloadRequest, download_request_id)
         if request is None:
             return []
-        earlier = list(
-            await session.scalars(
-                select(DownloadRequest).where(
-                    _same_target(request), DownloadRequest.id < request.id
-                )
-            )
-        )
-        if origin_of(request) == DISCOVERY:
-            earlier = [
-                r
-                for r in earlier
-                if same_track(
-                    request.recording_id, request.match_key or "", r.recording_id, r.match_key or ""
-                )
-            ]
+        earlier = await _for_same_target(session, request, DownloadRequest.id < request.id)
         if not earlier:
             return []
         return list(

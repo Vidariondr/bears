@@ -13,12 +13,14 @@ from bears.tests.modules.downloader.helpers import (
     attempts_made,
     discovery_request,
     discovery_status,
+    download_missing,
     four_requests,
     in_section,
     latest,
     library_request,
     library_status,
     many_peers,
+    missing_request,
     sections,
     set_settings,
     until,
@@ -252,7 +254,7 @@ async def test_try_again_on_the_page_skips_the_files_already_tried(
     assert again["attempt"]["peer"] not in tried
     assert (await discovery_status(client, playlist_id))["status"] == "requested"
     slskd.finish(latest(slskd))
-    await in_section(client, "finished", count=2)
+    await in_section(client, "finished", state="sent")
     assert (await discovery_status(client, playlist_id))["status"] == "arrived"
 
 
@@ -267,9 +269,9 @@ async def test_try_again_with_every_file_tried_says_nothing_new_was_found(
 
     await client.post(f"/api/downloader/requests/{failed['id']}/try-again")
     await run_jobs(queue)
-    finished = await in_section(client, "finished", count=2)
+    (again,) = await in_section(client, "finished")
 
-    again = max(finished, key=lambda r: r["id"])
+    assert again["id"] != failed["id"]
     assert again["error"] == "Nothing new found on Soulseek. YouTube is turned off."
     assert len(slskd.transfers) == 1
 
@@ -297,6 +299,59 @@ async def test_try_again_from_a_library_row_skips_the_files_already_tried(
     assert again["attempt"]["peer"] not in tried
     assert again["attempts"][0]["peer"] == again["attempt"]["peer"]
     assert (await library_status(client))["status"] == "requested"
+
+
+async def test_a_request_tried_again_leaves_finished(
+    client, queue, http_wire, slskd, supervisor, soulseek_only
+):
+    slskd.responses = many_peers(7)
+    await discovery_request(client, queue, http_wire, slskd)
+    failed = await fail_five(client, slskd)
+
+    await client.post(f"/api/downloader/requests/{failed['id']}/try-again")
+    await run_jobs(queue)
+    (again,) = await in_section(client, "active", state="queued-remote")
+
+    assert (await sections(client))["finished"] == []
+    slskd.finish(latest(slskd))
+    (done,) = await in_section(client, "finished")
+    assert (done["id"], done["state"]) == (again["id"], "sent")
+
+
+async def test_a_missing_track_requested_again_from_the_library_leaves_finished(
+    client, queue, http_wire, slskd, supervisor, track, soulseek_only
+):
+    album_id = await missing_request(client, queue, http_wire, slskd, track, many_peers(7))
+    failed = await fail_five(client, slskd)
+    assert failed["origin"] == "missing"
+
+    await download_missing(client, queue, album_id)
+    (again,) = await in_section(client, "active", state="queued-remote")
+
+    assert again["id"] != failed["id"]
+    assert (await sections(client))["finished"] == []
+
+
+async def test_a_request_already_tried_again_cant_be_tried_again(
+    client, queue, http_wire, slskd, supervisor, soulseek_only
+):
+    slskd.responses = many_peers(7)
+    await discovery_request(client, queue, http_wire, slskd)
+    failed = await fail_five(client, slskd)
+    await client.post(f"/api/downloader/requests/{failed['id']}/try-again")
+    await run_jobs(queue)
+    await in_section(client, "active", state="queued-remote")
+    slskd.finish(latest(slskd))
+    (sent,) = await in_section(client, "finished", state="sent")
+
+    response = await client.post(f"/api/downloader/requests/{failed['id']}/try-again")
+    await run_jobs(queue)
+
+    assert response.status_code == 409
+    assert response.json()["detail"] == "This download has already been tried again."
+    body = await sections(client)
+    assert body["active"] == body["queued"] == body["needs_you"] == []
+    assert [r["id"] for r in body["finished"]] == [sent["id"]]
 
 
 async def test_only_a_failed_request_can_be_tried_again(
