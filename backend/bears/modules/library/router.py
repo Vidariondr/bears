@@ -1,3 +1,4 @@
+import asyncio
 import logging
 import mimetypes
 from datetime import UTC, datetime
@@ -25,12 +26,14 @@ from bears.core.library import (
 )
 from bears.core.library.audio import track_file
 from bears.core.library.download_requests import RequestState
+from bears.core.library.leftovers import leftover_folders
 from bears.core.library_edits import EditFailed, EditRefused
 from bears.core.tags import audio_media_type
 from bears.modules.library import (
     album_edits,
     covers,
     gather,
+    leftovers,
     link_all,
     service,
     track_edits,
@@ -709,6 +712,65 @@ async def run_gather(
         removed_folders=[gather.relative(f) for f in result.removed_folders],
         left_behind=_left_out(left),
     )
+
+
+# --- Leftover folders -------------------------------------------------------------------------
+
+
+class LeftoverFileOut(BaseModel):
+    name: str  # relative to its folder, e.g. "Disc 2/cover.jpg"
+    size: int  # bytes
+
+
+class LeftoverFolderOut(BaseModel):
+    path: str  # relative to the music folder
+    files: list[LeftoverFileOut]
+    empty_folders: list[str]  # relative to the folder
+
+
+class LeftoverFoldersOut(BaseModel):
+    folders: list[LeftoverFolderOut]
+
+
+class DeleteLeftoversRequest(BaseModel):
+    paths: list[str]  # as listed: relative to the music folder
+
+
+class DeleteLeftoversOut(BaseModel):
+    entry_id: int  # the edit history entry, for Undo
+    deleted: int  # folders
+
+
+@router.get("/leftover-folders")
+async def list_leftover_folders() -> LeftoverFoldersOut:
+    """Every Leftover folder in the music folder (no audio under it), outermost only, with the
+    files in it and its empty sub-folders."""
+    root = settings.library_dir.resolve()
+    found = await asyncio.to_thread(leftover_folders, root)
+    return LeftoverFoldersOut(
+        folders=[
+            LeftoverFolderOut(
+                path=str(f.path.relative_to(root)),
+                files=[LeftoverFileOut(name=x.name, size=x.size) for x in f.files],
+                empty_folders=f.empty_folders,
+            )
+            for f in found
+        ]
+    )
+
+
+@router.post("/leftover-folders/delete", response_model=None)
+async def delete_leftover_folders(
+    body: DeleteLeftoversRequest,
+) -> DeleteLeftoversOut | JSONResponse:
+    """Delete the picked Leftover folders and everything in them, as one Library edit (Undo puts
+    them back). 409 (`edit_refused`) when one is gone or has gained audio since it was listed:
+    nothing is deleted then."""
+    try:
+        result = await leftovers.delete_leftover_folders(body.paths)
+    except _EDIT_ERRORS as exc:
+        return library_edits.refused(exc)
+    return DeleteLeftoversOut(entry_id=result.entry_id, deleted=len(set(body.paths)))
 
 
 @router.get("/tracks/{track_id}/audio")

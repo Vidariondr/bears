@@ -412,6 +412,26 @@ export function moveToAlbum(trackId: number, albumId: number, confirm: string | 
   return apiPost<TrackDetail>(`/library/tracks/${trackId}/move-to-album`, { album_id: albumId, confirm })
 }
 
+/** A folder in the music folder with no audio under it, only files left behind. */
+export type LeftoverFolder = {
+  /** Relative to the music folder. */
+  path: string
+  /** Names relative to the folder ("Disc 2/cover.jpg"), sizes in bytes. */
+  files: { name: string; size: number }[]
+  /** Sub-folders with nothing in them, relative to the folder. */
+  empty_folders: string[]
+}
+
+export function listLeftoverFolders(): Promise<{ folders: LeftoverFolder[] }> {
+  return apiGet('/library/leftover-folders')
+}
+
+/** Deletes them as one Library edit (Undo in Recent edits puts them back); a 409 says which
+ * folder is gone or has gained audio since it was listed (nothing is deleted then). */
+export function deleteLeftoverFolders(paths: string[]): Promise<{ entry_id: number; deleted: number }> {
+  return apiPost('/library/leftover-folders/delete', { paths })
+}
+
 /** Undoes an edit; a 409 (code `confirmation_needed` or `edit_refused`) says why it didn't. */
 export function undoEdit(id: number, confirm: string | null = null): Promise<{ entry_id: number }> {
   return apiPost(`/library/edits/${id}/undo`, { confirm })

@@ -198,6 +198,38 @@ async def test_non_audio_files_stay_behind_and_are_listed_and_undo_restores_ever
     assert album["scattered"] is True
 
 
+async def test_a_second_folders_cover_is_set_aside_rather_than_left_behind(
+    client, track, music
+) -> None:
+    track("old/a/Debaser.mp3", title="Debaser", track=1)
+    _file(music / "old/a/cover.jpg", b"a's cover")
+    track("old/b/Tame.mp3", title="Tame", track=2)
+    _file(music / "old/b/cover.jpg", b"b's cover")
+    (music / "old/b/Disc 2").mkdir()
+    await scan_module.scan_library()
+    album_id = await _album_id(client)
+    before = _tree(music)
+
+    preview = await _gather_preview(client, album_id)
+
+    assert preview["files"] == [
+        {"from": "old/a/cover.jpg", "to": "Pixies/Doolittle/cover.jpg", "clash": False},
+    ]
+    assert preview["left_behind"] == []
+
+    result = (await client.post(f"/api/library/albums/{album_id}/gather")).json()
+
+    assert result["left_behind"] == []
+    assert not (music / "old").exists()
+    assert (music / "Pixies/Doolittle/cover.jpg").read_bytes() == b"a's cover"
+
+    response = await client.post(f"/api/library/edits/{result['entry_id']}/undo")
+
+    assert response.status_code == 200, response.text
+    assert _tree(music) == before
+    assert (music / "old/b/cover.jpg").read_bytes() == b"b's cover"
+
+
 async def test_a_two_disc_album_split_across_folders_ends_up_in_one_flat_folder(
     client, track, music
 ) -> None:
