@@ -21,13 +21,20 @@ PRs. It is split into ordinary `.scratch` build issues. Publishing itself happen
     multi-arch (amd64 + arm64), and users update by hand. Details are a ticket.
   - The agent workflow (`.scratch`, `/implement-spec`, `/manual-test`, hook, CLAUDE.md resume
     point) is in scope to change.
-- Hazard until decided: `gluetun.yaml` sits untracked and not gitignored at the repo root (VPN
-  config: never read it). Nothing public may ever be pushed with a bare `git add -A`.
+- Never push to a public remote after a bare `git add -A`: private files (`.env`, VPN configs,
+  `test_music/`) sit untracked in the working tree. (`gluetun.yaml` was deleted 2026-12-26.)
 - Every session: grilling tickets call the Skill tool for "grilling" and "domain-modeling".
 - Research findings live on `research/<name>` branches (never merged), pointed at from their
   ticket. They must never quote a secret's value, only its location and kind.
 
 ## Decisions so far
+
+- [Is the git history safe to publish?](issues/01-history-safe-to-publish.md): no secrets or
+  media; only the maintainer's ListenBrainz username and OS username need a filter-repo pass,
+  or acceptance.
+- [What do Bears's dependencies' licenses allow?](issues/07-dependency-licenses.md): mutagen
+  makes the shipped whole GPL, so GPL-3.0/AGPL-3.0 fit cleanly; the image's GPL ffmpeg brings a
+  source duty; several API terms bite (AcoustID filed as importer issue 51).
 
 ## Not yet specified
 
@@ -45,6 +52,10 @@ PRs. It is split into ordinary `.scratch` build issues. Publishing itself happen
   Hangs on the CI and contribution tickets.
 - **Testing an outside PR by hand**: how `/manual-test` and the manual env run against a fork's
   branch safely (running untrusted code on the machine with your VPN, slskd and library).
+- **Staying within the metadata APIs' terms in public**: Deezer forbids local copies of
+  covers and needs an approved app; iTunes artwork is promo-only; the MusicBrainz/ListenBrainz
+  User-Agent should default to the GitHub repo with the real version; Discogs' terms are still
+  unread. Which of these block launch and which become README caveats. (Facts: issue 07.)
 - **Responding to the security research**: whatever the attack-surface review turns up
   (no-login exposure, warnings in the README, fixes before launch).
 - **The publish cutover itself**: the order of steps (scan → clean → license → push → first
