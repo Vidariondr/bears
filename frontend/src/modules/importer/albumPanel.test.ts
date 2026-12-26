@@ -24,8 +24,9 @@ describe('the album panel', () => {
     expect(withFileCount([track(1, 1, ['a']), track(1, 2), track(1, 3, ['b', 'c'])])).toBe('2 of 3 with a file')
   })
 
-  it('says how many files are still matching, and nothing once none are', () => {
-    expect(matchingText(4, 12)).toBe('Matching 4 of 12 files')
+  it('counts the files matched so far while some still match, and nothing once none are', () => {
+    expect(matchingText(4, 12)).toBe('Matching 8 of 12 files')
+    expect(matchingText(12, 12)).toBe('Matching 0 of 12 files')
     expect(matchingText(0, 12)).toBeNull()
   })
 

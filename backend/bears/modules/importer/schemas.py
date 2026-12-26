@@ -341,6 +341,8 @@ class IncomingAlbumDetail(BaseModel):
     members: list[AlbumMemberOut]  # in flight, path order
     total: int  # len(members)
     matching: int  # how many are still matching
+    # The album as Accept album writes it: Tag by hand's, else the chosen Release's with the
+    # Edit tags over it (the Release's own stay on its Candidate).
     album: str | None
     album_artist: str | None
     album_artists: list[str]
@@ -353,7 +355,7 @@ class IncomingAlbumDetail(BaseModel):
     search_failed: list[str]  # one sentence per Release search source that failed
     blockers: list[str] = []  # what holds Accept album back, for the user; empty: it can go
     accept: AlbumAcceptOut | None = None  # None until Accept album is asked for
-    # The user's Edit tags over the chosen Release (`tracks`, `album`, ... stay the Release's).
+    # The user's Edit tags over the chosen Release (`tracks` stay the Release's).
     tag_edits: AlbumTagEdits = AlbumTagEdits()
     # Tag by hand's form; None while a Release is used.
     tag_by_hand: HandTags | None = None

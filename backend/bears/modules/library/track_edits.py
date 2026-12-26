@@ -4,7 +4,6 @@ Pending move."""
 
 import asyncio
 import json
-from collections import Counter
 from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import Any
@@ -25,6 +24,7 @@ from bears.core.library_edits import Edit, FileChange, moves
 from bears.core.library_layout import UnusableLayoutError, layout_tags, render_library_path
 from bears.core.settings_store import get_setting
 from bears.core.tags import TrackTags, UnsupportedTagFormatError, read_tags
+from bears.core.tallies import most_common
 
 # The tags the modal edits: every tag Bears writes (TrackTags but the read-only ISRC).
 EDITABLE = (
@@ -160,11 +160,6 @@ class AlbumMove:
     warnings: list[str]  # plain words, e.g. the track number is taken there
 
 
-def _most_common(values):
-    counts = Counter(v for v in values if v is not None)
-    return counts.most_common(1)[0][0] if counts else None
-
-
 async def move_to_album(session: AsyncSession, track_id: int, album_id: int) -> AlbumMove:
     """The edit "Move to album" makes: the track takes the target album's album-level tags (as
     its files carry them) and moves to its layout path. Its track and disc number come from the
@@ -184,13 +179,13 @@ async def move_to_album(session: AsyncSession, track_id: int, album_id: int) -> 
 
     values: dict[str, Any] = {}
     for name in ALBUM_LEVEL:
-        value = _most_common(getattr(t, name) for t in others)
+        value = most_common(getattr(t, name) for t in others)
         if name == "album_artists" and value is not None:
             value = json.loads(value)
         values[name] = value
     if values["album_artist"] is None:
         # Such an album is grouped by its track artist: name it, so the track joins all the same.
-        values["album_artist"] = _most_common(t.artist for t in others)
+        values["album_artist"] = most_common(t.artist for t in others)
 
     values["musicbrainz_releasetrackid"] = None
     title = row.title or Path(row.path).stem

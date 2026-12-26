@@ -23,9 +23,10 @@ export function withFileCount(tracks: AlbumTrack[]): string {
   return `${tracks.filter((t) => t.member_ids.length > 0).length} of ${tracks.length} with a file`
 }
 
-/** "Matching 4 of 12 files" while some members are still matching; null once none are. */
+/** "Matching 8 of 12 files" (8 matched so far, counting up) while some members are still
+ * matching; null once none are. */
 export function matchingText(matching: number, total: number): string | null {
-  return matching > 0 ? `Matching ${matching} of ${total} files` : null
+  return matching > 0 ? `Matching ${total - matching} of ${total} files` : null
 }
 
 /** An album Candidate row's second line: year · type · country · track count · source. */

@@ -16,8 +16,6 @@ import asyncio
 import hashlib
 import json
 import re
-from collections import Counter
-from collections.abc import Iterable
 from pathlib import Path
 from typing import Any
 
@@ -33,6 +31,7 @@ from bears.core.library import (
     fits,
 )
 from bears.core.tags import TrackTags, UnsupportedTagFormatError, open_audio, tags_of
+from bears.core.tallies import most_common_filled
 from bears.modules.importer.existing_album import album_key_of
 from bears.modules.importer.matcher import _BRACKETED_JUNK, _DASHED_SUFFIX, _normalise
 from bears.modules.importer.schemas import LibraryFit, TrackCandidate
@@ -53,11 +52,6 @@ def _read(path: Path) -> tuple[TrackTags, float | None]:
     return tags_of(audio), getattr(getattr(audio, "info", None), "length", None)
 
 
-def _most_common(values: Iterable[Any]) -> Any:
-    counts = Counter(v for v in values if v not in (None, ""))
-    return counts.most_common(1)[0][0] if counts else None
-
-
 def _artist_tags(track: LibraryTrack) -> TrackTags:
     def listed(value: str | None) -> tuple[str, ...] | None:
         return tuple(json.loads(value)) if value else None
@@ -70,19 +64,19 @@ def _artist_tags(track: LibraryTrack) -> TrackTags:
     )
 
 
-def _album_fields(tracks: list[LibraryTrack]) -> dict[str, Any]:
+def album_fields(tracks: list[LibraryTrack]) -> dict[str, Any]:
     """The album-level tags the album's own files carry (the most common value of each), so the
     new file gets the same album key. Files without an album artist are grouped by the album
     artist Navidrome gives them (`album_artist_name`: their first artist, say), so that stands
     in for it."""
-    album_artists = _most_common(t.album_artists for t in tracks)
+    album_artists = most_common_filled(t.album_artists for t in tracks)
     return {
-        "album": _most_common(t.album for t in tracks),
-        "album_artist": _most_common(t.album_artist for t in tracks)
-        or _most_common(album_artist_name(_artist_tags(t)) for t in tracks),
+        "album": most_common_filled(t.album for t in tracks),
+        "album_artist": most_common_filled(t.album_artist for t in tracks)
+        or most_common_filled(album_artist_name(_artist_tags(t)) for t in tracks),
         "album_artists": json.loads(album_artists) if album_artists else [],
-        "year": _most_common(t.year for t in tracks),
-        "musicbrainz_albumid": _most_common(t.musicbrainz_albumid for t in tracks),
+        "year": most_common_filled(t.year for t in tracks),
+        "musicbrainz_albumid": most_common_filled(t.musicbrainz_albumid for t in tracks),
     }
 
 
@@ -110,7 +104,7 @@ def _sort_key(candidate_fit: tuple[TrackCandidate, Fit]) -> tuple:
 
 def _library_candidate(fit: Fit, recording: dict[str, Any]) -> TrackCandidate:
     track = fit.release_track
-    fields = _album_fields(fit.album.tracks)
+    fields = album_fields(fit.album.tracks)
     release_type = fit.tracklist.type
     return TrackCandidate(
         id=_candidate_id(fit),
@@ -187,7 +181,7 @@ def _album_name(text: str | None) -> tuple[str, list[int]]:
 def _joining_candidate(
     album: AlbumInLibrary, recording: dict[str, Any], seed: str
 ) -> TrackCandidate:
-    fields = _album_fields(album.tracks)
+    fields = album_fields(album.tracks)
     seed = f"{album.key}\n{seed}"
     return TrackCandidate(
         id=f"{SOURCE}-{hashlib.sha1(seed.encode()).hexdigest()[:16]}",

@@ -116,6 +116,36 @@ async def test_a_members_will_be_shows_the_edits_and_undo_drops_them(
     assert album["tag_edits"]["tracks"] == {}
 
 
+async def test_the_album_is_named_as_edit_tags_and_tag_by_hand_will_write_it(
+    client, maker, audio_file, http_wire, length
+) -> None:
+    await _album(client, maker, audio_file, [1, 2])
+    http_wire.respond(_services(length))
+
+    album = await _edit(
+        client,
+        {"album": {"album": "Doolittle (Demos)", "album_artist": "Pixies & Friends"}, "tracks": {}},
+    )
+    assert (album["album"], album["album_artist"], album["album_artists"]) == (
+        "Doolittle (Demos)",
+        "Pixies & Friends",
+        [],
+    )
+    # The Release's own names stay on its Candidate, for the form's "typed back" check.
+    chosen = next(c for c in album["candidates"] if c["id"] == album["chosen_id"])
+    assert (chosen["album"], chosen["album_artist"]) == ("Doolittle", "Pixies")
+
+    hand = (await client.post("/api/importer/albums/a1/tag-by-hand")).json()["tag_by_hand"]
+    hand["album"]["album"] = "Live Bootleg"
+    hand["album"]["album_artist"] = "Someone"
+    album = (await client.put("/api/importer/albums/a1/tag-by-hand", json=hand)).json()
+    assert (album["album"], album["album_artist"], album["album_artists"]) == (
+        "Live Bootleg",
+        "Someone",
+        [],
+    )
+
+
 async def test_choosing_another_release_drops_the_edits(
     client, maker, audio_file, http_wire, length
 ) -> None:

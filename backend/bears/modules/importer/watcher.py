@@ -15,7 +15,7 @@ from bears.core.db import async_session
 from bears.core.jobs import JobQueue
 from bears.core.library.download_requests import request_for_import_path
 from bears.core.tags import AUDIO_EXTENSIONS, read_tags
-from bears.modules.importer import album_cover, chosen_cover
+from bears.modules.importer import album_accept, album_cover, chosen_cover
 from bears.modules.importer.folder_albums import IncomingFile, group_by_folder
 from bears.modules.importer.models import IncomingAlbum, PendingImport
 from bears.modules.importer.rejected_area import is_ignored, purge_expired
@@ -115,15 +115,17 @@ class ImportWatcher:
                 ).scalars()
             )
             # Taken out of an album or broken up from one: they stay single.
-            left_out = {
-                member_id
-                for album in (
-                    await session.execute(
-                        select(IncomingAlbum).where(IncomingAlbum.state_json.contains('"left_out"'))
-                    )
-                ).scalars()
-                for member_id in album.state.get("left_out", [])
-            }
+            left_out = album_accept.left_out_ids(
+                list(
+                    (
+                        await session.execute(
+                            select(IncomingAlbum).where(
+                                IncomingAlbum.state_json.contains('"left_out"')
+                            )
+                        )
+                    ).scalars()
+                )
+            )
             rows = [row for row in rows if row.id not in left_out]
             album_ids = {row.incoming_album_id for row in rows if row.incoming_album_id}
             albums = {

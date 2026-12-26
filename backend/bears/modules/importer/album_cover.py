@@ -29,7 +29,7 @@ from bears.core.covers import (
     folder_cover_files,
 )
 from bears.core.settings_store import get_setting
-from bears.modules.importer import chosen_cover, service
+from bears.modules.importer import album_state, chosen_cover, service
 from bears.modules.importer.models import IncomingAlbum, PendingImport
 from bears.modules.importer.schemas import AlbumCoverOut, AlbumCoverPick, ChosenCoverOut
 from bears.modules.importer.service import ChooseCoverError
@@ -233,23 +233,27 @@ async def choose(
     session: AsyncSession, found: "Review", pick: AlbumCoverPick, folder: Path | None
 ) -> None:
     """Make the pick the album's Chosen cover: fetched and checked now, so a bad pick fails
-    here (ChooseCoverError, for the user) rather than at Accept album."""
+    here (ChooseCoverError, for the user) rather than at Accept album. Like every cover change
+    here, refused (`AlbumActionRefused`) while Accept album runs."""
+    album_state.refuse_while_accepting(found.album)
     image = await _picked(found, pick, folder)
     _keep(found.album, image, *_pick_source(found, pick))
-    await session.commit()
+    await album_state.commit(session)
 
 
 async def choose_upload(session: AsyncSession, album: IncomingAlbum, data: bytes) -> None:
+    album_state.refuse_while_accepting(album)
     if len(data) > MAX_COVER_BYTES:
         raise ChooseCoverError(service._sentence(COVER_TOO_LARGE))
     _keep(album, service._checked(data), "upload", None)
-    await session.commit()
+    await album_state.commit(session)
 
 
 async def clear(session: AsyncSession, album: IncomingAlbum) -> None:
     """Use default."""
+    album_state.refuse_while_accepting(album)
     forget(album)
-    await session.commit()
+    await album_state.commit(session)
 
 
 def forget(album: IncomingAlbum) -> None:

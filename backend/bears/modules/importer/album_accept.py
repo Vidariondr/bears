@@ -11,13 +11,16 @@ sits there (Navidrome PID rule: nothing moves before every verdict is known and,
 that would replace a library track, the user said Replace anyway). The plan goes into the
 `accept` state and the job (`run_accept_album`) carries it out file by file, so a job that a
 stop interrupted runs again from the start and skips the members already accepted; a file
-that fails stops it, the rest wait for Try again (a new plan for them, the count carried
-over). Navidrome is asked to rescan once per run, and the dropped folder is deleted once the
-album is in and the folder holds no audio."""
+that fails (or a target a library track took meanwhile, unless the user said Replace anyway
+for it) stops it, the rest wait for Try again (a new plan for them onto the same Release, the
+count carried over). While it runs, nothing else changes the album (`album_state`). Navidrome
+is asked to rescan at the end of a run when files went in since the last rescan, and the
+dropped folder is deleted once the album is in and the folder holds only companion files."""
 
 import logging
 import shutil
 import uuid
+from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
@@ -29,9 +32,16 @@ from bears.config import settings
 from bears.core.db import async_session
 from bears.core.jobs import JobQueue, current_job
 from bears.core.navidrome_client import NavidromeClient
-from bears.core.tags import AUDIO_EXTENSIONS, TrackTags
-from bears.modules.importer import album_cover, album_review, requested_files, service
+from bears.core.tags import TrackTags
+from bears.modules.importer import (
+    album_cover,
+    album_review,
+    album_state,
+    requested_files,
+    service,
+)
 from bears.modules.importer.album_review import AlbumGone, Review
+from bears.modules.importer.album_state import AcceptState, AlbumActionRefused, PlanStep
 from bears.modules.importer.existing_album import album_tracks, existing_album
 from bears.modules.importer.folder_albums import MIN_MEMBERS
 from bears.modules.importer.models import IncomingAlbum, PendingImport
@@ -57,10 +67,15 @@ ACCEPT_LANE = "importer-accept"
 ACCEPTED_AS = "incoming_album"
 # The accepted members' `chosen_candidate_id` after Tag by hand (no album Candidate).
 BY_HAND = "tag-by-hand"
-
-
-class AlbumActionRefused(Exception):
-    """The Incoming album can't do that now. The message is for the user."""
+ALREADY_ADDING = "Accept album is already adding these files."
+# A failure outside any one file (the cover, the database), for the user.
+STOPPED = "Accept album stopped before every file was in. Try again carries on with the rest."
+# What may be left in a dropped folder once its audio is in: it goes with the folder. Anything
+# else (a partial download, a file Bears doesn't know) keeps the folder.
+COMPANION_EXTENSIONS = {
+    *(".jpg", ".jpeg", ".png", ".gif", ".webp", ".bmp"),
+    *(".cue", ".log", ".nfo", ".m3u", ".m3u8", ".txt", ".sfv", ".md5", ".accurip"),
+}
 
 
 class MemberGone(LookupError):
@@ -104,12 +119,13 @@ async def place_member(
     """Put a member on a Release track by hand ("<disc>-<position>"), or None: Not on this
     Release. Kept until another Release is chosen. Raises `AlbumGone`, `MemberGone`."""
     album, rows = await _in_flight(session, album_id)
+    album_state.refuse_while_accepting(album)
     if all(r.id != member_id for r in rows):
         raise MemberGone(member_id)
     placements = dict(album.state.get("placements", {}))
     placements[member_id] = track
     album.set_state(placements=placements)
-    await session.commit()
+    await album_state.commit(session)
     return await album_review.album_detail(session, album_id)
 
 
@@ -161,19 +177,22 @@ async def take_out(session: AsyncSession, album_id: str, member_id: str) -> None
     """Take out of album; an Incoming album left with one member dissolves. Raises
     `AlbumGone`, `MemberGone`."""
     album, rows = await _in_flight(session, album_id)
+    album_state.refuse_while_accepting(album)
     row = next((r for r in rows if r.id == member_id), None)
     if row is None:
         raise MemberGone(member_id)
     rest = [r for r in rows if r is not row]
     _leave(album, [row, *rest] if len(rest) < MIN_MEMBERS else [row])
-    await session.commit()
+    await album_state.commit(session)
 
 
 async def break_up(session: AsyncSession, album_id: str) -> None:
-    """Break up: every member becomes a single Incoming track. Raises `AlbumGone`."""
+    """Break up: every member becomes a single Incoming track. Raises `AlbumGone`,
+    `AlbumActionRefused`."""
     album, rows = await _in_flight(session, album_id)
+    album_state.refuse_while_accepting(album)
     _leave(album, rows)
-    await session.commit()
+    await album_state.commit(session)
 
 
 def left_out_ids(albums: list[IncomingAlbum]) -> set[str]:
@@ -193,13 +212,22 @@ async def _number_taken(session: AsyncSession, tags: TrackTags) -> bool:
     return any(t.track == tags.track and (t.disc or 1) == disc for t in album_tracks(album))
 
 
-async def _planned(
-    session: AsyncSession, found: Review
-) -> list[tuple[PendingImport, LibraryTarget, LibraryCollision | None, bool]]:
-    """Per member on a track, in tracklist order: where Accept album puts it, the Navidrome PID
-    verdict for the library file already there (`service.collision_at`, which calls
-    `bears.core.pid.check_pid_impact`), and whether its track number is taken in the Existing
-    album it joins. Raises UnusableLayoutError."""
+@dataclass(frozen=True)
+class _Planned:
+    """A member on a track as Accept album would put it in: where it goes, the Navidrome PID
+    verdict for the library file already there (None: nothing there), and whether its track
+    number is taken in the Existing album it joins."""
+
+    row: PendingImport
+    target: LibraryTarget
+    collision: LibraryCollision | None
+    number_taken: bool
+
+
+async def _planned(session: AsyncSession, found: Review) -> list[_Planned]:
+    """Per member on a track, in tracklist order, its `_Planned` (the verdict from
+    `service.collision_at`, which calls `bears.core.pid.check_pid_impact`). Raises
+    UnusableLayoutError."""
     rows = {m.id: m.row for m in found.members}
     chosen = found.chosen
     candidate = {
@@ -218,7 +246,7 @@ async def _planned(
             clear_fields=album_review.cleared_fields(found),
         )
         planned.append(
-            (
+            _Planned(
                 row,
                 target,
                 service.collision_at(target, source),
@@ -239,18 +267,19 @@ async def library_check(session: AsyncSession, album_id: str) -> AlbumLibraryChe
     `AlbumGone`, UnusableLayoutError."""
     found = await album_review.review(session, album_id)
     rows = []
-    for row, target, collision, taken in await _planned(session, found):
+    for one in await _planned(session, found):
+        collision = one.collision
         rows.append(
             AlbumLibraryRow(
-                member_id=row.id,
-                file_name=Path(row.source_path).name,
-                target_path=_relative_to_library(target.path),
+                member_id=one.row.id,
+                file_name=Path(one.row.source_path).name,
+                target_path=_relative_to_library(one.target.path),
                 exists=collision is not None,
                 pid_changes=collision.pid_changes if collision else None,
                 album_pid_changes=collision.album_pid_changes if collision else None,
                 pid_reason=collision.pid_reason if collision else None,
                 replace_verdict=collision.verdict() if collision else None,
-                track_number_taken=taken,
+                track_number_taken=one.number_taken,
             )
         )
     return AlbumLibraryCheckOut(rows=rows)
@@ -278,14 +307,14 @@ async def start_accept(
     would replace library tracks and `force` wasn't given), UnusableLayoutError."""
     found = await album_review.review(session, album_id)
     album = found.album
-    previous = album.state.get("accept")
-    if previous is not None and previous.get("status") == "running":
-        raise AlbumActionRefused("Accept album is already adding these files.")
+    previous = AcceptState.of(album)
+    if previous is not None and previous.status == "running":
+        raise AlbumActionRefused(ALREADY_ADDING)
     blockers = found.blockers()
     if blockers:
         raise AlbumActionRefused(f"Accept album has to wait: {'; '.join(blockers)}.")
     planned = await _planned(session, found)
-    replacing = [target for _, target, collision, _ in planned if collision is not None]
+    replacing = [one for one in planned if one.collision is not None]
     if replacing and not force:
         files = "1 file" if len(replacing) == 1 else f"{len(replacing)} files"
         raise PidCollisionError(
@@ -294,36 +323,41 @@ async def start_accept(
         )
 
     # Try again after a failure: the files already in count towards the same Accept album.
-    earlier = previous.get("member_ids", []) if previous and previous["status"] == "failed" else []
+    again = previous is not None and previous.status == "failed"
+    earlier = previous.member_ids if again and previous else []
     done = len(await _accepted(session, earlier))
     plan = [
-        {
-            "member_id": row.id,
-            "path": str(target.path),
-            "tags": target.tags.as_dict(),
-            "clear": list(target.clear),
-        }
-        for row, target, _, _ in planned
+        PlanStep(
+            member_id=one.row.id,
+            path=str(one.target.path),
+            tags=one.target.tags.as_dict(),
+            clear=list(one.target.clear),
+            replace=one.collision is not None,
+        )
+        for one in planned
     ]
-    member_ids = list(dict.fromkeys([*earlier, *(step["member_id"] for step in plan)]))
-    album.set_state(
-        accept={
-            "status": "running",
-            "done": done,
-            "total": done + len(plan),
-            "error": None,
-            "warnings": [],
-            "album": found.name,
-            "candidate": planned[0][1].candidate,
-            "cover": album_cover.accept_cover(
-                found, await album_cover.file_mode(session), planned[0][1].path.parent
-            ),
-            "member_ids": member_ids,
-            "plan": plan,
-            "at": _now(),
-        }
+    cover = album_cover.accept_cover(
+        found, await album_cover.file_mode(session), planned[0].target.path.parent
     )
-    await session.commit()
+    # No query from here to the commit: a flush of the album would fail before `commit` can
+    # tell the user why.
+    if found.chosen is not None and found.hand is None:
+        # Pinned: Try again carries on onto this Release (`review` would rank the files left).
+        album.set_state(chosen_release=found.chosen.model_dump(exclude={"held"}))
+    AcceptState(
+        status="running",
+        done=done,
+        total=done + len(plan),
+        album=found.name,
+        candidate=planned[0].target.candidate,
+        cover=cover,
+        member_ids=list(dict.fromkeys([*earlier, *(step.member_id for step in plan)])),
+        plan=plan,
+        at=_now(),
+        scanned=previous.scanned if again and previous else 0,
+    ).store(album)
+    # Atomic: of two Accepts at once, the second finds the album changed and queues nothing.
+    await album_state.commit(session, ALREADY_ADDING)
     await queue.enqueue(ACCEPT_JOB, {"album_id": album_id})
     return await album_review.album_detail(session, album_id)
 
@@ -332,10 +366,10 @@ async def accept_progress(session: AsyncSession, album_id: str) -> AlbumAcceptOu
     """Accept album's progress, also once the album has left the list (every file in). Raises
     `AlbumGone` when it has none."""
     album = await session.get(IncomingAlbum, album_id)
-    accept = album.state.get("accept") if album is not None else None
+    accept = AcceptState.of(album) if album is not None else None
     if accept is None:
         raise AlbumGone(album_id)
-    return AlbumAcceptOut.model_validate(accept)
+    return AlbumAcceptOut.model_validate(accept.model_dump())
 
 
 def _failure(path: Path) -> str:
@@ -346,84 +380,115 @@ def _failure(path: Path) -> str:
     )
 
 
+def _taken(path: Path) -> str:
+    """A file whose library path a track took after the plan was made, for the user."""
+    return (
+        f"A track is in your library now where {path.name} would go. The files before it are "
+        "in; Try again checks it again."
+    )
+
+
 async def run_accept_album(payload: dict[str, Any]) -> None:
     """The Accept album job: carry out the `accept` plan, file by file (`service.accept_into_
-    library`), skipping members already handled, so running it again resumes. A failure stops
-    it with the error in the state. Then one Navidrome rescan, and the dropped folder goes."""
+    library`), skipping members already handled, so running it again resumes. A failure, of a
+    file or anything else, stops it with the error in the state (never left "running"). Then
+    a Navidrome rescan when files went in since the last one, and the dropped folder goes."""
+    album_id = payload["album_id"]
     async with async_session() as session:
-        album = await session.get(IncomingAlbum, payload["album_id"])
-        accept = album.state.get("accept") if album is not None else None
-        if album is None or accept is None or accept.get("status") != "running":
+        album = await session.get(IncomingAlbum, album_id)
+        accept = AcceptState.of(album) if album is not None else None
+        if album is None or accept is None:
             return
-        job = current_job()
-        warnings: list[str] = list(accept.get("warnings", []))
-        # The album's one cover, fetched once for every file; its warning shows once.
-        cover = accept.get("cover")
-        one_cover = None
-        if cover is not None:
-            image, warning = await album_cover.image_for(session, album.id, cover["plan"])
-            one_cover = service.AlbumCover(image, cover["chosen"])
-            if warning and warning not in warnings:
-                warnings.append(warning)
-        error = None
-        moved = 0
-        for step in accept["plan"]:
-            row = await session.get(PendingImport, step["member_id"])
-            if row is None or row.status in TERMINAL_STATUSES:
-                continue  # in already (the job ran before a stop), or handled meanwhile
-            source = Path(row.source_path)
-            done = len(await _accepted(session, accept["member_ids"]))
-            job.report(done, accept["total"], f"Adding {source.name}")
-            target = LibraryTarget(
-                candidate=accept["candidate"],
-                tags=TrackTags.from_mapping(step["tags"]),
-                path=Path(step["path"]),
-                clear_fields=tuple(step["clear"]),
-            )
+        if accept.status == "running":
             try:
-                found = await service.accept_into_library(session, row, target, one_cover)
+                error = await _carry_out(session, album, accept)
             except Exception:
-                logger.exception("Accept album %s: %s not accepted", payload["album_id"], source)
+                logger.exception("Accept album %s stopped", album_id)
                 await session.rollback()
-                await session.refresh(album)
-                error = _failure(source)
-                break
-            moved += 1
-            warnings += [w for w in found if w not in warnings]
-            album.set_state(
-                accept={
-                    **accept,
-                    "done": len(await _accepted(session, accept["member_ids"])),
-                    "warnings": warnings,
-                    "at": _now(),
-                }
+                error = STOPPED
+            done = len(await _accepted(session, accept.member_ids))
+            await album_state.update_accept(
+                session,
+                album,
+                status="failed" if error else "done",
+                done=done,
+                error=error,
+                at=_now(),
+                plan=accept.plan if error else [],
             )
-            await session.commit()
-
-        done = len(await _accepted(session, accept["member_ids"]))
-        album.set_state(
-            accept={
-                **accept,
-                "status": "failed" if error else "done",
-                "done": done,
-                "error": error,
-                "warnings": warnings,
-                "at": _now(),
-                "plan": accept["plan"] if error else [],
-            }
-        )
-        if error is None:
-            album_cover.forget(album)
-        await session.commit()
+            if error is None:
+                album_cover.forget(album)
+                await session.commit()
+        # Also for a run a stop interrupted between its last file and its rescan.
+        await _rescan_if_due(session, album)
+        accept = AcceptState.of(album)
         folder = album.folder
-
-    if moved:
-        try:
-            await NavidromeClient().start_scan()
-        except Exception as exc:
-            logger.warning("Navidrome rescan trigger failed (non-fatal): %s", exc)
-    if error is None:
+    if accept is not None and accept.status == "done":
         remove_dropped_folder(folder)
+
+
+async def _carry_out(
+    session: AsyncSession, album: IncomingAlbum, accept: AcceptState
+) -> str | None:
+    """The plan, file by file; the error for the user when one couldn't go in."""
+    job = current_job()
+    warnings = list(accept.warnings)
+    # The album's one cover, fetched once for every file; its warning shows once.
+    one_cover = None
+    if accept.cover is not None:
+        image, warning = await album_cover.image_for(session, album.id, accept.cover["plan"])
+        one_cover = service.AlbumCover(image, accept.cover["chosen"])
+        if warning and warning not in warnings:
+            warnings.append(warning)
+            await album_state.update_accept(session, album, warnings=warnings)
+    for step in accept.plan:
+        row = await session.get(PendingImport, step.member_id)
+        if row is None or row.status in TERMINAL_STATUSES:
+            continue  # in already (the job ran before a stop), or handled meanwhile
+        source = Path(row.source_path)
+        target = LibraryTarget(
+            candidate=accept.candidate,
+            tags=TrackTags.from_mapping(step.tags),
+            path=Path(step.path),
+            clear_fields=tuple(step.clear),
+        )
+        # The plan may be older than the library (a resumed job, a slow one): only Replace
+        # anyway lets a file go where a track now is (Navidrome PID rule).
+        if not step.replace and target.path.exists():
+            return _taken(source)
+        done = len(await _accepted(session, accept.member_ids))
+        job.report(done, accept.total, f"Adding {source.name}")
+        try:
+            found = await service.accept_into_library(session, row, target, one_cover)
+        except Exception:
+            logger.exception("Accept album %s: %s not accepted", album.id, source)
+            await session.rollback()
+            return _failure(source)
+        warnings += [w for w in found if w not in warnings]
+        await album_state.update_accept(
+            session,
+            album,
+            done=len(await _accepted(session, accept.member_ids)),
+            warnings=warnings,
+            at=_now(),
+        )
+    return None
+
+
+async def _rescan_if_due(session: AsyncSession, album: IncomingAlbum) -> None:
+    """Ask Navidrome to rescan when files of this Accept album went in since the last rescan
+    (across runs: a stop or a failure in between), once."""
+    accept = AcceptState.of(album)
+    if accept is None:
+        return
+    done = len(await _accepted(session, accept.member_ids))
+    if done <= accept.scanned:
+        return
+    try:
+        await NavidromeClient().start_scan()
+    except Exception as exc:
+        logger.warning("Navidrome rescan trigger failed (non-fatal): %s", exc)
+    await album_state.update_accept(session, album, scanned=done)
 
 
 def register_accept_album_job(queue: JobQueue) -> None:
@@ -431,8 +496,9 @@ def register_accept_album_job(queue: JobQueue) -> None:
 
 
 def remove_dropped_folder(folder: str | None) -> None:
-    """Delete the folder an Incoming album was dropped as, once it holds no audio (its cover,
-    `.cue`, `.log`, `.nfo`, `.m3u` go with it), then any folder above it left empty. Only ever
+    """Delete the folder an Incoming album was dropped as, once every file left in it is a
+    companion file (`COMPANION_EXTENSIONS`: images, `.cue`, `.log`, `.nfo`, ...), then any
+    folder above it left empty. Anything else, audio or a partial download, keeps it. Only ever
     inside the import folder, and never the import folder itself."""
     if folder is None:
         return
@@ -440,7 +506,8 @@ def remove_dropped_folder(folder: str | None) -> None:
     path = Path(folder).resolve()
     if path == root or not path.is_relative_to(root) or not path.is_dir():
         return
-    if any(f.suffix.lower() in AUDIO_EXTENSIONS for f in path.rglob("*") if f.is_file()):
+    left = [f for f in path.rglob("*") if not f.is_dir()]
+    if any(f.suffix.lower() not in COMPANION_EXTENSIONS for f in left):
         return
     shutil.rmtree(path, ignore_errors=True)
     parent = path.parent
@@ -459,6 +526,7 @@ async def reject_album(session: AsyncSession, album_id: str) -> None:
     """Reject every member. Raises `AlbumGone`, `AlbumActionRefused` (a member still
     matching)."""
     found = await album_review.review(session, album_id)
+    album_state.refuse_while_accepting(found.album)
     if found.matching:
         raise AlbumActionRefused("Wait until every file has finished matching, then Reject album.")
     album = found.album
@@ -467,7 +535,7 @@ async def reject_album(session: AsyncSession, album_id: str) -> None:
     for member_id in ids:
         await service.reject_pending(session, member_id)
     album.set_state(rejected={"member_ids": ids, "album": name, "at": _now()})
-    await session.commit()
+    await album_state.commit(session)
 
 
 async def undo_reject_album(session: AsyncSession, album_id: str) -> None:

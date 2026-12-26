@@ -19,6 +19,7 @@ from bears.modules.importer import (
     album_accept,
     album_cover,
     album_review,
+    album_state,
     chosen_cover,
     incoming_albums,
     service,
@@ -76,6 +77,11 @@ def _unusable_layout(pending_id: str, exc: UnusableLayoutError) -> HTTPException
         detail="The library layout in Settings can't place this track. Check it for a typo, or "
         "a folder that leads outside your music library.",
     )
+
+
+def _refused(exc: Exception) -> HTTPException:
+    """409: the Incoming album can't do that now (Accept album runs, or it changed meanwhile)."""
+    return HTTPException(status_code=409, detail=str(exc))
 
 
 def _candidate_gone(exc: UnknownCandidateError) -> HTTPException:
@@ -142,7 +148,7 @@ async def group_by_hand(
         return await album_accept.group_by_hand(session, body.member_ids)
     except album_accept.MemberGone:
         raise HTTPException(status_code=404, detail=TRACK_GONE) from None
-    except album_accept.AlbumActionRefused as exc:
+    except album_state.AlbumActionRefused as exc:
         raise HTTPException(status_code=409, detail=str(exc)) from exc
 
 
@@ -169,6 +175,8 @@ async def choose_album_release(
         return await album_review.choose_release(session, album_id, body)
     except album_review.AlbumGone:
         raise HTTPException(status_code=404, detail=ALBUM_GONE) from None
+    except album_state.AlbumActionRefused as exc:
+        raise _refused(exc) from exc
 
 
 @router.put("/albums/{album_id}/tag-edits")
@@ -181,6 +189,8 @@ async def edit_album_tags(
         return await album_review.edit_tags(session, album_id, body)
     except album_review.AlbumGone:
         raise HTTPException(status_code=404, detail=ALBUM_GONE) from None
+    except album_state.AlbumActionRefused as exc:
+        raise _refused(exc) from exc
 
 
 @router.post("/albums/{album_id}/tag-by-hand")
@@ -193,6 +203,8 @@ async def start_album_tag_by_hand(
         return await album_review.start_tag_by_hand(session, album_id)
     except album_review.AlbumGone:
         raise HTTPException(status_code=404, detail=ALBUM_GONE) from None
+    except album_state.AlbumActionRefused as exc:
+        raise _refused(exc) from exc
 
 
 @router.put("/albums/{album_id}/tag-by-hand")
@@ -204,6 +216,8 @@ async def save_album_tag_by_hand(
         return await album_review.save_tag_by_hand(session, album_id, body)
     except album_review.AlbumGone:
         raise HTTPException(status_code=404, detail=ALBUM_GONE) from None
+    except album_state.AlbumActionRefused as exc:
+        raise _refused(exc) from exc
 
 
 @router.post("/albums/{album_id}/release-search")
@@ -231,6 +245,8 @@ async def place_album_member(
         raise HTTPException(status_code=404, detail=ALBUM_GONE) from None
     except album_accept.MemberGone:
         raise HTTPException(status_code=404, detail=MEMBER_GONE) from None
+    except album_state.AlbumActionRefused as exc:
+        raise _refused(exc) from exc
 
 
 @router.post("/albums/{album_id}/members/{member_id}/take-out")
@@ -244,6 +260,8 @@ async def take_out_of_album(
         raise HTTPException(status_code=404, detail=ALBUM_GONE) from None
     except album_accept.MemberGone:
         raise HTTPException(status_code=404, detail=MEMBER_GONE) from None
+    except album_state.AlbumActionRefused as exc:
+        raise _refused(exc) from exc
     return {"status": "ok"}
 
 
@@ -256,6 +274,8 @@ async def break_up_album(
         await album_accept.break_up(session, album_id)
     except album_review.AlbumGone:
         raise HTTPException(status_code=404, detail=ALBUM_GONE) from None
+    except album_state.AlbumActionRefused as exc:
+        raise _refused(exc) from exc
     return {"status": "ok"}
 
 
@@ -289,7 +309,7 @@ async def accept_album(
         )
     except album_review.AlbumGone:
         raise HTTPException(status_code=404, detail=ALBUM_GONE) from None
-    except album_accept.AlbumActionRefused as exc:
+    except album_state.AlbumActionRefused as exc:
         raise HTTPException(status_code=409, detail=str(exc)) from exc
     except PidCollisionError as exc:
         raise HTTPException(
@@ -319,7 +339,7 @@ async def reject_album(
         await album_accept.reject_album(session, album_id)
     except album_review.AlbumGone:
         raise HTTPException(status_code=404, detail=ALBUM_GONE) from None
-    except album_accept.AlbumActionRefused as exc:
+    except album_state.AlbumActionRefused as exc:
         raise HTTPException(status_code=409, detail=str(exc)) from exc
     return {"status": "ok"}
 
@@ -379,6 +399,8 @@ async def choose_album_cover(
         await album_cover.choose(session, found, body, folder)
     except ChooseCoverError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
+    except album_state.AlbumActionRefused as exc:
+        raise _refused(exc) from exc
     return await get_incoming_album(album_id, session)
 
 
@@ -394,6 +416,8 @@ async def upload_album_cover(
         await album_cover.choose_upload(session, found.album, data)
     except ChooseCoverError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
+    except album_state.AlbumActionRefused as exc:
+        raise _refused(exc) from exc
     return await get_incoming_album(album_id, session)
 
 
@@ -403,7 +427,10 @@ async def clear_album_cover(
 ) -> IncomingAlbumDetail:
     """Use default: drop the album's Chosen cover."""
     found, _ = await _album_review(session, album_id)
-    await album_cover.clear(session, found.album)
+    try:
+        await album_cover.clear(session, found.album)
+    except album_state.AlbumActionRefused as exc:
+        raise _refused(exc) from exc
     return await get_incoming_album(album_id, session)
 
 

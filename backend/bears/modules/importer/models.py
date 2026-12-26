@@ -65,7 +65,11 @@ class IncomingAlbum(Base):
     `state_json` holds the user's choices on it as one JSON object, so a ticket that adds a
     choice adds a key instead of a migration. Read it with `state`, change it with
     `set_state`; every key is optional and a missing one means "not chosen". The keys in use
-    are listed in the importer's README ("Incoming albums")."""
+    are listed in the importer's README ("Incoming albums").
+
+    `updated_at` is also the row's version (SQLAlchemy's version column): a write made from a
+    stale read raises `StaleDataError` instead of overwriting another writer's state
+    (`album_state`)."""
 
     __tablename__ = "incoming_albums"
 
@@ -73,9 +77,12 @@ class IncomingAlbum(Base):
     folder: Mapped[str | None] = mapped_column(String, nullable=True, index=True)
     state_json: Mapped[str] = mapped_column(Text, default="{}")
     created_at: Mapped[datetime] = mapped_column(DateTime, default=lambda: datetime.now(UTC))
-    updated_at: Mapped[datetime] = mapped_column(
-        DateTime, default=lambda: datetime.now(UTC), onupdate=lambda: datetime.now(UTC)
-    )
+    updated_at: Mapped[datetime] = mapped_column(DateTime)
+
+    __mapper_args__ = {
+        "version_id_col": updated_at,
+        "version_id_generator": lambda _: datetime.now(UTC),
+    }
 
     def shown_with(self, in_flight: int) -> bool:
         """Whether it is an Incoming album on the page with this many members in flight: at

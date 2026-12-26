@@ -6,6 +6,7 @@ Rejects them all, with Undo. Every outbound call is answered by `http_wire`.
 Scenario: Pixies' *Doolittle* dropped as a folder, its files identified by AcoustID →
 MusicBrainz."""
 
+import asyncio
 import json
 from datetime import UTC, datetime
 
@@ -13,6 +14,7 @@ import httpx
 import mutagen
 import pytest
 from fastapi import FastAPI
+from sqlalchemy import select
 from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 
 from bears.core import jobs as jobs_module
@@ -20,9 +22,9 @@ from bears.core.db import get_session
 from bears.core.jobs import JobQueue
 from bears.core.library import scan as library_scan
 from bears.core.library.models import DownloadRequest
-from bears.core.models import Base
+from bears.core.models import Base, Job
 from bears.core.tags import TrackTags, read_tags, write_tags
-from bears.modules.importer import album_accept, album_review, service
+from bears.modules.importer import album_accept, album_cover, album_review, service
 from bears.modules.importer import watcher as watcher_module
 from bears.modules.importer.models import IncomingAlbum, PendingImport
 from bears.modules.importer.router import router as importer_router
@@ -584,3 +586,277 @@ async def test_an_album_grouped_by_hand_is_accepted_like_a_folders(
     assert [(h["action"], h["album"], h["tracks"]) for h in handled] == [
         ("accepted", "Doolittle", 2)
     ]
+
+
+# --- While Accept album runs, and when it can't finish ----------------------------------------
+
+
+async def test_a_failure_outside_a_file_ends_the_accept_as_failed_with_try_again(
+    client, maker, audio_file, http_wire, length, queue, monkeypatch
+) -> None:
+    await _album(client, maker, audio_file, [1, 2])
+    http_wire.respond(_services(length))
+    real_image_for = album_cover.image_for
+
+    async def broken_cover(*args):
+        raise RuntimeError("the cover store is gone")
+
+    monkeypatch.setattr(album_cover, "image_for", broken_cover)
+    await client.post("/api/importer/albums/a1/accept", json={})
+    await _drain(queue)
+
+    progress = (await client.get("/api/importer/albums/a1/accept")).json()
+    assert progress["status"] == "failed"
+    assert progress["error"]
+    monkeypatch.setattr(album_cover, "image_for", real_image_for)
+    retried = await client.post("/api/importer/albums/a1/accept", json={})
+    assert retried.status_code == 200, retried.text
+    await _drain(queue)
+    assert [await _status(maker, f"p{n}") for n in (1, 2)] == ["accepted"] * 2
+
+
+async def test_while_accept_album_runs_nothing_else_changes_the_album(
+    client, maker, audio_file, http_wire, length, queue
+) -> None:
+    await _album(client, maker, audio_file, [1, 2, 3])
+    http_wire.respond(_services(length))
+    album = (await client.get("/api/importer/albums/a1")).json()
+    chosen = next(c for c in album["candidates"] if c["id"] == album["chosen_id"])
+    started = await client.post("/api/importer/albums/a1/accept", json={})
+    assert started.status_code == 200, started.text
+
+    api = "/api/importer/albums/a1"
+    refused = [
+        await client.put(f"{api}/placements/p2", json={"track": "1-4"}),
+        await client.post(f"{api}/members/p3/take-out"),
+        await client.post(f"{api}/break-up"),
+        await client.put(f"{api}/tag-edits", json={"album": {"album": "Mine"}, "tracks": {}}),
+        await client.post(f"{api}/tag-by-hand"),
+        await client.put(f"{api}/tag-by-hand", json={"album": {}, "rows": []}),
+        await client.put(f"{api}/chosen-cover", json={"kind": "url", "url": "http://x/c.jpg"}),
+        await client.put(f"{api}/chosen-cover/upload", files={"file": ("c.png", b"x")}),
+        await client.delete(f"{api}/chosen-cover"),
+        await client.post(f"{api}/reject"),
+        await client.put(f"{api}/release", json=chosen),
+    ]
+
+    assert [r.status_code for r in refused] == [409] * len(refused)
+    assert all("Accept album" in r.json()["detail"] for r in refused)
+    await _drain(queue)
+    assert [await _status(maker, f"p{n}") for n in (1, 2, 3)] == ["accepted"] * 3
+
+
+async def test_the_accept_job_keeps_what_changed_in_the_album_meanwhile(
+    client, maker, audio_file, http_wire, length, queue, monkeypatch
+) -> None:
+    await _album(client, maker, audio_file, [1, 2])
+    http_wire.respond(_services(length))
+    real_register = service._register_in_library
+    calls = []
+
+    async def register(*args, **kwargs):
+        calls.append(1)
+        if len(calls) == 1:
+            async with maker() as s:
+                album = await s.get(IncomingAlbum, "a1")
+                album.set_state(noted="meanwhile")
+                await s.commit()
+        return await real_register(*args, **kwargs)
+
+    monkeypatch.setattr(service, "_register_in_library", register)
+    await client.post("/api/importer/albums/a1/accept", json={})
+    await _drain(queue)
+
+    async with maker() as s:
+        state = (await s.get(IncomingAlbum, "a1")).state
+    assert state["noted"] == "meanwhile"
+    assert state["accept"]["status"] == "done"
+
+
+async def test_two_quick_accepts_queue_one_job(
+    client, maker, audio_file, http_wire, length, queue
+) -> None:
+    await _album(client, maker, audio_file, [1, 2])
+    http_wire.respond(_services(length))
+
+    answers = await asyncio.gather(
+        client.post("/api/importer/albums/a1/accept", json={}),
+        client.post("/api/importer/albums/a1/accept", json={}),
+    )
+
+    assert sorted(a.status_code for a in answers) == [200, 409]
+    async with maker() as s:
+        jobs = (await s.execute(select(Job).where(Job.type == album_accept.ACCEPT_JOB))).all()
+    assert len(jobs) == 1
+
+
+async def test_the_dropped_folder_stays_while_it_holds_anything_but_companion_files(
+    client, maker, audio_file, http_wire, length, queue
+) -> None:
+    folder = await _album(client, maker, audio_file, [1, 2])
+    (folder / "cover.jpg").write_bytes(b"jpeg")
+    (folder / "album.cue").write_text("cue")
+    (folder / "03 - Wave of Mutilation.flac.part").write_bytes(b"half a download")
+    http_wire.respond(_services(length))
+
+    await client.post("/api/importer/albums/a1/accept", json={})
+    await _drain(queue)
+
+    assert await _status(maker, "p1") == "accepted"
+    assert (folder / "03 - Wave of Mutilation.flac.part").is_file()
+    assert (folder / "cover.jpg").is_file()
+
+
+def _deezer_services(length: float):
+    tracks = [{"id": 900 + n, "title": t, "track_position": n, "disk_number": 1,
+               "duration": max(1, round(length)), "isrc": None, "artist": {"name": "Pixies"}}
+              for n, t in enumerate(TITLES, start=1)]  # fmt: skip
+    album = {"id": 302127, "title": "Doolittle", "artist": {"name": "Pixies"},
+             "release_date": "1989-04-17", "record_type": "album"}  # fmt: skip
+
+    def reply(request: httpx.Request) -> httpx.Response:
+        if request.url.path == "/album/302127":
+            return httpx.Response(200, json=album)
+        if request.url.path == "/album/302127/tracks":
+            return httpx.Response(200, json={"data": tracks, "total": len(tracks)})
+        if request.url.host == "musicbrainz.org":
+            return httpx.Response(200, json={"releases": []})
+        return httpx.Response(200, json={"data": [], "total": 0})
+
+    return reply
+
+
+async def test_accept_album_onto_a_deezer_release_writes_no_musicbrainz_release_ids(
+    client, maker, audio_file, http_wire, length, queue
+) -> None:
+    def deezer(n: int) -> dict:
+        return {"id": f"dz-{n}", "source": "deezer", "confidence": 0.9, "title": TITLES[n - 1],
+                "artist": "Pixies", "album": "Doolittle", "album_artist": "Pixies",
+                "track": n, "disc": 1, "deezer_album_id": "302127"}  # fmt: skip
+
+    folder = await _album(client, maker, audio_file, [], {f"0{n}.mp3": [deezer(n)] for n in (1, 2)})
+    for n in (1, 2):
+        write_tags(
+            folder / f"0{n}.mp3",
+            TrackTags(
+                title=TITLES[n - 1],
+                track=n,
+                musicbrainz_albumid="someone-elses-album",
+                musicbrainz_releasetrackid="someone-elses-track",
+            ),
+        )
+    http_wire.respond(_deezer_services(length))
+    album = (await client.get("/api/importer/albums/a1")).json()
+    assert album["chosen_id"] == "deezer:302127"
+
+    started = await client.post("/api/importer/albums/a1/accept", json={})
+    assert started.status_code == 200, started.text
+    await _drain(queue)
+
+    async with maker() as s:
+        rows = [await s.get(PendingImport, f"p{90 + i}") for i in (0, 1)]
+    for row in rows:
+        assert row.status == "accepted"
+        tags = read_tags(row.library_path)
+        assert (tags.musicbrainz_albumid, tags.musicbrainz_releasetrackid) == (None, None)
+
+
+OTHER = "0aaaaaaa-0000-0000-0000-000000000088"
+
+
+async def test_try_again_carries_on_onto_the_release_the_first_accept_used(
+    client, maker, audio_file, http_wire, length, queue, monkeypatch
+) -> None:
+    # p3 names an earlier pressing: once p1 is in, the two left would rank it first.
+    other = {**_candidate(3), "id": "c-3b", "musicbrainz_albumid": OTHER, "year": 1988,
+             "musicbrainz_releasetrackid": f"{OTHER}-rt-3"}  # fmt: skip
+    await _album(client, maker, audio_file, [1, 2, 3])
+    async with maker() as s:
+        row = await s.get(PendingImport, "p3")
+        row.candidates_json = json.dumps([other])
+        await s.commit()
+
+    def reply(request: httpx.Request) -> httpx.Response:
+        if request.url.host == "musicbrainz.org" and request.url.path.endswith(OTHER):
+            release = _release(length)
+            tracks = release["media"][0]["tracks"]
+            for t in tracks:
+                t["id"] = t["id"].replace(DOOLITTLE, OTHER)
+            return httpx.Response(200, json={**release, "id": OTHER, "date": "1988"})
+        return _services(length)(request)
+
+    http_wire.respond(reply)
+    album = (await client.get("/api/importer/albums/a1")).json()
+    assert album["chosen_id"] == f"musicbrainz:{DOOLITTLE}"
+    real_move = service.atomic_move
+    moves = []
+
+    def failing_move(src, dst):
+        moves.append(src)
+        if len(moves) == 2:
+            raise OSError(28, "No space left on device")
+        return real_move(src, dst)
+
+    monkeypatch.setattr(service, "atomic_move", failing_move)
+    await client.post("/api/importer/albums/a1/accept", json={})
+    await _drain(queue)
+    assert await _status(maker, "p1") == "accepted"
+
+    retried = await client.post("/api/importer/albums/a1/accept", json={})
+    assert retried.status_code == 200, retried.text
+    await _drain(queue)
+
+    async with maker() as s:
+        rows = [await s.get(PendingImport, f"p{n}") for n in (1, 2, 3)]
+    assert [r.status for r in rows] == ["accepted"] * 3
+    assert {read_tags(r.library_path).musicbrainz_albumid for r in rows} == {DOOLITTLE}
+    assert len({str(r.library_path).rsplit("/", 1)[0] for r in rows}) == 1
+
+
+async def test_an_accept_checks_again_that_each_target_is_still_free(
+    client, maker, audio_file, http_wire, length, queue
+) -> None:
+    await _album(client, maker, audio_file, [1, 2])
+    http_wire.respond(_services(length))
+    check = (await client.post("/api/importer/albums/a1/library-check")).json()
+    await client.post("/api/importer/albums/a1/accept", json={})
+    # Before the job gets to it, a library track lands where the second file would go.
+    taken = client.library_dir / check["rows"][1]["target_path"]
+    audio_file("mp3", taken)
+    write_tags(taken, TrackTags(title="Tame", album="Doolittle", album_artist="Pixies"))
+    before = taken.read_bytes()
+
+    await _drain(queue)
+
+    assert [await _status(maker, f"p{n}") for n in (1, 2)] == ["accepted", "needs_review"]
+    assert taken.read_bytes() == before
+    progress = (await client.get("/api/importer/albums/a1/accept")).json()
+    assert progress["status"] == "failed"
+    assert "02 - Tame.mp3" in progress["error"]
+
+
+async def test_an_accept_interrupted_before_its_rescan_still_asks_for_one(
+    client, maker, audio_file, http_wire, length, monkeypatch, rescans
+) -> None:
+    await _album(client, maker, audio_file, [1, 2])
+    http_wire.respond(_services(length))
+    real_register = service._register_in_library
+    calls = []
+
+    async def stopped_after_the_last(*args, **kwargs):
+        await real_register(*args, **kwargs)
+        calls.append(1)
+        if len(calls) == 2:
+            raise asyncio.CancelledError  # Bears stopped here
+
+    monkeypatch.setattr(service, "_register_in_library", stopped_after_the_last)
+    await client.post("/api/importer/albums/a1/accept", json={})
+    with pytest.raises(asyncio.CancelledError):
+        await album_accept.run_accept_album({"album_id": "a1"})
+    assert rescans == []
+
+    await album_accept.run_accept_album({"album_id": "a1"})  # the job runs again
+
+    assert rescans == [1]
+    progress = (await client.get("/api/importer/albums/a1/accept")).json()
+    assert (progress["status"], progress["done"]) == ("done", 2)

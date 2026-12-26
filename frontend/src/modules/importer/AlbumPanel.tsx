@@ -275,18 +275,16 @@ export function AlbumPanel({ albumId, membersKey, openMemberId, onChanged }: Pro
     </>
   )
 
+  // The Release's own names (the album's `album`/`album_artist` already have Edit tags laid
+  // over them: the band shows those, as Accept album will write them).
   const release: ReleaseAlbum = {
-    album: album.album,
-    album_artist: album.album_artist,
-    album_artists: album.album_artists,
+    album: chosen ? chosen.album ?? null : album.album,
+    album_artist: chosen ? chosen.album_artist ?? null : album.album_artist,
+    album_artists: chosen ? chosen.album_artists ?? [] : album.album_artists,
     year: chosen?.date ? Number(chosen.date.slice(0, 4)) || null : null,
   }
   const edited = shownAlbum(release, draft)
   const edits = editCountText(editCount(draft))
-  // The band names the album as Accept album will write it.
-  const banded = hand
-    ? { ...album, album: hand.album.album || album.album, album_artist: hand.album.album_artist || null, album_artists: [] }
-    : { ...album, album: edited.album || null, album_artist: edited.album_artist || null, album_artists: edited.album_artists }
 
   function memberDetail(member: IncomingAlbumDetail['members'][number]) {
     return (
@@ -352,7 +350,7 @@ export function AlbumPanel({ albumId, membersKey, openMemberId, onChanged }: Pro
   return (
     // No overflow-hidden here: it would stop the band from sticking.
     <div data-album-panel={album.id} className="@container min-w-0 rounded border border-line">
-      <AlbumBand album={banded} actions={actions} notices={notices} onAlbumUpdated={setAlbum} />
+      <AlbumBand album={album} actions={actions} notices={notices} onAlbumUpdated={setAlbum} />
       <div className="grid grid-cols-1 gap-4 p-3 @3xl:grid-cols-[2fr_3fr]">
         {error && <p className="text-sm text-danger @3xl:col-span-2">{error}</p>}
         <ReleaseColumn album={album} choosing={choosing} onChoose={choose} onTagByHand={() => void tagByHand()} />

@@ -178,13 +178,18 @@ backend: `album_review.py` for the panel, `album_accept.py` for what it does).
   artists, disc and number (and the Release's MusicBrainz ids; a Deezer or unlinked Release
   clears the file's album and release track ids), removes Leftover tags, writes track
   ReplayGain as single Accept does (never album gain), and moves it into one album folder. The
-  band shows "Adding 5 of 14…". Navidrome is asked to rescan once per run.
-- **A failure part-way** (a full disk): the files already moved stay accepted, the rest stay in
-  the Incoming album with the error and **Try again**, which carries on with them. A job a stop
-  interrupted runs again from the start and skips the files already in.
-- **After Accept album** the dropped folder is deleted once it holds no audio (its cover,
-  `.cue`, `.log`, `.nfo`, `.m3u` with it), and any folder above it left empty; a folder still
-  holding audio (a member taken out) stays. Never outside the import folder.
+  band shows "Adding 5 of 14…". While it runs nothing else changes the album (409). Navidrome
+  is asked to rescan once per run that ends with files in since the last rescan.
+- **A failure part-way** (a full disk, or anything else going wrong): the files already moved
+  stay accepted, the rest stay in the Incoming album with the error and **Try again**, which
+  carries on with them onto the same Release. A job a stop interrupted runs again from the
+  start and skips the files already in. Before each file moves, its library path is checked
+  again: a track that landed there since the plan stops it (unless Replace anyway was given
+  for that file), and Try again's library check shows it.
+- **After Accept album** the dropped folder is deleted once every file left in it is a
+  companion file (images, `.cue`, `.log`, `.nfo`, `.m3u`/`.m3u8`, `.txt`, `.sfv`, `.md5`,
+  `.accurip`), and any folder above it left empty; a folder still holding anything else (a
+  member taken out, a `.part` download) stays. Never outside the import folder.
 - **Reject album** Rejects every member (refused while one is still matching). **Recently
   handled** shows an Incoming album as one entry ("Accepted *Doolittle*, 8 of 14 tracks",
   "Rejected …, 12 tracks"); **Undo** on a rejected one brings every file and the Incoming album

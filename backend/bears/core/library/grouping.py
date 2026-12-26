@@ -2,13 +2,14 @@
 
 import re
 import unicodedata
-from collections import Counter, defaultdict
+from collections import defaultdict
 from collections.abc import Iterable, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Protocol
 
 from bears.config import settings
+from bears.core.tallies import most_common
 
 
 def normalised(value: str | None) -> str:
@@ -87,11 +88,6 @@ class AlbumSummary:
     scattered_folders: list[str] | None  # None: not Scattered
 
 
-def _most_common(values: Iterable):
-    counts = Counter(v for v in values if v is not None)
-    return counts.most_common(1)[0][0] if counts else None
-
-
 def scattered_folders(tracks: Iterable[AlbumTrack]) -> list[str] | None:
     """The folders an album's tracks sit in when they don't share one album folder, else None.
     Sibling folders under one parent that each hold the tracks of a single, different disc
@@ -113,9 +109,9 @@ def scattered_folders(tracks: Iterable[AlbumTrack]) -> list[str] | None:
 
 def summarise_album(tracks: list[AlbumTrack]) -> AlbumSummary:
     return AlbumSummary(
-        album=_most_common(t.album for t in tracks),
-        album_artist=_most_common(t.album_artist for t in tracks),
-        year=_most_common(t.year for t in tracks),
+        album=most_common(t.album for t in tracks),
+        album_artist=most_common(t.album_artist for t in tracks),
+        year=most_common(t.year for t in tracks),
         track_count=len(tracks),
         scattered_folders=scattered_folders(tracks),
     )

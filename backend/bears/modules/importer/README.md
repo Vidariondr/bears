@@ -75,16 +75,21 @@ Several Incoming tracks reviewed together (`.scratch/album-review/spec.md`). Sto
   changed with `set_state(key=value)` (None removes a key). Every key is optional; a ticket
   that stores a choice adds its key to this list instead of adding a migration. Keys in use:
   - `chosen_release` (album-review 02): the album Candidate the user chose, as `AlbumCandidate`
-    JSON without `held`; absent: the top one is chosen.
+    JSON without `held`; absent: the top one is chosen. Accept album stores the one it accepts
+    onto, so Try again carries on onto the same Release.
   - `placements` (album-review 03): member id → `"<disc>-<position>"` of the Release track the
     user put it on, or null for Not on this Release; lies over `match_tracks`'s placing.
     Dropped when another Release is chosen.
   - `left_out` (album-review 03): ids taken out of the album (or broken up from it); the
     watcher's folder grouping leaves them single.
-  - `accept` (album-review 03): Accept album's progress: `status` (running | failed | done),
-    `done`/`total`, `error`, `warnings`, `album` (its name), `candidate` (id, cover url), every
-    `member_ids` it covers, and the `plan` (per member: library `path`, `tags`, `clear`) the job
-    carries out. While it isn't done the album is shown with any member left in flight.
+  - `accept` (album-review 03): Accept album's progress, `album_state.AcceptState`: `status`
+    (running | failed | done), `done`/`total`, `error`, `warnings`, `album` (its name),
+    `candidate` (id, cover url), every `member_ids` it covers, the `plan` (per member: library
+    `path`, `tags`, `clear`, `replace` = Replace anyway given for it) the job carries out, and
+    `scanned` (members in at the last Navidrome rescan). While it isn't done the album is shown
+    with any member left in flight; while it runs every action that changes the album is
+    refused (409), and the row's version (`updated_at`) makes a write from a stale read fail
+    instead of overwriting.
   - `rejected` (album-review 03): Reject album's `member_ids`, `album`, `at`; Undo removes it.
   - `tag_edits` (album-review 05): Edit tags, `AlbumTagEdits` JSON: `album` (album,
     album_artist, year, genre, album_artists) and `tracks` (`"<disc>-<position>"` → title,
