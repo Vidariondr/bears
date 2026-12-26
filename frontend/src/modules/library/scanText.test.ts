@@ -1,5 +1,15 @@
 import { describe, expect, it } from 'vitest'
-import { lastScanned, readingProgress, scanChanges } from './scanText'
+import { lastScanned, readingProgress, scanChanges, tracklistsProgress } from './scanText'
+
+describe('the Getting tracklists line', () => {
+  it('shows albums done out of the total', () => {
+    expect(tracklistsProgress({ done: 40, total: 190 })).toBe('Getting tracklists · 40 of 190')
+  })
+
+  it('has no count before the job has counted', () => {
+    expect(tracklistsProgress({ done: 0, total: null })).toBe('Getting tracklists…')
+  })
+})
 
 describe('when the last scan finished', () => {
   const now = new Date(2026, 11, 19, 18, 30)

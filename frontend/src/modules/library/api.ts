@@ -169,6 +169,8 @@ export type ScanState = {
   unreadable: number
   unreadable_paths: string[]
   first_scan_done: boolean
+  /** Getting tracklists (after a scan): albums done / total while it is queued or running. */
+  tracklists: { done: number; total: number | null; text: string } | null
 }
 
 export type AlbumQuery = { q: string; artist: string | null; filters: AlbumFilter[] }
