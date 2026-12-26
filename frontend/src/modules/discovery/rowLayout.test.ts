@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { RowSetting } from './api'
-import { moveRow, toggleHidden } from './rowLayout'
+import { dropIndex, moveRowTo, toggleHidden } from './rowLayout'
 
 const ROWS: RowSetting[] = [
   { series: 'weekly-exploration', name: 'Weekly Exploration', hidden: false },
@@ -11,14 +11,44 @@ const ROWS: RowSetting[] = [
 const order = (rows: RowSetting[]) => rows.map((row) => row.series)
 
 describe('moving a row in Edit rows', () => {
-  it('swaps it with its neighbour above or below', () => {
-    expect(order(moveRow(ROWS, 'daily-jams', -1))).toEqual(['weekly-exploration', 'daily-jams', 'weekly-jams'])
-    expect(order(moveRow(ROWS, 'weekly-exploration', 1))).toEqual(['weekly-jams', 'weekly-exploration', 'daily-jams'])
+  it('moves it to the top', () => {
+    expect(order(moveRowTo(ROWS, 'daily-jams', 0))).toEqual(['daily-jams', 'weekly-exploration', 'weekly-jams'])
   })
 
-  it('leaves the order as it is past either end', () => {
-    expect(order(moveRow(ROWS, 'weekly-exploration', -1))).toEqual(order(ROWS))
-    expect(order(moveRow(ROWS, 'daily-jams', 1))).toEqual(order(ROWS))
+  it('moves it to the end', () => {
+    expect(order(moveRowTo(ROWS, 'weekly-exploration', 2))).toEqual(['weekly-jams', 'daily-jams', 'weekly-exploration'])
+  })
+
+  it('moves it one place, keeping its hidden mark', () => {
+    const next = moveRowTo(ROWS, 'daily-jams', 1)
+    expect(order(next)).toEqual(['weekly-exploration', 'daily-jams', 'weekly-jams'])
+    expect(next[1].hidden).toBe(true)
+  })
+
+  it('leaves the order as it is at its own index or past either end', () => {
+    expect(moveRowTo(ROWS, 'weekly-jams', 1)).toBe(ROWS)
+    expect(moveRowTo(ROWS, 'weekly-jams', -1)).toBe(ROWS)
+    expect(moveRowTo(ROWS, 'weekly-jams', 3)).toBe(ROWS)
+  })
+})
+
+describe('where a dragged row drops', () => {
+  // Rows 40px tall with 8px between them: centres at 20, 68, 116.
+  const CENTRES = [20, 68, 116]
+
+  it('lands above the first row once its centre passes the first centre', () => {
+    expect(dropIndex(CENTRES, 1, 19)).toBe(0)
+    expect(dropIndex(CENTRES, 1, -50)).toBe(0)
+  })
+
+  it('stays put until it passes a neighbour', () => {
+    expect(dropIndex(CENTRES, 1, 21)).toBe(1)
+    expect(dropIndex(CENTRES, 1, 115)).toBe(1)
+  })
+
+  it('lands at the end once it passes the last centre', () => {
+    expect(dropIndex(CENTRES, 0, 117)).toBe(2)
+    expect(dropIndex(CENTRES, 0, 500)).toBe(2)
   })
 })
 

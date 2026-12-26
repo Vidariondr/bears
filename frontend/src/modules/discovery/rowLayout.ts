@@ -1,13 +1,19 @@
 import type { RowSetting } from './api'
 
-/** The rows with `series` moved one place up (-1) or down (1); unchanged past either end. */
-export function moveRow(rows: RowSetting[], series: string, step: -1 | 1): RowSetting[] {
+/** The rows with `series` moved to `index` (the others close up behind it); the same array when
+ * it's already there or `index` is past either end. */
+export function moveRowTo(rows: RowSetting[], series: string, index: number): RowSetting[] {
   const from = rows.findIndex((row) => row.series === series)
-  const to = from + step
-  if (from < 0 || to < 0 || to >= rows.length) return rows
-  const next = [...rows]
-  ;[next[from], next[to]] = [next[to], next[from]]
+  if (from < 0 || from === index || index < 0 || index >= rows.length) return rows
+  const next = rows.filter((row) => row.series !== series)
+  next.splice(index, 0, rows[from])
   return next
+}
+
+/** Where a row dragged from `from` drops when its centre is at `y`: one place for each other
+ * row whose centre (`centres`, in list order, measured when the drag began) it is below. */
+export function dropIndex(centres: number[], from: number, y: number): number {
+  return centres.filter((centre, index) => index !== from && centre < y).length
 }
 
 /** The rows with `series` hidden if it was shown, shown if it was hidden. */
