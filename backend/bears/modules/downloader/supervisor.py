@@ -151,6 +151,12 @@ class Supervisor:
 
 
 async def _run_sources(target: Target, index: int) -> None:
+    if target.pasted:
+        # Its video is picked: only YouTube, even when the source order leaves it out.
+        result = await youtube.run(target)
+        if isinstance(result, Downloaded):
+            await _send(target, result)
+        return
     order = await user_settings.source_order()
     reasons = []
     while index < len(order):

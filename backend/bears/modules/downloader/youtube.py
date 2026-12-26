@@ -5,13 +5,18 @@ On reaching YouTube the request searches YouTube Music, tops the options up from
 user's Pick (one of the options or a pasted link, `pick`) stores the video as the request's
 current attempt and queues the request again; with a slot, this step fetches the video's audio
 and hands it on, unchecked. A fetch that fails puts the request back to waiting, the error shown.
-YouTube never runs out on its own."""
+YouTube never runs out on its own.
+
+A pasted link's request (`pasted.py`) arrives with its video already picked and is never
+searched; its fetched file is renamed `Artist - Title.<ext>` (`video_names.file_name`). The links
+the Downloader page's box takes are told apart by `pasted_link`."""
 
 import asyncio
 import logging
 import re
 import threading
 from contextlib import suppress
+from dataclasses import dataclass
 from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
 
@@ -21,7 +26,8 @@ from bears.modules.downloader.models import DOWNLOADING, SEARCHING, WAITING_FOR_
 from bears.modules.downloader.search_text import search_text
 from bears.modules.downloader.steps import Cancelled, Downloaded, Waiting, check_cancelled
 from bears.modules.downloader.store import Target
-from bears.modules.downloader.youtube_port import YouTubeFailed, YouTubeOption, youtube
+from bears.modules.downloader.video_names import file_name
+from bears.modules.downloader.youtube_port import Fetched, YouTubeFailed, YouTubeOption, youtube
 
 log = logging.getLogger(__name__)
 
@@ -51,7 +57,43 @@ def video_url(text: str) -> str | None:
             video_id = match.group(1)
     if not video_id or not _VIDEO_ID.fullmatch(video_id):
         return None
+    return watch_url(video_id)
+
+
+def watch_url(video_id: str) -> str:
     return f"https://www.youtube.com/watch?v={video_id}"
+
+
+@dataclass(frozen=True)
+class PastedVideo:
+    url: str  # its watch URL
+
+
+@dataclass(frozen=True)
+class PastedPlaylist:
+    url: str  # its playlist page on youtube.com
+
+
+_MIX = "That's a YouTube Mix, not a playlist. Paste a link to one video or a playlist."
+_NOT_YOUTUBE = "That isn't a link to a YouTube video or playlist."
+_LIST_ID = re.compile(r"[A-Za-z0-9_-]+")
+
+
+def pasted_link(text: str) -> PastedVideo | PastedPlaylist:
+    """What a link pasted on the Downloader page is: a video (whatever `video_url` accepts, also
+    with a `list=` beside it: just that video), or a playlist (`/playlist?list=…`, a YouTube Music
+    album too). Raises `BadLink` for a Mix (a `list=RD…` with no video) and anything else."""
+    if (url := video_url(text)) is not None:
+        return PastedVideo(url)
+    parts = urlsplit(text.strip())
+    host = (parts.hostname or "").lower()
+    list_id = (parse_qs(parts.query).get("list") or [""])[0]
+    if parts.scheme in ("http", "https") and host in _HOSTS and _LIST_ID.fullmatch(list_id):
+        if list_id.startswith("RD"):
+            raise BadLink(_MIX)
+        if parts.path in ("/playlist", "/watch"):
+            return PastedPlaylist(f"https://www.youtube.com/playlist?list={list_id}")
+    raise BadLink(_NOT_YOUTUBE)
 
 
 async def _search(target: Target) -> tuple[list[dict], str | None]:
@@ -91,7 +133,7 @@ async def _wait(target: Target, **values) -> Waiting:
     return Waiting()
 
 
-async def _fetching(target: Target, attempt, folder: Path) -> Path:
+async def _fetching(target: Target, attempt, folder: Path) -> Fetched:
     """Fetch the picked video into `folder`, checking for cancellation meanwhile. A cancel (or
     the supervisor stopping) tells the port to stop and waits until it has; a cancel then
     raises `Cancelled`."""
@@ -119,7 +161,7 @@ async def _fetch(target: Target, attempt) -> Downloaded | Waiting:
     await store.update_request(target.id, state=DOWNLOADING, progress=None, speed=None)
     folder = delivery.attempt_folder(target.id, attempt.id)
     try:
-        path = await _fetching(target, attempt, folder)
+        fetched = await _fetching(target, attempt, folder)
     except Cancelled:
         delivery.remove_attempt_folder(folder)
         raise
@@ -133,7 +175,13 @@ async def _fetch(target: Target, attempt) -> Downloaded | Waiting:
         error = message or "The download from YouTube didn't work out."
         await store.update_attempt(attempt.id, outcome=error)
         await check_cancelled(target)
-        return await _wait(target, error=f"{error} Pick another or paste a link.")
+        # A pasted link's request has no videos to pick from: only the paste box.
+        again = "Paste another link." if target.pasted else "Pick another or paste a link."
+        return await _wait(target, error=f"{error} {again}")
+    path = fetched.path
+    if target.pasted:
+        # Named after its song, for the importer to search on (yt-dlp names it by the video id).
+        path = path.rename(delivery.free_path(path.parent, file_name(fetched.video, path.suffix)))
     await store.update_attempt(attempt.id, outcome="downloaded")
     return Downloaded(path, picked=True)
 
@@ -144,8 +192,9 @@ async def run(target: Target) -> Downloaded | Waiting:
     if attempt is not None and attempt.source == SOURCE:
         return await _fetch(target, attempt)
     row = await store.get(target.id)
-    if row is not None and row.youtube_options is not None:
-        return await _wait(target)  # offered before (a restart): not searched again
+    if target.pasted or (row is not None and row.youtube_options is not None):
+        # Offered before (a restart): not searched again; a pasted link's is never searched.
+        return await _wait(target)
     await store.update_request(target.id, state=SEARCHING, progress=None, speed=None)
     options, error = await _search(target)
     await check_cancelled(target)
@@ -157,7 +206,7 @@ class NotWaiting(Exception):
 
 
 class BadLink(ValueError):
-    """Not a link to a YouTube video; the message is for the user."""
+    """Not a link to a YouTube video (or playlist); the message is for the user."""
 
 
 async def pick(row_id: int, *, option_id: str | None = None, url: str | None = None) -> None:

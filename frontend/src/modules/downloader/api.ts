@@ -40,7 +40,7 @@ export function saveQualitySettings(floor: string, ceiling: string): Promise<Qua
 }
 
 /** Where a request came from. */
-export type RequestSource = 'redownload' | 'missing' | 'discovery'
+export type RequestSource = 'redownload' | 'missing' | 'discovery' | 'pasted'
 
 /** A request's state on the Downloader page (the backend's `models.py`). */
 export type RequestState =
@@ -151,6 +151,34 @@ export function cancelRequest(id: number): Promise<void> {
 /** Pick one of a waiting request's YouTube videos (by id) or a pasted link. */
 export function pickRequest(id: number, pick: { option_id: string } | { url: string }): Promise<void> {
   return apiPost<void>(`/downloader/requests/${id}/pick`, pick)
+}
+
+/** What a pasted playlist would download, for the user to confirm. */
+export type PlaylistConfirmation = {
+  title: string
+  /** The videos it would download. */
+  count: number
+  /** Private or removed: skipped. */
+  unavailable: number
+  /** Already on their way: skipped. */
+  on_its_way: number
+  /** The question to ask, written by the backend. */
+  text: string
+}
+
+/** What a paste made: a video is requested at once (`made: 1`); a playlist only asks (`confirm`). */
+export type Pasted = { made: number; confirm: PlaylistConfirmation | null }
+
+/** Download a pasted YouTube video, or read a pasted playlist for its confirmation. A refusal is
+ * a 4xx whose detail is for the user; a video already on its way is a 409 with `X-Error-Code:
+ * on_its_way` and its `request_id`. */
+export function pasteLink(url: string): Promise<Pasted> {
+  return apiPost<Pasted>('/downloader/paste', { url })
+}
+
+/** Download every video of a confirmed playlist, in playlist order. */
+export function pastePlaylist(url: string): Promise<Pasted> {
+  return apiPost<Pasted>('/downloader/paste/playlist', { url })
 }
 
 /** A new request for a failed one's track, skipping the files it tried. */
