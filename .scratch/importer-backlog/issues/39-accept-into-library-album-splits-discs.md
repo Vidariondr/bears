@@ -76,6 +76,10 @@ Questions for triage:
 > disc from itself, and an Existing album join keeps the file's/Candidate's. Maintainer's
 > decision: **the importer applies issue 35's rule**, shared through `bears.core`.
 
+> *Decision (2026-12-26):* the user keeps the extra disc rule as built: a Candidate on the same
+> Release the Library album is keyed by keeps a disc the album has no track on yet (it isn't
+> cleared or taken over).
+
 ## Agent Brief
 
 **Category:** bug

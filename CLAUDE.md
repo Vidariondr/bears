@@ -86,11 +86,11 @@ on Search rows). Later Discovery
 slices (Deezer playlists/m3u, charts) are still to be grilled.
 
 What's pending (issues to triage or build, and what's built but not yet tried by hand):
-`scripts/issues`. The backlog was triaged on 2026-12-25: 28 issues are `ready-for-agent` with
-briefs. Next step: build them (housekeeping 07 first, then Discovery's: discovery-backlog 06
-before 01). Incoming albums (importer-backlog 02, `.scratch/album-review/spec.md`, 7 tickets)
-are built and code-reviewed (2026-12-26), manual check pending; its follow-ups are
-importer-backlog 44–48 (`needs-triage`). Nothing is left to grill. Real-world importer
+`scripts/issues`. The 28 `ready-for-agent` issues of the 2026-12-25 triage were built and
+code-reviewed on 2026-12-26, and Incoming albums (importer-backlog 02,
+`.scratch/album-review/spec.md`, 7 tickets) on 2026-12-26: manual check pending for all. Next
+step: `/manual-test`. Issues still needing triage (album-review's follow-ups importer-backlog
+44–48 among them) are in `scripts/issues`. Nothing is left to grill. Real-world importer
 feedback lands in `.scratch/importer-backlog/` and takes priority when the user reports it.
 
 Commit after each working increment. This section is the resume point after a break: keep it a

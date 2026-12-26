@@ -144,7 +144,7 @@ def _run_checks(run: SmokeRun, work: Path) -> None:
         checks_app.check_phone_band(run, browser)
         checks_downloader.check_settings_status(run, browser)
         checks_downloader.check_quality_range(run, browser)
-        # Seeds a Ran-out request with Unverified downloads, and discards one of them.
+        # Seeds a Ran-out request with Unverified downloads, and deletes it at the end.
         checks_downloader.check_unverified_preview(run, browser, work)
         checks_discovery.check_rows(run, browser)
         checks_discovery.check_edit_rows(run, browser)

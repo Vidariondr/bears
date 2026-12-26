@@ -8,6 +8,19 @@ from pathlib import Path
 
 from bears.core.tags import AUDIO_EXTENSIONS
 
+# What counts as audio here is what Navidrome plays, not just what Bears reads: a folder whose
+# `.wma` Navidrome lists is no Leftover. Navidrome takes any extension whose MIME type is
+# `audio/*`: the list in its own `mime_types.yaml` (copied from the 0.65.0 binary, playlists
+# `.m3u`/`.pls` included) plus Go's and the host's MIME tables, so a few more common audio
+# extensions are added to stay on the safe side.
+NAVIDROME_AUDIO_EXTENSIONS = AUDIO_EXTENSIONS | {
+    ".aac", ".alac", ".m4b", ".wma", ".ape", ".mpc", ".shn", ".m3u", ".pls", ".dsf", ".wv",
+    ".wvp", ".tak", ".mka", ".webm",
+    # Not in Navidrome's own list: other audio types a MIME table may give `audio/*`.
+    ".dff", ".mp2", ".mpga", ".m4p", ".au", ".snd", ".ra", ".mid", ".midi", ".caf", ".amr",
+    ".spx", ".weba", ".m3u8",
+}  # fmt: skip
+
 
 @dataclass(frozen=True)
 class LeftoverFile:
@@ -23,12 +36,13 @@ class LeftoverFolder:
 
 
 def _is_audio(name: str) -> bool:
-    return Path(name).suffix.lower() in AUDIO_EXTENSIONS
+    return Path(name).suffix.lower() in NAVIDROME_AUDIO_EXTENSIONS
 
 
 def holds_audio(folder: Path) -> bool:
-    """Whether anything under `folder` is an audio file Bears reads, hidden ones too. A symbolic
-    link counts as audio: Bears can't tell what it leads to, so the folder is never a Leftover."""
+    """Whether anything under `folder` is an audio file Navidrome plays, hidden ones too. A
+    symbolic link counts as audio: Bears can't tell what it leads to, so the folder is never a
+    Leftover."""
     for dirpath, dirnames, filenames in os.walk(folder):
         if any(_is_audio(n) for n in filenames):
             return True

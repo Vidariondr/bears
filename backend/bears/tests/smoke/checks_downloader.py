@@ -3,6 +3,7 @@ Settings page's Downloader section says so in plain words, and (no AcoustID key)
 downloads aren't checked; and the Downloader page plays the Unverified downloads of a request
 seeded into its tables (the smoke server's downloader takes no requests of its own)."""
 
+import shutil
 import sqlite3
 from datetime import UTC, datetime
 from pathlib import Path
@@ -44,6 +45,17 @@ def _seed_unverified(work: Path) -> None:
                 " reason, created_at) VALUES (?, ?, ?, 'MP3 320', 'smokepeer', 'unknown', ?)",
                 (row, str(path), name, now),
             )
+
+
+def _unseed_unverified(work: Path) -> None:
+    """Puts the fakes back: deletes what `_seed_unverified` added (the request, its rows and its
+    folder), so the request no longer waits under Needs you."""
+    with sqlite3.connect(work / "bears.db") as db:
+        ids = "SELECT id FROM downloader_requests WHERE download_request_id = 900001"
+        db.execute(f"DELETE FROM downloader_unverified WHERE request_id IN ({ids})")
+        db.execute(f"DELETE FROM downloader_attempts WHERE request_id IN ({ids})")
+        db.execute("DELETE FROM downloader_requests WHERE download_request_id = 900001")
+    shutil.rmtree(work / "downloads" / "bears-smoke-1", ignore_errors=True)
 
 
 def check_settings_status(run: SmokeRun, browser: Browser) -> None:
@@ -105,7 +117,7 @@ def check_quality_range(run: SmokeRun, browser: Browser) -> None:
 
 def check_unverified_preview(run: SmokeRun, browser: Browser, work: Path) -> None:
     """Needs you's ▶ plays an Unverified download in the page's one player, switches to another,
-    and Discard on the playing one closes it. Discards one of the seeded files."""
+    and Discard on the playing one closes it. Seeds its own request and deletes it at the end."""
     with run.group("downloader unverified preview"):
         _seed_unverified(work)
         first, second, aiff = UNVERIFIED_FILES
@@ -146,3 +158,4 @@ def check_unverified_preview(run: SmokeRun, browser: Browser, work: Path) -> Non
         run.check(pg.evaluate("document.querySelectorAll('audio').length") == 0,
                   "an audio player is left after Discard", pg)  # fmt: skip
         pg.context.close()
+        _unseed_unverified(work)

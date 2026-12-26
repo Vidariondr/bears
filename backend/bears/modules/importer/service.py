@@ -526,8 +526,9 @@ async def _candidates(session: AsyncSession, pending: PendingImport) -> list[Tra
     request asks for (a Replacement Candidate or a pinned Library Candidate, `requested_files`;
     for a Discovery request, its picked recording's Candidate, `picked_recording`) on top,
     then its Library Candidates (computed now), then the stored ones in their order, with the
-    Library Candidates found by album name right below the best stored one (never
-    first, so never the default pick)."""
+    Library Candidates found by album name right below the first stored one not already on top
+    (when the picked recording's Candidate is the best stored one, that's the second best).
+    Never first, so never the default pick."""
     stored = [TrackCandidate(**c) for c in json.loads(pending.candidates_json)]
     if pending.status != IncomingStatus.NEEDS_REVIEW:
         return stored
@@ -595,10 +596,13 @@ class LibraryTarget:
         file keep its own (it would put the track on another Navidrome album). The PID check
         uses the same, so its verdict describes the file Accept writes. And a disc the Library
         album it joins has none of (`disc_cleared`, issue 39)."""
-        if self.clear_fields is not None:
-            return self.clear_fields
-        fields = _RELEASE_ID_FIELDS if self.candidate.get("source") == LIBRARY_SOURCE else ()
-        return (*fields, "disc") if self.candidate.get("disc_cleared") else fields
+        return self.clear_fields if self.clear_fields is not None else _cleared(self.candidate)
+
+
+def _cleared(candidate: dict[str, Any]) -> tuple[str, ...]:
+    """The fields Accept with this Candidate clears, unless its caller decides them."""
+    fields = _RELEASE_ID_FIELDS if candidate.get("source") == LIBRARY_SOURCE else ()
+    return (*fields, "disc") if candidate.get("disc_cleared") else fields
 
 
 async def _library_target(
@@ -633,9 +637,7 @@ def _written_tags(candidate: dict[str, Any], overrides: dict[str, Any] | None = 
 
 def _final_tags(candidate: dict[str, Any], file_tags: TrackTags) -> TrackTags:
     """The tags a file with `file_tags` would hold after Accept with this Candidate."""
-    return LibraryTarget(
-        candidate, _written_tags(candidate), Path(), file_tags=file_tags
-    ).final_tags
+    return tags_after_write(file_tags, _written_tags(candidate), clear=_cleared(candidate))
 
 
 async def library_path_for(session: AsyncSession, tags: TrackTags, source_path: Path) -> Path:

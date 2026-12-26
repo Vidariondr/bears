@@ -118,6 +118,19 @@ async def test_a_folder_with_an_audio_file_isnt_listed_nor_is_the_music_folder(
     assert response.json() == {"folders": []}
 
 
+async def test_a_folder_holding_audio_navidrome_plays_but_bears_doesnt_read_isnt_listed(
+    client, music
+):
+    # Navidrome 0.65.0's own list (its embedded mime_types.yaml) has .wma, .ape, .dsf, .wv...
+    for name in ("Old/01.wma", "Rip/CD.ape", "Rip/CD.cue", "Hi-Res/01.dsf", "Pack/01.WV"):
+        _write(music / name, b"not really audio")
+    await scan_library()
+
+    response = await client.get("/api/library/leftover-folders")
+
+    assert response.json() == {"folders": []}
+
+
 # --- Delete and Undo ----------------------------------------------------------------------------
 
 

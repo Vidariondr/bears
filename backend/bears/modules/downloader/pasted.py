@@ -37,7 +37,7 @@ class NothingToDownload(Exception):
 
 @dataclass(frozen=True)
 class Confirmation:
-    """What a pasted playlist would download, for the user to confirm."""
+    """What a pasted playlist would download, for the user to confirm (`ask` makes one)."""
 
     title: str
     count: int  # the videos to download
@@ -45,27 +45,20 @@ class Confirmation:
     on_its_way: int  # already open pasted requests: skipped
     text: str  # the question, in words the user reads
 
+    @classmethod
+    def ask(cls, title: str, count: int, unavailable: int, on_its_way: int) -> "Confirmation":
+        skipped = []
+        if unavailable:
+            skipped.append(f"{unavailable} private or removed")
+        if on_its_way:
+            skipped.append(f"{on_its_way} already on its way")
+        text = f"Download {_videos(count)} from “{title}”?"
+        text = f"{text} ({', '.join(skipped)}, skipped)" if skipped else text
+        return cls(title, count, unavailable, on_its_way, text)
+
 
 def _videos(n: int) -> str:
     return f"{n} video" if n == 1 else f"{n} videos"
-
-
-def _question(title: str, count: int, unavailable: int, on_its_way: int) -> str:
-    skipped = []
-    if unavailable:
-        skipped.append(f"{unavailable} private or removed")
-    if on_its_way:
-        skipped.append(f"{on_its_way} already on its way")
-    text = f"Download {_videos(count)} from “{title}”?"
-    return f"{text} ({', '.join(skipped)}, skipped)" if skipped else text
-
-
-@dataclass(frozen=True)
-class _Read:
-    title: str
-    videos: list[VideoDetails]  # to download, in playlist order
-    unavailable: int
-    on_its_way: int
 
 
 async def _on_its_way(urls: list[str]) -> dict[str, int]:
@@ -75,7 +68,9 @@ async def _on_its_way(urls: list[str]) -> dict[str, int]:
         return await download_requests.pasted_on_its_way(session, urls)
 
 
-async def _read_playlist(link: PastedPlaylist) -> _Read:
+async def _read_playlist(link: PastedPlaylist) -> tuple[Confirmation, list[VideoDetails]]:
+    """The playlist's question for the user, and the videos it would download, in playlist
+    order."""
     playlist = await youtube().playlist(link.url, cookies=user_settings.cookies_file())
     listed = [v for v in playlist.videos if v.title.strip().lower() not in _UNAVAILABLE_TITLES]
     already = await _on_its_way([watch_url(v.id) for v in listed])
@@ -94,7 +89,8 @@ async def _read_playlist(link: PastedPlaylist) -> _Read:
             f"There's nothing to download from “{playlist.title}”: "
             "its videos are private, removed or already on their way."
         )
-    return _Read(playlist.title, videos, len(playlist.videos) - len(listed), on_its_way)
+    unavailable = len(playlist.videos) - len(listed)
+    return Confirmation.ask(playlist.title, len(videos), unavailable, on_its_way), videos
 
 
 async def _request(queue: JobQueue, video: VideoDetails) -> None:
@@ -123,14 +119,8 @@ async def paste(text: str, queue: JobQueue) -> Confirmation | None:
     `OnItsWay`, `NothingToDownload`, or `YouTubeFailed` when YouTube can't read the link."""
     link = pasted_link(text)
     if isinstance(link, PastedPlaylist):
-        read = await _read_playlist(link)
-        return Confirmation(
-            title=read.title,
-            count=len(read.videos),
-            unavailable=read.unavailable,
-            on_its_way=read.on_its_way,
-            text=_question(read.title, len(read.videos), read.unavailable, read.on_its_way),
-        )
+        confirmation, _ = await _read_playlist(link)
+        return confirmation
     await _refuse_on_its_way(link.url)
     video = await youtube().video(link.url, cookies=user_settings.cookies_file())
     await _refuse_on_its_way(link.url)  # pasted again while it was being read
@@ -145,8 +135,8 @@ async def download_playlist(text: str, queue: JobQueue) -> int:
     link = pasted_link(text)
     if not isinstance(link, PastedPlaylist):
         raise BadLink("That isn't a link to a YouTube playlist.")
-    read = await _read_playlist(link)
-    for video in read.videos:
+    _, videos = await _read_playlist(link)
+    for video in videos:
         await _request(queue, video)
     supervisor.wake()
-    return len(read.videos)
+    return len(videos)

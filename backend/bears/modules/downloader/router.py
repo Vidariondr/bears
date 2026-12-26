@@ -50,18 +50,18 @@ class PasteBody(BaseModel):
     url: str
 
 
-class PlaylistQuestion(BaseModel):
-    title: str
-    count: int  # the videos it would download
-    unavailable: int  # private or removed: skipped
-    on_its_way: int  # already on their way: skipped
-    text: str  # the question to ask, for the user
-
-
 class Pasted(BaseModel):
     # How many downloads were made; for a playlist link, none yet: `confirm` asks first.
     made: int
-    confirm: PlaylistQuestion | None
+    confirm: pasted.Confirmation | None
+
+
+# A paste's refusals whose message is written for the user, with their status codes.
+_PASTE_REFUSALS: dict[type[Exception], int] = {
+    youtube.BadLink: 422,
+    YouTubeFailed: 422,
+    pasted.NothingToDownload: 409,
+}
 
 
 async def _pasting(action):
@@ -70,12 +70,9 @@ async def _pasting(action):
     this page (null while it isn't listed yet)."""
     try:
         return await action()
-    except youtube.BadLink as exc:
-        raise HTTPException(422, str(exc)) from None  # exc-text-ok: BadLink is for the user
-    except YouTubeFailed as exc:
-        raise HTTPException(422, str(exc)) from None  # exc-text-ok: written for the user
-    except pasted.NothingToDownload as exc:
-        raise HTTPException(409, str(exc)) from None  # exc-text-ok: written for the user
+    except tuple(_PASTE_REFUSALS) as exc:
+        status = next(code for kind, code in _PASTE_REFUSALS.items() if isinstance(exc, kind))
+        raise HTTPException(status, str(exc)) from None  # exc-text-ok: each is for the user
     except pasted.OnItsWay as exc:
         return JSONResponse(
             {"detail": pasted.ON_ITS_WAY, "request_id": exc.row_id},
@@ -91,18 +88,7 @@ async def paste(body: PasteBody, request: Request) -> Pasted | JSONResponse:
 
     async def run():
         confirm = await pasted.paste(body.url, request.app.state.job_queue)
-        if confirm is None:
-            return Pasted(made=1, confirm=None)
-        return Pasted(
-            made=0,
-            confirm=PlaylistQuestion(
-                title=confirm.title,
-                count=confirm.count,
-                unavailable=confirm.unavailable,
-                on_its_way=confirm.on_its_way,
-                text=confirm.text,
-            ),
-        )
+        return Pasted(made=1 if confirm is None else 0, confirm=confirm)
 
     return await _pasting(run)
 

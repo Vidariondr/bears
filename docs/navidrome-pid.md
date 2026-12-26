@@ -172,6 +172,13 @@ is its track gain, which is ReplayGain (exempt, above). The length changes, but 
 audio, not a tag. So `trim.save` doesn't call `check_pid_impact`. A Trim that ever changed a
 tag beyond ReplayGain, or moved the file, would have to run the check for that change.
 
+## Deleting a Leftover folder is exempt
+
+A Leftover folder (`bears.core.library.leftovers`) holds no file Navidrome counts as audio
+(every `audio/*` extension in its `mime_types.yaml`, and more), so it has no track and no PID
+to lose: the Library's Leftover delete (`modules/library/leftovers.py`) doesn't call
+`check_pid_impact`, and refuses a folder that has gained audio since it was listed.
+
 ## Why PID expressions are configurable in Bears, not hardcoded
 
 Rather than hardcode Navidrome's current default (which has already changed once, in v0.65,
