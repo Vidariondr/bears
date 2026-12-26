@@ -77,8 +77,9 @@ def check_cut(cut: Cut, length: float) -> None:
         raise CutRefused("Nothing to save: the cut keeps the whole track.")
 
 
-def label(cut: Cut, length: float) -> str:
-    """The edit's label for Recent edits: "Trim: 0:04.2 off the start, 3 s fade out"."""
+def label(cut: Cut, length: float, name: str) -> str:
+    """The edit's label for Recent edits, naming the track: "Trim “Debaser”: 0:04.2 off the
+    start, 3 s fade out"."""
     parts = []
     if cut.start >= _NO_CHANGE:
         parts.append(f"{_clock(cut.start)} off the start")
@@ -88,7 +89,8 @@ def label(cut: Cut, length: float) -> str:
         parts.append(f"{round(cut.fade_in, 1):g} s fade in")
     if cut.fade_out >= _NO_CHANGE:
         parts.append(f"{round(cut.fade_out, 1):g} s fade out")
-    return "Trim: " + ", ".join(parts) if parts else "Trim"
+    trimmed = f"Trim “{name}”"
+    return f"{trimmed}: {', '.join(parts)}" if parts else trimmed
 
 
 def _clock(seconds: float) -> str:

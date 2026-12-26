@@ -158,7 +158,11 @@ async def save_trim(track_id: int, body: TrimRequest) -> TrimmedOut | JSONRespon
         raise HTTPException(status_code=422, detail=str(exc)) from exc
     try:
         entry_id = await trim.save(
-            track_id, editing.path, cut, trim.label(cut, info.length), settings.state_dir
+            track_id,
+            editing.path,
+            cut,
+            trim.label(cut, info.length, editing.name),
+            settings.state_dir,
         )
     except trim.RenderError as exc:
         raise HTTPException(status_code=500, detail=str(exc)) from exc

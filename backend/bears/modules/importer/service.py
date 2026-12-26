@@ -34,7 +34,7 @@ from bears.core.library_edits import EditFailed, EditRefused, set_aside
 from bears.core.library_layout import UnusableLayoutError, layout_tags, render_library_path
 from bears.core.navidrome_client import NavidromeClient
 from bears.core.replaygain import LoudnessMeasurementError, measure_track_gain, write_track_gain
-from bears.core.settings_store import get_setting
+from bears.core.settings_store import get_setting, library_layout
 from bears.core.tags import (
     TrackTags,
     UnsupportedTagFormatError,
@@ -43,7 +43,7 @@ from bears.core.tags import (
     tags_after_write,
     write_tags,
 )
-from bears.modules.importer import chosen_cover, requested_files
+from bears.modules.importer import chosen_cover, picked_recording, requested_files
 from bears.modules.importer.candidate_sources import get_candidate_sources
 from bears.modules.importer.existing_album import (
     annotate_existing_album,
@@ -92,10 +92,6 @@ class PidCollisionError(Exception):
         super().__init__(message)
 
 
-async def _layout_template(session: AsyncSession) -> str:
-    return await get_setting(session, "library.layout_template")
-
-
 def _file_length(path: Path) -> float | None:
     """How long the file plays, in seconds; None when mutagen can't read it."""
     try:
@@ -114,7 +110,11 @@ async def _to_out(session: AsyncSession, pending: PendingImport) -> PendingImpor
     embedded: CoverImage | None = None
     has_embedded_pictures = False
     length: float | None = None
+    review_warnings: list[str] = []
     if pending.status == IncomingStatus.NEEDS_REVIEW:
+        stored = [TrackCandidate(**c) for c in json.loads(pending.candidates_json)]
+        _, not_picked = await picked_recording.picked_first(session, pending, stored)
+        review_warnings = [not_picked] if not_picked else []
         source_path = Path(pending.source_path)
         file_tags = read_existing_tags(source_path)
         # Each Candidate as Accept would leave the file, so a kept track number counts too.
@@ -145,6 +145,7 @@ async def _to_out(session: AsyncSession, pending: PendingImport) -> PendingImpor
         rejected_path=pending.rejected_path,
         incoming_album_id=pending.incoming_album_id,
         requested=await requested_files.is_requested(session, pending),
+        review_warnings=review_warnings,
         final_tags=json.loads(pending.final_tags_json) if pending.final_tags_json else None,
         library_path=pending.library_path,
         handled_at=pending.handled_at,
@@ -509,26 +510,29 @@ _UNKNOWN_CANDIDATE = "This result is gone. Reload the track and pick again."
 
 async def _candidates(session: AsyncSession, pending: PendingImport) -> list[TrackCandidate]:
     """The Incoming track's Candidates as served: while it awaits review, what its Download
-    request asks for (a Replacement Candidate or a pinned Library Candidate, `requested_files`)
-    on top, then its Library Candidates (computed now), then the stored ones in their order,
-    with the Library Candidates found by album name right below the best stored one (never
+    request asks for (a Replacement Candidate or a pinned Library Candidate, `requested_files`;
+    for a Discovery request, its picked recording's Candidate, `picked_recording`) on top,
+    then its Library Candidates (computed now), then the stored ones in their order, with the
+    Library Candidates found by album name right below the best stored one (never
     first, so never the default pick)."""
     stored = [TrackCandidate(**c) for c in json.loads(pending.candidates_json)]
     if pending.status != IncomingStatus.NEEDS_REVIEW:
         return stored
     source_path = Path(pending.source_path)
     requested = await requested_files.requested_candidate(session, pending)
-    top = [requested] if requested is not None else []
+    picked, _ = await picked_recording.picked_first(session, pending, stored)
+    top = [c for c in (requested, picked) if c is not None]
+    rest = [c for c in stored if c is not picked]
     library = [
         c
         for c in await library_candidates(session, stored, source_path)
         if all(c.id != t.id for t in top)
     ]
-    first = top + library + stored[:1]
+    first = top + library + rest[:1]
     if not first:
         return []
     by_name = await album_name_candidates(session, stored, source_path, top + library)
-    served = first + by_name + stored[1:]
+    served = first + by_name + rest[1:]
     # Each with the disc it takes in the Library album it joins, so the tag comparison, the
     # library path and Accept all use it (issue 39).
     file_tags = read_existing_tags(source_path)
@@ -625,7 +629,7 @@ async def library_path_for(session: AsyncSession, tags: TrackTags, source_path: 
     UnusableLayoutError."""
     path = render_library_path(
         settings.library_dir,
-        await _layout_template(session),
+        await library_layout(session),
         layout_tags(tags.as_dict(), source_path),
     )
     folder = _album_folder_for(await existing_album(session, tags), tags.disc)
