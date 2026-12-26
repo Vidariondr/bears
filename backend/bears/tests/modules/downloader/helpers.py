@@ -187,3 +187,55 @@ async def set_settings(client, **values) -> dict:
     response = await client.put("/api/downloader/settings", json=values)
     assert response.status_code == 200, response.text
     return response.json()
+
+
+RELEASE_MBID = "5b0d4f4f-8a39-4c5e-9d0b-6f3cfb0a2c11"
+
+
+def release() -> dict:
+    """A MusicBrainz release lookup reply: "Four" by Band, four 1-second tracks."""
+    tracks = [
+        {
+            "id": f"rt-{n}",
+            "position": n,
+            "title": f"Song {n}",
+            "length": 1000,
+            "artist-credit": [{"name": "Band", "joinphrase": ""}],
+            "recording": {"id": f"rec-{n}"},
+        }
+        for n in range(1, 5)
+    ]
+    return {"id": RELEASE_MBID, "title": "Four", "media": [{"position": 1, "tracks": tracks}]}
+
+
+def album_track(track, n: int):
+    """Track `n` of "Four" by Band, as a Library file (`track` is the fixture)."""
+    return track(f"band/{n:02}.mp3", title=f"Song {n}", artist="Band", track=n, album="Four",
+                 album_artist="Band", musicbrainz_albumid=RELEASE_MBID)  # fmt: skip
+
+
+async def missing_request(client, queue, http_wire, slskd, track, responses=None) -> int:
+    """A linked album "Four" with tracks 1, 3 and 4 in the Library; downloads its Missing track
+    "Song 2" (the search answers `responses`, the recorded files unless given, renamed to it)
+    and returns the album's id."""
+    for n in (1, 3, 4):
+        album_track(track, n)
+    await scan_module.scan_library()
+    (album,) = (await client.get("/api/library/albums")).json()["albums"]
+    http_wire.respond(release())
+    assert (await client.get(f"/api/library/albums/{album['id']}/release")).status_code == 200
+    http_wire.respond(slskd.handle)
+    slskd.responses = without_lengths(
+        renamed(renamed(responses or slskd.responses, "Take On Me", "Song 2"), A_HA, "Band")
+    )
+    await download_missing(client, queue, album["id"])
+    return album["id"]
+
+
+async def download_missing(client, queue, album_id: int) -> None:
+    """Ask, from the Library's album page, for the album's Missing track "Song 2"."""
+    response = await client.post(
+        f"/api/library/albums/{album_id}/missing/download", json={"release_track_ids": ["rt-2"]}
+    )
+    assert response.status_code == 200, response.text
+    await run_jobs(queue)
