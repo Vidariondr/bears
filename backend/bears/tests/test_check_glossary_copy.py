@@ -9,6 +9,9 @@ from pathlib import Path
 
 import pytest
 
+# Each test runs the script against the real GLOSSARY.md.
+pytestmark = pytest.mark.docs
+
 SCRIPT = Path(__file__).resolve().parents[3] / "scripts" / "check-glossary-copy"
 
 PRELUDE = '''\

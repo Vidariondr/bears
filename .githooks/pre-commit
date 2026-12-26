@@ -12,6 +12,36 @@ cd "$(git rev-parse --show-toplevel)"
 echo "pre-commit: conflict markers / whitespace"
 git diff --cached --check
 
+# A doc is `*.md` outside backend/ and frontend/, or anything under .scratch/ or docs/. Docs-only:
+# every staged path is one (both sides of a rename; an empty commit is a full run), so a new file
+# anywhere else gets the full run. During a merge the index holds the merge result, so this sees
+# everything the branch brings in.
+docs_only() {
+  local path staged=
+  while IFS= read -r -d '' path; do
+    staged=1
+    case "$path" in
+      .scratch/* | docs/*) ;;
+      backend/* | frontend/*) return 1 ;;
+      *.md) ;;
+      *) return 1 ;;
+    esac
+  done < <(git diff --cached --name-only --no-renames -z)
+  [ -n "$staged" ]
+}
+
+if docs_only; then
+  # Only the checks that read docs: issue Status lines, GLOSSARY.md, and tests marked `docs`.
+  echo "pre-commit: issue status labels"
+  scripts/check-issue-status
+  echo "pre-commit: no GLOSSARY terms or status values in messages"
+  scripts/check-glossary-copy
+  echo "pre-commit: pytest -m docs"
+  uv run pytest -q -m docs
+  echo "pre-commit: docs only: app checks skipped (ruff, the rest of pytest, frontend, smoke)"
+  exit 0
+fi
+
 echo "pre-commit: ruff"
 ruff check backend   # nixpkgs ruff; `uv run ruff` can't run on NixOS
 ruff format --check backend || { echo "run: ruff format backend"; exit 1; }
