@@ -27,7 +27,7 @@ tests for the app for that".
 
 **Category:** enhancement
 
-**Status:** ready-for-agent
+**Status:** resolved (implemented 2026-12-26; manual check pending)
 
 To settle at triage:
 

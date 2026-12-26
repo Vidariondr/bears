@@ -49,7 +49,10 @@ Production stack: README's production section (its folders must exist before
 `git config core.hooksPath .githooks`) runs pytest, ruff (the nixpkgs one: `uv run ruff` can't
 run on NixOS), the frontend's lint/build/Vitest, the repo's own checks (`scripts/check-*`,
 color tokens), and the smoke check when app code under `frontend/` or `backend/` is staged. To check finished work, commit it: the hook is
-the check, and a failing hook leaves nothing committed.
+the check, and a failing hook leaves nothing committed. A docs-only commit (every staged path a
+`*.md` outside `backend/`/`frontend/`, or under `.scratch/` or `docs/`) runs only the docs checks
+(`check-issue-status`, `check-glossary-copy`, `pytest -m docs`), so it doesn't check the app;
+mark any new test that reads the repo's docs `@pytest.mark.docs`.
 
 - Vitest is for pure logic only, as `*.test.ts` beside it: no DOM, no components.
 - `uv run pytest -m live` (opt-in, never in the hook) runs real services against
