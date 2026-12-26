@@ -2,6 +2,7 @@ import { useState, type FormEvent, type ReactNode } from 'react'
 import { BUTTON_PRIMARY, BUTTON_SECONDARY, INPUT } from '../../shared/controls'
 import { errorDetail } from '../../shared/errorDetail'
 import { trackLength } from '../../shared/trackLength'
+import { isPreviewable } from '../../shared/formats'
 import type { DownloadRequest, UnverifiedDownload, YouTubeOption } from './api'
 import { heardText, lengthDifference, stateText } from './requestText'
 
@@ -20,10 +21,16 @@ export function NeedsYouCard({
   onLetThrough,
   onDiscard,
   onPick,
+  playingId,
+  onPlay,
 }: {
   request: DownloadRequest
   head: ReactNode
   tried: ReactNode
+  /** The Unverified download in the page's player, if any. */
+  playingId: number | null
+  /** Open the page's player on this file (from the start). */
+  onPlay: (request: DownloadRequest, file: UnverifiedDownload) => void
   onLetThrough: (request: DownloadRequest, file: UnverifiedDownload) => void
   onDiscard: (request: DownloadRequest, file: UnverifiedDownload) => void
   /** Rejects with the reason a Pick was refused, for the card to show. */
@@ -45,6 +52,8 @@ export function NeedsYouCard({
               <UnverifiedRow
                 key={file.id}
                 file={file}
+                playing={playingId === file.id}
+                onPlay={() => onPlay(request, file)}
                 onLetThrough={() => onLetThrough(request, file)}
                 onDiscard={() => onDiscard(request, file)}
               />
@@ -61,20 +70,28 @@ export function NeedsYouCard({
 
 function UnverifiedRow({
   file,
+  playing,
+  onPlay,
   onLetThrough,
   onDiscard,
 }: {
   file: UnverifiedDownload
+  playing: boolean
+  onPlay: () => void
   onLetThrough: () => void
   onDiscard: () => void
 }) {
   const details = [file.quality, file.peer && `from ${file.peer}`].filter(Boolean).join(' · ')
   return (
     <li className="flex flex-col gap-2 py-2 md:flex-row md:items-center md:justify-between md:gap-4">
-      <div className="min-w-0 text-xs">
-        <div className="break-words text-sm font-medium">{file.file}</div>
-        {details && <div className="text-muted">{details}</div>}
-        <div className="text-warning">{heardText(file)}</div>
+      <div className="flex min-w-0 items-start gap-2 text-xs">
+        <PlayButton file={file} playing={playing} onPlay={onPlay} />
+        <div className="min-w-0">
+          <div className="break-words text-sm font-medium">{file.file}</div>
+          {details && <div className="text-muted">{details}</div>}
+          <div className="text-warning">{heardText(file)}</div>
+          {playing && <div className="font-semibold">Playing</div>}
+        </div>
       </div>
       <div className="flex shrink-0 gap-2">
         <button type="button" className={BUTTON_SECONDARY} aria-label={`Discard ${file.file}`} onClick={onDiscard}>
@@ -85,6 +102,30 @@ function UnverifiedRow({
         </button>
       </div>
     </li>
+  )
+}
+
+/** ▶ to hear the file in the page's player; disabled, saying why, for a format the browser
+ * can't play. The playing file's button shows ❚❚ and is pressed. */
+function PlayButton({ file, playing, onPlay }: { file: UnverifiedDownload; playing: boolean; onPlay: () => void }) {
+  const playable = isPreviewable(file.file)
+  const label = playable
+    ? `Play ${file.file}`
+    : `Your browser can't play ${file.file.split('.').pop()?.toUpperCase() ?? 'this format'}`
+  return (
+    <button
+      type="button"
+      aria-label={label}
+      title={label}
+      aria-pressed={playable ? playing : undefined}
+      disabled={!playable}
+      onClick={onPlay}
+      className={`flex size-7 shrink-0 items-center justify-center rounded-full text-xs hover:bg-fg/10 disabled:cursor-not-allowed disabled:opacity-40 ${
+        playing ? 'text-accent' : 'text-muted hover:text-fg'
+      }`}
+    >
+      <span aria-hidden="true">{playing ? '❚❚' : '▶'}</span>
+    </button>
   )
 }
 

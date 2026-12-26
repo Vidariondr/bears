@@ -8,6 +8,7 @@ from pathlib import Path
 
 from sqlalchemy import or_, select
 
+from bears.config import settings
 from bears.core import db
 from bears.core.jobs import JobQueue
 from bears.core.library import download_requests
@@ -317,6 +318,18 @@ async def _unfinished_with(row_id: int, unverified_id: int):
     if unverified is None:
         raise NotFound(unverified_id)
     return row, unverified
+
+
+async def unverified_file(row_id: int, unverified_id: int) -> Path:
+    """An Unverified download's file, to listen to. The path comes only from the row, and must
+    still be a file inside the downloads folder."""
+    unverified = await store.get_unverified(row_id, unverified_id)
+    if unverified is None:
+        raise NotFound(unverified_id)
+    path = Path(unverified.path).resolve()
+    if not path.is_relative_to(settings.downloads_dir.resolve()) or not path.is_file():
+        raise FileGone(unverified_id)
+    return path
 
 
 async def let_through(row_id: int, unverified_id: int) -> None:

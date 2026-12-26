@@ -34,7 +34,9 @@ Router prefix: `/api/downloader`.
   and the transfer loop tries the next file. Let through sends one and ends the request; Discard
   deletes it. Ending a request any way deletes its leftovers (`store.finish`). When every source
   runs out with some left, the request waits in state `ran-out` (no slot) until the user decides;
-  the last Discard fails it (with YouTube still to come, the request reaches it instead). No
+  the last Discard fails it (with YouTube still to come, the request reaches it instead). The page
+  plays one through `GET /requests/{row}/unverified/{id}/audio` (`service.unverified_file`: only
+  that request's file, still inside the downloads folder; Range support for seeking). No
   AcoustID key: nothing is checked.
 - `youtube.py`: the YouTube step. On reaching YouTube: search YouTube Music, top up from plain
   YouTube, store the options, Waiting for a pick (core `record_waiting`). `pick` (an option or a
