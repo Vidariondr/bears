@@ -124,6 +124,49 @@ async def test_a_title_edit_saves_with_no_confirmation(client, album, music):
     assert [e["label"] for e in edits] == ["Edit “Debaser”"]
 
 
+async def _picard_named_track(music, audio_file) -> int:
+    """A track Picard laid out with Windows-compatible names: `:` in the album became `_`."""
+    path = audio_file(
+        "mp3", dest=music / "Backstreet Boys/The Hits_ Chapter One/01 - I Want It That Way.mp3"
+    )
+    artist = "Backstreet Boys"
+    tags = TrackTags(album="The Hits: Chapter One", album_artist=artist, artist=artist,
+                     title="I Want It That Way", track=1)  # fmt: skip
+    write_tags(path, tags)
+    await scan_library()
+    return await register_file(path)
+
+
+async def test_a_title_edit_keeps_a_picard_named_track_in_its_folder(client, music, audio_file):
+    track_id = await _picard_named_track(music, audio_file)
+
+    shown = await client.patch(
+        f"/api/library/tracks/{track_id}",
+        json={"tags": {"title": "I Want It That Way (radio edit)"}, "dry_run": True},
+    )
+
+    assert shown.json()["moves_to"] == (
+        "Backstreet Boys/The Hits_ Chapter One/01 - I Want It That Way (radio edit).mp3"
+    )
+
+
+async def test_without_windows_compatible_names_the_edit_keeps_the_colon(client, music, audio_file):
+    track_id = await _picard_named_track(music, audio_file)
+    turned_off = await client.put(
+        "/api/settings/library.windows_compatible_names", json={"value": "off"}
+    )
+
+    shown = await client.patch(
+        f"/api/library/tracks/{track_id}",
+        json={"tags": {"title": "I Want It That Way (radio edit)"}, "dry_run": True},
+    )
+
+    assert turned_off.status_code == 200
+    assert shown.json()["moves_to"] == (
+        "Backstreet Boys/The Hits: Chapter One/01 - I Want It That Way (radio edit).mp3"
+    )
+
+
 async def test_an_album_edit_needs_confirmation_and_says_why(client, album):
     tracks = await album("Debaser", "Tame")
     track_id, path = tracks["Tame"]

@@ -178,7 +178,7 @@ def reply(request: httpx.Request) -> httpx.Response:
 # server's own URL, which `server.py` sets before it starts: the browser may not leave the machine.
 PREVIEWS_PATH = "/smoke-deezer-preview"
 PUBLIC_URL = ""
-# The one Playlist track Deezer has nothing for: its row shows "No preview found".
+# The one Playlist track Deezer has nothing for: ▶ toasts "No preview found for “<title>”".
 NO_PREVIEW = EXPLORATION_TRACKS[2]
 
 

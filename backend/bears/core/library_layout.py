@@ -6,6 +6,7 @@ interpolated directly into a filesystem path, so a crafted value must not be abl
 
 import re
 import unicodedata
+from dataclasses import dataclass
 from pathlib import Path
 from types import SimpleNamespace
 from typing import Any
@@ -13,6 +14,17 @@ from typing import Any
 from bears.core.library.grouping import album_artist_name
 
 _UNSAFE_CHARS = re.compile(r"[\\/\x00]")
+# What Picard's "Windows-compatible file names" replaces: characters Windows refuses in a name.
+_WINDOWS_CHARS = re.compile(r'[:*?"<>|]')
+
+
+@dataclass(frozen=True)
+class Layout:
+    """How a track's library path is rendered: the `library.layout_template` setting and the
+    `library.windows_compatible_names` one (`settings_store.library_layout` reads both)."""
+
+    template: str
+    windows_compatible: bool
 
 
 # Unicode "format" (e.g. bidi control U+202C) and "control" characters are invisible, carry no
@@ -24,7 +36,12 @@ def _is_stray_control_char(char: str) -> bool:
     return unicodedata.category(char) in ("Cf", "Cc") and not char.isspace()
 
 
-def sanitize_component(value: str) -> str:
+def sanitize_component(value: str, *, windows_compatible: bool) -> str:
+    """One path component from a tag value: with `windows_compatible`, each of `: * ? " < > |`
+    becomes `_` as Picard does; then `/`, `\\` and NUL become `_`, stray control characters go,
+    and surrounding spaces and dots are stripped."""
+    if windows_compatible:
+        value = _WINDOWS_CHARS.sub("_", value)
     value = _UNSAFE_CHARS.sub("_", value)
     value = "".join(c for c in value if not _is_stray_control_char(c))
     value = value.strip().strip(".")
@@ -50,9 +67,12 @@ class UnusableLayoutError(ValueError):
         self.field = field
 
 
-def render_library_path(library_dir: Path, template: str, tags: dict[str, Any]) -> Path:
+def render_library_path(library_dir: Path, layout: Layout, tags: dict[str, Any]) -> Path:
+    template = layout.template
     safe_tags = {
-        key: sanitize_component(value) if isinstance(value, str) else value
+        key: sanitize_component(value, windows_compatible=layout.windows_compatible)
+        if isinstance(value, str)
+        else value
         for key, value in tags.items()
     }
     try:
@@ -83,7 +103,7 @@ def render_library_path(library_dir: Path, template: str, tags: dict[str, Any]) 
 def check_layout_template(library_dir: Path, template: str) -> None:
     """Raise `UnusableLayoutError` if `template` can't place a track: renders it against sample
     tags with every field `layout_tags` gives, of the types it gives them."""
-    render_library_path(library_dir, template, layout_fields())
+    render_library_path(library_dir, Layout(template, windows_compatible=True), layout_fields())
 
 
 def layout_fields() -> dict[str, Any]:

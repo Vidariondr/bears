@@ -20,7 +20,7 @@ are what makes a later layout render land in a stale folder.
 
 **Category:** enhancement
 
-**Status:** ready-for-agent
+**Status:** resolved (implemented 2026-12-26; manual check pending)
 
 **Proposal (from the grilling):** the Library lists every Leftover folder (GLOSSARY.md) with
 what's in it and offers to delete them. No track is touched, so no Navidrome PID is at stake.

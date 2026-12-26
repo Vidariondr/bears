@@ -6,12 +6,15 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from bears.config import settings
-from bears.core.library_layout import check_layout_template
+from bears.core.library_layout import Layout, check_layout_template
 from bears.core.models import Setting
 
 # key -> default value, for settings that are DB-overridable but need a sane out-of-the-box value.
 DEFAULTS: dict[str, str] = {
     "library.layout_template": "{album_artist}/{album}/{track:02d} - {title}.{ext}",
+    # "on" = the layout replaces : * ? " < > | with _ in folder and file names, as Picard's
+    # Windows-compatible file names do; "off" = those characters stay.
+    "library.windows_compatible_names": "on",
     # Cover art mode (GLOSSARY.md): "embedded" (a cover inside each file) or "file" (a Folder
     # cover per album, Embedded covers cleared).
     "library.cover_art_mode": "embedded",
@@ -26,6 +29,7 @@ DEFAULTS: dict[str, str] = {
 CHOICES: dict[str, tuple[str, ...]] = {
     "library.cover_art_mode": ("embedded", "file"),
     "library.replaygain": ("on", "off"),
+    "library.windows_compatible_names": ("on", "off"),
 }
 
 
@@ -41,6 +45,14 @@ async def get_setting(session: AsyncSession, key: str, default: str | None = Non
     if default is not None:
         return default
     return DEFAULTS[key]
+
+
+async def library_layout(session: AsyncSession) -> Layout:
+    """The layout every library path is rendered with (Accept, the Library's edits)."""
+    return Layout(
+        template=await get_setting(session, "library.layout_template"),
+        windows_compatible=await get_setting(session, "library.windows_compatible_names") == "on",
+    )
 
 
 async def set_setting(session: AsyncSession, key: str, value: str) -> None:

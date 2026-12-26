@@ -173,6 +173,7 @@ def _run_checks(run: SmokeRun, work: Path) -> None:
         checks_library.check_spelled_two_ways(run, browser)
         checks_library.check_move_to_album(run, browser)
         checks_library.check_gather(run, browser)
+        checks_library.check_leftover_folders(run, browser)
         checks_audio_editor.check_open_track(run, browser)
         checks_audio_editor.check_listen(run, browser)
         checks_audio_editor.check_cut(run, browser)
