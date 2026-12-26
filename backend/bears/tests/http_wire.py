@@ -7,7 +7,8 @@ It records each request a client sends; a test that expects requests gives it a 
 the error (Candidate sources never raise), so the suite can't quietly go online.
 
 The fixture also turns `bears.core.http`'s pacing and retry off, so a 503 fails at once; a test
-of either sets them with `http.set_pacing` (see `tests/core/test_outbound_pacing.py`)."""
+of either sets them with `http.set_pacing` (see `tests/core/test_outbound_pacing.py`).
+ListenBrainz's own one retry still happens, without its pause."""
 
 import json
 from collections.abc import Callable
