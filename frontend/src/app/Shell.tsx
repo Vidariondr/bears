@@ -4,6 +4,7 @@ import { useNeedsYouCount } from '../modules/downloader/needsYou'
 import { badgeText } from '../modules/downloader/requestText'
 import { useEnabledModules } from '../shared/modules'
 import { ThemeToggle } from '../shared/ThemeToggle'
+import { ToastProvider } from '../shared/Toast'
 import { Brand } from './Brand'
 import { type ModuleKey, MODULES } from './modules'
 import { NavIcon } from './NavIcon'
@@ -61,35 +62,37 @@ export function Shell({ children }: { children: ReactNode }) {
   const needsYou = useNeedsYouCount(useEnabledModules()?.downloader ?? false)
   const badge = (key: (typeof ITEMS)[number]['key']) => (key === 'downloader' ? needsYou : 0)
   return (
-    <div className="min-h-screen md:grid md:grid-cols-[5.25rem_minmax(0,1fr)]">
-      <aside className="sticky top-0 hidden h-screen flex-col items-center gap-5 border-r border-line bg-raised px-1.5 py-4 md:flex">
-        <Brand hideName markClassName="size-8" />
-        <nav aria-label="Modules" className="flex w-full flex-col gap-2">
-          {modules.map((item) => (
-            <RailLink key={item.key} item={item} badge={badge(item.key)} />
+    <ToastProvider>
+      <div className="min-h-screen md:grid md:grid-cols-[5.25rem_minmax(0,1fr)]">
+        <aside className="sticky top-0 hidden h-screen flex-col items-center gap-5 border-r border-line bg-raised px-1.5 py-4 md:flex">
+          <Brand hideName markClassName="size-8" />
+          <nav aria-label="Modules" className="flex w-full flex-col gap-2">
+            {modules.map((item) => (
+              <RailLink key={item.key} item={item} badge={badge(item.key)} />
+            ))}
+          </nav>
+          <div className="mt-auto flex w-full flex-col items-center gap-3">
+            <RailLink item={settings} />
+            <ThemeToggle variant="icons" vertical />
+          </div>
+        </aside>
+
+        <header className="flex items-center justify-between border-b border-line bg-raised px-4 py-2 md:hidden">
+          <Brand />
+          <ThemeToggle variant="icons" />
+        </header>
+
+        <main className="mx-auto w-full max-w-7xl min-w-0 p-4 pb-24 md:p-7">{children}</main>
+
+        <nav
+          aria-label="Sections"
+          className="fixed inset-x-0 bottom-0 z-20 flex border-t border-line bg-raised px-1 pt-1 pb-[max(0.25rem,env(safe-area-inset-bottom))] md:hidden"
+        >
+          {ITEMS.map((item) => (
+            <RailLink key={item.key} item={item} compact badge={badge(item.key)} />
           ))}
         </nav>
-        <div className="mt-auto flex w-full flex-col items-center gap-3">
-          <RailLink item={settings} />
-          <ThemeToggle variant="icons" vertical />
-        </div>
-      </aside>
-
-      <header className="flex items-center justify-between border-b border-line bg-raised px-4 py-2 md:hidden">
-        <Brand />
-        <ThemeToggle variant="icons" />
-      </header>
-
-      <main className="mx-auto w-full max-w-7xl min-w-0 p-4 pb-24 md:p-7">{children}</main>
-
-      <nav
-        aria-label="Sections"
-        className="fixed inset-x-0 bottom-0 z-20 flex border-t border-line bg-raised px-1 pt-1 pb-[max(0.25rem,env(safe-area-inset-bottom))] md:hidden"
-      >
-        {ITEMS.map((item) => (
-          <RailLink key={item.key} item={item} compact badge={badge(item.key)} />
-        ))}
-      </nav>
-    </div>
+      </div>
+    </ToastProvider>
   )
 }

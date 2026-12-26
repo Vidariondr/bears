@@ -19,7 +19,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from bears.config import settings
 from bears.core.library import LibraryAlbum, LibraryTrack
 from bears.core.library_edits import Edit, EditPreview, FileChange, preview
-from bears.core.settings_store import get_setting
+from bears.core.settings_store import library_layout
 from bears.core.tags import TrackTags, retag_pid_impact
 from bears.modules.library import service
 from bears.modules.library.track_edits import _layout_path, _read
@@ -123,7 +123,7 @@ async def plan_rename(
         raise RenameRefused(NOTHING_CREDITED)
     rows = sorted(found.values(), key=lambda t: (t.album_key, t.disc or 0, t.track or 0, t.path))
     rules = settings.navidrome_artist_split
-    template = await get_setting(session, "library.layout_template")
+    layout = await library_layout(session)
 
     changes: list[FileChange] = []
     by_album: dict[str, list[CreditChange]] = {}
@@ -149,8 +149,8 @@ async def plan_rename(
             continue
         tags = TrackTags.from_mapping(values)
         result = (current or TrackTags()).merged_with(tags)
-        relayout = current is None or _layout_path(template, result, path) != _layout_path(
-            template, current, path
+        relayout = current is None or _layout_path(layout, result, path) != _layout_path(
+            layout, current, path
         )
         changes.append(FileChange(row.id, tags=tags, relayout=relayout))
         if current is not None and retag_pid_impact(current, result).album.changes:

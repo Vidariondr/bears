@@ -272,14 +272,33 @@ def check_preview(run: SmokeRun, browser: Browser) -> None:
         pg.wait_for_function(playing, arg=fake_listenbrainz.PREVIEWS_PATH)
         one_player("the Deezer clip")
 
-        run.step("a track Deezer has nothing for shows No preview found instead of ▶")
+        run.step("a track Deezer has nothing for toasts No preview found and leaves a disabled ▶")
         row = pg.locator("main tbody tr").filter(has_text=missing.title)
+        no_preview = f"No preview found for “{missing.title}”"
+        toast = pg.get_by_role("status").filter(has_text=no_preview)
         with run.expect_http_errors(404):
             row.get_by_role("button", name=f"Play {missing.title}").click()
-            expect(row).to_contain_text("No preview found")
+            expect(toast).to_be_visible()
+        expect(row.get_by_role("button", name=no_preview)).to_be_disabled()
         expect(row.get_by_role("button", name=f"Play {missing.title}")).to_have_count(0)
         expect(player).to_contain_text(from_deezer.title)
         one_player("the Deezer clip")
+
+        run.step("the toast sits clear of the floating player, and × dismisses it")
+        toast_box, player_box = toast.bounding_box(), player.bounding_box()
+        run.check(
+            toast_box is not None
+            and player_box is not None
+            and (
+                toast_box["y"] + toast_box["height"] <= player_box["y"]
+                or toast_box["x"] + toast_box["width"] <= player_box["x"]
+            ),
+            "the toast doesn't cover the floating player",
+            pg,
+        )
+        toast.get_by_role("button", name="Dismiss").click()
+        expect(toast).to_have_count(0)
+        expect(pg.get_by_role("status").filter(has_text="No preview found")).to_have_count(0)
 
         player.get_by_role("button", name="Close player").click()
         expect(player).to_be_hidden()

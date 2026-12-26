@@ -18,7 +18,7 @@ from bears.core.library import (
     release_link,
 )
 from bears.core.library_edits import Edit, FileChange
-from bears.core.settings_store import get_setting
+from bears.core.settings_store import library_layout
 from bears.core.tags import TrackTags
 from bears.modules.library.track_edits import AlbumGoneError, _layout_path, _read
 
@@ -70,13 +70,13 @@ async def album_edit(session: AsyncSession, album_id: int, values: dict[str, Any
     rows = await _tracks(session, album_id)
     blank = {k for k, v in values.items() if v is None or v == "" or v == []}
     tags = TrackTags.from_mapping({k: v for k, v in values.items() if k not in blank})
-    template = await get_setting(session, "library.layout_template")
+    layout = await library_layout(session)
     changes = []
     for row in rows:
         path = Path(row.path)
         current = await asyncio.to_thread(_read, path) or TrackTags()
         result = replace(current.merged_with(tags), **dict.fromkeys(blank))
-        relayout = _layout_path(template, result, path) != _layout_path(template, current, path)
+        relayout = _layout_path(layout, result, path) != _layout_path(layout, current, path)
         changes.append(FileChange(row.id, tags=tags, clear=frozenset(blank), relayout=relayout))
     name = rows[0].album or "Unknown album"
     return Edit(f"Edit album “{name}”", tuple(changes), carry_companions=True, prune_folders=True)
@@ -127,7 +127,7 @@ async def write_release(session: AsyncSession, album_id: int) -> ReleaseWrite:
         for release_track, track in match_tracks(rows, tracklist.tracks).matches
         if release_track.release_track_id
     }
-    template = await get_setting(session, "library.layout_template")
+    layout = await library_layout(session)
     changes = []
     new_track_ids = 0
     for row in rows:
@@ -139,8 +139,8 @@ async def write_release(session: AsyncSession, album_id: int) -> ReleaseWrite:
             new_track_ids += 1
         path = Path(row.path)
         current = await asyncio.to_thread(_read, path) or TrackTags()
-        relayout = _layout_path(template, current.merged_with(tags), path) != _layout_path(
-            template, current, path
+        relayout = _layout_path(layout, current.merged_with(tags), path) != _layout_path(
+            layout, current, path
         )
         changes.append(FileChange(row.id, tags=tags, relayout=relayout))
 
