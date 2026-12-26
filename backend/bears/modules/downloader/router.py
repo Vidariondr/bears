@@ -1,8 +1,10 @@
 from fastapi import APIRouter, HTTPException, Request, UploadFile
+from fastapi.responses import FileResponse
 from pydantic import BaseModel
 
 from bears.config import settings
 from bears.core.library.download_requests import NotRequestable
+from bears.core.tags import audio_media_type
 from bears.modules.downloader import quality, service, supervisor, user_settings, youtube
 from bears.modules.downloader.slskd import SlskdState, slskd_status
 
@@ -82,6 +84,17 @@ async def let_through(row_id: int, unverified_id: int) -> None:
         ) from None
     except service.AlreadyFinished:
         raise HTTPException(409, "This download has already ended.") from None
+
+
+@router.get("/requests/{row_id}/unverified/{unverified_id}/audio")
+async def unverified_audio(row_id: int, unverified_id: int) -> FileResponse:
+    """Streams an Unverified download for the page's player. FileResponse handles Range requests
+    (206) so the player can seek."""
+    try:
+        path = await service.unverified_file(row_id, unverified_id)
+    except (service.NotFound, service.FileGone):
+        raise HTTPException(404, "This file isn't there any more.") from None
+    return FileResponse(path, media_type=audio_media_type(path))
 
 
 @router.post("/requests/{row_id}/unverified/{unverified_id}/discard", status_code=204)

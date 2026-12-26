@@ -572,3 +572,40 @@ async def test_discarding_every_unverified_download_keeps_the_request_waiting_fo
     assert downloads(folders) == []
     assert (await discovery_status(client, request["playlist_id"]))["status"] == "waiting"
     assert (await client.get("/api/downloader/needs-you")).json() == {"count": 1}
+
+
+# --- Listening to an Unverified download ------------------------------------------------------
+
+
+async def test_an_unverified_download_streams_with_range_support(
+    client, queue, http_wire, slskd, supervisor, folders, acoustid
+):
+    request = await unverified_then_trying(client, queue, http_wire, slskd, acoustid)
+    (unverified,) = request["unverified"]
+    (path,) = folders["downloads"].rglob(PEERS_FILE)
+    url = f"/api/downloader/requests/{request['id']}/unverified/{unverified['id']}/audio"
+
+    whole = await client.get(url)
+    assert whole.status_code == 200, whole.text
+    assert whole.headers["accept-ranges"] == "bytes"
+    assert whole.headers["content-type"] == "audio/mpeg"
+    assert whole.content == path.read_bytes()
+
+    part = await client.get(url, headers={"Range": "bytes=1-3"})
+    assert part.status_code == 206
+    assert part.content == path.read_bytes()[1:4]
+
+
+async def test_only_a_requests_own_unverified_download_on_disk_streams(
+    client, queue, http_wire, slskd, supervisor, folders, acoustid
+):
+    request = await unverified_then_trying(client, queue, http_wire, slskd, acoustid)
+    (unverified,) = request["unverified"]
+    base = f"/api/downloader/requests/{request['id']}/unverified"
+
+    assert (await client.get(f"{base}/999/audio")).status_code == 404
+    other = f"/api/downloader/requests/{request['id'] + 1}/unverified/{unverified['id']}/audio"
+    assert (await client.get(other)).status_code == 404
+    (path,) = folders["downloads"].rglob(PEERS_FILE)
+    path.unlink()
+    assert (await client.get(f"{base}/{unverified['id']}/audio")).status_code == 404

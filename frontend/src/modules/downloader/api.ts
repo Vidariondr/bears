@@ -163,6 +163,11 @@ export function letThrough(requestId: number, unverifiedId: number): Promise<voi
   return apiPost<void>(`/downloader/requests/${requestId}/unverified/${unverifiedId}/let-through`)
 }
 
+/** Where the page's player streams a file that wasn't confirmed (seekable). */
+export function unverifiedAudioUrl(requestId: number, unverifiedId: number): string {
+  return `/api/downloader/requests/${requestId}/unverified/${unverifiedId}/audio`
+}
+
 /** Delete a file that wasn't confirmed. */
 export function discard(requestId: number, unverifiedId: number): Promise<void> {
   return apiPost<void>(`/downloader/requests/${requestId}/unverified/${unverifiedId}/discard`)
