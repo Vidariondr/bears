@@ -12,7 +12,7 @@ applies to every Library edit, not only a Trim.
 
 **Category:** enhancement
 
-**Status:** ready-for-agent
+**Status:** resolved (implemented 2026-12-26; manual check pending)
 
 Found at `/manual-test` of `.scratch/audio-editor/` on 2026-12-24, commit `0ca5832`, case
 "Audio editor: Trim a FLAC track, then Undo" (Bad Reputation, Avicii): save a Trim, then Undo it
