@@ -32,6 +32,7 @@ from bears.modules.importer.schemas import (
     AlbumReleaseSearchOut,
     AlbumReleaseSearchRequest,
     ChooseCoverRequest,
+    GroupByHandRequest,
     HandledAlbumOut,
     IncomingAlbumDetail,
     IncomingAlbumOut,
@@ -124,6 +125,20 @@ async def list_handled_albums(
 ALBUM_GONE = "This Incoming album is no longer waiting for review. Reload the page."
 # The 404 for a member that's gone from its Incoming album (taken out, handled) meanwhile.
 MEMBER_GONE = "This file is no longer in the Incoming album. Reload the page."
+
+
+@router.post("/albums")
+async def group_by_hand(
+    body: GroupByHandRequest, session: AsyncSession = Depends(get_session)
+) -> IncomingAlbumOut:
+    """Review as an album: two or more single Incoming tracks become an Incoming album grouped
+    by hand. 409 for fewer than two, one already in an album, or a requested file."""
+    try:
+        return await album_accept.group_by_hand(session, body.member_ids)
+    except album_accept.MemberGone:
+        raise HTTPException(status_code=404, detail=TRACK_GONE) from None
+    except album_accept.AlbumActionRefused as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
 
 
 @router.get("/albums/{album_id}")

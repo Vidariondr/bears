@@ -63,6 +63,11 @@ Several Incoming tracks reviewed together (`.scratch/album-review/spec.md`). Sto
   members of a hand-grouped album left out) and puts each group into its folder's Incoming
   album, creating it the first time. `folder` is the absolute album folder (a disc subfolder's
   parent); None for an Incoming album grouped by hand. Membership only grows here.
+- **By hand:** `POST /albums {member_ids}` (Review as an album,
+  `album_accept.group_by_hand`) makes two or more single in-flight Incoming tracks one Incoming
+  album with no folder; 409 for a member already in an album or a requested file
+  (`PendingImportOut.requested`, `requested_files.is_requested`). From there it is handled like
+  a folder's; Accept album has no folder to delete.
 - **Shown** (`GET /albums`: `[{id, folder, member_ids}]`, `folder` relative to the import
   folder) only while at least 2 members are in flight; with fewer, its members are single
   tracks on the page.

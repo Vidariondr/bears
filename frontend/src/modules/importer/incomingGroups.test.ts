@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { IncomingAlbum, PendingImport } from './api'
-import { groupIncoming } from './incomingGroups'
+import { albumHeading, groupIncoming, pickedSingles } from './incomingGroups'
 
 function track(id: string): PendingImport {
   return { id } as PendingImport
@@ -44,5 +44,29 @@ describe('groupIncoming', () => {
     )
 
     expect(groups.shown.map((t) => t.id)).toEqual(['d1', 'd2', 'loose'])
+  })
+})
+
+describe('pickedSingles', () => {
+  it('keeps the ticked single tracks in list order, dropping ones that left or are requested', () => {
+    const singles = [track('c'), { ...track('r'), requested: true }, track('a'), track('b')]
+
+    expect(pickedSingles(['b', 'gone', 'r', 'c'], singles)).toEqual(['c', 'b'])
+  })
+})
+
+describe('albumHeading', () => {
+  it('names a folder’s album by its folder, one grouped by hand by its first member’s album tag', () => {
+    expect(albumHeading({ id: 'a', folder: 'Pixies/Doolittle', members: [] })).toEqual({
+      name: 'Doolittle',
+      where: 'Pixies/Doolittle/',
+    })
+    const tagged = { ...track('x'), existing_tags: { album: 'Mixtape' } }
+    expect(albumHeading({ id: 'a', folder: null, members: [tagged] })).toEqual({
+      name: 'Mixtape',
+      where: 'grouped by hand',
+    })
+    const untagged = { ...track('x'), existing_tags: {} }
+    expect(albumHeading({ id: 'a', folder: null, members: [untagged] }).name).toBe('Incoming album')
   })
 })
