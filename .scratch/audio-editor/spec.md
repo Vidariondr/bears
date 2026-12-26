@@ -254,8 +254,9 @@ The cut rules (prototyped)
   ```
 
 - A close-up shows a 10-second window, or the whole track if it's shorter. The windows start
-  centred on the cut points. A window moves only when its box is dragged, or when Trim silence,
-  Reset or Save sets a new cut (they re-centre both). A drag inside a close-up clamps to what it
+  centred on the cut points. A window moves only when its box is dragged, when Trim silence,
+  Reset or Save sets a new cut (they re-centre both), or when a typed or nudged cut point lands
+  outside it (that window re-centres on it). A drag inside a close-up clamps to what it
   shows.
 - A press on a box starts moving it only after the pointer travels 4 px. A press that doesn't
   travel is a click, which seeks.

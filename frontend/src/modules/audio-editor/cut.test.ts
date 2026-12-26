@@ -11,6 +11,7 @@ import {
   playFrom,
   setField,
   trimTo,
+  typeField,
   wholeTrack,
 } from './cut'
 
@@ -247,5 +248,47 @@ describe('trimTo (Trim silence)', () => {
     expect(trimTo(cut, 30, 30.4, LENGTH)).toMatchObject({ start: 30, end: 31 })
     expect(trimTo(cut, 59.8, 61, LENGTH)).toMatchObject({ start: 59, end: 60 })
     expect(trimTo(cut, -1, 70, LENGTH)).toMatchObject({ start: 0, end: 60 })
+  })
+})
+
+describe('typeField (a typed or nudged value)', () => {
+  const FOUR_MINUTES = 240
+  const opened = wholeTrack(FOUR_MINUTES)
+  const openedBoxes = centredBoxes(opened, FOUR_MINUTES) // 0–10 and 230–240
+
+  it('re-centres the Start close-up on a start typed outside it, leaving the End box', () => {
+    expect(typeField(opened, openedBoxes, 'start', 30, FOUR_MINUTES)).toEqual({
+      cut: { ...opened, start: 30 },
+      boxes: { start: 25, end: 230 },
+    })
+  })
+
+  it('re-centres the End close-up on an end typed outside it, leaving the Start box', () => {
+    expect(typeField(opened, openedBoxes, 'end', 90, FOUR_MINUTES)).toEqual({
+      cut: { ...opened, end: 90 },
+      boxes: { start: 0, end: 85 },
+    })
+  })
+
+  it('leaves the box where it is for a nudge that stays inside its window', () => {
+    const cut = { ...opened, start: 30 }
+    const boxes = { start: 25, end: 230 }
+    expect(typeField(cut, boxes, 'start', 34.9, FOUR_MINUTES).boxes).toEqual(boxes)
+    expect(typeField(cut, boxes, 'start', 25, FOUR_MINUTES).boxes).toEqual(boxes)
+    expect(typeField(opened, openedBoxes, 'end', 235.5, FOUR_MINUTES).boxes).toEqual(openedBoxes)
+  })
+
+  it("puts the box at the track's edge, not past it, for a value near either end", () => {
+    const cut = { ...opened, start: 30, end: 90 }
+    const boxes = { start: 25, end: 85 }
+    expect(typeField(cut, boxes, 'start', 2, FOUR_MINUTES).boxes).toEqual({ start: 0, end: 85 })
+    expect(typeField(cut, boxes, 'end', 238, FOUR_MINUTES).boxes).toEqual({ start: 25, end: 230 })
+  })
+
+  it('leaves both boxes for a typed fade length', () => {
+    const cut = { ...opened, start: 30, end: 90 }
+    const boxes = { start: 100, end: 150 }
+    expect(typeField(cut, boxes, 'fadeIn', 20, FOUR_MINUTES)).toEqual({ cut: { ...cut, fadeIn: 20 }, boxes })
+    expect(typeField(cut, boxes, 'fadeOut', 5, FOUR_MINUTES)).toEqual({ cut: { ...cut, fadeOut: 5 }, boxes })
   })
 })
