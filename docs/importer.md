@@ -155,6 +155,24 @@ steps, endpoints, the 409 / `force` collision rule, the Reject area and its 7-da
   back for review. Recently handled lists the accepts and rejects from the last 7 days.
 - An Incoming track whose file disappears from the import folder is marked `missing`.
 
+**Uploading.** **Upload files** in the Importer's header (with **Upload folder** under its ▾),
+or files and folders dropped anywhere on the page, send files from the browser's computer into
+the import folder, where the watcher picks them up like any other file (`uploads.py`,
+`PUT /api/importer/uploads/{upload_id}?path=…`, one file per request as the raw body, streamed
+to disk). Loose files land in the import folder itself; a folder keeps its name and its
+subfolders (`CD1/`, `CD2/`), so it becomes an Incoming album. Only audio goes up (the
+`AUDIO_EXTENSIONS`, WAV and AIFF included), plus a folder's `cover.*`, `folder.*` or `front.*`
+JPEG or PNG; the browser skips and lists the rest, and the server refuses it again (422), as it
+does a path with `..` or an absolute one. Each file streams into `.uploading/` (a dot-directory
+the watcher skips) and is moved into place only once complete, so the watcher never matches half
+a file. A taken name becomes `name (2).flac`; a top-level folder whose name is taken becomes
+`Folder (2)`, the same for every file of that upload (the upload id ties them), so one album
+uploaded twice makes two Incoming albums. No size limit. The panel under the header counts
+files and MB, with **Cancel**: Cancel, or leaving the page, aborts the file being sent (the
+server deletes its partial copy) and keeps the finished ones. A full disk fails that file with
+"The server ran out of space" (507) and stops the upload; any other failure shows the server's
+message for that file and goes on with the rest.
+
 ## Incoming albums
 
 Several Incoming tracks reviewed and accepted together (`.scratch/album-review/spec.md`;

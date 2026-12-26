@@ -22,6 +22,7 @@ import { IncomingList } from './IncomingList'
 import { incomingState, nextAwaitingReview, orderIncoming } from './incomingOrder'
 import { RecentlyHandled } from './RecentlyHandled'
 import { BUTTON_SECONDARY } from './tagFields'
+import { droppedFiles, UploadButton, UploadPanel, useFileDrop, useUpload } from './UploadControls'
 
 const POLL_INTERVAL_MS = 5000
 
@@ -80,6 +81,17 @@ export default function ImporterPage() {
       .then(setCoverArtMode)
       .catch(() => setCoverArtMode('embedded'))
   }, [])
+
+  // Each finished upload is nudged into the Incoming list, as Rescan folder would.
+  const nudge = useCallback(() => {
+    void rescanImportFolder()
+      .then(refresh)
+      .catch(() => undefined)
+  }, [refresh])
+  const upload = useUpload(nudge)
+  const drop = useFileDrop((transfer) => {
+    void droppedFiles(transfer).then(upload.start)
+  })
 
   const groups = useMemo(() => groupIncoming(orderIncoming(pending ?? []), albums), [pending, albums])
   // In the order the list shows them: Incoming albums' members first, then single tracks.
@@ -172,16 +184,31 @@ export default function ImporterPage() {
   }
 
   return (
-    <section className="space-y-4">
+    <section className="space-y-4" {...drop.handlers}>
+      {drop.over && (
+        <div className="pointer-events-none fixed inset-0 z-50 flex items-center justify-center bg-surface/80 p-4">
+          <p className="rounded border-2 border-dashed border-accent bg-raised px-6 py-8 text-center font-semibold">
+            Drop to upload into the import folder
+          </p>
+        </div>
+      )}
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h1 className="text-2xl font-bold text-fg">Importer</h1>
         <div className="flex flex-wrap gap-2">
           <RecentlyHandled tracks={handled} albums={handledAlbums} onRestored={refresh} />
+          <UploadButton disabled={upload.progress !== null} onFiles={(files) => void upload.start(files)} />
           <button type="button" disabled={rescanning} onClick={handleRescan} className={BUTTON_SECONDARY}>
             {rescanning ? 'Rescanning…' : 'Rescan folder'}
           </button>
         </div>
       </div>
+      <UploadPanel
+        progress={upload.progress}
+        skipped={upload.skipped}
+        failures={upload.failures}
+        onCancel={upload.cancel}
+        onDismiss={upload.dismiss}
+      />
       <p className="text-muted">
         New tracks from your import folder. Listen, pick the right tags, and add them to your library.
       </p>
@@ -205,7 +232,7 @@ export default function ImporterPage() {
       )}
 
       {incoming.length === 0 ? (
-        <EmptyState hint="New files in your import folder show up here on their own. Just added some? Use Rescan folder." />
+        <EmptyState hint="New files in your import folder show up here on their own. Just added some? Use Rescan folder, or Upload files from this computer." />
       ) : (
         <div className="grid grid-cols-1 gap-4 md:grid-cols-[minmax(14rem,20rem)_minmax(0,1fr)] md:items-start">
           <IncomingList

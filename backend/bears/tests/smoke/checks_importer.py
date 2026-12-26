@@ -4,6 +4,7 @@ rejects for real, so it runs last.
 
 import json
 import re
+import tempfile
 from pathlib import Path
 
 from playwright.sync_api import Browser, Page, Route, expect
@@ -226,6 +227,41 @@ def check_group_by_hand(run: SmokeRun, browser: Browser) -> None:
         expect(importer.hand_grouped).to_have_count(0)
         singles = len(scenario.INCOMING) - len(scenario.INCOMING_ALBUM)
         expect(importer.single_tracks.locator("li button")).to_have_count(singles)
+        pg.context.close()
+
+
+UPLOADED = scenario.Track("Uploaded Tone.mp3", 520)
+
+
+def check_upload(run: SmokeRun, browser: Browser) -> None:
+    """Upload files: an MP3 goes up and shows in the Incoming list; a text file beside it is
+    skipped and listed. Runs last: it adds an Incoming track the other checks don't count."""
+    with run.group("importer upload"), tempfile.TemporaryDirectory() as tmp:
+        song = Path(tmp) / UPLOADED.filename
+        scenario.make_track(UPLOADED, song)
+        notes = Path(tmp) / "notes.txt"
+        notes.write_text("not audio")
+        pg = run.new_page(browser, 1440, 900)
+        pg.goto(f"{run.base_url}/importer")
+        importer = ImporterPage(pg)
+        expect(importer.rows.first).to_be_visible()
+
+        run.step("Upload files sends the audio and skips the rest")
+        with pg.expect_file_chooser() as chooser:
+            pg.get_by_role("button", name="Upload files").click()
+        with pg.expect_response(lambda r: "/api/importer/uploads/" in r.url) as response:
+            chooser.value.set_files([str(song), str(notes)])
+        run.check(response.value.status == 201, f"upload answered {response.value.status}", pg)
+        expect(pg.get_by_text("Skipped 1 file that isn't audio: notes.txt")).to_be_visible()
+
+        run.step("the uploaded file shows in the Incoming list")
+        expect(importer.row(UPLOADED.title)).to_have_count(1, timeout=20_000)
+
+        run.step("Upload folder is offered under Upload files")
+        pg.get_by_role("button", name="More ways to upload").click()
+        expect(pg.get_by_role("menuitem", name="Upload folder")).to_be_visible()
+        pg.keyboard.press("Escape")
+        expect(pg.get_by_role("menuitem", name="Upload folder")).to_have_count(0)
         pg.context.close()
 
 
