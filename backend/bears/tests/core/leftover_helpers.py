@@ -80,7 +80,6 @@ def plant_download_tags(path: Path) -> None:
         tags["LABEL"] = ["Free Music Label"]
         tags["ORIGINALDATE"] = ["2016"]
         tags["COMPILATION"] = ["1"]
-        tags["DISCTOTAL"] = ["2"]
         tags["MUSICBRAINZ_ARTISTID"] = ["x"]
         tags["TRACKTOTAL"] = ["12"]
         tags["GENRE"] = [KEPT["genre"]]
@@ -130,7 +129,7 @@ def leftovers(path: Path) -> list[str]:
         *("wxxx", "woar", "wwwaudiofile"),
         *("tsse", "©too", "encoder", "tbpm", "tmpo", "bpm", "tracktotal"),
         *("tkey", "initialkey", "tcop", "cprt", "copyright", "tsrc", "isrc", "tpub", "label"),
-        *("tdor", "originaldate", "tcmp", "cpil", "compilation", "disctotal"),
+        *("tdor", "originaldate", "tcmp", "cpil", "compilation"),
     }
     return [
         key

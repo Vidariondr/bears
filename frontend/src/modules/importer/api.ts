@@ -24,6 +24,8 @@ export type TrackCandidate = {
   /** The Release's type when it isn't a plain Album ("Single", "Compilation", "EP · Live"); for
    * display only, never a tag. */
   release_type?: string | null
+  /** The Release's disambiguation comment ("Streaming release"), written as a tag. */
+  album_comment?: string | null
   /** The recording's ISRC, for matching only (never written). */
   isrc?: string | null
   /** Set on a Library Candidate only (source "library"). */

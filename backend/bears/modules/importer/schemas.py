@@ -89,6 +89,12 @@ class TrackCandidate(BaseModel):
     # The track's id on its Release (TrackTags.musicbrainz_releasetrackid).
     musicbrainz_releasetrackid: str | None = None
     musicbrainz_albumid: str | None = None
+    # The Release's disambiguation comment ("Streaming release": TrackTags.album_comment) and
+    # its number of media (TrackTags.disc_total). From MusicBrainz only: the comment with the
+    # Release, the medium count looked up when Accept places the track (a recording lookup
+    # lists only the medium the recording is on).
+    album_comment: str | None = None
+    disc_total: int | None = None
     # The Deezer album a Deezer Candidate is on, never a tag: an Incoming album offers it as a
     # Release. None for every other source (and Deezer Candidates stored before it was kept).
     deezer_album_id: str | None = None

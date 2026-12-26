@@ -27,12 +27,14 @@ names; the evidence is Navidrome's own tag mappings in `navidrome-tags.md`):
 | `musicbrainz_albumid` | the MusicBrainz release id: `TXXX:MusicBrainz Album Id` / `musicbrainz_albumid` / `----:com.apple.iTunes:MusicBrainz Album Id` | `musicbrainz_albumid` |
 | `title`, `tracknumber`, `discnumber` | the standard title, track and disc tags | `title`, `track`, `disc` |
 | `albumartistid`, `album` | the album artist (from the album artist, Separate album artists or artist tags: "Album artist" below) and the album tag | `album_artist`, `album_artists`, `artist`, `artists`, `album` |
+| `albumversion` | the Release's disambiguation comment: `TXXX:MusicBrainz Album Comment` / `musicbrainz_albumcomment` / `----:com.apple.iTunes:MusicBrainz Album Comment` (library-backlog 04) | `album_comment` |
 
 The tag Picard calls "MusicBrainz Track Id" (`TXXX:MusicBrainz Track Id` / `musicbrainz_trackid`)
 is the **recording** id, Bears' `TrackTags.musicbrainz_trackid`. Navidrome reads it as
 `musicbrainz_recordingid`, which no default PID expression uses, so changing it changes no PID.
-Fields Bears doesn't model (`albumversion`, `musicbrainz_recordingid`) never count as present or
-edited.
+Fields Bears doesn't model (`musicbrainz_recordingid`) never count as present or edited. So
+writing, changing or clearing the album comment on an album without a `musicbrainz_albumid`
+changes its album PID, like an album rename.
 
 Expression syntax: `priority_field|fallback_field1,fallback_field2,...`. The priority field
 wins when present; otherwise the PID is derived from concatenating the fallback fields.

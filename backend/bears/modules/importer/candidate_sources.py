@@ -191,6 +191,8 @@ class _ReleaseTrack:
 
     release_id: str | None
     album: str | None
+    # The Release's disambiguation comment ("Streaming release"), None when it has none.
+    comment: str | None
     album_artist: _Credit
     date: str
     disc: int | None
@@ -235,6 +237,7 @@ def _release_track(release: dict, recording_credit: _Credit) -> _ReleaseTrack:
     return _ReleaseTrack(
         release_id=release.get("id"),
         album=release.get("title"),
+        comment=(release.get("disambiguation") or "").strip() or None,
         album_artist=_credit(release["artist-credit"])
         if release.get("artist-credit")
         else recording_credit,
@@ -284,7 +287,14 @@ def _release_candidates(
     kept: list[_ReleaseTrack] = []
     seen: set[tuple] = set()
     for release in ranked:
-        tags = (release.album, release.album_artist, release.year, release.disc, release.track)
+        tags = (
+            release.album,
+            release.comment,
+            release.album_artist,
+            release.year,
+            release.disc,
+            release.track,
+        )
         if tags in seen:
             continue
         seen.add(tags)
@@ -297,6 +307,7 @@ def _release_candidates(
             artist=credit.display,
             artists=list(credit.names),
             album=release.album,
+            album_comment=release.comment,
             album_artist=release.album_artist.display,
             album_artists=list(release.album_artist.names),
             track=release.track,
@@ -542,3 +553,39 @@ def set_candidate_sources(sources: CandidateSources | None) -> None:
     """Replace the sources the importer asks; None restores the real ones."""
     global _active
     _active = sources
+
+
+# --- A MusicBrainz Candidate's disc total -----------------------------------------------------
+
+# The Candidate sources whose Candidates name a MusicBrainz Release (`musicbrainz_albumid`).
+MUSICBRAINZ_SOURCES = ("acoustid+musicbrainz", "musicbrainz")
+# Release id -> its number of media, kept for the process: a Release's media don't change, and
+# the review page checks where Accept would put a track before Accept itself places it.
+_media_counts: dict[str, int] = {}
+
+
+async def with_disc_total(candidate: dict) -> dict:
+    """A MusicBrainz Candidate with its Release's number of media as `disc_total` (TrackTags'),
+    looked up once per Release: the recording lookup and search that made the Candidate list
+    only the medium the recording is on. Any other Candidate, or a failed lookup (logged), comes
+    back as it is, so Accept writes no disc total of its own."""
+    release_id = candidate.get("musicbrainz_albumid")
+    if (
+        candidate.get("source") not in MUSICBRAINZ_SOURCES
+        or not release_id
+        or candidate.get("disc_total") is not None
+    ):
+        return candidate
+    if release_id not in _media_counts:
+        try:
+            release = await musicbrainz_api.lookup_release(release_id)
+        except Exception as exc:
+            logger.warning(
+                "MusicBrainz release lookup failed for %s: %s", release_id, http.describe_error(exc)
+            )
+            return candidate
+        media = release.get("media") or []
+        if not media:
+            return candidate
+        _media_counts[release_id] = len(media)
+    return {**candidate, "disc_total": _media_counts[release_id]}

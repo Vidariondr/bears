@@ -35,7 +35,9 @@ older than 7 days). `POST /pending/{id}/undo-reject` moves it back for review;
 `library.windows_compatible_names` settings (`settings_store.library_layout`; see
 `bears.core.settings_router` / the frontend Settings page), removes Leftover tags
 (`bears.core.tags.remove_leftover_tags`: everything but Bears' own fields, genre, lyrics,
-composer, ReplayGain and embedded pictures), writes tags, measures the track's
+composer, ReplayGain and embedded pictures), writes tags (a MusicBrainz Candidate's Release
+comment, and its number of media, looked up once per Release by
+`candidate_sources.with_disc_total`, among them), measures the track's
 loudness and writes its ReplayGain track gain/peak (`bears.core.replaygain`; skipped when the
 `library.replaygain` setting is `off`, and a failure only adds a warning to the response), and
 moves the file.

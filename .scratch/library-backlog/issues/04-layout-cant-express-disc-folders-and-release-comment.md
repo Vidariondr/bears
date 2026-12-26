@@ -18,7 +18,7 @@ can't be written as a Bears layout template, so a Library edit to those tracks m
 
 **Category:** enhancement
 
-**Status:** ready-for-agent
+**Status:** resolved (implemented 2026-12-26; manual check pending)
 
 Found while picking tracks for `.scratch/manual-env-real-music/` (2026-12-21), rendering every
 track in `test_music/` with the default template: 32 of 203 differ from where the file is; 18
