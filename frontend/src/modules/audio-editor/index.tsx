@@ -12,12 +12,13 @@ import {
   centredBoxes,
   type CloseUpWindow,
   type Cut,
+  type CutField,
   dragCutPoint,
   dragFade,
   isChanged,
   moveBox,
-  setField,
   trimTo,
+  typeField,
   wholeTrack,
 } from './cut'
 import { fetchPeaks, PEAKS_PER_SECOND } from './peaks'
@@ -282,7 +283,8 @@ function Editor({
   const length = track.length ?? (peaks ? peaks.length / 2 / PEAKS_PER_SECOND : 0)
 
   // The cut and where the close-ups look; null = the whole track, with the boxes centred on its
-  // ends (as opened). The boxes move only when dragged, or when `recentre` sets a new cut.
+  // ends (as opened). The boxes move only when dragged, when `recentre` sets a new cut, or when a
+  // typed or nudged cut point lands outside its close-up (`typeIn` re-centres that one).
   const [edited, setEdited] = useState<Cut | null>(null)
   const [placedBoxes, setPlacedBoxes] = useState<Boxes | null>(null)
   const cut = useMemo(() => edited ?? wholeTrack(length), [edited, length])
@@ -301,6 +303,11 @@ function Editor({
     const moved = moveBox(cut, boxes, edge, left, length)
     setEdited(moved.cut)
     setPlacedBoxes(moved.boxes)
+  }
+  const typeIn = (field: CutField, value: number) => {
+    const typed = typeField(cut, boxes, field, value, length)
+    setEdited(typed.cut)
+    setPlacedBoxes(typed.boxes)
   }
 
   // Trim silence: asks where the audio begins and ends, and suggests that cut (saves nothing).
@@ -405,6 +412,7 @@ function Editor({
               cut={cut}
               view={boxWindow(boxes, edge, length)}
               onChange={setEdited}
+              onType={typeIn}
               playhead={preview.time}
               onSeek={preview.seek}
               onPlay={() => {
@@ -513,6 +521,7 @@ function EdgePanel({
   cut,
   view,
   onChange,
+  onType,
   playhead,
   onSeek,
   onPlay,
@@ -523,6 +532,7 @@ function EdgePanel({
   cut: Cut
   view: CloseUpWindow
   onChange: (cut: Cut) => void
+  onType: (field: CutField, value: number) => void
   playhead: number
   onSeek: (t: number) => void
   onPlay: () => void
@@ -561,12 +571,12 @@ function EdgePanel({
       <TimeField
         label={text.title}
         value={cut[edge]}
-        onChange={(v) => onChange(setField(cut, edge, v, length))}
+        onChange={(v) => onType(edge, v)}
       />
       <TimeField
         label={text.fadeTitle}
         value={cut[text.fade]}
-        onChange={(v) => onChange(setField(cut, text.fade, v, length))}
+        onChange={(v) => onType(text.fade, v)}
         format={formatFade}
         parse={parseFade}
       />
