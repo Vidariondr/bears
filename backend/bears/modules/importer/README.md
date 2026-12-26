@@ -31,7 +31,8 @@ The result is a ranked list of candidates on a `PendingImport` row. The user rev
 older than 7 days). `POST /pending/{id}/undo-reject` moves it back for review;
 `GET /api/importer/handled` lists Recently handled Incoming tracks (last 7 days).
 
-`accept` renders the target library path from the `library.layout_template` setting (see
+`accept` renders the target library path from the `library.layout_template` and
+`library.windows_compatible_names` settings (`settings_store.library_layout`; see
 `bears.core.settings_router` / the frontend Settings page), removes Leftover tags
 (`bears.core.tags.remove_leftover_tags`: everything but Bears' own fields, genre, lyrics,
 composer, ReplayGain and embedded pictures), writes tags, measures the track's

@@ -34,7 +34,7 @@ from bears.core.library_edits import EditFailed, EditRefused, set_aside
 from bears.core.library_layout import UnusableLayoutError, layout_tags, render_library_path
 from bears.core.navidrome_client import NavidromeClient
 from bears.core.replaygain import LoudnessMeasurementError, measure_track_gain, write_track_gain
-from bears.core.settings_store import get_setting
+from bears.core.settings_store import get_setting, library_layout
 from bears.core.tags import (
     TrackTags,
     UnsupportedTagFormatError,
@@ -90,10 +90,6 @@ class PidCollisionError(Exception):
     def __init__(self, message: str) -> None:
         self.message = message
         super().__init__(message)
-
-
-async def _layout_template(session: AsyncSession) -> str:
-    return await get_setting(session, "library.layout_template")
 
 
 def _file_length(path: Path) -> float | None:
@@ -625,7 +621,7 @@ async def library_path_for(session: AsyncSession, tags: TrackTags, source_path: 
     UnusableLayoutError."""
     path = render_library_path(
         settings.library_dir,
-        await _layout_template(session),
+        await library_layout(session),
         layout_tags(tags.as_dict(), source_path),
     )
     folder = _album_folder_for(await existing_album(session, tags), tags.disc)
