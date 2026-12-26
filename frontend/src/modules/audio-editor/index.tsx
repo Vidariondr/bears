@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { Link, useBlocker, useSearchParams } from 'react-router'
 import { ApiError } from '../../shared/api'
+import { ConfirmDiscard } from '../../shared/ConfirmDiscard'
 import { BUTTON_PRIMARY, BUTTON_SECONDARY, INPUT } from '../../shared/controls'
 import { errorDetail } from '../../shared/errorDetail'
 import { trackLength } from '../../shared/trackLength'
@@ -187,55 +188,47 @@ function TrimmedNotice({
   }
 
   return (
-    <div role="status" className="space-y-2 rounded border border-success/60 bg-success/10 px-4 py-3 text-sm">
-      <div className="flex flex-wrap items-center gap-3">
-        <p className="mr-auto font-semibold text-fg">
-          {trimmed.undone ? 'Trim undone.' : `Trimmed: now ${trackLength(trimmed.length)} long`}
-        </p>
-        {!trimmed.undone && (
-          <button
-            type="button"
-            disabled={busy || discarding}
-            onClick={changed ? () => setDiscarding(true) : undo}
-            className={`${BUTTON_SECONDARY} px-3 py-1.5 text-sm`}
-          >
-            {busy ? 'Undoing…' : 'Undo'}
-          </button>
-        )}
-        <Back changed={changed} />
-      </div>
-      {discarding && (
-        <div role="alert" className="flex flex-wrap items-center gap-3 rounded border border-warning/60 bg-warning/10 p-2">
-          <p className="mr-auto">Discard your changes?</p>
-          <button type="button" onClick={undo} className={`${BUTTON_PRIMARY} px-3 py-1.5 text-sm`}>
-            Discard
-          </button>
-          <button
-            type="button"
-            onClick={() => setDiscarding(false)}
-            className={`${BUTTON_SECONDARY} px-3 py-1.5 text-sm`}
-          >
-            Keep editing
-          </button>
+    <>
+      <div role="status" className="space-y-2 rounded border border-success/60 bg-success/10 px-4 py-3 text-sm">
+        <div className="flex flex-wrap items-center gap-3">
+          <p className="mr-auto font-semibold text-fg">
+            {trimmed.undone ? 'Trim undone.' : `Trimmed: now ${trackLength(trimmed.length)} long`}
+          </p>
+          {!trimmed.undone && (
+            <button
+              type="button"
+              disabled={busy || discarding}
+              onClick={changed ? () => setDiscarding(true) : undo}
+              className={`${BUTTON_SECONDARY} px-3 py-1.5 text-sm`}
+            >
+              {busy ? 'Undoing…' : 'Undo'}
+            </button>
+          )}
+          <Back changed={changed} />
         </div>
-      )}
-      {refusal !== null && <p className="text-danger">{refusal}</p>}
-      {confirming && (
-        <div role="alert" className="space-y-2 rounded border border-warning/60 bg-warning/10 p-2">
-          {confirming.messages.map((m) => (
-            <p key={m}>{m}</p>
-          ))}
-          <div className="flex gap-2">
-            <button type="button" disabled={busy} onClick={() => run(confirming.confirm)} className={BUTTON_PRIMARY}>
-              Undo anyway
-            </button>
-            <button type="button" onClick={() => setConfirming(null)} className={BUTTON_SECONDARY}>
-              Keep it
-            </button>
+        {refusal !== null && <p className="text-danger">{refusal}</p>}
+        {confirming && (
+          <div role="alert" className="space-y-2 rounded border border-warning/60 bg-warning/10 p-2">
+            {confirming.messages.map((m) => (
+              <p key={m}>{m}</p>
+            ))}
+            <div className="flex gap-2">
+              <button type="button" disabled={busy} onClick={() => run(confirming.confirm)} className={BUTTON_PRIMARY}>
+                Undo anyway
+              </button>
+              <button type="button" onClick={() => setConfirming(null)} className={BUTTON_SECONDARY}>
+                Keep it
+              </button>
+            </div>
           </div>
-        </div>
-      )}
-    </div>
+        )}
+      </div>
+      <ConfirmDiscard
+        consequence={discarding ? 'The saved Trim is undone, and your unsaved cut and fades are lost.' : null}
+        onDiscard={undo}
+        onKeepEditing={() => setDiscarding(false)}
+      />
+    </>
   )
 }
 
@@ -426,75 +419,68 @@ function Editor({
       {/* Sticks to the bottom of the content column (not the window), so it never covers the side
           rail; on phones it sits above the bottom navigation. */}
       <div className="sticky bottom-[calc(4.5rem+env(safe-area-inset-bottom))] z-10 rounded border border-line bg-raised/95 px-4 py-3 shadow-lg backdrop-blur md:bottom-4">
-        {leaving ? (
-          <div role="alert" className="flex flex-wrap items-center gap-3 text-sm">
-            <p className="mr-auto">Discard your changes?</p>
-            <button type="button" className={`${BUTTON_PRIMARY} px-3 py-1.5 text-sm`} onClick={leaving.discard}>
-              Discard
-            </button>
-            <button type="button" className={`${BUTTON_SECONDARY} px-3 py-1.5 text-sm`} onClick={leaving.stay}>
-              Keep editing
-            </button>
-          </div>
-        ) : (
-          <div className="flex flex-wrap items-center gap-3">
-            <span className="text-sm text-muted tabular-nums">
-              {formatTime(length)} → <span className="font-semibold text-fg">{formatTime(cut.end - cut.start)}</span>
+        <div className="flex flex-wrap items-center gap-3">
+          <span className="text-sm text-muted tabular-nums">
+            {formatTime(length)} → <span className="font-semibold text-fg">{formatTime(cut.end - cut.start)}</span>
+          </span>
+          {note && (
+            <span role={note.error ? 'alert' : 'status'} className={`text-sm ${note.error ? 'text-danger' : 'text-muted'}`}>
+              {note.text}
             </span>
-            {note && (
-              <span role={note.error ? 'alert' : 'status'} className={`text-sm ${note.error ? 'text-danger' : 'text-muted'}`}>
-                {note.text}
-              </span>
-            )}
-            <span className="ml-auto flex flex-wrap items-center gap-3">
+          )}
+          <span className="ml-auto flex flex-wrap items-center gap-3">
+            <button
+              type="button"
+              className={`${BUTTON_SECONDARY} px-3 py-1.5 text-sm`}
+              onClick={trimSilence}
+              disabled={findingSilence || saving || length <= 0}
+            >
+              {findingSilence ? 'Finding silence…' : 'Trim silence'}
+            </button>
+            {changed && (
               <button
                 type="button"
                 className={`${BUTTON_SECONDARY} px-3 py-1.5 text-sm`}
-                onClick={trimSilence}
-                disabled={findingSilence || saving || length <= 0}
+                disabled={saving}
+                onClick={() => recentre(null)}
               >
-                {findingSilence ? 'Finding silence…' : 'Trim silence'}
+                Reset
               </button>
-              {changed && (
-                <button
-                  type="button"
-                  className={`${BUTTON_SECONDARY} px-3 py-1.5 text-sm`}
-                  disabled={saving}
-                  onClick={() => recentre(null)}
-                >
-                  Reset
-                </button>
+            )}
+            <button
+              type="button"
+              className={`${BUTTON_PRIMARY} inline-flex items-center gap-2 px-3 py-1.5 text-sm`}
+              disabled={!changed || saving}
+              onClick={save}
+            >
+              {saving && (
+                <span
+                  aria-hidden
+                  className="inline-block size-3 animate-spin rounded-full border-2 border-line border-t-accent"
+                />
               )}
-              <button
-                type="button"
-                className={`${BUTTON_PRIMARY} inline-flex items-center gap-2 px-3 py-1.5 text-sm`}
-                disabled={!changed || saving}
-                onClick={save}
-              >
-                {saving && (
-                  <span
-                    aria-hidden
-                    className="inline-block size-3 animate-spin rounded-full border-2 border-line border-t-accent"
-                  />
-                )}
-                {saving ? 'Saving…' : 'Save'}
-              </button>
-            </span>
-          </div>
-        )}
+              {saving ? 'Saving…' : 'Save'}
+            </button>
+          </span>
+        </div>
         {saveError !== null && (
           <p role="alert" className="mt-2 text-sm text-danger">
             {saveError}
           </p>
         )}
       </div>
+      <ConfirmDiscard
+        consequence={leaving && 'Your cut and fades will be lost.'}
+        onDiscard={() => leaving?.discard()}
+        onKeepEditing={() => leaving?.stay()}
+      />
     </section>
   )
 }
 
 /** Asks before the page is left with unsaved changes: in-app navigation waits on the returned
- * prompt (`discard` goes on, `stay` cancels); closing or reloading the tab gets the browser's
- * own question. Null while nothing is waiting. */
+ * prompt, shown as the ConfirmDiscard dialog (`discard` goes on, `stay` cancels); closing or
+ * reloading the tab gets the browser's own question. Null while nothing is waiting. */
 function useLeaveWarning(changed: boolean): { discard: () => void; stay: () => void } | null {
   const blocker = useBlocker(changed)
   useEffect(() => {

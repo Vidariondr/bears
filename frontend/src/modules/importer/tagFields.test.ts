@@ -80,6 +80,14 @@ describe('Tag comparison: Proposed cell', () => {
     expect(proposedCell(FILE, { ...candidate, ...override }, 'year').text).toBe('2008 · kept')
   })
 
+  it("shows a disc the Library album has none of as removed, not kept", () => {
+    const file = { ...FILE, disc: 1 }
+    const joining = { ...BARE, disc: null, disc_cleared: true }
+    expect(proposedCell(file, joining, 'disc')).toEqual({ text: '—', style: 'changed' })
+    expect(proposedCell(FILE, joining, 'disc')).toEqual({ text: '—', style: 'unchanged' })
+    expect(proposedCell(file, { ...joining, disc: 2 }, 'disc')).toEqual({ text: '2', style: 'changed' })
+  })
+
   it('shows "—" for a field neither the file nor the Candidate has', () => {
     expect(proposedCell(FILE, BARE, 'album')).toEqual({ text: '—', style: 'unchanged' })
   })

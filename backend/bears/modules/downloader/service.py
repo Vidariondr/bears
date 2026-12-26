@@ -145,7 +145,8 @@ def _view(
 
 async def sections() -> Sections:
     """The page's sections: Needs you (waiting for a pick, or with Unverified downloads), Active,
-    Queued (oldest first) and Finished in the last 7 days (newest first)."""
+    Queued (oldest first) and Finished in the last 7 days (newest first; a failed request tried
+    again isn't listed)."""
     async with db.async_session() as session:
         rows = list(
             await session.scalars(
@@ -176,8 +177,14 @@ async def sections() -> Sections:
         ):
             unverified.setdefault(u.request_id, []).append(u)
     order = await source_order()
+    # A failed request that's been tried again is history: the newer request shows instead.
+    tried_again = await store.tried_again(
+        [r.download_request_id for r in rows if r.state == FAILED]
+    )
     result = Sections([], [], [], [])
     for row in rows:
+        if row.state == FAILED and row.download_request_id in tried_again:
+            continue
         view = _view(
             row,
             attempts.get(row.current_attempt_id or 0),
@@ -257,16 +264,23 @@ class NotFailed(Exception):
     pass
 
 
+class AlreadyTriedAgain(Exception):
+    pass
+
+
 async def try_again(row_id: int, queue: JobQueue) -> None:
     """A new Download request for a failed request's track, the way its Library or Discovery row
     asks for one (the request already on its way when there is one). The downloader then skips
-    the Soulseek files this one tried. Raises `download_requests.NotRequestable` when the
-    Library track or Missing track is gone."""
+    the Soulseek files this one tried. Raises `AlreadyTriedAgain` when a newer request for the
+    track exists, and `download_requests.NotRequestable` when the Library track or Missing
+    track is gone."""
     row = await store.get(row_id)
     if row is None:
         raise NotFound(row_id)
     if row.state != FAILED:
         raise NotFailed(row_id)
+    if await store.tried_again([row.download_request_id]):
+        raise AlreadyTriedAgain(row_id)
     async with db.async_session() as session:
         request = await session.get(DownloadRequest, row.download_request_id)
         if request is None:

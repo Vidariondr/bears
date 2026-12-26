@@ -58,14 +58,20 @@ export const FIELD_MAP: { label: string; candidateKey: TagKey & keyof TrackCandi
 
 /** What the tag comparison's Proposed cell says for one field: what Accept will leave in the
  * file. A field `proposed` leaves blank keeps the file's value (Accept only writes the fields it
- * is given), so it shows that value marked "kept"; only a field neither side has is "—". */
+ * is given), so it shows that value marked "kept"; only a field neither side has is "—". Except a
+ * disc the Library album being joined has none of (`disc_cleared`): Accept removes the file's. */
 export function proposedCell(
   existingTags: Record<string, string | number | string[]>,
-  proposed: Partial<Record<TagKey, string | number | null | undefined>> | undefined,
+  proposed:
+    | (Partial<Record<TagKey, string | number | null | undefined>> & { disc_cleared?: boolean })
+    | undefined,
   key: TagKey,
 ): { text: string; style: 'changed' | 'unchanged' } {
   const current = present(existingTags[key])
   const value = present(proposed?.[key])
+  if (value === null && key === 'disc' && proposed?.disc_cleared) {
+    return { text: '—', style: current === null ? 'unchanged' : 'changed' }
+  }
   if (value === null) {
     return { text: current === null ? '—' : `${current} · kept`, style: 'unchanged' }
   }

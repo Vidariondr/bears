@@ -292,6 +292,8 @@ async def test_candidate_track_number_taken_by_a_library_track_is_flagged(
 
 async def test_track_number_on_another_disc_is_free(client, maker, tmp_path, library_track):
     await library_track("Pixies/Doolittle/x.flac", **PIXIES, title="Other", track=3, disc=2)
+    # A second disc, so a disc 1 Candidate keeps its disc (a one-disc album's is taken over).
+    await library_track("Pixies/Doolittle/y.flac", **PIXIES, title="First", track=1, disc=1)
     await _seed(maker, tmp_path, [{**DOOLITTLE, "disc": 1}, {**DOOLITTLE, "disc": 2}])
 
     candidates = (await client.get("/api/importer/pending/p1")).json()["candidates"]

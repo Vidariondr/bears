@@ -273,6 +273,7 @@ def check_track_modal(run: SmokeRun, browser: Browser) -> None:
         recent.get_by_role("button", name="Undo").first.click()
         recent.get_by_role("button", name="Undo anyway").click()
         expect(recent).to_contain_text("Undone")
+        expect(recent).not_to_contain_text("Undo: ")  # the Undo shows on the edit it undid
         expect(tracks.get_by_role("button", name=tags.title, exact=True)).to_be_visible()
         pg.context.close()
 

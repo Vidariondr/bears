@@ -113,6 +113,12 @@ class TrackCandidate(BaseModel):
     # Both computed at serve time; None/False when the Candidate doesn't add to an Existing album.
     existing_album_tracks: list[ExistingAlbumTrack] | None = None
     track_number_taken: bool = False
+    # Computed when served (issue 39), for a Candidate joining a Library album whose disc no
+    # Release track gave: `disc` is then the one it takes there (`bears.core.library.
+    # disc_joining`); `disc_cleared` when that is none, so Accept removes the file's own;
+    # `disc_warning` when it will stand apart as "Disc 0".
+    disc_cleared: bool = False
+    disc_warning: str | None = None
     # The file name of the Existing album's Folder cover (GET .../folder-cover serves it), which
     # Navidrome shows before any Embedded cover; None for a new album or one without a cover file.
     folder_cover: str | None = None

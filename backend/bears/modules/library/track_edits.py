@@ -16,6 +16,7 @@ from bears.core.library import (
     LibraryAlbum,
     LibraryTrack,
     cached_tracklist,
+    disc_joining,
     match_tracks,
     release_link,
 )
@@ -195,18 +196,13 @@ async def move_to_album(session: AsyncSession, track_id: int, album_id: int) -> 
     if fit is not None:
         values["disc"], values["track"], values["musicbrainz_releasetrackid"] = fit
     else:
-        # A blank disc counts as disc 1, as the taken-check below counts it.
-        discs = {t.disc or 1 for t in others}
-        if len(discs) == 1:
-            # A single-disc album: the track joins its disc (blank only when all are blank), so
-            # Navidrome shows no stray "Disc 0" or "Disc 2" beside it.
-            values["disc"] = max((t.disc for t in others if t.disc is not None), default=None)
-        elif len(discs) > 1 and row.disc is None:
-            warnings.append(
-                f"“{title}” has no disc number, so Navidrome will show it as Disc 0 in “{where}”. "
-                "Set one in the track's Disc field after the move."
-            )
-        disc = values.get("disc", row.disc)
+        # Navidrome shows no stray "Disc 0" or "Disc 2" beside a single-disc album's tracks.
+        joined = disc_joining((t.disc for t in others), row.disc, title=title, album=where)
+        if joined.disc != row.disc:
+            values["disc"] = joined.disc
+        if joined.warning is not None:
+            warnings.append(joined.warning)
+        disc = joined.disc
         if row.track is not None and any(
             (t.disc or 1, t.track) == (disc or 1, row.track) for t in others
         ):

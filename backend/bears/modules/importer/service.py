@@ -48,6 +48,7 @@ from bears.modules.importer.candidate_sources import get_candidate_sources
 from bears.modules.importer.existing_album import (
     annotate_existing_album,
     existing_album,
+    join_album_discs,
 )
 from bears.modules.importer.library_candidates import SOURCE as LIBRARY_SOURCE
 from bears.modules.importer.library_candidates import album_name_candidates, library_candidates
@@ -535,7 +536,13 @@ async def _candidates(session: AsyncSession, pending: PendingImport) -> list[Tra
     if not first:
         return []
     by_name = await album_name_candidates(session, stored, source_path, top + library)
-    return first + by_name + rest[1:]
+    served = first + by_name + rest[1:]
+    # Each with the disc it takes in the Library album it joins, so the tag comparison, the
+    # library path and Accept all use it (issue 39).
+    file_tags = read_existing_tags(source_path)
+    final = [_final_tags(c.model_dump(), file_tags) for c in served]
+    await join_album_discs(session, served, final, source_path.stem)
+    return served
 
 
 async def _candidate_by_id(
@@ -577,10 +584,12 @@ class LibraryTarget:
         """The fields Accept removes from the file where `tags` leaves them blank: a Library
         Candidate takes the album's Release ids, so where the album has none, neither may the
         file keep its own (it would put the track on another Navidrome album). The PID check
-        uses the same, so its verdict describes the file Accept writes."""
+        uses the same, so its verdict describes the file Accept writes. And a disc the Library
+        album it joins has none of (`disc_cleared`, issue 39)."""
         if self.clear_fields is not None:
             return self.clear_fields
-        return _RELEASE_ID_FIELDS if self.candidate.get("source") == LIBRARY_SOURCE else ()
+        fields = _RELEASE_ID_FIELDS if self.candidate.get("source") == LIBRARY_SOURCE else ()
+        return (*fields, "disc") if self.candidate.get("disc_cleared") else fields
 
 
 async def _library_target(
@@ -754,6 +763,9 @@ async def accept_pending(
         raise PidCollisionError(collision.message())
 
     warnings = await accept_into_library(session, pending, target)
+    disc_warning = target.candidate.get("disc_warning")
+    if disc_warning and target.final_tags.disc is None:
+        warnings.insert(0, disc_warning)
 
     try:
         await NavidromeClient().start_scan()

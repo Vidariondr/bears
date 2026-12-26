@@ -63,6 +63,8 @@ async def try_again(row_id: int, request: Request) -> None:
         raise HTTPException(404, "This download isn't there any more.") from None
     except service.NotFailed:
         raise HTTPException(409, "Only a failed download can be tried again.") from None
+    except service.AlreadyTriedAgain:
+        raise HTTPException(409, "This download has already been tried again.") from None
     except NotRequestable:
         raise HTTPException(
             409, "This track can't be downloaded any more: it's gone from the Library."

@@ -218,6 +218,8 @@ class HistoryEntry:
     undo_of: int | None
     waiting_for_navidrome: bool
     files: list[HistoryFile]
+    # Recent edits only: the Undo of this edit, folded into it (`recent_edits`).
+    undo: "HistoryEntry | None" = None
 
 
 # --- Messages ---------------------------------------------------------------------------------
@@ -943,3 +945,15 @@ async def list_history(limit: int = 50, track_id: int | None = None) -> list[His
         )
         for e in entries
     ]
+
+
+async def recent_edits(limit: int = 50) -> list[HistoryEntry]:
+    """Recent edits as the Library shows them, newest first: an Undo is folded into the edit it
+    undid (its `undo`), so the pair is one line; an Undo whose edit is older than the history
+    read here stays a line of its own. The history itself keeps both entries."""
+    # Each line folds in at most one Undo (an Undo can't be undone), so twice the limit in
+    # entries always gives `limit` lines when the history has them.
+    entries = await list_history(limit=2 * limit)
+    ids = {e.id for e in entries}
+    undos = {e.undo_of: e for e in entries if e.undo_of in ids}
+    return [replace(e, undo=undos.get(e.id)) for e in entries if e.undo_of not in ids][:limit]
