@@ -56,6 +56,9 @@ class Tracklist:
     # a cached tracklist has neither.
     artist: str | None = None
     artists: tuple[str, ...] = ()
+    # MusicBrainz's disambiguation comment ("Streaming release"), None without one; a cached
+    # tracklist has none either.
+    comment: str | None = None
 
 
 class NoReleaseLinked(LookupError):
@@ -119,6 +122,7 @@ def _musicbrainz_tracklist(body: dict) -> Tracklist:
         tracks=tracks,
         artist=_artist_credit(body.get("artist-credit")),
         artists=_artist_names(body.get("artist-credit")),
+        comment=(body.get("disambiguation") or "").strip() or None,
     )
 
 

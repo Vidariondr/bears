@@ -26,7 +26,7 @@ def _unusable_layout_detail(kind: str, field: str | None) -> str:
         return "The layout template must stay inside your music library folder."
     if kind == UnusableLayoutError.NO_FILE_NAME:
         return "The layout template must end in a file name, such as {title}.{ext}."
-    return "The layout template has a formatting mistake. Check its braces."
+    return "The layout template has a formatting mistake. Check its braces and brackets."
 
 
 class SettingUpdate(BaseModel):

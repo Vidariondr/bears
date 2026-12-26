@@ -567,8 +567,8 @@ _RELEASE_ID_FIELDS = ("musicbrainz_albumid", "musicbrainz_releasetrackid")
 def release_tags(found: Review, track: ReleaseTrack) -> TrackTags:
     """What Accept album writes to the file on `track`: the Release's album-wide tags plus the
     track's own title, artist, Separate artists, disc and number (and, from MusicBrainz, its
-    album, release track and recording ids), with the user's Edit tags over them (the ids
-    stay)."""
+    album, release track and recording ids, its comment and its number of discs), with the
+    user's Edit tags over them (the ids stay)."""
     chosen = found.chosen
     assert chosen is not None and found.tracklist is not None and found.release is not None
     source, release_id = found.release
@@ -594,11 +594,14 @@ def release_tags(found: Review, track: ReleaseTrack) -> TrackTags:
     # A Deezer Release's track ids are Deezer's: MusicBrainz fields only hold MusicBrainz ids
     # (the file's own are cleared, `cleared_fields`, as single-track Accept does).
     musicbrainz = source == "musicbrainz"
+    discs = {t.disc for t in found.tracklist.tracks}
     return TrackTags.from_mapping(
         {
             **album,
             **own,
             "disc": track.disc,
+            "disc_total": len(discs),
+            "album_comment": found.tracklist.comment if musicbrainz else None,
             "track": track.position,
             "musicbrainz_albumid": release_id if musicbrainz else None,
             "musicbrainz_releasetrackid": track.release_track_id if musicbrainz else None,
@@ -633,11 +636,13 @@ def member_tags(found: Review, member_id: str) -> TrackTags | None:
 def cleared_fields(found: Review) -> tuple[str, ...]:
     """The Release ids Accept album removes from each file: all of them unless the Release is a
     MusicBrainz one (a file's own would put it on another Navidrome album); Tag by hand writes
-    no MusicBrainz ids, so it also removes the recording id."""
+    no MusicBrainz ids, so it also removes the recording id. A MusicBrainz Release without a
+    comment removes the file's own (it would name another edition, and Navidrome's album PID
+    falls back to it)."""
     if found.hand is not None:
         return (*_RELEASE_ID_FIELDS, "musicbrainz_trackid")
     if found.release is not None and found.release[0] == "musicbrainz":
-        return ()
+        return ("album_comment",)
     return _RELEASE_ID_FIELDS
 
 

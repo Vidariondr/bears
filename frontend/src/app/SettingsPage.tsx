@@ -5,7 +5,9 @@ import { apiGet, apiPut } from '../shared/api'
 import { errorDetail } from '../shared/errorDetail'
 import { useEnabledModules } from '../shared/modules'
 
-const LAYOUT_FIELDS = ['album_artist', 'album', 'track', 'title', 'ext']
+const LAYOUT_FIELDS = ['album_artist', 'album', 'album_comment', 'track', 'disc', 'disc_of_many', 'title', 'ext']
+// A Picard-style layout: the Release's comment after the album, Disc N folders for multi-disc albums.
+const PICARD_EXAMPLE = '{album_artist}/{album}[ ({album_comment})]/[Disc {disc_of_many}/]{track:02d} - {title}.{ext}'
 
 // Cover art mode (GLOSSARY.md): where Bears keeps cover art.
 const COVER_ART_MODES = [
@@ -139,6 +141,14 @@ export default function SettingsPage() {
                     {`{${field}}`}
                   </code>
                 ))}
+              </p>
+              <p className="text-xs text-muted">
+                A part in <code className="font-mono text-fg">[ ]</code> appears only when every field in it has a
+                value: <code className="font-mono text-fg">{'{album_comment}'}</code> is the release's comment
+                (&ldquo;Streaming release&rdquo;), <code className="font-mono text-fg">{'{disc_of_many}'}</code> the
+                disc number on an album of more than one disc. Write <code className="font-mono text-fg">[[</code>{' '}
+                and <code className="font-mono text-fg">]]</code> for brackets in a name. Picard&rsquo;s layout, for
+                example: <code className="break-all font-mono text-fg">{PICARD_EXAMPLE}</code>
               </p>
               <label className="flex items-start gap-2 text-sm">
                 <input

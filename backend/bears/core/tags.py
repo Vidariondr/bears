@@ -40,6 +40,8 @@ _MUSICBRAINZ_FREEFORM = {
     "musicbrainz_trackid": "MusicBrainz Track Id",
     "musicbrainz_releasetrackid": "MusicBrainz Release Track Id",
     "musicbrainz_albumid": "MusicBrainz Album Id",
+    # The Release's disambiguation comment ("Streaming release"): Navidrome's `albumversion`.
+    "musicbrainz_albumcomment": "MusicBrainz Album Comment",
 }
 # Separate artists (GLOSSARY.md) as the multi-valued tags Navidrome reads instead of splitting the
 # single artist string: TXXX:ARTISTS / TXXX:ALBUMARTISTS, the same names as freeform MP4 atoms,
@@ -86,7 +88,13 @@ class TrackTags:
     album_artist: str | None = None
     track: int | None = None
     disc: int | None = None
+    # How many discs the album has: the `/M` of the disc tag (`2/2`), or Vorbis DISCTOTAL /
+    # TOTALDISCS. Written with `disc`; in no PID.
+    disc_total: int | None = None
     year: int | None = None
+    # The Release's disambiguation comment ("Streaming release"), Picard's MusicBrainz Album
+    # Comment. Navidrome reads it as `albumversion`, a field of the default album PID.
+    album_comment: str | None = None
     # The MusicBrainz *recording* id, under Picard's "MusicBrainz Track Id" tag names. Navidrome
     # reads it as musicbrainz_recordingid, which no default PID expression uses.
     musicbrainz_trackid: str | None = None
@@ -140,7 +148,7 @@ class TrackTags:
         )
 
 
-_INT_FIELDS = {"track", "disc", "year"}
+_INT_FIELDS = {"track", "disc", "disc_total", "year"}
 _LIST_FIELDS = {"artists", "album_artists", "genre"}
 
 # TrackTags field -> mutagen easy key.
@@ -155,10 +163,14 @@ _EASY_KEYS = {
     "musicbrainz_trackid": "musicbrainz_trackid",
     "musicbrainz_releasetrackid": "musicbrainz_releasetrackid",
     "musicbrainz_albumid": "musicbrainz_albumid",
+    "album_comment": "musicbrainz_albumcomment",
     "artists": "artists",
     "album_artists": "albumartists",
     "genre": "genre",
 }
+# Vorbis comments may hold the disc total in a tag of its own; the disc tag's `/M` is read
+# first. Bears writes it as DISCTOTAL, as Picard does.
+_VORBIS_DISC_TOTAL_KEYS = ("disctotal", "totaldiscs")
 # Read like _EASY_KEYS, never written.
 _READ_ONLY_EASY_KEYS = {"isrc": "isrc"}
 
@@ -217,7 +229,25 @@ def tags_of(audio: Any) -> TrackTags:
         values = audio.get(easy_key)
         if values:
             raw[field] = [str(v) for v in values] if field in _LIST_FIELDS else str(values[0])
+    raw["disc_total"] = _disc_total(audio)
     return TrackTags.from_mapping(raw)
+
+
+def _disc_total(audio: Any) -> str | None:
+    """The `M` of a `N/M` disc tag, else a Vorbis comment's own disc total."""
+    _, _, total = str((audio.get("discnumber") or [""])[0]).partition("/")
+    if total.strip():
+        return total
+    if _is_vorbis(audio):
+        for key in _VORBIS_DISC_TOTAL_KEYS:
+            if audio.get(key):
+                return str(audio[key][0])
+    return None
+
+
+def _is_vorbis(audio: Any) -> bool:
+    """A file whose easy keys are its raw Vorbis comment keys (FLAC, Ogg Vorbis, Opus)."""
+    return not isinstance(audio.tags, (EasyID3, EasyMP4Tags))
 
 
 def tags_after_write(
@@ -240,12 +270,14 @@ def write_tags(
     audio = open_audio(path)
     if audio.tags is None:
         audio.add_tags()
+    current = tags_of(audio)
     values = tags.as_dict()
     for field, key in _EASY_KEYS.items():
         if (exact or field in clear) and field not in values and key in audio:
             del audio[key]
+    _write_disc(audio, current, tags, exact=exact, clear=clear)
     for field, value in values.items():
-        if field in _READ_ONLY_EASY_KEYS:
+        if field in _READ_ONLY_EASY_KEYS or field in _DISC_FIELDS:
             continue
         key = _EASY_KEYS[field]
         if field not in _LIST_FIELDS:
@@ -255,6 +287,34 @@ def write_tags(
         elif key in audio:
             del audio[key]
     audio.save()
+
+
+_DISC_FIELDS = {"disc", "disc_total"}
+
+
+def _write_disc(
+    audio: Any, current: TrackTags, tags: TrackTags, *, exact: bool, clear: Collection[str]
+) -> None:
+    """The disc tag as `write_tags` leaves it: `N/M` (Vorbis: DISCNUMBER `N`, DISCTOTAL `M`),
+    each part `tags`' or, where it leaves one None, the file's own unless removed. A total
+    without a disc number isn't written."""
+    kept = {f: None if exact or f in clear else getattr(current, f) for f in _DISC_FIELDS}
+    disc = tags.disc if tags.disc is not None else kept["disc"]
+    total = tags.disc_total if tags.disc_total is not None else kept["disc_total"]
+    if (disc, total) == (current.disc, current.disc_total):
+        return  # untouched, so a file's own spelling (`02/02`, TOTALDISCS) stays
+    vorbis = _is_vorbis(audio)
+    for key in ("discnumber", *(_VORBIS_DISC_TOTAL_KEYS if vorbis else ())):
+        if key in audio:
+            del audio[key]
+    if disc is None:
+        return
+    if vorbis:
+        audio["discnumber"] = str(disc)
+        if total is not None:
+            audio["disctotal"] = str(total)
+    else:
+        audio["discnumber"] = f"{disc}/{total}" if total is not None else str(disc)
 
 
 # ReplayGain tag names, as every container spells them once upper-cased. bears.core.replaygain
@@ -278,6 +338,7 @@ _KEPT_ID3_FRAMES = {"TCON", "TCOM", "USLT", "SYLT", "APIC", "RVA2"}  # RVA2: ID3
 _KEPT_MP4_KEYS = {"©gen", "gnre", "©wrt", "©lyr", "covr"}  # gnre: the legacy numeric genre
 _KEPT_VORBIS_KEYS = {
     *_EASY_KEYS.values(),  # Vorbis comment keys are the easy keys
+    *_VORBIS_DISC_TOTAL_KEYS,
     "genre",
     "composer",
     "lyrics",
@@ -481,8 +542,9 @@ def _remove_apev2_leftovers(path: Path) -> None:
 
 # Navidrome PID expression field name -> TrackTags field. Navidrome's names are not the file's
 # tag names: its musicbrainz_trackid is the release track id, not the recording id Bears keeps in
-# TrackTags.musicbrainz_trackid (docs/navidrome-tags.md). Names Bears doesn't model (e.g.
-# "albumversion", "musicbrainz_recordingid") are simply never seen as present or edited.
+# TrackTags.musicbrainz_trackid (docs/navidrome-tags.md). Its `albumversion` is the MusicBrainz
+# Album Comment (`album_comment`). Names Bears doesn't model (e.g. "musicbrainz_recordingid")
+# are simply never seen as present or edited.
 # "albumid" is special: it is the album's own PID, so it counts as edited exactly when the album
 # PID expression says so. The album artist fields are `_album_artist_view`'s.
 _PID_FIELDS = {
@@ -497,6 +559,7 @@ _PID_FIELDS = {
     "originaldate": "year",
     "musicbrainz_trackid": "musicbrainz_releasetrackid",
     "musicbrainz_albumid": "musicbrainz_albumid",
+    "albumversion": "album_comment",
 }
 _ALBUM_ARTIST_PID_FIELDS = ("albumartist", "albumartistid")
 _ALBUM_PID_FIELD = "albumid"

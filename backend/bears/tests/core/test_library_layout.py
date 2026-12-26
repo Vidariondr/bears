@@ -3,7 +3,14 @@ from pathlib import Path
 
 import pytest
 
-from bears.core.library_layout import Layout, layout_tags, render_library_path, sanitize_component
+from bears.core.library_layout import (
+    Layout,
+    UnusableLayoutError,
+    check_layout_template,
+    layout_tags,
+    render_library_path,
+    sanitize_component,
+)
 from bears.core.tags import read_tags
 
 TEMPLATE = "{album_artist}/{album}/{track:02d} - {title}.{ext}"
@@ -192,3 +199,109 @@ def test_windows_compatible_names_place_a_picard_library_where_picard_did() -> N
     assert on.keys() <= off.keys()
     assert len(off) - len(on) >= 18
     assert not [p for p in on.values() if set(str(p)) & set(':*?"<>|')]
+
+
+# --- Optional parts (library-backlog 04) ------------------------------------------------------
+
+PICARD = (
+    "{album_artist}/{album}[ ({album_comment})]/[Disc {disc_of_many}/]{track:02d} - {title}.{ext}"
+)
+
+
+def _picard_path(tmp_path: Path, **tags) -> Path:
+    base = {"album_artist": "2Pac", "album": "Greatest Hits", "track": 17, "title": "Changes"}
+    rendered = render_library_path(
+        tmp_path,
+        Layout(PICARD, windows_compatible=True),
+        layout_tags({**base, **tags}, Path("x.mp3")),
+    )
+    return rendered.relative_to(tmp_path.resolve())
+
+
+def test_an_optional_part_renders_when_its_fields_have_values(tmp_path: Path) -> None:
+    path = _picard_path(tmp_path, disc=2, disc_total=2, album_comment="Streaming release")
+
+    assert path == Path("2Pac/Greatest Hits (Streaming release)/Disc 2/17 - Changes.mp3")
+
+
+def test_an_optional_part_is_dropped_with_its_text_when_a_field_is_empty(tmp_path: Path) -> None:
+    assert _picard_path(tmp_path, disc=1, disc_total=1) == Path(
+        "2Pac/Greatest Hits/17 - Changes.mp3"
+    )
+
+
+def test_a_disc_without_a_total_counts_as_on_a_single_disc_album(tmp_path: Path) -> None:
+    assert _picard_path(tmp_path, disc=2) == Path("2Pac/Greatest Hits/17 - Changes.mp3")
+
+
+def test_doubled_brackets_are_literal_brackets(tmp_path: Path) -> None:
+    layout = Layout("{album_artist}/[[{album}]][ [[{album_comment}]]]/{title}.{ext}", True)
+    tags = layout_tags({"album_artist": "A", "album": "B", "title": "T"}, Path("x.flac"))
+
+    plain = render_library_path(tmp_path, layout, tags)
+    commented = render_library_path(tmp_path, layout, {**tags, "album_comment": "Live"})
+
+    assert plain == (tmp_path / "A" / "[B]" / "T.flac").resolve()
+    assert commented == (tmp_path / "A" / "[B] [Live]" / "T.flac").resolve()
+
+
+@pytest.mark.parametrize(
+    "template",
+    [
+        "{album}[ ({album_comment})/{title}.{ext}",
+        "{album} ({album_comment})]/{title}.{ext}",
+        "{album}[ [{album_comment}]]/{title}.{ext}",
+    ],
+)
+def test_unbalanced_or_nested_brackets_dont_parse(tmp_path: Path, template: str) -> None:
+    with pytest.raises(UnusableLayoutError) as caught:
+        check_layout_template(tmp_path, template)
+    assert caught.value.kind == UnusableLayoutError.DOESNT_PARSE
+
+
+def test_an_unknown_field_inside_an_optional_part_is_refused(tmp_path: Path) -> None:
+    with pytest.raises(UnusableLayoutError) as caught:
+        check_layout_template(tmp_path, "{album}[ ({edition})]/{title}.{ext}")
+    assert (caught.value.kind, caught.value.field) == (UnusableLayoutError.UNKNOWN_FIELD, "edition")
+
+
+def test_the_picard_template_is_a_usable_layout(tmp_path: Path) -> None:
+    check_layout_template(tmp_path, PICARD)
+
+
+def test_an_album_name_that_already_has_its_comment_doesnt_get_it_twice(tmp_path: Path) -> None:
+    path = _picard_path(
+        tmp_path, album="From Zero (Deluxe Edition)", album_comment="deluxe edition"
+    )
+
+    assert path == Path("2Pac/From Zero (Deluxe Edition)/17 - Changes.mp3")
+
+
+# The test_music/ files the Picard template puts elsewhere, by album folder, each for a quirk of
+# its own files: a release comment the folder leaves out (24kGoldn) or that the files lack
+# (Arcane's vinyl edition), several discs in one folder (André Rieu, Andy Williams), a track
+# number that isn't the file name's (ABBA, Alan Walker), a file named without its number (Akon),
+# an album artist spelled otherwise than its folder (AronChupa), Picard's Compilations/ folder.
+PICARD_QUIRKS = {
+    "24kGoldn/El Dorado",
+    "ABBA/Spot Light on ABBA",
+    "Akon/Trouble",
+    "Alan Walker/Different World",
+    "André Rieu/The 100 Most Beautiful Melodies",
+    "Andy Williams/The Andy Williams Christmas Album",
+    "Arcane/Arcane League of Legends (Soundtrack from the Animated Series) (Exclusive Version; "
+    "Pink Splatter Vinyl Variant)",
+    "AronChupa/I'm An Albatraoz",
+    "Compilations/Agression",
+}
+
+
+@pytest.mark.skipif(not TEST_MUSIC.is_dir(), reason="no test_music/ (set BEARS_TEST_MUSIC)")
+def test_the_picard_template_places_a_picard_library_where_picard_did() -> None:
+    # 2026-12-26, 242 files: 16 misplaced, all in PICARD_QUIRKS; the Disc N/ folders (2Pac,
+    # Imagine Dragons, Alex Warren, Amy Macdonald) and release comments (8 Graves) are placed.
+    misplaced = _misplaced(TEST_MUSIC, Layout(PICARD, windows_compatible=True))
+
+    folders = {str(path.parent.relative_to(TEST_MUSIC)) for path in misplaced}
+    assert folders <= PICARD_QUIRKS
+    assert len(misplaced) <= 16

@@ -93,6 +93,7 @@ function CandidateRow({
   const meta = [
     candidate.year != null ? String(candidate.year) : null,
     candidate.release_type ?? null,
+    candidate.album_comment ?? null,
     candidate.track != null ? `track ${candidate.track}` : null,
   ]
     .filter(Boolean)

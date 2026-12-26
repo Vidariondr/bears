@@ -44,7 +44,7 @@ from bears.core.tags import (
     write_tags,
 )
 from bears.modules.importer import chosen_cover, picked_recording, requested_files
-from bears.modules.importer.candidate_sources import get_candidate_sources
+from bears.modules.importer.candidate_sources import get_candidate_sources, with_disc_total
 from bears.modules.importer.existing_album import (
     annotate_existing_album,
     existing_album,
@@ -595,8 +595,10 @@ async def _library_target(
     none) plus any manual-edit overrides. A duplicate Library Candidate goes where the Library
     track it duplicates is (ticket 03: Replace it, or Reject); a track joining an Existing album
     goes into that album's folder (so it doesn't become Scattered); else the layout template
-    places it."""
-    candidate = await _selected_candidate(session, pending, body.candidate_id)
+    places it. A MusicBrainz Candidate brings its Release's disc total (`with_disc_total`)."""
+    candidate = await with_disc_total(
+        await _selected_candidate(session, pending, body.candidate_id)
+    )
     tags = _written_tags(candidate, body.tags_override)
     source_path = Path(pending.source_path)
     target = LibraryTarget(candidate, tags, source_path, file_tags=read_existing_tags(source_path))

@@ -336,16 +336,21 @@ async def test_acoustid_gives_one_candidate_per_distinct_release(acoustid_key, h
     assert http_wire.requests[1].url.params["inc"] == (
         "releases+artist-credits+media+release-groups"
     )
-    # The seven 2008 Releases would write the same tags: one Candidate, the earliest official.
-    assert [(c.album, c.year, c.disc, c.track) for c in candidates] == [
-        ("The Slip", 2008, 1, 1),
-        ("The Slip", 2025, 1, 1),
+    # Releases that would write the same tags make one Candidate, the earliest official: the
+    # four 2008 ones without a comment are one. A comment (the Release's disambiguation) is a
+    # tag, so each 2008 edition with one is its own; the Pseudo-Release ranks last.
+    assert [(c.album, c.album_comment, c.year, c.disc, c.track) for c in candidates] == [
+        ("The Slip", "track specific artwork", 2008, 1, 1),
+        ("The Slip", None, 2008, 1, 1),
+        ("The Slip", "limited edition", 2008, 1, 1),
+        ("The Slip", None, 2025, 1, 1),
+        ("The Slip", "Limited edition audio only", 2008, 1, 1),
     ]
-    first, reissue = candidates
+    first, reissue = candidates[0], candidates[3]
     assert first.source == "acoustid+musicbrainz"
-    # The better of the two AcoustID results, stepping down per rank.
+    # The better of the two AcoustID results, stepping down per rank (the reissue is 4th).
     assert first.confidence == pytest.approx(0.9980293)
-    assert reissue.confidence == pytest.approx(0.9880293)
+    assert reissue.confidence == pytest.approx(0.9680293)
     assert (first.title, first.artist, first.album_artist) == (
         "999,999",
         "Nine Inch Nails",

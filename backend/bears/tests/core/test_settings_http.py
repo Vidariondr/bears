@@ -73,6 +73,9 @@ async def test_replaygain_refuses_anything_else(client):
 
 
 DEFAULT_TEMPLATE = "{album_artist}/{album}/{track:02d} - {title}.{ext}"
+PICARD_TEMPLATE = (
+    "{album_artist}/{album}[ ({album_comment})]/[Disc {disc_of_many}/]{track:02d} - {title}.{ext}"
+)
 
 
 async def _saved_template(client) -> str:
@@ -87,7 +90,7 @@ async def test_a_layout_template_with_an_unknown_field_is_refused_and_names_it(c
     assert response.status_code == 422
     assert response.json()["detail"] == (
         "Unknown field {albm} in the layout template. Usable fields: {album_artist}, {artist}, "
-        "{album}, {track}, {disc}, {year}, {title}, {ext}."
+        "{album}, {album_comment}, {track}, {disc}, {disc_of_many}, {year}, {title}, {ext}."
     )
     assert await _saved_template(client) == DEFAULT_TEMPLATE
 
@@ -95,8 +98,11 @@ async def test_a_layout_template_with_an_unknown_field_is_refused_and_names_it(c
 @pytest.mark.parametrize(
     ("template", "detail"),
     [
-        (t, "The layout template has a formatting mistake. Check its braces.")
-        for t in ["{album}/{title.{ext}", "{0}", "{title!z}", "{}", "{track:q}", "{track[0]}"]
+        (t, "The layout template has a formatting mistake. Check its braces and brackets.")
+        for t in [
+            *("{album}/{title.{ext}", "{0}", "{title!z}", "{}", "{track:q}", "{track[0]}"),
+            *("{album}[ ({album_comment})/{title}.{ext}", "[Disc {disc_of_many}]]/{title}.{ext}"),
+        ]
     ]
     + [
         (t, "The layout template must stay inside your music library folder.")
@@ -115,7 +121,9 @@ async def test_an_unusable_layout_template_is_refused_in_plain_words(client, tem
     assert await _saved_template(client) == DEFAULT_TEMPLATE
 
 
-@pytest.mark.parametrize("template", [DEFAULT_TEMPLATE, "{title}.{ext}", "{disc}-{year:04d}"])
+@pytest.mark.parametrize(
+    "template", [DEFAULT_TEMPLATE, "{title}.{ext}", "{disc}-{year:04d}", PICARD_TEMPLATE]
+)
 async def test_a_usable_layout_template_is_saved(client, template):
     # Saved over something else first, so saving the default is a real change.
     await client.put("/api/settings/library.layout_template", json={"value": "{title}"})
