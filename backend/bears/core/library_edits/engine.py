@@ -46,7 +46,7 @@ from bears.core.library.models import (
 from bears.core.library_edits import moves, set_aside
 from bears.core.library_layout import UnusableLayoutError, layout_tags, render_library_path
 from bears.core.navidrome_client import NavidromeClient, navidrome_configured
-from bears.core.settings_store import get_setting
+from bears.core.settings_store import library_layout
 from bears.core.tags import (
     TrackTags,
     UnsupportedTagFormatError,
@@ -301,7 +301,7 @@ async def _plan(session: AsyncSession, edit: Edit) -> _Plan:
     if state is None or not state.first_scan_done:
         blocked.append(FIRST_SCAN)
 
-    template = await get_setting(session, "library.layout_template")
+    layout = await library_layout(session)
     plans: list[_FilePlan] = []
     layout_failed = False
     for change in edit.files:
@@ -316,7 +316,7 @@ async def _plan(session: AsyncSession, edit: Edit) -> _Plan:
         if change.relayout:
             try:
                 new_path = render_library_path(
-                    settings.library_dir, template, layout_tags(result.as_dict(), here)
+                    settings.library_dir, layout, layout_tags(result.as_dict(), here)
                 )
             except UnusableLayoutError:
                 logger.warning("layout template can't place track %s", row.id, exc_info=True)
