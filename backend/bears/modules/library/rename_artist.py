@@ -3,11 +3,13 @@ edit through `bears.core.library_edits` (all or nothing, one Undo entry, retags 
 Navidrome scan then the moves). Track and album artist strings are split by Navidrome's rules
 (`settings.navidrome_artist_split`), each part equal to the old name (case-sensitive) replaced
 and the separators kept; every Separate artists entry equal to it is replaced too. Renaming onto
-a name the Library already has merges the two. MusicBrainz artist ids are left alone."""
+a name the Library already has merges the two. Several old names (Spelled two ways, library-backlog
+03) are renamed in the same edit. MusicBrainz artist ids are left alone."""
 
 import asyncio
 import json
 import re
+from collections.abc import Collection, Sequence
 from dataclasses import dataclass, replace
 from pathlib import Path
 
@@ -30,9 +32,11 @@ class RenameRefused(ValueError):
     """The rename can't even be previewed. The message is for the user."""
 
 
-def renamed_display(value: str | None, old: str, new: str, rules: list[str]) -> str | None:
+def renamed_display(
+    value: str | None, old: Collection[str], new: str, rules: list[str]
+) -> str | None:
     """An artist or album artist string with each part (as Navidrome's split `rules` cut it,
-    ignoring case) equal to `old` replaced by `new`, the separators kept."""
+    ignoring case) equal to one of the `old` names replaced by `new`, the separators kept."""
     if not value:
         return value
     separators = [re.escape(rule) for rule in rules if rule]
@@ -40,17 +44,17 @@ def renamed_display(value: str | None, old: str, new: str, rules: list[str]) -> 
         re.split(f"({'|'.join(separators)})", value, flags=re.IGNORECASE) if separators else [value]
     )
     return "".join(
-        piece.replace(old, new) if i % 2 == 0 and piece.strip() == old else piece
+        piece.replace(piece.strip(), new) if i % 2 == 0 and piece.strip() in old else piece
         for i, piece in enumerate(pieces)
     )
 
 
-def renamed_separate(names: list[str] | None, old: str, new: str) -> list[str] | None:
-    """A Separate artists list with every entry equal to `old` renamed (a name already there
-    isn't listed twice)."""
+def renamed_separate(names: list[str] | None, old: Collection[str], new: str) -> list[str] | None:
+    """A Separate artists list with every entry equal to one of the `old` names renamed (a name
+    already there isn't listed twice)."""
     if names is None:
         return None
-    return list(dict.fromkeys(new if name == old else name for name in names))
+    return list(dict.fromkeys(new if name in old else name for name in names))
 
 
 @dataclass(frozen=True)
@@ -99,15 +103,25 @@ def _row_tags(row: LibraryTrack) -> TrackTags:
     )
 
 
-async def plan_rename(session: AsyncSession, old: str, new: str) -> RenamePlan:
-    """What renaming `old` to `new` would do. Raises RenameRefused when there's nothing to
-    rename."""
+def _quoted(names: Sequence[str]) -> str:
+    return ", ".join(f"“{name}”" for name in names)
+
+
+async def plan_rename(
+    session: AsyncSession, old: str, new: str, also: Sequence[str] = ()
+) -> RenamePlan:
+    """What renaming `old` (and every name in `also`, in the same edit) to `new` would do.
+    Raises RenameRefused when there's nothing to rename."""
     new = new.strip()
-    if not new or new == old:
+    olds = [name for name in dict.fromkeys([old, *also]) if name != new]
+    if not new or not olds:
         raise RenameRefused(SAME_NAME)
-    rows = await service.credited_tracks(session, old)
-    if not rows:
+    found: dict[int, LibraryTrack] = {}
+    for name in olds:
+        found.update((row.id, row) for row in await service.credited_tracks(session, name))
+    if not found:
         raise RenameRefused(NOTHING_CREDITED)
+    rows = sorted(found.values(), key=lambda t: (t.album_key, t.disc or 0, t.track or 0, t.path))
     rules = settings.navidrome_artist_split
     layout = await library_layout(session)
 
@@ -122,13 +136,13 @@ async def plan_rename(session: AsyncSession, old: str, new: str) -> RenamePlan:
         befores: dict = {}
         for name in ("artist", "album_artist"):
             befores[name] = getattr(base, name)
-            value = renamed_display(befores[name], old, new, rules)
+            value = renamed_display(befores[name], olds, new, rules)
             if value != befores[name]:
                 values[name] = value
         for name in ("artists", "album_artists"):
             separate = getattr(base, name)
             befores[name] = list(separate) if separate is not None else None
-            value = renamed_separate(befores[name], old, new)
+            value = renamed_separate(befores[name], olds, new)
             if value != befores[name]:
                 values[name] = value
         if not values:
@@ -148,7 +162,7 @@ async def plan_rename(session: AsyncSession, old: str, new: str) -> RenamePlan:
                 album.append(change)
 
     edit = Edit(
-        f"Rename artist “{old}” to “{new}”",
+        f"Rename artist {_quoted(olds)} to “{new}”",
         tuple(changes),
         carry_companions=True,
         prune_folders=True,
@@ -175,8 +189,11 @@ async def plan_rename(session: AsyncSession, old: str, new: str) -> RenamePlan:
     moving = [f for f in shown.files if f.new_path != f.path]
 
     messages = [
-        f"“{old}” gets a new id in Navidrome (an artist's id comes from its name), so its star "
+        f"“{olds[0]}” gets a new id in Navidrome (an artist's id comes from its name), so its star "
         "there is lost."
+        if len(olds) == 1
+        else f"{_quoted(olds)} get new ids in Navidrome (an artist's id comes from its name), so "
+        "their stars there are lost."
     ]
     if rekeyed:
         messages.append(

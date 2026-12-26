@@ -5,10 +5,15 @@ import { errorDetail } from '../../shared/errorDetail'
 import { previewRenameArtist, renameArtist, type RenameArtistPreview } from './api'
 
 const PREVIEW_DELAY_MS = 300
+const NO_NAMES: string[] = []
 
 type Props = {
   /** The artist as the Library credits it now. */
   name: string
+  /** Other names renamed in the same edit (Use this spelling on an artist Spelled two ways). */
+  also?: string[]
+  /** The new name to start from (the kept spelling); the artist's own name otherwise. */
+  initialName?: string
   onClose: () => void
   /** The rename went through: the table shows the new name and Recent edits reload. */
   onRenamed: (newName: string) => void
@@ -20,9 +25,9 @@ type Props = {
  * Library already has merges the two. The preview lists every changed string by album; Rename
  * asks once, always, since the artist's own star in Navidrome is lost.
  */
-export function RenameArtistModal({ name, onClose, onRenamed }: Props) {
+export function RenameArtistModal({ name, also = NO_NAMES, initialName, onClose, onRenamed }: Props) {
   const dialogRef = useRef<HTMLDialogElement>(null)
-  const [newName, setNewName] = useState(name)
+  const [newName, setNewName] = useState(initialName ?? name)
   const [preview, setPreview] = useState<RenameArtistPreview | null>(null)
   const [confirming, setConfirming] = useState(false)
   const [busy, setBusy] = useState(false)
@@ -33,7 +38,8 @@ export function RenameArtistModal({ name, onClose, onRenamed }: Props) {
   }, [])
 
   const target = newName.trim()
-  const changed = target !== '' && target !== name
+  const changed = target !== '' && [name, ...also].some((n) => n !== target)
+  const shownNames = [name, ...also].map((n) => `“${n}”`).join(', ')
 
   useEffect(() => {
     setPreview(null)
@@ -42,7 +48,7 @@ export function RenameArtistModal({ name, onClose, onRenamed }: Props) {
     if (!changed) return
     let live = true
     const timer = setTimeout(() => {
-      previewRenameArtist(name, target)
+      previewRenameArtist(name, target, also)
         .then((shown) => {
           if (live) setPreview(shown)
         })
@@ -54,7 +60,7 @@ export function RenameArtistModal({ name, onClose, onRenamed }: Props) {
       live = false
       clearTimeout(timer)
     }
-  }, [name, target, changed])
+  }, [name, also, target, changed])
 
   function close() {
     dialogRef.current?.close()
@@ -69,14 +75,14 @@ export function RenameArtistModal({ name, onClose, onRenamed }: Props) {
     setBusy(true)
     setError(null)
     try {
-      await renameArtist(name, target, preview.confirm)
+      await renameArtist(name, target, preview.confirm, also)
       onRenamed(target)
       close()
     } catch (err) {
       setConfirming(false)
       setError(errorDetail(err))
       // The library may have changed under the preview: show it as it is now.
-      previewRenameArtist(name, target)
+      previewRenameArtist(name, target, also)
         .then(setPreview)
         .catch(() => setPreview(null))
     } finally {
@@ -102,7 +108,7 @@ export function RenameArtistModal({ name, onClose, onRenamed }: Props) {
         }}
       >
         <h2 id="rename-artist-title" className="min-w-0 font-semibold break-words">
-          Rename artist “{name}”
+          Rename artist {shownNames}
         </h2>
         <p className="text-xs text-muted">
           Every credit of this exact name across your library: artist, album artist, “… feat. {name}”, Separate

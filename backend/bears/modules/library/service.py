@@ -225,6 +225,12 @@ def _search(q: str) -> ColumnElement:
     )
 
 
+def track_artists(track: LibraryTrack) -> set[str]:
+    """Every artist Navidrome makes of the track's artist and album artist, as `credits` reads
+    them."""
+    return {*_names(track.artist, track.artists), *_names(track.album_artist, track.album_artists)}
+
+
 def credits(track: LibraryTrack, name: str) -> bool:
     """Whether the track credits `name` as its artist or album artist: a whole name, as
     Navidrome splits it."""

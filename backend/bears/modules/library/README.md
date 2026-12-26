@@ -93,3 +93,12 @@ curl localhost:8000/api/library/status
 ```
 
 Works against any library folder; doesn't require `importer`, `downloader`, or `discovery`.
+
+Spelled two ways (`spellings.py`, library-backlog 03): `GET /api/library/spellings` lists the
+artists credited under names that differ only in case, accents, hyphens and dashes, or
+punctuation (`spelling_key`), computed from the Library tables on each request: each spelling
+with its track count, plus the groups hidden by Not the same artist (`POST .../spellings/dismiss`
+and `.../spellings/flag`, `{spellings}`; stored in `library_spelling_dismissals` by key and the
+set of spellings, so a new spelling shows the group again). Use this spelling is Rename artist
+with `also`: every other spelling renamed in one edit, one preview and one Undo, through its
+PID check; nothing here writes tags.
