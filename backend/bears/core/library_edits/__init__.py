@@ -27,6 +27,7 @@ from bears.core.library_edits.engine import (
     list_history,
     preview,
     preview_undo,
+    recent_edits,
     undo,
 )
 from bears.core.library_edits.moves import resume_pending_moves
@@ -68,6 +69,7 @@ __all__ = [
     "moves",
     "preview",
     "preview_undo",
+    "recent_edits",
     "purge_on_schedule",
     "refused",
     "replace_track_audio",

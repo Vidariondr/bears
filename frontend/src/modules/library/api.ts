@@ -356,14 +356,25 @@ export type EditFile = {
   note: string | null
 }
 
+/** The Undo of a Recent edit, folded into that edit's line: its own files' outcomes. */
+export type EditUndo = {
+  id: number
+  created_at: string
+  waiting_for_navidrome: boolean
+  files: EditFile[]
+}
+
 export type EditEntry = {
   id: number
   label: string
   created_at: string
   undone: boolean
+  /** Set on an Undo listed alone (the edit it undid is past the list). */
   undo_of: number | null
   waiting_for_navidrome: boolean
   files: EditFile[]
+  /** The Undo of this edit, which isn't listed again. */
+  undo: EditUndo | null
 }
 
 export function getTrack(id: number): Promise<TrackDetail> {

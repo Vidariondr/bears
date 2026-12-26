@@ -783,14 +783,24 @@ class HistoryFileOut(BaseModel):
     note: str | None  # e.g. "not moved: changed outside Bears"
 
 
+class UndoOut(BaseModel):
+    """The Undo of a Recent edit, shown on that edit's line rather than as its own."""
+
+    id: int
+    created_at: datetime
+    waiting_for_navidrome: bool
+    files: list[HistoryFileOut]  # its own outcomes: a move back can wait, or not happen
+
+
 class HistoryEntryOut(BaseModel):
     id: int
     label: str
     created_at: datetime
     undone: bool
-    undo_of: int | None
+    undo_of: int | None  # set on an Undo listed alone (the edit it undid is past the list)
     waiting_for_navidrome: bool
     files: list[HistoryFileOut]
+    undo: UndoOut | None
 
 
 def _preview_out(preview: library_edits.EditPreview) -> EditPreviewOut:
@@ -884,9 +894,23 @@ async def move_track_to_album(
     return _track_out(request, track)
 
 
+def _files_out(files: list[library_edits.HistoryFile]) -> list[HistoryFileOut]:
+    return [
+        HistoryFileOut(
+            track_id=f.track_id,
+            path=track_edits.relative(f.after_path),
+            move_to=track_edits.relative(f.move_to) if f.move_to else None,
+            outcome=f.outcome,
+            note=f.note,
+        )
+        for f in files
+    ]
+
+
 @router.get("/edits")
 async def list_edits(limit: Annotated[int, Query(ge=1, le=200)] = 50) -> list[HistoryEntryOut]:
-    """Recent edits, newest first."""
+    """Recent edits, newest first, one line each: an undone edit carries its Undo (`undo`), which
+    isn't listed again."""
     return [
         HistoryEntryOut(
             id=e.id,
@@ -895,18 +919,17 @@ async def list_edits(limit: Annotated[int, Query(ge=1, le=200)] = 50) -> list[Hi
             undone=e.undone,
             undo_of=e.undo_of,
             waiting_for_navidrome=e.waiting_for_navidrome,
-            files=[
-                HistoryFileOut(
-                    track_id=f.track_id,
-                    path=track_edits.relative(f.after_path),
-                    move_to=track_edits.relative(f.move_to) if f.move_to else None,
-                    outcome=f.outcome,
-                    note=f.note,
-                )
-                for f in e.files
-            ],
+            files=_files_out(e.files),
+            undo=UndoOut(
+                id=e.undo.id,
+                created_at=_utc(e.undo.created_at),
+                waiting_for_navidrome=e.undo.waiting_for_navidrome,
+                files=_files_out(e.undo.files),
+            )
+            if e.undo
+            else None,
         )
-        for e in await library_edits.list_history(limit=limit)
+        for e in await library_edits.recent_edits(limit=limit)
     ]
 
 
