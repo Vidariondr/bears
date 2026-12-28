@@ -283,6 +283,22 @@ async def test_discogs_release_search_carries_the_token_and_a_descriptive_user_a
     assert request.headers["User-Agent"] == f"Bears/{version.VERSION} ( bears@example.test )"
 
 
+async def test_discogs_requests_without_a_contact_carry_the_default_user_agent(
+    http_wire, monkeypatch
+):
+    # Discogs asks every application for a unique User-Agent (launch 07): with no
+    # BEARS_APP_CONTACT it names Bears' project page.
+    monkeypatch.setattr(discogs.settings, "discogs_token", "tok-123")
+    monkeypatch.setattr(http.settings, "app_contact", "")
+    http_wire.respond({"results": []})
+
+    await discogs.search_releases("Pixies Doolittle", 16)
+
+    assert http_wire.request.headers["User-Agent"] == (
+        f"Bears/{version.VERSION} ( https://github.com/Vidariondr/bears )"
+    )
+
+
 # --- Cover downloads ------------------------------------------------------------------------
 
 

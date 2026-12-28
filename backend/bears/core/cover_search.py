@@ -32,12 +32,15 @@ logger = logging.getLogger(__name__)
 
 class CoverSearchResult(BaseModel):
     """One album cover a cover search found. `source` names where it came from ("itunes",
-    "deezer", "coverartarchive", "discogs") and becomes the picked cover's source."""
+    "deezer", "coverartarchive", "discogs") and becomes the picked cover's source. `page_url`
+    is the release's own page at the source, where the source's terms want its data credited
+    with a link (Discogs: "Data provided by Discogs" on each tile, launch 07)."""
 
     source: str
     url: str
     artist: str | None = None
     album: str | None = None
+    page_url: str | None = None
 
 
 class CoverSearchOut(BaseModel):
@@ -167,7 +170,15 @@ class DiscogsCoverSearch(CoverSearchSource):
             if not url or discogs_api.is_placeholder_image(url):
                 continue
             artist, album = discogs_api.split_title(item.get("title") or "")
-            results.append(CoverSearchResult(source="discogs", url=url, artist=artist, album=album))
+            results.append(
+                CoverSearchResult(
+                    source="discogs",
+                    url=url,
+                    artist=artist,
+                    album=album,
+                    page_url=discogs_api.release_page_url(item.get("uri")),
+                )
+            )
         return results
 
 

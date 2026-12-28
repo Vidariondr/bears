@@ -12,7 +12,7 @@ from playwright.sync_api import Browser, Page, Route, expect
 from bears.core.covers import read_front_cover
 from bears.tests.core.replaygain_helpers import replaygain_tags
 from bears.tests.smoke import fake_releases, scenario
-from bears.tests.smoke.fake_sources import IDENTIFY_COVER_PNG, solid_png
+from bears.tests.smoke.fake_sources import DISCOGS_PAGE_URL, IDENTIFY_COVER_PNG, solid_png
 from bears.tests.smoke.harness import SmokeRun
 from bears.tests.smoke.importer_page import ImporterPage
 
@@ -400,8 +400,17 @@ def check_flows(run: SmokeRun, browser: Browser, library_dir: Path) -> None:
         search.fill("Cover Band Test Tones")
         importer.change_cover.get_by_role("button", name="Search covers").click()
         found = importer.cover_tiles.filter(has_text="Cover Band – Cover Band Test Tones")
-        expect(found).to_have_count(2)
+        expect(found).to_have_count(3)
         expect(found.filter(has_text="From Cover Art Archive")).to_contain_text("400×400")
+        # Discogs' terms: its tiles credit it, linked (no nofollow) to the release's page.
+        credit = importer.change_cover.get_by_role("link", name="Data provided by Discogs")
+        expect(credit).to_have_count(1)
+        expect(credit).to_have_attribute("href", DISCOGS_PAGE_URL)
+        run.check(
+            "nofollow" not in (credit.get_attribute("rel") or ""),
+            "the Discogs credit isn't nofollow",
+            pg,
+        )
         expect(importer.change_cover).to_contain_text("Couldn’t search Fake Down Service")
         found.filter(has_text="From iTunes").click()
         expect(importer.change_cover).to_be_hidden()

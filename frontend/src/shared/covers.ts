@@ -10,6 +10,17 @@ export type CoverSearchResult = {
   url: string
   artist?: string | null
   album?: string | null
+  /** The release's own page at the source (Discogs results only), for `coverCredit`. */
+  page_url?: string | null
+}
+
+/** The credit a cover search tile must show for its source: Discogs' terms want "Data provided
+ * by Discogs" linked to the release's discogs.com page (launch 07). Null for the others. */
+export function coverCredit(result: CoverSearchResult): { text: string; href: string } | null {
+  if (result.source === 'discogs' && result.page_url) {
+    return { text: 'Data provided by Discogs', href: result.page_url }
+  }
+  return null
 }
 
 /** A cover search's answer. `failed` names the sources that couldn't be searched; the others'
