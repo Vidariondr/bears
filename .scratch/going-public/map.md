@@ -68,6 +68,11 @@ PRs. It is split into ordinary `.scratch` build issues. Publishing itself happen
   warning; rebinding, CSRF, cover XSS, SSRF, log redaction, slskd escaping, minimal headers, a
   required Navidrome password and a pinned uv all land before launch; all GitHub security
   features on; SECURITY.md scopes reports to reaching Bears without access to its port.
+- [What GitHub repo settings does Bears launch with?](issues/11-repo-settings.md): the
+  maintainer pushes straight to `main` (bypass); outside PRs are squash-only with the three
+  checks + image required, not strict; first-timers' runs need approval; Discussions (Q&A,
+  Ideas); `v*` tags locked; immutable draft-first releases; ghcr flipped public after the first
+  release; applied from a cutover checklist.
 
 ## Not yet specified
 
@@ -87,7 +92,8 @@ PRs. It is split into ordinary `.scratch` build issues. Publishing itself happen
 - **The publish cutover itself**: the order of steps (scan → clean → license → push → first
   release → install), as a checklist issue once the rest is decided. Issue 03's answer drafts
   the repo side: extract the private repo → clean the tree → filter-repo → gitleaks → push. Includes the tracker
-  switch and open-issue migration (issue 02's answer).
+  switch and open-issue migration (issue 02's answer), and the repo-settings checklist with the
+  ghcr public flip (issue 11's answer).
 
 ## Out of scope
 
