@@ -16,6 +16,19 @@ files are not yet deleted from the public tree (slice 15).
 
 **Blocked by:** None
 
-**Status:** ready-for-agent
+**Status:** ready-for-human (agent part implemented 2026-12-28: the maintainer builds the private repo with the kit, then pushes; see Comments)
 
 **Category:** enhancement
+
+## Comments
+
+2026-12-28 (implementer): the agent sandbox refuses `git filter-repo` in every repository, so
+the private repo is built by a kit the maintainer runs: `build-private-repo` (clone of this
+repo at `120703c`, `filter-repo --path` on the seven paths with history, a check that the
+filtered tip is the tree the patches were made on, then `git am` of two commits: the move to a
+top-level `bears_manual` run with `PYTHONPATH=backend:private`, and `scripts/pr-checkout`; origin
+set to the Forgejo repo, `core.hooksPath .githooks`, `scripts/test`). The patches were checked
+to apply onto that tree; the private tests (86) pass against this branch, and `manual-env check`
+from the private copy started the real compose stack (Bears up, no restarts, files owned by the
+user). Public side: `/private/` gitignored and docker-ignored, public pytest and ruff skip it,
+`scripts/manual-env` and the `/manual-test` skill hand over to `private/`.

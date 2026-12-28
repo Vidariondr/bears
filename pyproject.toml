@@ -42,6 +42,10 @@ module-root = "backend"
 [tool.pytest.ini_options]
 pythonpath = ["backend"]
 testpaths = ["backend/bears/tests"]
+# private/ (the maintainer's private repo, cloned in) runs its own tests: never collected here.
+norecursedirs = [
+    "*.egg", ".*", "_darcs", "build", "CVS", "dist", "node_modules", "venv", "{arch}", "private",
+]
 asyncio_mode = "auto"
 asyncio_default_fixture_loop_scope = "function"
 # Live tests call the real services: only `uv run pytest -m live` runs them (a later -m wins).
@@ -57,6 +61,8 @@ markers = [
 [tool.ruff]
 line-length = 100
 src = ["backend"]
+# The private repo cloned into private/ has its own ruff.toml and checks.
+extend-exclude = ["private"]
 
 [tool.ruff.lint]
 # Explicit so a ruff upgrade can't silently change what the pre-commit hook enforces.
