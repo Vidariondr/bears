@@ -143,7 +143,7 @@ async def test_with_no_handler_the_actions_are_absent(client, queue, track):
 async def test_with_the_downloader_module_off_the_actions_are_absent(
     client, downloader, track, monkeypatch
 ):
-    monkeypatch.setattr(scan_module.settings, "module_downloader_enabled", False)
+    monkeypatch.setattr(scan_module.settings, "disabled_modules", "downloader")
     track("pixies/01.mp3", title="Debaser", album="Doolittle", album_artist="Pixies")
     await scan_module.scan_library()
 

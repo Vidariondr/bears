@@ -19,26 +19,31 @@ Each module ships its own `README.md` describing what it does, its router prefix
 exercise it standalone (pointing it at a scratch folder, hitting its router directly) without
 the rest of the app running.
 
-`backend/bears/main.py` mounts each module's router behind a `BEARS_MODULE_<NAME>_ENABLED`
-config flag, so any module can be fully turned off.
+Any module can be fully turned off by listing its name in `BEARS_DISABLED_MODULES`
+(comma-separated; the names in `MODULES` in `backend/bears/config.py` are public, so a renamed
+module keeps its old one in `MODULE_OLD_NAMES`). `backend/bears/main.py` then doesn't mount its
+router (its `/api/...` paths 404), holds its job types (their jobs stay queued, unrun) and doesn't
+start its timers; the frontend (`GET /api/modules`) drops its page and nav entry, and other modules
+drop links into it. Its stored data is left alone, so enabling it again carries on.
 
 ## Cross-cutting routers vs. content modules
 
 Not everything that needs an HTTP endpoint is a content module. Settings (`core/settings_router.py`)
 is infrastructure shared by multiple modules — e.g. `importer`'s library file-layout template
 is something `library` will also need to read later — so it lives directly under
-`bears/core`, not under `modules/`, and is mounted **unconditionally** in `main.py` (no
-`BEARS_MODULE_*_ENABLED` flag), the same way `/healthz` is. The enable-flag + boundary rule
-only applies to the 5 content modules themselves.
+`bears/core`, not under `modules/`, and is mounted **unconditionally** in `main.py` (it can't
+be disabled), the same way `/healthz` is. Disabling and the boundary rule only apply to the 5
+content modules themselves.
 
 ## Adding a new module
 
 1. Create `backend/bears/modules/<name>/` with `router.py`, `service.py`, `models.py`,
    `README.md`.
-2. Add a `module_<name>_enabled` flag to `Settings` in `backend/bears/config.py`.
-3. Import and conditionally mount the router in `main.py`.
+2. Add its name to `MODULES` in `backend/bears/config.py` (a public name from then on).
+3. In `main.py`, add its router to `_MODULE_ROUTERS`, its job registration and job types to
+   `_MODULE_JOBS`, and start any timer only when `settings.module_enabled(<name>)`.
 4. If the frontend needs a page for it, add `frontend/src/modules/<name>/index.tsx` and a
-   route + nav entry in `frontend/src/app/`.
+   route + nav entry in `frontend/src/app/` (`modules.ts`, keyed by the module's name).
 5. Only depend on `bears.core` — not on another module's `service.py` or `models.py`.
 
 ## Shared kernel (`bears/core`)

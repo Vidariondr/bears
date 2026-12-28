@@ -1,4 +1,4 @@
-"""Cross-cutting settings API. Not a content module — no enable flag, mounted unconditionally
+"""Cross-cutting settings API. Not a content module — never disabled, mounted unconditionally
 in main.py, same as /healthz. See docs/architecture.md for why this lives in core rather than
 under modules/."""
 

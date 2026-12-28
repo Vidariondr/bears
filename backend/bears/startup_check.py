@@ -94,7 +94,7 @@ def write_problem(config: Settings) -> str | None:
         if db_file.exists() and not _can_write_file(db_file):
             return _state_problem(db_file, config.state_dir)
     folders = [config.import_dir, config.library_dir]
-    if config.module_downloader_enabled:  # only the downloader uses the downloads folder
+    if config.module_enabled("downloader"):  # only the downloader uses the downloads folder
         folders.append(config.downloads_dir)
     for folder in folders:
         if not _can_write_folder(folder):

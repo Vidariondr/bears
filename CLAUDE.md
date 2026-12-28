@@ -14,8 +14,9 @@ SQLite `jobs` table. Ships as one Docker image beside Navidrome and slskd (`dock
 
 `backend/bears/modules/{discovery,downloader,importer,library,audio_editor}/` each only
 import from `bears.core` and themselves. Handoffs go through the filesystem (import folder) or
-the jobs table. Each module's router sits behind a `BEARS_MODULE_<NAME>_ENABLED` flag. Full rule
-and rationale: `docs/architecture.md`.
+the jobs table. Any module can be turned off by listing it in `BEARS_DISABLED_MODULES` (its
+routes, page, jobs and timers go; its data stays). Full rule and rationale:
+`docs/architecture.md`.
 
 ## Navidrome PID rule
 

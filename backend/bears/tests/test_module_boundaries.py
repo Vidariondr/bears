@@ -1,6 +1,6 @@
 """The module boundary rule (docs/architecture.md): each module imports only from `bears.core` and
 itself, so any one can be turned off. E.g. Discovery's In Library marks read the core Library
-tables and keep working with `BEARS_MODULE_LIBRARY_ENABLED=false`."""
+tables and keep working with library in `BEARS_DISABLED_MODULES`."""
 
 import ast
 from pathlib import Path

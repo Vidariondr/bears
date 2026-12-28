@@ -83,7 +83,7 @@ Folder cover of each folder holding the album's tracks and clears their embedded
 PID check (pictures aren't in any PID). Answers `{"entry_id"}` for that Undo. `GET
 /api/library/cover-search?q=` is the shared `bears.core.cover_search`.
 
-Router prefix: `/api/library`. Enable flag: `BEARS_MODULE_LIBRARY_ENABLED`.
+Router prefix: `/api/library`. Turned off by `library` in `BEARS_DISABLED_MODULES`.
 
 ## Running standalone
 

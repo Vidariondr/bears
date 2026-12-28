@@ -1018,7 +1018,7 @@ _NO_DOWNLOADS = "Downloads aren't available: the downloader is off."
 def _downloads(request: Request) -> bool:
     """Whether the Library offers Download requests: the downloader module is on and something
     fulfils them (a `download.request` handler is registered)."""
-    return settings.module_downloader_enabled and download_requests.downloads_available(
+    return settings.module_enabled("downloader") and download_requests.downloads_available(
         request.app.state.job_queue
     )
 

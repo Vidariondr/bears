@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState, type ReactNode } from 'react'
 import { BUTTON_SECONDARY } from '../../shared/controls'
 import { errorDetail } from '../../shared/errorDetail'
 import { FloatingPlayer, type PreviewTrack } from '../../shared/FloatingPlayer'
+import { useEnabledModules } from '../../shared/modules'
 import { trackLength } from '../../shared/trackLength'
 import {
   cancelRequest,
@@ -15,6 +16,7 @@ import {
   type Sections,
   type UnverifiedDownload,
 } from './api'
+import { importerOffNote } from './importerOff'
 import { announceNeedsYou } from './needsYou'
 import { NeedsYouCard, requestElementId, type PickChoice } from './NeedsYouCard'
 import { PasteBox } from './PasteBox'
@@ -32,6 +34,7 @@ export default function DownloaderPage() {
   const [playing, setPlaying] = useState<number | null>(null)
   // The request a refused pasted link is already on its way as, pointed at.
   const [highlighted, setHighlighted] = useState<number | null>(null)
+  const importerNote = importerOffNote(useEnabledModules())
 
   const refresh = useCallback(async () => {
     try {
@@ -103,6 +106,11 @@ export default function DownloaderPage() {
   return (
     <section className={`space-y-8 ${player ? 'pb-36 md:pb-28' : ''}`}>
       <h1 className="text-2xl font-bold">Downloader</h1>
+      {importerNote && (
+        <p data-importer-off className="rounded border border-line bg-raised px-4 py-3 text-sm text-muted">
+          {importerNote}
+        </p>
+      )}
       <PasteBox
         onMade={async () => {
           setHighlighted(null)

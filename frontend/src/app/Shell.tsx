@@ -6,20 +6,19 @@ import { useEnabledModules } from '../shared/modules'
 import { ThemeToggle } from '../shared/ThemeToggle'
 import { ToastProvider } from '../shared/Toast'
 import { Brand } from './Brand'
-import { type ModuleKey, MODULES } from './modules'
+import { enabledModules, type ModuleKey } from './modules'
 import { NavIcon } from './NavIcon'
 
 // The app frame: a narrow left rail of icons with small labels, giving the page nearly the whole width.
 // On a phone the rail becomes a bottom tab bar (thumb reach) and a slim top bar keeps the mark and
 // the theme control.
 
-const ITEMS: { key: ModuleKey | 'settings'; label: string; path: string }[] = [
-  ...MODULES,
-  // Cross-cutting, not a content module: the rail keeps it apart, at the bottom.
-  { key: 'settings', label: 'Settings', path: '/settings' },
-]
+type Item = { key: ModuleKey | 'settings'; label: string; path: string }
 
-function RailLink({ item, compact, badge = 0 }: { item: (typeof ITEMS)[number]; compact?: boolean; badge?: number }) {
+// Cross-cutting, not a content module (never disabled): the rail keeps it apart, at the bottom.
+const SETTINGS: Item = { key: 'settings', label: 'Settings', path: '/settings' }
+
+function RailLink({ item, compact, badge = 0 }: { item: Item; compact?: boolean; badge?: number }) {
   const label = badge > 0 ? `${item.label}, ${badge} waiting for you` : undefined
   return (
     <NavLink
@@ -57,10 +56,11 @@ function RailLink({ item, compact, badge = 0 }: { item: (typeof ITEMS)[number]; 
 }
 
 export function Shell({ children }: { children: ReactNode }) {
-  const modules = ITEMS.slice(0, -1)
-  const settings = ITEMS[ITEMS.length - 1]
-  const needsYou = useNeedsYouCount(useEnabledModules()?.downloader ?? false)
-  const badge = (key: (typeof ITEMS)[number]['key']) => (key === 'downloader' ? needsYou : 0)
+  const enabled = useEnabledModules()
+  // A disabled module has no nav entry; none show until Bears has said which are enabled.
+  const modules: Item[] = enabledModules(enabled)
+  const needsYou = useNeedsYouCount(enabled?.downloader ?? false)
+  const badge = (key: Item['key']) => (key === 'downloader' ? needsYou : 0)
   return (
     <ToastProvider>
       <div className="min-h-screen md:grid md:grid-cols-[5.25rem_minmax(0,1fr)]">
@@ -72,7 +72,7 @@ export function Shell({ children }: { children: ReactNode }) {
             ))}
           </nav>
           <div className="mt-auto flex w-full flex-col items-center gap-3">
-            <RailLink item={settings} />
+            <RailLink item={SETTINGS} />
             <ThemeToggle variant="icons" vertical />
           </div>
         </aside>
@@ -88,7 +88,7 @@ export function Shell({ children }: { children: ReactNode }) {
           aria-label="Sections"
           className="fixed inset-x-0 bottom-0 z-20 flex border-t border-line bg-raised px-1 pt-1 pb-[max(0.25rem,env(safe-area-inset-bottom))] md:hidden"
         >
-          {ITEMS.map((item) => (
+          {[...modules, SETTINGS].map((item) => (
             <RailLink key={item.key} item={item} compact badge={badge(item.key)} />
           ))}
         </nav>

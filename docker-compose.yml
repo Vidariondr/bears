@@ -48,3 +48,6 @@ services:
       BEARS_ACOUSTID_USER_KEY: ${BEARS_ACOUSTID_USER_KEY:-}
       BEARS_DISCOGS_TOKEN: ${BEARS_DISCOGS_TOKEN:-}
       BEARS_APP_CONTACT: ${BEARS_APP_CONTACT:-}
+      # Optional: modules to turn off, comma-separated (discovery, downloader, importer,
+      # library, audio_editor). Their data stays; take a name out to turn it back on.
+      BEARS_DISABLED_MODULES: ""

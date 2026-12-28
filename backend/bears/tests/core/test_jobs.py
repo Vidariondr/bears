@@ -119,3 +119,29 @@ async def test_a_running_job_reports_progress_and_can_be_cancelled(session_maker
         assert queue.progress(job_id) is None
     finally:
         await queue.stop()
+
+
+async def test_a_held_job_type_stays_queued_while_other_jobs_run(session_maker):
+    """A disabled module's jobs wait for it to be enabled again instead of failing for want of
+    a handler."""
+    ran = []
+
+    async def match(payload: dict) -> None:
+        ran.append(payload["n"])
+
+    queue = JobQueue()
+    queue.hold("discovery.refresh", "importer.accept_album")
+    queue.register("importer.match", match)
+    held_id = await queue.enqueue("discovery.refresh", {})
+    other_held_id = await queue.enqueue("importer.accept_album", {})
+    match_id = await queue.enqueue("importer.match", {"n": 1})
+    await queue.start(poll_interval=0.01)
+    try:
+        await _wait_for(lambda: _is(session_maker, match_id, "done"))
+        await asyncio.sleep(0.05)  # a few more polls
+    finally:
+        await queue.stop()
+
+    assert ran == [1]
+    assert await _status(session_maker, held_id) == "queued"
+    assert await _status(session_maker, other_held_id) == "queued"

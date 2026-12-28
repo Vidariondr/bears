@@ -387,3 +387,34 @@ def _phone_band(run: SmokeRun, browser: Browser, scheme: str) -> None:
     visible_below_band(replace, "Replace anyway")
     pg.get_by_role("button", name="Cancel").click()
     pg.context.close()
+
+
+def check_every_module_disabled(run: SmokeRun, browser: Browser) -> None:
+    """Against an app started with every module in BEARS_DISABLED_MODULES: no nav entry but
+    Settings, `/` lands on Settings, each module's page says it's turned off, and nothing on any
+    page asks a disabled module's API (the harness fails on the 404's console error)."""
+    with run.group("every module disabled"):
+        for size, width, height in SIZES:
+            pg = run.new_page(browser, width, height)
+            run.step(f"{size}: home")
+            pg.goto(f"{run.base_url}/")
+            expect(pg).to_have_url(f"{run.base_url}/settings")
+            expect(pg.locator("main h1").first).to_be_visible()
+            nav = "Modules" if size == "desktop" else "Sections"
+            links = pg.get_by_role("navigation", name=nav).get_by_role("link")
+            names = [link.text_content().strip() for link in links.all()]
+            # The phone's tab bar has Settings too; the desktop rail keeps it out of "Modules".
+            run.check(
+                names == ([] if size == "desktop" else ["Settings"]), f"nav entries {names}", pg
+            )
+            for page in PAGES:
+                if page == "settings":
+                    continue
+                run.step(f"{size}: {page}")
+                pg.goto(f"{run.base_url}/{page}")
+                expect(pg.locator("main h1").first).to_be_visible()
+                run.check(pg.locator("[data-module-off]").count() == 1, "no turned-off note", pg)
+            pg.goto(f"{run.base_url}/settings")
+            expect(pg.locator("main h1").first).to_be_visible()
+            pg.wait_for_timeout(300)  # any request the page makes has answered
+            pg.context.close()

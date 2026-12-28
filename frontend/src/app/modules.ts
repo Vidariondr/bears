@@ -1,9 +1,24 @@
-export type ModuleKey = 'discovery' | 'downloader' | 'importer' | 'library' | 'audio-editor'
+import type { EnabledModules } from '../shared/modules'
 
-export const MODULES: { key: ModuleKey; label: string; path: string }[] = [
+/** A module's name as Bears knows it (`BEARS_DISABLED_MODULES`, `GET /api/modules`). */
+export type ModuleKey = keyof EnabledModules
+
+export type ModuleEntry = { key: ModuleKey; label: string; path: string }
+
+export const MODULES: ModuleEntry[] = [
   { key: 'discovery', label: 'Discovery', path: '/discovery' },
   { key: 'downloader', label: 'Downloader', path: '/downloader' },
   { key: 'importer', label: 'Importer', path: '/importer' },
   { key: 'library', label: 'Library', path: '/library' },
-  { key: 'audio-editor', label: 'Audio Editor', path: '/audio-editor' },
+  { key: 'audio_editor', label: 'Audio Editor', path: '/audio-editor' },
 ]
+
+/** The modules to show in the nav: the enabled ones; none until Bears has said which. */
+export function enabledModules(modules: EnabledModules | null): ModuleEntry[] {
+  return modules ? MODULES.filter((m) => modules[m.key]) : []
+}
+
+/** Where `/` goes: the first enabled module, or Settings when every module is disabled. */
+export function homePath(modules: EnabledModules): string {
+  return enabledModules(modules)[0]?.path ?? '/settings'
+}

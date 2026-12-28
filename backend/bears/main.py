@@ -8,37 +8,62 @@ from starlette.exceptions import HTTPException
 from starlette.responses import Response
 from starlette.types import Scope
 
-from bears.config import enforce_environment, settings
+from bears.config import MODULES, enforce_environment, settings
 from bears.core import library_edits, logs
 from bears.core.db import init_models
 from bears.core.jobs import JobQueue
 from bears.core.library import register_scan_job, scan_on_schedule
-from bears.core.library.download_requests import register_download_requests
+from bears.core.library.download_requests import DOWNLOAD_JOB, register_download_requests
 from bears.core.settings_router import router as settings_router
 from bears.modules.audio_editor.router import router as audio_editor_router
-from bears.modules.discovery.listenbrainz_check import refresh_on_schedule, register_refresh_job
+from bears.modules.discovery.listenbrainz_check import (
+    REFRESH_JOB,
+    refresh_on_schedule,
+    register_refresh_job,
+)
 from bears.modules.discovery.router import router as discovery_router
 from bears.modules.downloader.admit import register_download_job
 from bears.modules.downloader.router import router as downloader_router
 from bears.modules.downloader.supervisor import supervisor as downloader_supervisor
-from bears.modules.importer.album_accept import register_accept_album_job
+from bears.modules.importer.album_accept import ACCEPT_JOB, register_accept_album_job
 from bears.modules.importer.matcher import run_match_job
 from bears.modules.importer.router import router as importer_router
 from bears.modules.importer.watcher import ImportWatcher
-from bears.modules.library.link_all import register_link_all_job
+from bears.modules.library.link_all import LINK_ALL_JOB, register_link_all_job
 from bears.modules.library.router import router as library_router
+
+MATCH_JOB = "importer.match"
+
+
+def _register_importer_jobs(queue: JobQueue) -> None:
+    queue.register(MATCH_JOB, run_match_job)
+    register_accept_album_job(queue)
+
+
+# Any module can be turned off (BEARS_DISABLED_MODULES): a disabled one's router isn't served, its
+# job types are held (left queued, unrun, until it is enabled again) and its timers don't start.
+_MODULE_JOBS = {
+    "discovery": (register_refresh_job, (REFRESH_JOB,)),
+    "downloader": (register_download_job, (DOWNLOAD_JOB,)),  # fulfils the Download requests
+    "importer": (_register_importer_jobs, (MATCH_JOB, ACCEPT_JOB)),
+    "library": (register_link_all_job, (LINK_ALL_JOB,)),
+}
+_MODULE_ROUTERS = {
+    "discovery": discovery_router,
+    "downloader": downloader_router,
+    "importer": importer_router,
+    "library": library_router,
+    "audio_editor": audio_editor_router,
+}
 
 logs.configure()  # Bears' INFO lines into its log
 job_queue = JobQueue()
-job_queue.register("importer.match", run_match_job)
-register_accept_album_job(job_queue)
 register_scan_job(job_queue)
-if settings.module_library_enabled:  # any module can be fully turned off
-    register_link_all_job(job_queue)
-if settings.module_discovery_enabled:
-    register_refresh_job(job_queue)
-if settings.module_downloader_enabled:
-    register_download_job(job_queue)  # fulfils the `download.request` jobs
+for module, (register, job_types) in _MODULE_JOBS.items():
+    if settings.module_enabled(module):
+        register(job_queue)
+    else:
+        job_queue.hold(*job_types)
 # Failed download jobs mark their requests failed.
 register_download_requests(job_queue)
 import_watcher = ImportWatcher(job_queue)
@@ -58,18 +83,23 @@ async def lifespan(app: FastAPI):
     await library_edits.resume_pending_moves()
     set_aside_purge = asyncio.create_task(library_edits.purge_on_schedule())
     tasks = [library_scans, set_aside_purge]
-    if settings.module_discovery_enabled:
+    background = ["library scans", "set-aside purge"]
+    if settings.module_enabled("discovery"):
         tasks.append(
             asyncio.create_task(refresh_on_schedule(job_queue, settings.discovery_check_interval))
         )
-    if settings.module_importer_enabled:
+        background.append("discovery checks")
+    if settings.module_enabled("importer"):
         import_watcher.start()
-    if settings.module_downloader_enabled:
+        background.append("import watcher")
+    if settings.module_enabled("downloader"):
         downloader_supervisor.start()
+        background.append("downloader supervisor")
+    app.state.background = background  # what runs beside the job queue, for tests
     yield
-    if settings.module_downloader_enabled:
+    if settings.module_enabled("downloader"):
         await downloader_supervisor.stop()
-    if settings.module_importer_enabled:
+    if settings.module_enabled("importer"):
         await import_watcher.stop()
     for task in tasks:
         task.cancel()
@@ -83,16 +113,8 @@ app = FastAPI(title="Bears", lifespan=lifespan)
 app.state.import_watcher = import_watcher
 app.state.job_queue = job_queue
 
-_MODULE_ROUTERS = [
-    (settings.module_discovery_enabled, discovery_router),
-    (settings.module_downloader_enabled, downloader_router),
-    (settings.module_importer_enabled, importer_router),
-    (settings.module_library_enabled, library_router),
-    (settings.module_audio_editor_enabled, audio_editor_router),
-]
-
-for enabled, router in _MODULE_ROUTERS:
-    if enabled:
+for module, router in _MODULE_ROUTERS.items():
+    if settings.module_enabled(module):
         app.include_router(router)
 
 
@@ -101,24 +123,25 @@ async def healthz() -> dict[str, str]:
     return {"status": "ok"}
 
 
-_MODULES = ("discovery", "downloader", "importer", "library", "audio_editor")
-
-
 @app.get("/api/modules")
 async def modules() -> dict[str, bool]:
-    """Which modules are enabled, so a page can leave out links into a disabled one."""
-    return {name: getattr(settings, f"module_{name}_enabled") for name in _MODULES}
+    """Which modules are enabled, so the app leaves out a disabled one's page and nav entry and a
+    page leaves out links into it."""
+    return {name: settings.module_enabled(name) for name in MODULES}
 
 
-# Cross-cutting, not a content module: no enable flag, same as /healthz.
+# Cross-cutting, not a content module: never disabled, same as /healthz.
 app.include_router(settings_router)
 
 
 class SPAStaticFiles(StaticFiles):
     """Falls back to index.html for unmatched paths, so react-router's
-    BrowserRouter routes survive a hard refresh/direct navigation."""
+    BrowserRouter routes survive a hard refresh/direct navigation. An unmatched API path stays a
+    404 (e.g. a disabled module's routes)."""
 
     async def get_response(self, path: str, scope: Scope) -> Response:
+        if path == "api" or path.startswith("api/"):
+            raise HTTPException(status_code=404)
         try:
             return await super().get_response(path, scope)
         except HTTPException as exc:

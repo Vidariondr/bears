@@ -11,6 +11,12 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 log = logging.getLogger(__name__)
 
 
+# The modules' names as BEARS_DISABLED_MODULES reads them. They're public: a renamed module keeps
+# its old name working there through MODULE_OLD_NAMES (old -> new).
+MODULES = ("discovery", "downloader", "importer", "library", "audio_editor")
+MODULE_OLD_NAMES: dict[str, str] = {}
+
+
 class Settings(BaseSettings):
     """App configuration. Every field is read only under its BEARS_* name (any case), in the
     environment or a `.env` in the working directory; the environment overrides `.env`. Adding a
@@ -73,11 +79,26 @@ class Settings(BaseSettings):
     # startup); 0: none after the startup check, only on Refresh.
     discovery_check_interval: float = 86400
 
-    module_discovery_enabled: bool = True
-    module_downloader_enabled: bool = True
-    module_importer_enabled: bool = True
-    module_library_enabled: bool = True
-    module_audio_editor_enabled: bool = True
+    # Modules turned off, comma-separated (any of MODULES, ignoring case and spaces). A disabled
+    # module has no page, nav entry or routes, and its jobs and timers don't run; its data stays,
+    # so enabling it again carries on where it was. Empty: every module is on.
+    disabled_modules: str = ""
+
+    def disabled(self) -> tuple[set[str], list[str]]:
+        """The modules `disabled_modules` turns off (an old name counts as its module's), and
+        the entries in it that name no module."""
+        off: set[str] = set()
+        unknown: list[str] = []
+        for entry in self.disabled_modules.split(","):
+            name = MODULE_OLD_NAMES.get(entry.strip().lower(), entry.strip().lower())
+            if name in MODULES:
+                off.add(name)
+            elif name:
+                unknown.append(entry.strip())
+        return off, unknown
+
+    def module_enabled(self, name: str) -> bool:
+        return name not in self.disabled()[0]
 
 
 # Settings Bears refuses to start without (left empty, they read as missing).
@@ -100,6 +121,14 @@ REMOVED_NAMES: dict[str, str] = {
     # Importer backlog 51: it was always the user's key, not an application key.
     "ACOUSTID_API_KEY": "BEARS_ACOUSTID_USER_KEY",
     "BEARS_ACOUSTID_API_KEY": "BEARS_ACOUSTID_USER_KEY",
+    # Launch slice 02: one list of the modules turned off replaced a flag per module.
+    "BEARS_MODULE_DISCOVERY_ENABLED": "BEARS_DISABLED_MODULES (list discovery to turn it off)",
+    "BEARS_MODULE_DOWNLOADER_ENABLED": "BEARS_DISABLED_MODULES (list downloader to turn it off)",
+    "BEARS_MODULE_IMPORTER_ENABLED": "BEARS_DISABLED_MODULES (list importer to turn it off)",
+    "BEARS_MODULE_LIBRARY_ENABLED": "BEARS_DISABLED_MODULES (list library to turn it off)",
+    "BEARS_MODULE_AUDIO_EDITOR_ENABLED": (
+        "BEARS_DISABLED_MODULES (list audio_editor to turn it off)"
+    ),
 }
 
 # Developer tooling's own variables (scripts/, the dev shell): never settings, never checked.
@@ -126,6 +155,12 @@ def check_environment(names: Iterable[str], config: Settings) -> EnvironmentChec
     missing = [f"BEARS_{name.upper()}" for name in REQUIRED if not getattr(config, name)]
     if missing:
         check.refusals.append(f"Bears can't start: set {', '.join(missing)}.")
+    unknown_modules = config.disabled()[1]
+    if unknown_modules:
+        check.refusals.append(
+            f"Bears can't start: BEARS_DISABLED_MODULES names {', '.join(unknown_modules)}, "
+            f"which isn't a module; the modules are {', '.join(MODULES)}."
+        )
     known = setting_names()
     for name in sorted({name.upper() for name in names}):
         if name in REMOVED_NAMES:

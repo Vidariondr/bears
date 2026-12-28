@@ -1,6 +1,7 @@
 """Picking Playlist tracks to download: once something fulfils Download requests, each picked track
 becomes one Download request, and every Playlist with the same track shows its state."""
 
+from bears.config import settings
 from bears.tests.modules.discovery.helpers import (
     add_to_library,
     lb_track,
@@ -28,6 +29,19 @@ async def test_without_a_downloader_the_page_offers_no_downloads(client, queue, 
 
     assert response.status_code == 409
     assert response.json()["detail"]
+
+
+async def test_with_the_downloader_module_disabled_the_page_offers_no_downloads(
+    client, queue, http_wire, downloader, monkeypatch
+):
+    monkeypatch.setattr(settings, "disabled_modules", "downloader")
+    playlist_id = await store_playlist(client, queue, http_wire, [lb_track("Spoken", "Hidden")])
+    body = await page(client, playlist_id)
+    assert body["downloads_available"] is False
+
+    response = await download(client, playlist_id, body["tracks"][0]["id"])
+
+    assert response.status_code == 409
 
 
 async def test_each_picked_track_becomes_one_download_request(client, queue, http_wire, downloader):

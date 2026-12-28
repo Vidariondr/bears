@@ -24,6 +24,6 @@ async def test_every_module_is_enabled_by_default():
 
 
 async def test_a_disabled_module_is_reported_off(monkeypatch):
-    monkeypatch.setattr(settings, "module_audio_editor_enabled", False)
+    monkeypatch.setattr(settings, "disabled_modules", "audio_editor")
 
     assert (await _modules())["audio_editor"] is False

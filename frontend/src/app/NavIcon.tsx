@@ -18,7 +18,7 @@ const PATHS: Record<ModuleKey | 'settings', ReactNode> = {
       <circle cx="8" cy="8" r="1.3" />
     </>
   ),
-  'audio-editor': <path d="M4 10v4m4-7v10m4-13v16m4-12v8m4-5v2" />,
+  audio_editor: <path d="M4 10v4m4-7v10m4-13v16m4-12v8m4-5v2" />,
   settings: (
     <>
       <path d="M4 7h9m4 0h3M4 17h3m4 0h9" />

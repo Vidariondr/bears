@@ -23,6 +23,7 @@ from pathlib import Path
 
 from playwright.sync_api import sync_playwright
 
+from bears.config import MODULES
 from bears.tests.smoke import (
     checks_app,
     checks_audio_editor,
@@ -57,7 +58,7 @@ def _request(url: str, method: str = "GET", body: dict | None = None) -> bytes:
         return resp.read()
 
 
-def _start_server(work: Path, port: int) -> subprocess.Popen:
+def _start_server(work: Path, port: int, disabled_modules: str = "") -> subprocess.Popen:
     env = {
         **os.environ,
         "PYTHONPATH": str(REPO / "backend"),
@@ -76,6 +77,7 @@ def _start_server(work: Path, port: int) -> subprocess.Popen:
         "BEARS_DOWNLOADS_DIR": str(work / "downloads"),
         "BEARS_SLSKD_URL": FAKE_SLSKD_URL,
         "BEARS_SLSKD_API_KEY": "",
+        "BEARS_DISABLED_MODULES": disabled_modules,
     }
     log = (work / "server.log").open("w")
     return subprocess.Popen(
@@ -196,6 +198,55 @@ def _run_checks(run: SmokeRun, work: Path) -> None:
         browser.close()
 
 
+def _stop(server: subprocess.Popen) -> None:
+    server.terminate()
+    try:
+        server.wait(timeout=10)
+    except subprocess.TimeoutExpired:
+        server.kill()
+
+
+def _check_every_module_disabled(run: SmokeRun) -> None:
+    """A second app of its own, on empty folders, with every module in BEARS_DISABLED_MODULES
+    (`checks_app.check_every_module_disabled`). Its log is printed here if a check failed: its
+    folder is gone by the time the run reports."""
+    failures_before = len(run.failures)
+    with tempfile.TemporaryDirectory(prefix="bears-smoke-off-") as tmp:
+        work = Path(tmp)
+        for folder in ("import", "library", "downloads"):
+            (work / folder).mkdir()
+        port = _free_port()
+        run.base_url = f"http://127.0.0.1:{port}"
+        server = _start_server(work, port, disabled_modules=",".join(MODULES))
+        try:
+            _wait_until_up(run.base_url, server)
+            with sync_playwright() as p:
+                browser = launch_chromium(p)
+                checks_app.check_every_module_disabled(run, browser)
+                browser.close()
+        except Exception as exc:
+            run.fail(f"stopped: {exc}")
+        finally:
+            _stop(server)
+        server_log = (work / "server.log").read_text().strip()
+        if len(run.failures) > failures_before and server_log:
+            print("\nsmoke: every-module-disabled app log (last 40 lines):")
+            print("\n".join(server_log.splitlines()[-40:]))
+
+
+def _wait_until_up(base_url: str, server: subprocess.Popen) -> None:
+    deadline = time.monotonic() + STARTUP_TIMEOUT_S
+    while time.monotonic() < deadline:
+        if server.poll() is not None:
+            raise RuntimeError("the app exited during startup")
+        try:
+            _request(f"{base_url}/healthz")
+            return
+        except OSError:
+            time.sleep(0.25)  # not listening yet
+    raise RuntimeError(f"the app didn't start within {STARTUP_TIMEOUT_S}s")
+
+
 def main() -> int:
     mismatch = playwright_mismatch()
     if mismatch:
@@ -223,11 +274,9 @@ def main() -> int:
         except Exception as exc:
             run.fail(f"stopped: {exc}")
         finally:
-            server.terminate()
-            try:
-                server.wait(timeout=10)
-            except subprocess.TimeoutExpired:
-                server.kill()
+            _stop(server)
+        # Last: it points `run` at an app of its own.
+        _check_every_module_disabled(run)
 
         if run.failures:
             print(f"\nsmoke: FAILED ({len(run.failures)} failure(s), {run.passed} checks passed)")

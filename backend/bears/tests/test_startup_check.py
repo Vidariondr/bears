@@ -107,7 +107,7 @@ def test_root_owned_music_folder_never_suggests_running_as_root(folders):
 
 def test_with_the_downloader_off_its_downloads_folder_isnt_needed(folders):
     folders.downloads_dir.rmdir()
-    folders.module_downloader_enabled = False
+    folders.disabled_modules = "downloader"
 
     assert write_problem(folders) is None
 

@@ -10,6 +10,8 @@ from pathlib import Path
 import pytest
 
 from bears.config import (
+    MODULE_OLD_NAMES,
+    MODULES,
     REMOVED_NAMES,
     Settings,
     check_environment,
@@ -188,3 +190,53 @@ def test_the_suite_s_settings_never_come_from_the_developer_s_env_file():
     # The repo's `.env` (BEARS_NAVIDROME_USERNAME, a BEARS_DISCOGS_TOKEN...) is for local runs
     # and live tests only (`-m live`): the app's `settings` in every other test ignore it.
     assert settings.model_dump() == Settings(_env_file=None).model_dump()
+
+
+# Disabled modules (launch slice 02) ---------------------------------------------------------
+
+
+def test_every_module_is_enabled_by_default():
+    s = configured()
+
+    assert all(s.module_enabled(name) for name in MODULES)
+
+
+def test_disabled_modules_are_a_comma_separated_list_compared_ignoring_case_and_spaces():
+    s = configured(disabled_modules=" Downloader, audio_editor ,")
+
+    assert not s.module_enabled("downloader")
+    assert not s.module_enabled("audio_editor")
+    assert s.module_enabled("importer")
+    assert check_environment(["BEARS_DISABLED_MODULES"], s).refusals == []
+
+
+def test_all_five_modules_can_be_disabled():
+    s = configured(disabled_modules="discovery,downloader,importer,library,audio_editor")
+
+    assert not any(s.module_enabled(name) for name in MODULES)
+    assert check_environment([], s).refusals == []
+
+
+def test_an_unknown_module_name_refuses_start_listing_the_modules():
+    check = check_environment([], configured(disabled_modules="library,audio-editor"))
+
+    assert len(check.refusals) == 1
+    assert "BEARS_DISABLED_MODULES" in check.refusals[0]
+    assert "audio-editor" in check.refusals[0]
+    assert "discovery, downloader, importer, library, audio_editor" in check.refusals[0]
+
+
+def test_a_renamed_module_s_old_name_still_disables_it(monkeypatch):
+    monkeypatch.setitem(MODULE_OLD_NAMES, "trimmer", "audio_editor")
+    s = configured(disabled_modules="trimmer")
+
+    assert not s.module_enabled("audio_editor")
+    assert check_environment([], s).refusals == []
+
+
+@pytest.mark.parametrize("old", [f"BEARS_MODULE_{name.upper()}_ENABLED" for name in MODULES])
+def test_the_old_module_flags_refuse_start_naming_bears_disabled_modules(old):
+    check = check_environment([old], configured())
+
+    assert len(check.refusals) == 1
+    assert "BEARS_DISABLED_MODULES" in check.refusals[0]

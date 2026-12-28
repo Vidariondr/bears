@@ -200,7 +200,7 @@ async def refresh(request: Request) -> dict:
 def _downloads(request: Request) -> bool:
     """Whether tracks can be picked to download: the downloader module is on and something
     fulfils Download requests (a `download.request` handler is registered)."""
-    return settings.module_downloader_enabled and download_requests.downloads_available(
+    return settings.module_enabled("downloader") and download_requests.downloads_available(
         request.app.state.job_queue
     )
 

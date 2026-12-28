@@ -17,6 +17,6 @@ removed-names list.
 
 **Blocked by:** 01
 
-**Status:** ready-for-agent
+**Status:** resolved (implemented 2026-12-28; manual check pending)
 
 **Category:** enhancement

@@ -5,7 +5,8 @@ instead of needing an external broker.
 Each job type belongs to a lane: one job at a time per lane, lanes run side by side. Most types
 share the default lane; a long job (the Library scan) gets its own so it doesn't hold up the
 rest. A job a stop interrupted is queued again at the next start, so handlers must be safe to
-run again from the beginning.
+run again from the beginning. A held type (a disabled module's) is never run: its jobs stay
+queued until a start that registers it.
 
 A running handler reaches its own job through `current_job()`: it reports progress there and
 checks `cancelled` between units of work, raising `JobCancelled` to stop."""
@@ -82,6 +83,12 @@ class JobQueue:
         self._running: dict[str, JobContext] = {}
         self._tasks: list[asyncio.Task] = []
         self._failure_listeners: dict[str, list[FailureListener]] = {}
+        self._held: set[str] = set()
+
+    def hold(self, *job_types: str) -> None:
+        """Leave jobs of these types queued, unrun (a disabled module's: they carry on once it is
+        enabled again), rather than failing them for want of a handler."""
+        self._held.update(job_types)
 
     def register(self, job_type: str, handler: JobHandler, lane: str = DEFAULT_LANE) -> None:
         self._handlers[job_type] = handler
@@ -153,7 +160,7 @@ class JobQueue:
     async def _run_once(self, lane: str | None = None) -> bool:
         """Run the oldest queued job (of `lane`, or of any lane); False if there was none."""
         async with async_session() as session:
-            query = select(Job).where(Job.status == "queued")
+            query = select(Job).where(Job.status == "queued", Job.type.not_in(self._held))
             if lane is not None:
                 query = query.where(self._lane_filter(lane))
             job = (
