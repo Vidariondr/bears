@@ -59,7 +59,8 @@ only applies to the 5 content modules themselves.
 | `library_layout.py` | Renders a library file path from a user-configurable template + tags, with path-escape sanitization |
 | `settings_store.py` / `settings_router.py` | Generic DB-backed settings get/set + `/api/settings` |
 | `metadata_apis/` | Thin clients for AcoustID, MusicBrainz, iTunes, Deezer, Discogs (token-only), ListenBrainz (a user's Playlists, no token), and Cover Art Archive image URLs |
-| `http.py` | The one place outbound httpx clients are made (per-service timeout, redirects, MusicBrainz User-Agent; for cover links, local and private addresses refused on every redirect hop); tests swap its transport and name lookup |
+| `http.py` | The one place outbound httpx clients are made (per-service timeout, redirects, the `Bears/<version> ( <contact> )` User-Agent; for cover links, local and private addresses refused on every redirect hop); tests swap its transport and name lookup |
+| `version.py` | Bears' version (from the package metadata, so pyproject's) and `REPOSITORY`, the one owner/repo constant |
 
 ## Why no Redis/Celery
 

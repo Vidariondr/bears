@@ -49,7 +49,8 @@ class Settings(BaseSettings):
     # The user's own AcoustID user key (acoustid.org/api-key); without one AcoustID is off. Bears'
     # application key is in the code (`core/metadata_apis/acoustid.py`).
     acoustid_user_key: str = ""
-    # Used in the MusicBrainz User-Agent header per their API etiquette.
+    # The contact in the User-Agent MusicBrainz, Discogs and ListenBrainz get (their API
+    # etiquette); empty: the project page, `bears.core.version.REPOSITORY_URL`.
     app_contact: str = ""
     # A Discogs personal access token (Discogs → Settings → Developers); without one, cover
     # search leaves Discogs out.

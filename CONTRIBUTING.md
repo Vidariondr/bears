@@ -130,6 +130,10 @@ Two rules hold everywhere:
   `bears.core.pid.check_pid_impact` first and shows the user its result before the change. That
   is what stops Bears silently losing someone's Navidrome favorites, ratings and playlist
   entries. Details in `docs/navidrome-pid.md`.
+- **Migrations are one chain, never rewritten.** A schema change is a new Alembic migration in
+  `backend/migrations/versions/`; a released one is never edited, squashed or deleted, so an
+  upgrade that skips versions still works. `backend/bears/tests/test_upgrade.py` migrates every
+  release's database snapshot (`backend/bears/tests/fixtures/db-snapshots/`) to the newest.
 
 `CLAUDE.md` and `docs/agents/` are instructions for coding agents; they're useful background for
 people too.

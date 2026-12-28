@@ -11,5 +11,7 @@ fi
 # a removed one is set, or with a one-line fix if any folder isn't writable as this uid (e.g.
 # after changing its `user:` on an existing install).
 PYTHONPATH=backend python -m bears.startup_check
-alembic upgrade head
+# Migrations: refuses a database a newer Bears wrote, and backs up bears.db before migrating it
+# (/app/state/backups, newest 3 kept).
+python -m bears.upgrade
 exec uvicorn bears.main:app --app-dir backend --host 0.0.0.0 --port 8000

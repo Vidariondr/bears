@@ -21,8 +21,9 @@ if config.config_file_name is not None:
     fileConfig(config.config_file_name)
 
 # Alembic uses a plain sync sqlite connection for schema inspection/migration, independent of
-# the app's async engine in bears.core.db.
-config.set_main_option("sqlalchemy.url", f"sqlite:///{settings.db_path}")
+# the app's async engine in bears.core.db. `bears.upgrade` passes the database it migrates.
+db_path = config.attributes.get("db_path", settings.db_path)
+config.set_main_option("sqlalchemy.url", f"sqlite:///{db_path}")
 
 target_metadata = Base.metadata
 
