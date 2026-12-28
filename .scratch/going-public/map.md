@@ -98,11 +98,15 @@ PRs. It is split into ordinary `.scratch` build issues. Publishing itself happen
   review first (read only, tooling files line by line, auto-labelled `touches-tooling`), then
   hand-test that exact commit before merge via a private `scripts/pr-checkout`; no sandbox
   mode; agents read unreviewed PRs only.
+- [Which metadata-API terms block launch?](issues/16-metadata-terms-at-launch.md): the terms
+  bind each user who runs Bears; Deezer and iTunes are kept as they are, with caveats; Discogs
+  attribution and a "Services Bears calls" section in `docs/install.md` block launch; a
+  per-source off switch and Deezer-refusal messaging are backlog.
 
 ## Not yet specified
 
 Nothing: the last fog became tickets on 2026-12-28 (testing outside PRs, the metadata APIs'
-terms, and the cutover checklist, which ends the map).
+terms, and the cutover checklist, which ends the map). Only the cutover checklist remains.
 
 ## Out of scope
 
