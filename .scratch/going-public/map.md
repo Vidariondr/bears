@@ -42,6 +42,9 @@ PRs. It is split into ordinary `.scratch` build issues. Publishing itself happen
   all the checks run under Nix on free runners (~15–20 min, not through the hook as it is);
   native arm runners are free; metadata-action gives the tags; attestations are cheap; fork PRs
   use `pull_request`.
+- [Where do issues live once Bears is public?](issues/02-where-issues-live.md): GitHub Issues
+  only, from the cutover; specs stay repo markdown; open issues migrate, closed don't; today's
+  triage labels plus area labels and `manual-check-pending`; agents use `gh` as the maintainer.
 
 ## Not yet specified
 
@@ -64,7 +67,8 @@ PRs. It is split into ordinary `.scratch` build issues. Publishing itself happen
   User-Agent should default to the GitHub repo with the real version; Discogs' terms are still
   unread. Which of these block launch and which become README caveats. (Facts: issue 07.)
 - **The publish cutover itself**: the order of steps (scan → clean → license → push → first
-  release → install), as a checklist issue once the rest is decided.
+  release → install), as a checklist issue once the rest is decided. Includes the tracker
+  switch and open-issue migration (issue 02's answer).
 
 ## Out of scope
 
