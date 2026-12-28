@@ -13,3 +13,9 @@ From the license research (issue 07): mutagen is GPL-2.0+, so the shipped whole 
 The real choice is GPL-3.0 vs AGPL-3.0 vs a permissive license for Bears's own files only. Also to
 decide: how the image meets its GPL source duty (an `apt-get source` bundle per release vs pointing
 at snapshot.debian.org), and the frontend third-party notices file.
+
+## Comments
+
+- From [How open is Bears to outside contributions?](04-contribution-policy.md): no CLA or DCO,
+  so the license chosen here is effectively permanent from the first outside PR. Decide
+  "-only" vs "-or-later" with that in mind.
