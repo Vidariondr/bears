@@ -179,3 +179,22 @@ async def test_an_album_cover_is_its_folder_cover_and_none_without_one(client, t
     assert (found.status_code, found.headers["content-type"]) == (200, "image/png")
     assert found.content.startswith(b"\x89PNG")
     assert missing.status_code == 204
+
+
+async def test_an_album_cover_is_served_only_as_a_jpeg_or_png_and_never_sniffed(
+    client, track, music
+):
+    # A "cover" holding SVG or HTML would run script in Bears' origin if served as such.
+    track("svg/1.mp3", title="One", album="Svg Cover", album_artist="X")
+    (music / "svg/cover.jpg").write_bytes(b'<svg xmlns="http://www.w3.org/2000/svg"><script/>')
+    track("png/1.mp3", title="Two", album="Png Cover", album_artist="X")
+    (music / "png/cover.png").write_bytes(b"\x89PNG\r\n\x1a\nfake")
+    await scan_module.scan_library()
+    albums = {a["album"]: a["id"] for a in (await _albums(client))["albums"]}
+
+    svg = await client.get(f"/api/library/albums/{albums['Svg Cover']}/cover")
+    png = await client.get(f"/api/library/albums/{albums['Png Cover']}/cover")
+
+    assert svg.status_code == 204  # as with no cover: the table shows its placeholder
+    assert (png.status_code, png.headers["content-type"]) == (200, "image/png")
+    assert png.headers["x-content-type-options"] == "nosniff"

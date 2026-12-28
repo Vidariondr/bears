@@ -29,6 +29,7 @@ from mutagen.id3 import APIC, ID3, PictureType
 from mutagen.mp3 import MP3
 from mutagen.mp4 import MP4, MP4Cover
 from mutagen.ogg import OggFileType
+from starlette.responses import Response
 
 from bears.core import http
 from bears.core.files import atomic_write_bytes
@@ -72,6 +73,24 @@ class CoverImage:
     @property
     def ext(self) -> str:
         return "png" if self.mime == "image/png" else "jpg"
+
+
+def cover_response(cover: "CoverImage | Path | None") -> Response | None:
+    """A cover (an Embedded one, or a Folder cover file) as an HTTP answer: only when its bytes
+    are a JPEG or PNG, typed by those bytes and sent with `nosniff`, never with the type a tag
+    or a file name claims (an SVG or HTML "cover" would run script in Bears' page). None when
+    there's no cover or it isn't one Bears serves (a `folder.webp` included): the caller answers
+    as it does for a missing cover."""
+    if cover is None:
+        return None
+    try:
+        data = cover.read_bytes() if isinstance(cover, Path) else cover.data
+        image = CoverImage.from_bytes(data)
+    except (OSError, UnsupportedImageError):
+        return None
+    return Response(
+        content=image.data, media_type=image.mime, headers={"X-Content-Type-Options": "nosniff"}
+    )
 
 
 # JPEG Start Of Frame markers (they carry the size): SOF0-SOF15 but DHT (C4), JPG (C8), DAC (CC).
@@ -462,6 +481,11 @@ async def download_cover(url: str) -> CoverImage:
         data = await fetch(url)
     except CoverDownloadError:
         raise
+    except http.PrivateAddressError as exc:
+        logger.warning("cover download from %s refused: %s", url, exc)
+        raise CoverDownloadError(
+            "Bears doesn't download covers from a local or private network address"
+        ) from exc
     except Exception as exc:
         # The HTTP library's error text is for the log; the message reaches the user.
         logger.warning("cover download from %s failed: %s", url, exc)

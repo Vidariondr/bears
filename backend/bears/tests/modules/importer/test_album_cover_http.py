@@ -13,6 +13,7 @@ import json
 from pathlib import Path
 
 import pytest
+from mutagen.id3 import APIC, ID3, PictureType
 
 from bears.core.covers import (
     CoverImage,
@@ -147,6 +148,30 @@ async def test_with_nothing_else_the_cover_is_the_first_members_embedded_cover(
         ["will embed"],
     )
     assert cover["chosen"] is None
+
+
+async def test_a_cover_is_served_only_as_a_jpeg_or_png_and_never_sniffed(
+    client, maker, audio_file, http_wire, length, covers
+) -> None:
+    # A Soulseek file's picture can claim any type: served as text/html it would run script
+    # in Bears' origin.
+    folder = await _album(client, maker, audio_file, embedded={2: OWN})
+    html = b"<html><script>alert(1)</script></html>"
+    tags = ID3(folder / "01 - track.mp3")
+    tags.add(APIC(encoding=3, mime="text/html", type=PictureType.COVER_FRONT, data=html))
+    tags.save()
+    album_dir = client.library_dir / "Pixies" / "Doolittle"
+    album_dir.mkdir(parents=True)
+    (album_dir / "folder.jpg").write_bytes(html)
+    http_wire.respond(_services(length))
+
+    disguised = await client.get("/api/importer/pending/p1/cover")
+    folder_cover = await client.get("/api/importer/albums/a1/cover/folder")
+    real = await client.get("/api/importer/pending/p2/cover")
+
+    assert (disguised.status_code, folder_cover.status_code) == (404, 404)
+    assert (real.status_code, real.headers["content-type"]) == (200, "image/png")
+    assert real.headers["x-content-type-options"] == "nosniff"
 
 
 async def test_without_any_cover_the_album_has_none(

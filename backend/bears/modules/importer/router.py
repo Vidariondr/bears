@@ -1,6 +1,5 @@
 import json
 import logging
-import mimetypes
 from pathlib import Path
 from typing import Literal
 
@@ -13,7 +12,7 @@ from starlette.requests import ClientDisconnect
 from bears.config import settings
 from bears.core import cover_search, http
 from bears.core.cover_search import CoverSearchOut
-from bears.core.covers import MAX_COVER_BYTES, find_front_cover
+from bears.core.covers import MAX_COVER_BYTES, cover_response, find_front_cover
 from bears.core.db import get_session
 from bears.core.library_layout import UnusableLayoutError
 from bears.core.tags import UnsupportedTagFormatError, audio_media_type
@@ -404,13 +403,10 @@ async def get_album_cover(
     image, or the library album folder's Folder cover; 404 when there's none. The file comes
     from the album's row and the library layout, never from the request."""
     found, folder = await _album_review(session, album_id)
-    image = album_cover.image_file(found, kind, folder)
-    if image is None:
+    response = cover_response(album_cover.image_file(found, kind, folder))
+    if response is None:
         raise HTTPException(status_code=404, detail="no such cover")
-    if isinstance(image, Path):
-        media_type = mimetypes.guess_type(image.name)[0] or "application/octet-stream"
-        return FileResponse(image, media_type=media_type)
-    return Response(content=image.data, media_type=image.mime)
+    return response
 
 
 @router.put("/albums/{album_id}/chosen-cover")
@@ -597,10 +593,10 @@ async def get_embedded_cover(
 ) -> Response:
     """An Incoming track's current Embedded cover; 404 when it has none."""
     path = await _incoming_file(session, pending_id)
-    cover = find_front_cover(path)
-    if cover is None:
+    response = cover_response(find_front_cover(path))
+    if response is None:
         raise HTTPException(status_code=404, detail="no embedded cover")
-    return Response(content=cover.data, media_type=cover.mime)
+    return response
 
 
 @router.get("/pending/{pending_id}/folder-cover")
@@ -609,7 +605,7 @@ async def get_folder_cover(
     candidate_id: str | None = None,
     tags: str | None = None,
     session: AsyncSession = Depends(get_session),
-) -> FileResponse:
+) -> Response:
     """The Folder cover of the album folder Accept would put the track in, for the given
     Candidate plus any manual-edit `tags` (a JSON object, as Accept's `tags_override`); 404 when
     that folder doesn't exist yet or has none. The path comes from the library layout, never
@@ -625,10 +621,10 @@ async def get_folder_cover(
         raise HTTPException(status_code=404, detail=TRACK_GONE) from exc
     except UnknownCandidateError as exc:
         raise _candidate_gone(exc) from exc
-    if path is None:
+    response = cover_response(path)
+    if response is None:
         raise HTTPException(status_code=404, detail="no folder cover")
-    media_type = mimetypes.guess_type(path.name)[0] or "application/octet-stream"
-    return FileResponse(path, media_type=media_type)
+    return response
 
 
 @router.get("/cover-search")
@@ -701,7 +697,7 @@ async def get_chosen_cover(
     pending = await session.get(PendingImport, pending_id)
     if pending is None:
         raise HTTPException(status_code=404, detail=TRACK_GONE)
-    image = chosen_cover.load(pending.id)
-    if image is None:
+    response = cover_response(chosen_cover.load(pending.id))
+    if response is None:
         raise HTTPException(status_code=404, detail="no chosen cover")
-    return Response(content=image.data, media_type=image.mime)
+    return response
