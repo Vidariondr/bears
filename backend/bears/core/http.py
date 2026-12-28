@@ -29,6 +29,7 @@ from typing import Any, Literal
 import httpx
 
 from bears.config import settings
+from bears.core import version
 
 Service = Literal[
     "musicbrainz",
@@ -344,8 +345,10 @@ async def _refuse_private(request: httpx.Request) -> None:
 
 
 def musicbrainz_user_agent() -> str:
-    contact = settings.app_contact or "no-contact-configured"
-    return f"Bears/0.1 ({contact})"
+    """`Bears/<version> ( <contact> )`, the form MusicBrainz asks for. The contact is the
+    project's page unless `BEARS_APP_CONTACT` names another (an email, the user's own site)."""
+    contact = settings.app_contact or version.REPOSITORY_URL
+    return f"Bears/{version.VERSION} ( {contact} )"
 
 
 def client(service: Service, *, base_url: str = "") -> httpx.AsyncClient:

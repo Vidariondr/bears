@@ -9,6 +9,7 @@ from fastapi.testclient import TestClient
 
 import bears
 from bears.config import Settings, SettingsRefused, enforce_environment
+from bears.core.version import VERSION
 from bears.main import app
 from bears.startup_check import write_problem
 
@@ -162,3 +163,16 @@ def test_an_unknown_setting_is_logged_and_bears_starts(folders, monkeypatch, cap
 
     assert "BEARS_NAVIDROME_PASWORD" in caplog.text
     assert "BEARS_NAVIDROME_PASSWORD?" in caplog.text
+
+
+def test_the_app_logs_its_version_first(monkeypatch, caplog):
+    monkeypatch.setattr(logging.getLogger("bears.main"), "disabled", False)  # see above
+
+    with (
+        caplog.at_level(logging.INFO, logger="bears"),
+        pytest.raises(SettingsRefused),
+        TestClient(app),
+    ):
+        pass
+
+    assert caplog.records[0].getMessage() == f"Bears {VERSION}"

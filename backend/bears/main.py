@@ -1,4 +1,5 @@
 import asyncio
+import logging
 from contextlib import asynccontextmanager, suppress
 from pathlib import Path
 
@@ -15,6 +16,7 @@ from bears.core.jobs import JobQueue
 from bears.core.library import register_scan_job, scan_on_schedule
 from bears.core.library.download_requests import DOWNLOAD_JOB, register_download_requests
 from bears.core.settings_router import router as settings_router
+from bears.core.version import VERSION
 from bears.modules.audio_editor.router import router as audio_editor_router
 from bears.modules.discovery.listenbrainz_check import (
     REFRESH_JOB,
@@ -57,6 +59,7 @@ _MODULE_ROUTERS = {
 }
 
 logs.configure()  # Bears' INFO lines into its log
+log = logging.getLogger(__name__)
 job_queue = JobQueue()
 register_scan_job(job_queue)
 for module, (register, job_types) in _MODULE_JOBS.items():
@@ -71,6 +74,7 @@ import_watcher = ImportWatcher(job_queue)
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
+    log.info("Bears %s", VERSION)
     # Before anything runs: a missing required or removed setting refuses start (as in the
     # container's startup check, before migrations); an unknown BEARS_* name is logged.
     enforce_environment(settings)

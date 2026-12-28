@@ -12,7 +12,7 @@ from urllib.parse import parse_qs
 import httpx
 import pytest
 
-from bears.core import http
+from bears.core import http, version
 from bears.core.covers import CoverDownloadError, CoverImage, download_cover
 from bears.core.metadata_apis import acoustid, deezer, discogs, itunes, musicbrainz
 from bears.core.navidrome_client import NavidromeClient, NavidromeError
@@ -118,7 +118,7 @@ async def test_musicbrainz_recording_lookup(http_wire, contact):
     assert request.url.query.decode() == (
         "fmt=json&inc=releases%2Bartist-credits%2Bmedia%2Brelease-groups"
     )
-    assert request.headers["User-Agent"] == "Bears/0.1 (bears@example.test)"
+    assert request.headers["User-Agent"] == f"Bears/{version.VERSION} ( bears@example.test )"
 
 
 async def test_musicbrainz_release_lookup_asks_for_the_whole_tracklist(http_wire, contact):
@@ -132,7 +132,7 @@ async def test_musicbrainz_release_lookup_asks_for_the_whole_tracklist(http_wire
         "fmt": ["json"],
         "inc": ["recordings+isrcs+artist-credits+media+release-groups"],
     }
-    assert request.headers["User-Agent"] == "Bears/0.1 (bears@example.test)"
+    assert request.headers["User-Agent"] == f"Bears/{version.VERSION} ( bears@example.test )"
 
 
 @pytest.mark.parametrize(
@@ -150,16 +150,18 @@ async def test_musicbrainz_searches(http_wire, contact, call, path):
     request = http_wire.request
     assert _endpoint(request) == f"GET https://musicbrainz.org{path}"
     assert _query(request) == {"query": ["Pixies Doolittle"], "limit": ["24"], "fmt": ["json"]}
-    assert request.headers["User-Agent"] == "Bears/0.1 (bears@example.test)"
+    assert request.headers["User-Agent"] == f"Bears/{version.VERSION} ( bears@example.test )"
 
 
-async def test_musicbrainz_user_agent_without_a_contact_says_so(http_wire, monkeypatch):
+async def test_musicbrainz_user_agent_without_a_contact_names_the_project(http_wire, monkeypatch):
     monkeypatch.setattr(http.settings, "app_contact", "")
     http_wire.respond({})
 
     await musicbrainz.search_recordings("x")
 
-    assert http_wire.request.headers["User-Agent"] == "Bears/0.1 (no-contact-configured)"
+    assert http_wire.request.headers["User-Agent"] == (
+        f"Bears/{version.VERSION} ( https://github.com/Vidariondr/bears )"
+    )
 
 
 async def test_only_musicbrainz_gets_the_bears_user_agent(http_wire, contact):
@@ -278,7 +280,7 @@ async def test_discogs_release_search_carries_the_token_and_a_descriptive_user_a
     assert _endpoint(request) == "GET https://api.discogs.com/database/search"
     assert _query(request) == {"q": ["Pixies Doolittle"], "type": ["release"], "per_page": ["16"]}
     assert request.headers["Authorization"] == "Discogs token=tok-123"
-    assert request.headers["User-Agent"] == "Bears/0.1 (bears@example.test)"
+    assert request.headers["User-Agent"] == f"Bears/{version.VERSION} ( bears@example.test )"
 
 
 # --- Cover downloads ------------------------------------------------------------------------

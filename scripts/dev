@@ -46,7 +46,7 @@ export BEARS_DB_PATH="${BEARS_DB_PATH:-$data/state/bears.db}"
 mkdir -p "$BEARS_IMPORT_DIR" "$BEARS_LIBRARY_DIR" "$BEARS_DOWNLOADS_DIR" "$(dirname "$BEARS_DB_PATH")"
 
 uv sync --quiet --dev
-uv run --quiet alembic upgrade head
+uv run --quiet python -m bears.upgrade  # migrations, as the container runs them
 [ -d frontend/node_modules ] || (cd frontend && pnpm install)
 
 # Each server leads its own session (setsid), so Ctrl-C reaches only this script, which then

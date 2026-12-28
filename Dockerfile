@@ -33,9 +33,11 @@ WORKDIR /app
 
 # Dependency layer first so it's cached across source-only changes.
 COPY pyproject.toml uv.lock README.md LICENSE ./
-RUN uv sync --frozen --no-dev
+RUN uv sync --frozen --no-dev --no-install-project
 
 COPY backend/ backend/
+# Bears itself, so its version is in the package metadata (`bears.core.version`).
+RUN uv sync --frozen --no-dev
 COPY alembic.ini docker-entrypoint.sh ./
 COPY --from=frontend-build /app/frontend/dist frontend/dist
 
