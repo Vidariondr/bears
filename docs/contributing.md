@@ -32,8 +32,9 @@ see `docs/navidrome-pid.md` for why.
 
 ## Tests
 
-The commands are in CLAUDE.md's "Testing" section; `.githooks/pre-commit` runs them all on
-commit (`git config core.hooksPath .githooks` to enable it).
+`scripts/check all` runs every check (`scripts/check fast|pytest|smoke|docs` runs one part);
+`.githooks/pre-commit` runs the parts a commit needs (`git config core.hooksPath .githooks` to
+enable it). More in CLAUDE.md's "Checks" section.
 
 ## Before opening a PR
 
