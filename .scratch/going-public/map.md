@@ -90,6 +90,14 @@ PRs. It is split into ordinary `.scratch` build issues. Publishing itself happen
   with a Breaking section is the release notes; renames refuse start, never aliased; downgrades
   refused at start; an automatic pre-migration DB copy (keep 3); skipping versions guaranteed,
   tested from every released schema.
+- [What do the metadata APIs' terms require of a public, self-hosted Bears?](issues/15-metadata-api-terms.md):
+  Deezer's 2026 terms forbid local cover copies, own-player previews and use without an
+  approved app; iTunes art is store-promo only; Discogs images are personal-use with required
+  attribution; peers (beets, Navidrome, Harmony) use them anyway and say nothing.
+- [How does the maintainer hand-test an outside PR safely?](issues/17-testing-outside-prs.md):
+  review first (read only, tooling files line by line, auto-labelled `touches-tooling`), then
+  hand-test that exact commit before merge via a private `scripts/pr-checkout`; no sandbox
+  mode; agents read unreviewed PRs only.
 
 ## Not yet specified
 
