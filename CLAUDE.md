@@ -45,8 +45,7 @@ the dev shell, and agent shells start outside it: run them as
 `env PYTHONPATH=backend uv run python`). `git commit` needs no wrapper: the pre-commit hook
 re-enters the dev shell itself.
 
-Production stack: README's production section (its folders must exist before
-`docker compose up`).
+Production stack: `docs/install.md` (its folders must exist before `docker compose up`).
 
 ## Checks
 

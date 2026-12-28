@@ -1,0 +1,31 @@
+# Changelog
+
+Every release of Bears, newest first, in the
+[Keep a Changelog](https://keepachangelog.com/en/1.1.0/) format. Before 1.0, a breaking change
+only comes in a minor version (0.3 → 0.4), and its section starts with **Breaking**: read that
+part of every version you skip when you upgrade ([Upgrading](docs/install.md#upgrading)).
+
+## [0.1.0] - Unreleased
+
+First public release.
+
+### Added
+
+- Discovery: ListenBrainz recommendation playlists, and Deezer search for albums, artists and
+  tracks to download.
+- Downloader: Soulseek through your own slskd, with each download checked by AcoustID, and
+  YouTube through the bundled yt-dlp.
+- Importer: an import folder that Bears watches, matching against AcoustID, MusicBrainz, iTunes
+  and Deezer, and Incoming albums you accept, change or reject before anything goes into your
+  library.
+- Library: browsing, tag and cover edits, moving tracks between albums, linking albums to a
+  MusicBrainz or Deezer release, and Undo.
+- Audio Editor: trim a Library track, with Undo.
+- Warnings before any change that would give a track a new Navidrome ID.
+- `BEARS_DISABLED_MODULES` to turn modules off.
+- `BEARS_ALLOWED_HOSTS`: Bears refuses requests for any other name than these, an IP address
+  or `localhost`.
+- A database backup before every migration, in `/app/state/backups`, and a refusal to start
+  on a database a newer Bears wrote.
+
+[0.1.0]: https://github.com/Vidariondr/bears/releases/tag/v0.1.0

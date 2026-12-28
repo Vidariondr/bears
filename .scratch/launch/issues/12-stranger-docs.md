@@ -24,6 +24,19 @@
 
 **Blocked by:** 01, 02, 03, 04, 05, 06, 07, 10, 11
 
-**Status:** ready-for-agent
+**Status:** resolved (implemented 2026-12-28)
 
 **Category:** documentation
+
+## Comments
+
+- 2026-12-28, built: README rewritten in the decided order, `docs/install.md`, `CHANGELOG.md`
+  (`## [0.1.0] - Unreleased`: the release sets the date), and
+  `backend/bears/tests/test_readme_quick_start.py` (`@pytest.mark.docs`). The library promise
+  keeps three of the four lines: "It doesn't delete library files outright..." is false (an
+  Accept that Replaces a same-format library file overwrites it, and a Chosen cover deletes the
+  album folder's other Folder covers), so it was dropped and filed as importer backlog 53.
+  The other three were checked: Library edits, Trims and Pending moves only follow an edit the
+  user made, and every Accept is the user's; the engine and Accept's Replace both run the PID
+  check and need confirmation on a change; `NavidromeClient` only calls `ping`, `startScan` and
+  `getScanStatus`.

@@ -81,7 +81,8 @@ Every setting is a field on `Settings` in `backend/bears/config.py`, with a comm
 it does, and is read from the environment (or `.env`) as `BEARS_` plus the field's name in
 capitals, and only under that name. A new setting is a new field there, plus a line in
 `docker-compose.yml` (and in `.env.example` if it's a secret); the field is all the start check
-needs to know the name.
+needs to know the name. A setting users set is public: document it in `docs/install.md`'s
+Settings table, where renaming it counts as breaking.
 
 At start Bears checks its environment: it refuses to start without a setting in `REQUIRED`
 (those default to empty), or with a name on `REMOVED_NAMES`, naming what to set instead, and

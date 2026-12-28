@@ -1,112 +1,134 @@
 # Bears
 
-A self-hosted music discovery, download, and library management tool that sits alongside an
-existing [Navidrome](https://www.navidrome.org/) server: 🐻🎧
+Bears finds, downloads and tags music for your [Navidrome](https://www.navidrome.org/) library,
+and never touches a file without asking.
 
-- **Discovery** — ListenBrainz listening-habit recommendations and Weekly Exploration playlist
-  import, plus browsing/pulling Deezer playlists.
-- **Downloader** — fetches audio via your own [slskd](https://github.com/slskd/slskd)
-  (Soulseek) container or bundled yt-dlp.
-- **Importer** — watches an import folder, matches files against AcoustID/MusicBrainz/
-  iTunes/Deezer, checks whether a track fits an existing album, and waits for you to accept
-  the proposed tags.
-- **Library** — browse the library, move tracks between albums, hand-edit tags/artwork.
-- **Audio editor** — trim excess out of a track with ffmpeg.
+It runs as one container beside the Navidrome you already have:
 
-Every module works independently (see `docs/architecture.md`) and is careful not to change a
-track's Navidrome Persistent ID without warning you first (see `docs/navidrome-pid.md`).
+- **Discovery**: your ListenBrainz recommendation playlists, and searching Deezer for an album,
+  artist or track to download.
+- **Downloader**: fetches audio through your own [slskd](https://github.com/slskd/slskd)
+  (Soulseek), or YouTube through the bundled yt-dlp.
+- **Importer**: watches an import folder, matches what lands there against AcoustID,
+  MusicBrainz, iTunes and Deezer, and waits for you to accept the proposed tags before
+  anything goes into your library.
+- **Library**: browse your library, fix tags and covers, move tracks between albums.
+- **Audio Editor**: trim a track, with Undo.
 
-## Stack
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/incoming-album-dark.png">
+  <img alt="An Incoming album in the Importer, with its proposed tags waiting to be accepted" src="docs/images/incoming-album-light.png">
+</picture>
 
-- Backend: Python 3.12, FastAPI, SQLAlchemy (async) + SQLite, Alembic, [uv](https://docs.astral.sh/uv/)
-- Frontend: React + TypeScript + Vite + Tailwind CSS, [pnpm](https://pnpm.io/)
-- Background jobs: in-process asyncio worker, persisted in a SQLite `jobs` table (no Redis/Celery)
-- Deployment: single Docker image serving the API and the built frontend, run beside your own
-  Navidrome and slskd containers (see `docker-compose.yml`)
+| Library | Discovery |
+|---|---|
+| ![The Library, with an album open](docs/images/library.png) | ![A ListenBrainz playlist in Discovery](docs/images/discovery.png) |
 
-## Running locally
+> [!WARNING]
+> Bears has no login: anyone who can reach its port controls your library and your downloads.
+> Keep it on a network you trust, or behind a reverse proxy that does authentication. On a VPS,
+> Docker's published ports bypass ufw and firewalld, so publish it as `"127.0.0.1:8000:8000"`
+> there. See [SECURITY.md](SECURITY.md) and
+> [Reverse proxies](docs/install.md#reverse-proxies).
 
-This repo ships a Nix flake (`flake.nix`) that provides Python, uv, Node, pnpm, ffmpeg, and
-chromaprint. `scripts/dev` enters it itself, migrates the database and starts the backend
-(`uvicorn --reload`) and the frontend dev server together; Ctrl-C stops both:
+## Quick start
 
-```sh
-scripts/dev                                  # API on :8000, web on http://localhost:5173
-scripts/dev --api-port 8001 --web-port 5174  # beside another run
+You need:
+
+- Docker with Compose v2.
+- Your own Navidrome. Bears is tested with Navidrome 0.66.
+- Optionally, your own slskd. Without it, downloads come from YouTube.
+
+Add Bears to your compose file:
+
+```yaml
+services:
+  bears:
+    # Pin a version (:X.Y.Z) instead of :latest to choose when you update.
+    image: ghcr.io/vidariondr/bears:latest
+    # Your uid:gid (`id -u`:`id -g`), never root. Run Navidrome and slskd as the same.
+    user: "1000:1000"
+    restart: unless-stopped
+    ports:
+      # No login, and this listens on every interface. On a VPS: "127.0.0.1:8000:8000".
+      - "8000:8000"
+    volumes:
+      - ./data/import:/data/import
+      # Navidrome's music folder.
+      - ./data/library:/data/library
+      - ./data/bears:/app/state
+      # Also slskd's downloads folder, at /data/downloads in slskd too.
+      - ./data/downloads:/data/downloads
+    environment:
+      BEARS_NAVIDROME_URL: http://navidrome:4533
+      BEARS_NAVIDROME_USERNAME: ${BEARS_NAVIDROME_USERNAME:?set BEARS_NAVIDROME_USERNAME in .env}
+      BEARS_NAVIDROME_PASSWORD: ${BEARS_NAVIDROME_PASSWORD:?set BEARS_NAVIDROME_PASSWORD in .env}
+      BEARS_SLSKD_URL: ""
+      BEARS_SLSKD_API_KEY: ${BEARS_SLSKD_API_KEY:-}
+      BEARS_ACOUSTID_USER_KEY: ${BEARS_ACOUSTID_USER_KEY:-}
+      BEARS_ALLOWED_HOSTS: ""
 ```
 
-It runs against throwaway folders under `.dev-data/` (gitignored; delete it to start over) with
-an empty library: the import, library and downloads folders and the database default to the
-Docker image's paths (`/data/...`, `/app/state/bears.db`), which a local run can't write.
-`BEARS_IMPORT_DIR`, `BEARS_LIBRARY_DIR`, `BEARS_DOWNLOADS_DIR` or `BEARS_DB_PATH` already set in
-the environment wins. The frontend dev server proxies `/api/*` to the backend's port.
-
-The backend reads `.env` from the repo root (copy it from `.env.example`), so a local run gets the
-same Navidrome credentials, AcoustID user key and MusicBrainz contact as the Docker stack. Every
-setting is read only under its `BEARS_*` name. A local run also needs its Navidrome address
-there, e.g. `BEARS_NAVIDROME_URL=http://localhost:4533` (and `BEARS_SLSKD_URL` for Soulseek):
-Bears refuses to start without `BEARS_NAVIDROME_URL`, `BEARS_NAVIDROME_USERNAME` and
-`BEARS_NAVIDROME_PASSWORD`, or with a setting name it no longer reads, and logs any `BEARS_*`
-name it doesn't know.
-
-To run Bears the way it ships in production, `docker-compose.yml` runs Bears alone, next to the
-Navidrome and (optionally) slskd you already run yourself: its plain settings (their addresses,
-the folders, the uid:gid it runs as) are written in `docker-compose.yml`, its secrets come from
-`.env`, and it shares folders with them.
+Put the secrets in a `.env` next to it:
 
 ```sh
-cp .env.example .env   # fill in the Navidrome username and password, and any keys you have
-mkdir -p data/{import,library,downloads,bears}   # as yourself, not root
-# In docker-compose.yml: user: "<id -u>:<id -g>", the folders, BEARS_NAVIDROME_URL
-docker compose up --build
+BEARS_NAVIDROME_USERNAME=bears
+BEARS_NAVIDROME_PASSWORD=...
+# Optional but strongly recommended: your free AcoustID user key, from acoustid.org/api-key.
+BEARS_ACOUSTID_USER_KEY=
+# Optional: an API key configured in your slskd (and set BEARS_SLSKD_URL above).
+BEARS_SLSKD_API_KEY=
 ```
 
-Bears runs as the `user:` in `docker-compose.yml`, never as root, and keeps everything in the host
-folders its `volumes:` name; point the library and downloads ones at folders you already have.
-Create the folders yourself first: Docker would create missing ones owned by root, which Bears
-can't write. If you change the `user:` on an existing install, Bears refuses to start and prints
-the one command that fixes the ownership.
-
-What your own containers must share with Bears:
-
-- **Navidrome**: its music folder is Bears' library folder (mounted at `/data/library`). Bears
-  writes it; Navidrome may mount it read-only.
-- **slskd** (optional): its downloads folder is Bears' downloads folder, mounted
-  **at the same path inside both containers**, `/data/downloads` (in slskd:
-  `-v "/your/downloads:/data/downloads"` and `SLSKD_DOWNLOADS_DIR=/data/downloads`). Bears tells
-  slskd which folder under that path to finish each file into; at any other path slskd writes the
-  file where Bears never looks, and the finished download never shows up for Bears. Set
-  `BEARS_SLSKD_URL` and `BEARS_SLSKD_API_KEY` (a key from slskd's `web.authentication.api_keys`).
-  Without them Soulseek isn't set up and downloads go to YouTube.
-- **The same uid:gid** for all of them, so each can move or delete what the others wrote.
-- **A way to reach them**: a Docker network Bears shares with them (the URL names the container,
-  e.g. `http://navidrome:4533`; for slskd inside a VPN container, that container's name), or
-  their ports published on the host (`http://host.docker.internal:4533`; the compose maps that
-  name to the host). To join an existing network, add to `docker-compose.yml`:
-
-  ```yaml
-  services:
-    bears:
-      networks: [default, media]
-  networks:
-    media:
-      external: true   # the network your Navidrome and slskd are on
-  ```
-
-Installs from before this used Docker named volumes (`bears_import_data`, `bears_library_data`,
-`bears_bears_state`). To move one over, copy it into the matching folder, e.g.
-`docker run --rm -v bears_bears_state:/from -v "$PWD/data/bears:/to" busybox cp -a /from/. /to/`,
-then `chown -R` the folders to yourself on the host.
-
-## Testing
+Then create the folders as yourself (Docker would create missing ones owned by root, which
+Bears can't write), and start it:
 
 ```sh
-uv run pytest               # offline: every outbound request goes to a test double
-uv run pytest -m live       # opt-in: the real services still answer like the recordings
-cd frontend && pnpm build   # also catches TS errors; no test suite yet
+mkdir -p data/import data/library data/bears data/downloads
+docker compose up -d
 ```
 
-## Project structure
+Open `http://<your server>:8000`. Point the library folder at your Navidrome's music folder,
+and the URLs at your Navidrome and slskd as Bears sees them on the Docker network.
+[docs/install.md](docs/install.md) covers sharing folders with Navidrome and slskd, networks,
+every setting, upgrading and troubleshooting; `docker-compose.yml` and `.env.example` in this
+repo are the full reference files.
 
-See `docs/architecture.md` for the module layout and boundary rules, and `CLAUDE.md` for the
-current state of the project and how to resume work on it.
+## What Bears will never do to your library
+
+- It never changes tags or moves a library file without you accepting it.
+- Before any change that would give a track a new Navidrome ID (which loses its favorites,
+  ratings, play counts and playlist entries), it warns you first.
+- It never writes to Navidrome's database. It only asks Navidrome to rescan.
+
+How Navidrome's IDs work and what Bears checks: [docs/navidrome-pid.md](docs/navidrome-pid.md).
+
+## Docs
+
+- [Install and configure](docs/install.md)
+- [Security](SECURITY.md)
+- [Contributing](CONTRIBUTING.md) and the [code of conduct](CODE_OF_CONDUCT.md)
+- [Architecture](docs/architecture.md)
+- [Changelog](CHANGELOG.md)
+
+## Responsible use
+
+You are responsible for complying with the laws and terms of service that apply to what you
+download and to the services your instance calls (listed in
+[Services Bears calls](docs/install.md#services-bears-calls)). Bears doesn't host or provide any
+content.
+
+## License
+
+AGPL-3.0-or-later, see [LICENSE](LICENSE).
+
+Made by [@Vidariondr](https://github.com/Vidariondr).
+
+## Verifying the image
+
+Each release image is built on GitHub Actions with a signed build provenance attestation. To
+check that an image came from this repo's workflow:
+
+```sh
+gh attestation verify oci://ghcr.io/vidariondr/bears:<version> --repo Vidariondr/bears
+```

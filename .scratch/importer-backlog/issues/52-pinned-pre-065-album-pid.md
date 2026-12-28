@@ -45,3 +45,10 @@ Open for triage:
 **Status:** needs-triage
 
 **Category:** bug
+
+## Comments
+
+- 2026-12-28, launch 12: `docs/install.md`'s "If you've customised Navidrome's config" now
+  documents `BEARS_PID_ALBUM_EXPR` and tells a user whose library was scanned before 0.65 to set
+  it to the old expression with `releasedate`. That covers "no setting tells the user"; Bears
+  reading the per-library override itself is still this issue.

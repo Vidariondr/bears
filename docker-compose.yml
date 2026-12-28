@@ -1,10 +1,10 @@
 # Bears alone. Navidrome, slskd (and any VPN in front of slskd) are your own containers: Bears
-# reaches them at the URLs below and shares folders with them (see README's production section
+# reaches them at the URLs below and shares folders with them (see docs/install.md
 # for which folders, and why slskd's downloads folder must be at the same path in both).
 # Plain settings are written here; secrets come from .env (see .env.example) and are never
 # written in this file. Every setting is a BEARS_* name: Bears refuses to start on one it no
 # longer reads, and logs any BEARS_* name it doesn't know.
-# Every folder is a host folder you create yourself first (see README): Docker would create a
+# Every folder is a host folder you create yourself first (docs/install.md): Docker would create a
 # missing one owned by root, which Bears can't write.
 services:
   bears:
