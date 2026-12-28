@@ -73,10 +73,6 @@ PRs. It is split into ordinary `.scratch` build issues. Publishing itself happen
 - **Configuration surface**: which `.env` keys are public API that must stay stable, and the
   dev-only ones (`BEARS_MODULE_*`) that need to be hidden or documented. Keys only the
   manual env reads move to the private repo (issue 03).
-- **GitHub repo settings**: branch protection vs the local hook (does the maintainer push
-  straight to main?), required checks (CI's `fast`/`pytest`/`smoke` jobs, always run: issue 06),
-  who can trigger CI on fork PRs, Discussions on/off. The contribution policy (issue 04) wants
-  CI as the PR gate.
 - **Testing an outside PR by hand**: how the private `/manual-test` and manual env (issue 03)
   run against a fork's branch safely (running untrusted code on the machine with your VPN, slskd and library).
 - **Staying within the metadata APIs' terms in public**: Deezer forbids local copies of
