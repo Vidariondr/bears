@@ -24,3 +24,10 @@ Open for triage:
 **Status:** needs-triage
 
 **Category:** bug
+
+## Comments
+
+- From the Going public map's README decision (`.scratch/going-public/issues/12-readme-for-strangers.md`):
+  this issue **blocks the public launch**. The README and `docs/install.md` describe the state after
+  this fix: the user puts their own free AcoustID *user* key in `.env` (optional but strongly
+  recommended), and Bears ships its application key.

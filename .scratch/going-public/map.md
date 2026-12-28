@@ -73,6 +73,12 @@ PRs. It is split into ordinary `.scratch` build issues. Publishing itself happen
   checks + image required, not strict; first-timers' runs need approval; Discussions (Q&A,
   Ideas); `v*` tags locked; immutable draft-first releases; ghcr flipped public after the first
   release; applied from a cutover checklist.
+- [What does the README tell a stranger?](issues/12-readme-for-strangers.md): a short README
+  (pitch, screenshots from a seeded fake library, a no-login warning, a library promise),
+  with full setup in `docs/install.md` and dev docs in `CONTRIBUTING.md`; a copy-paste
+  service block whose `.env` holds only secrets, checked against the reference files by a docs
+  test; Navidrome 0.66 re-verification and AcoustID issue 51 block launch; the User-Agent
+  defaults to the repo URL.
 
 ## Not yet specified
 
@@ -82,18 +88,20 @@ PRs. It is split into ordinary `.scratch` build issues. Publishing itself happen
 - **Configuration surface**: which `.env` keys are public API that must stay stable, and the
   dev-only ones (`BEARS_MODULE_*`) that need to be hidden or documented. The new
   `BEARS_ALLOWED_HOSTS` (issue 10) is public from day one. Keys only the
-  manual env reads move to the private repo (issue 03).
+  manual env reads move to the private repo (issue 03). Issue 12 already settles the shape:
+  the compose file sets non-secrets inline as `BEARS_*`, and `.env` holds secrets only.
 - **Testing an outside PR by hand**: how the private `/manual-test` and manual env (issue 03)
   run against a fork's branch safely (running untrusted code on the machine with your VPN, slskd and library).
 - **Staying within the metadata APIs' terms in public**: Deezer forbids local copies of
-  covers and needs an approved app; iTunes artwork is promo-only; the MusicBrainz/ListenBrainz
-  User-Agent should default to the GitHub repo with the real version; Discogs' terms are still
-  unread. Which of these block launch and which become README caveats. (Facts: issue 07.)
+  covers and needs an approved app; iTunes artwork is promo-only; Discogs' terms are still
+  unread. (The User-Agent default, the repo URL plus the real version, is decided in issue 12.) Which of these block launch and which become README caveats. (Facts: issue 07.)
 - **The publish cutover itself**: the order of steps (scan → clean → license → push → first
   release → install), as a checklist issue once the rest is decided. Issue 03's answer drafts
   the repo side: extract the private repo → clean the tree → filter-repo → gitleaks → push. Includes the tracker
   switch and open-issue migration (issue 02's answer), and the repo-settings checklist with the
-  ghcr public flip (issue 11's answer).
+  ghcr public flip (issue 11's answer). Launch blockers so far: importer issue 51 (AcoustID
+  user key) and re-verifying against Navidrome 0.66 (issue 12's answer), plus a release-checklist
+  step to bump the tested Navidrome version.
 
 ## Out of scope
 
