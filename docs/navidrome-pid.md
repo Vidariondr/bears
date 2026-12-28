@@ -83,10 +83,10 @@ PID matters when the path changes, where it is how Navidrome matches the moved f
 entry: the retag + move landmine below. An album PID change at the same path gives the album a
 new id; what that does to the album's star and rating is in the next section too.
 
-## What Navidrome stores (observed in 0.65.0)
+## What Navidrome stores (observed in 0.65.0, re-checked in 0.66.0)
 
 Observed in the manual test environment (Navidrome 0.65.0, `deluan/navidrome:latest`), with
-before/after values in importer backlog issue 27's Comments:
+before/after values in importer backlog issue 27's Comments, and re-checked on 0.66.0 (below):
 
 - The track PID is its own column, `media_file.pid`, next to the track's id, `media_file.id`.
   No API returns the PID: Subsonic songs and the native `/api/song` only have `id`.
@@ -114,6 +114,20 @@ before/after values in importer backlog issue 27's Comments:
     02ITk4VSP2UwFcyUQqthb1  The Slip  (Lights in the Sky)  no star, no rating
     0QUiJcA0MWHMdEyr3JiN6U  The Slip  (999,999)            starred, rated 5
   ```
+
+Re-checked on Navidrome 0.66.0 (`deluan/navidrome:0.66.0`, 2026-12-28) with three changes in
+one scan, each on its own file of AVĪCI (01), then `scripts/manual-env navidrome --rescan`:
+
+```
+Friend of Mine   release track id changed   id 301eBh22b9RbSgGBNU38Tj kept,
+                                            pid 7KeqbZzF5mzaeEFgvvmbss -> 7DMGkMBBSAsrjntVBdRTGD,
+                                            still a favorite and in the playlist
+Lonely Together  file renamed, same folder  id 4ofH6sASICbIC0EYrMKY57, pid 2iAOcn1T3IQycb7nUczFMI
+                                            kept, path updated
+You Be Love      release id changed         track id, pid, favorite, playlist entry kept; the album split:
+                                            2LSzpWfm5EBs5RqtttoVaX (new release id, You Be Love) starred,
+                                            5B03my0OggNNHNyC4nDWPi (the other four tracks) lost its star
+```
 
 So a Bears Replace, which writes to the library file's own path, keeps every track's favorites,
 ratings and playlist entries whatever the tags do; only an album PID change shows, as above
@@ -179,6 +193,20 @@ A Leftover folder (`bears.core.library.leftovers`) holds no file Navidrome count
 to lose: the Library's Leftover delete (`modules/library/leftovers.py`) doesn't call
 `check_pid_impact`, and refuses a folder that has gained audio since it was listed.
 
+## Navidrome's PID settings per library (0.65+)
+
+Since 0.65 the expressions can also be set per library (Settings → Libraries → Persistent IDs),
+overriding the global `PID.Track`/`PID.Album`. Navidrome's `library` table holds the override
+(`pid_album`, `pid_track`; empty means "Use global setting") and what the last scan used
+(`scanned_pid_album`, `scanned_pid_track`); the native `GET /api/library` (admin) shows only
+the override, as `pidAlbum`/`pidTrack`. When 0.65 dropped `releasedate`, a migration pinned the
+old album expression (`musicbrainz_albumid|albumartistid,album,albumversion,releasedate`) as a
+per-library override on libraries already scanned, so their album ids didn't change. A library
+scanned since 0.64 or earlier therefore still uses it; Bears doesn't read it yet (importer
+backlog 52). Special values: `folder`, `album_legacy`, `track_legacy`. Checked on 0.66.0 in the
+manual env (a fresh library: `pid_album` empty, `scanned_pid_album` the 0.65 default) and in
+the docs page (last modified 2026-11-30).
+
 ## Why PID expressions are configurable in Bears, not hardcoded
 
 Rather than hardcode Navidrome's current default (which has already changed once, in v0.65,
@@ -189,6 +217,21 @@ current default if the user hasn't customized theirs. `bears.core.pid.parse_pid_
 parses whatever expression is configured — Navidrome default, legacy path-based, or a fully
 custom one (e.g. Discogs-ID-based) — so the impact check stays correct regardless of version
 or customization, with no version-specific logic to maintain.
+
+## What changed in 0.66 (read 2026-12-28)
+
+Nothing in the PID system: `consts/consts.go` (the defaults), `model/metadata/persistent_ids.go`
+and `map_participants.go` are the same at v0.65.0 and v0.66.0, and the 0.66.0 binary embeds the
+same default expressions, `mime_types.yaml` and tag aliases as 0.65.0's (its `mappings.yaml`
+only gains `browsable` flags: `navidrome-tags.md`). What touches a library Bears edits:
+
+- #6701: non-UTF-8 tags are now read as Windows-1252, so after a full scan artists and albums
+  without MusicBrainz ids whose names showed `�` get new ids and lose their stars and ratings,
+  with no migration. That is Navidrome's own upgrade, not a Bears edit.
+- #6706: every database timestamp becomes INTEGER Unix milliseconds on first start; older
+  versions can't read the converted database. Bears reads no Navidrome timestamps
+  (`tests/manual_env/navidrome.py` reads ids, PIDs, names and paths).
+- #6712: `getScanStatus` hides `error` from non-admins; Bears reads only `scanning`.
 
 ## One unrelated historical event, for context
 
@@ -201,4 +244,5 @@ from the PID system itself.
 
 - [Customizing Persistent IDs in Navidrome](https://www.navidrome.org/docs/usage/configuration/persistent-ids/)
 - [Navidrome 0.65.0 release notes](https://freedom.tech/posts/2026-11-29-navidrome-0-65-0/)
+- [Navidrome v0.66.0 release](https://github.com/navidrome/navidrome/releases/tag/v0.66.0) (published 2026-12-22)
 - [Keep your library data through Navidrome 0.64 — SUB/WAVE](https://www.getsubwave.com/news/surviving-the-navidrome-id-change)

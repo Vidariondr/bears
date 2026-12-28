@@ -10,9 +10,9 @@ from bears.core.tags import AUDIO_EXTENSIONS
 
 # What counts as audio here is what Navidrome plays, not just what Bears reads: a folder whose
 # `.wma` Navidrome lists is no Leftover. Navidrome takes any extension whose MIME type is
-# `audio/*`: the list in its own `mime_types.yaml` (copied from the 0.65.0 binary, playlists
-# `.m3u`/`.pls` included) plus Go's and the host's MIME tables, so a few more common audio
-# extensions are added to stay on the safe side.
+# `audio/*`: the list in its own `mime_types.yaml` (copied from the 0.65.0 binary, unchanged in
+# 0.66.0, playlists `.m3u`/`.pls` included) plus Go's and the host's MIME tables, so a few
+# more common audio extensions are added to stay on the safe side.
 NAVIDROME_AUDIO_EXTENSIONS = AUDIO_EXTENSIONS | {
     ".aac", ".alac", ".m4b", ".wma", ".ape", ".mpc", ".shn", ".m3u", ".pls", ".dsf", ".wv",
     ".wvp", ".tak", ".mka", ".webm",

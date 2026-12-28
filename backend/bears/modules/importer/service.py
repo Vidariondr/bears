@@ -469,12 +469,13 @@ class LibraryCollision:
     can't be read).
 
     The message depends on `album_pid_changes` only, not on the track PID, on purpose. Replace
-    writes to the library file's own path, and Navidrome 0.65 keeps a file's `media_file.id` at
-    the same path whatever its PID does; favorites, ratings and playlist entries point at that
-    id. An album PID change does show: the album gets a new id, its star and rating go with the
-    replaced track, and an album with other tracks splits in two. Measured: importer backlog
-    issue 25, `docs/navidrome-pid.md`. The track PID check still runs (CLAUDE.md's Navidrome PID
-    rule) and stays in `pid_reason`: it is what matters once a file moves."""
+    writes to the library file's own path, and Navidrome 0.65 and 0.66 keep a file's
+    `media_file.id` at the same path whatever its PID does; favorites, ratings and playlist
+    entries point at that id. An album PID change does show: the album gets a new id, its star
+    and rating go with the replaced track, and an album with other tracks splits in two.
+    Measured: importer backlog issue 25, `docs/navidrome-pid.md`. The track PID check still runs
+    (CLAUDE.md's Navidrome PID rule) and stays in `pid_reason`: it is what matters once a file
+    moves."""
 
     target_path: Path
     pid_changes: bool | None

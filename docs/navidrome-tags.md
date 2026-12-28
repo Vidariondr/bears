@@ -6,12 +6,15 @@ about. Read it before changing which tags Bears writes, clears or compares; the 
 `navidrome-pid.md`.
 
 **Version:** Navidrome 0.65.0 (`deluan/navidrome:latest`, image
-`sha256:8560a5ef6227…`, extracted 2026-12-17). Check the version first
-(`docker image inspect deluan/navidrome:latest --format '{{index .Config.Labels "org.opencontainers.image.version"}}'`);
+`sha256:8560a5ef6227…`, extracted 2026-12-17); 0.66.0 (`deluan/navidrome:0.66.0`, image
+`sha256:96b8b82db6f1…`, extracted 2026-12-28) differs only by `browsable: true` on some tags
+(mood, releasetype, grouping, ...) and a comment: the roles split now applies to all remaining
+role tags, not only single-valued ones (Bears models no role tags). Same aliases, same splits. Check the version first
+(`docker image inspect deluan/navidrome:0.66.0 --format '{{index .Config.Labels "org.opencontainers.image.version"}}'`);
 if it has moved, extract again:
 
 ```sh
-cid=$(docker create deluan/navidrome:latest); docker cp "$cid":/app/navidrome <scratch>/navidrome; docker rm "$cid"
+cid=$(docker create deluan/navidrome:0.66.0); docker cp "$cid":/app/navidrome <scratch>/navidrome; docker rm "$cid"
 nix shell nixpkgs#binutils -c strings -n 4 <scratch>/navidrome > <scratch>/strings.txt
 grep -n "^# Tag mapping adapted from" <scratch>/strings.txt   # the YAML starts here; read with sed -n, not grep (the binary is 78 MB)
 ```
