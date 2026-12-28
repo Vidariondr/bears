@@ -37,7 +37,8 @@ Router prefix: `/api/downloader`.
   the last Discard fails it (with YouTube still to come, the request reaches it instead). The page
   plays one through `GET /requests/{row}/unverified/{id}/audio` (`service.unverified_file`: only
   that request's file, still inside the downloads folder; Range support for seeking). No
-  AcoustID key: nothing is checked.
+  AcoustID user key (`BEARS_ACOUSTID_USER_KEY`), or one AcoustID refuses: nothing is checked, and
+  `GET /connection` says why.
 - `youtube.py`: the YouTube step. On reaching YouTube: search YouTube Music, top up from plain
   YouTube, store the options, Waiting for a pick (core `record_waiting`). `pick` (an option or a
   pasted link) stores the video as the current attempt and queues the request; the step then

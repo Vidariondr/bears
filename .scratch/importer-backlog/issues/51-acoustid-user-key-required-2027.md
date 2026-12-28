@@ -21,7 +21,7 @@ Open for triage:
 **Blocked by:** None. Surfaced by the Going public map's license research
 (`.scratch/going-public/issues/07-dependency-licenses.md`).
 
-**Status:** ready-for-agent
+**Status:** resolved (implemented 2026-12-28; manual check pending)
 
 **Category:** bug
 

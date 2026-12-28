@@ -15,7 +15,6 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
 
-from bears.config import settings
 from bears.core import http
 from bears.core.library.same_track import match_key, same_track
 from bears.core.metadata_apis import acoustid
@@ -51,7 +50,7 @@ class Verdict:
 
 
 def enabled() -> bool:
-    return bool(settings.acoustid_api_key)
+    return acoustid.enabled()
 
 
 # Dashes MusicBrainz uses in names ("a‐ha") that `normalised` keeps apart from "-".

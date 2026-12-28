@@ -77,7 +77,7 @@ async def test_a_request_with_no_reply_set_never_reaches_the_network(http_wire):
 
 
 async def test_acoustid_lookup_asks_for_recordings_and_releasegroups(http_wire, monkeypatch):
-    monkeypatch.setattr(acoustid.settings, "acoustid_api_key", "testkey")
+    monkeypatch.setattr(acoustid.settings, "acoustid_user_key", "testuserkey")
     http_wire.respond({"status": "ok", "results": []})
 
     reply = await acoustid.lookup_fingerprint("AQAAfingerprint", 181)
@@ -87,8 +87,10 @@ async def test_acoustid_lookup_asks_for_recordings_and_releasegroups(http_wire, 
     assert _endpoint(request) == "GET https://api.acoustid.org/v2/lookup"
     # As AcoustID reads it: a "+" separates meta values; "%2B" would make one unknown value.
     assert "meta=recordings+releasegroups" in request.url.query.decode()
+    # Both keys as headers, so neither ends up in a server or proxy log.
+    assert request.headers["Acoustid-App-Key"] == "RW6FiSuHEm"
+    assert request.headers["Acoustid-User-Key"] == "testuserkey"
     assert _query(request) == {
-        "client": ["testkey"],
         "fingerprint": ["AQAAfingerprint"],
         "duration": ["181"],
         "meta": ["recordings releasegroups"],

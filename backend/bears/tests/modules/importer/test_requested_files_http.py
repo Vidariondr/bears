@@ -12,6 +12,7 @@ from fastapi import FastAPI
 from mutagen.id3 import TCON, USLT
 from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 
+from bears.config import settings
 from bears.core import jobs as jobs_module
 from bears.core.db import get_session
 from bears.core.jobs import JobQueue
@@ -29,7 +30,6 @@ from bears.core.library_edits import audio as audio_module
 from bears.core.library_edits import engine as engine_module
 from bears.core.models import Base
 from bears.core.tags import TrackTags, read_tags, write_tags
-from bears.modules.importer import candidate_sources as candidate_sources_module
 from bears.modules.importer import matcher, requested_files, service, watcher
 from bears.modules.importer.candidate_sources import AcoustidSource
 from bears.modules.importer.matcher import run_match_job
@@ -474,9 +474,7 @@ def sources(candidate_sources, http_wire, monkeypatch):
     and a text search whose one hit would otherwise come first."""
 
     def _use(*, acoustid: bool = True) -> None:
-        monkeypatch.setattr(
-            candidate_sources_module.settings, "acoustid_api_key", "testkey" if acoustid else ""
-        )
+        monkeypatch.setattr(settings, "acoustid_user_key", "testkey" if acoustid else "")
         http_wire.respond(_services)
         candidate_sources(
             identify=(AcoustidSource(fingerprint_file=_fingerprint, album_tag=lambda _p: None),),
@@ -555,3 +553,26 @@ async def test_a_discovery_request_without_a_recording_id_keeps_the_usual_order(
     assert pending["candidates"][0]["source"] == "itunes"
     assert pending["review_warnings"] == []
     assert not [r for r in http_wire.requests if r.url.path.startswith("/ws/2/recording/")]
+
+
+async def test_a_track_whose_acoustid_key_is_refused_still_gets_its_other_candidates(
+    client, maker, queue, arrive, sources, http_wire, caplog
+):
+    sources()
+    refused = {"status": "error", "error": {"code": 21, "message": "user key required"}}
+    http_wire.respond(
+        lambda request: (
+            httpx.Response(400, json=refused)
+            if request.url.host == "api.acoustid.org"
+            else _services(request)
+        )
+    )
+    await _discovery_file(maker, queue, arrive, None)
+
+    pending = await _only_pending(client)
+    sources_seen = {c["source"] for c in pending["candidates"]}
+    assert "itunes" in sources_seen
+    assert "acoustid+musicbrainz" not in sources_seen
+    # One warning, naming AcoustID's error code.
+    (warning,) = [r.getMessage() for r in caplog.records if "AcoustID" in r.getMessage()]
+    assert "error 21" in warning

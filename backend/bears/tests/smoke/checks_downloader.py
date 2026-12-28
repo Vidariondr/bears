@@ -1,5 +1,5 @@
 """Downloader smoke checks, with slskd unreachable (the smoke server points it at port 9): the
-Settings page's Downloader section says so in plain words, and (no AcoustID key) warns that
+Settings page's Downloader section says so in plain words, and (no AcoustID user key) warns that
 downloads aren't checked; and the Downloader page plays the Unverified downloads of a request
 seeded into its tables (the smoke server's downloader takes no requests of its own)."""
 
@@ -72,7 +72,7 @@ def check_settings_status(run: SmokeRun, browser: Browser) -> None:
         tooltip = status.get_attribute("title") or ""
         run.check(SLSKD_URL in tooltip, f"slskd status tooltip reads {tooltip!r}", pg)
         section = pg.get_by_role("region", name="Downloader")
-        warning = section.get_by_text("Downloads aren’t checked")
+        warning = section.get_by_text("AcoustID isn't set up")
         run.check(warning.is_visible(), "no warning that downloads aren't checked", pg)
         cookies = section.get_by_text("No cookies file.")
         expect(cookies).to_be_visible()

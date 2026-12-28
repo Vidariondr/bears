@@ -287,7 +287,7 @@ def describe_error(exc: BaseException) -> str:
     the message when there is one (an httpx timeout has none), e.g. `HTTPStatusError 503 from
     musicbrainz.org/ws/2/release`, `ReadTimeout`."""
     if isinstance(exc, httpx.HTTPStatusError):
-        # Host and path only: a query can hold a key (AcoustID's `client`).
+        # Host and path only: a query can hold a key.
         url = exc.request.url
         return f"{type(exc).__name__} {exc.response.status_code} from {url.host}{url.path}"
     message = str(exc)

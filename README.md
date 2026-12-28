@@ -42,7 +42,7 @@ Docker image's paths (`/data/...`, `/app/state/bears.db`), which a local run can
 the environment wins. The frontend dev server proxies `/api/*` to the backend's port.
 
 The backend reads `.env` from the repo root (copy it from `.env.example`), so a local run gets the
-same Navidrome credentials, AcoustID key and MusicBrainz contact as the Docker stack. Its
+same Navidrome credentials, AcoustID user key and MusicBrainz contact as the Docker stack. Its
 Navidrome and slskd addresses are read only as `BEARS_NAVIDROME_URL` (default
 `http://navidrome:4533`) and `BEARS_SLSKD_URL` (default none: no Soulseek), e.g.
 `BEARS_NAVIDROME_URL=http://localhost:4533` in `.env`.

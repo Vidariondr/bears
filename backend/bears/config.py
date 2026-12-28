@@ -14,11 +14,11 @@ def also_unprefixed(name: str, default: str = ""):
 class Settings(BaseSettings):
     """App configuration. Every field is read from its BEARS_* name, in the environment or a
     `.env` in the working directory. The credentials `.env.example` names without the prefix
-    (NAVIDROME_USERNAME, NAVIDROME_PASSWORD, ACOUSTID_API_KEY, APP_CONTACT, DISCOGS_TOKEN,
-    SLSKD_API_KEY) are also read under that unprefixed name, so a local run picks up the same
-    `.env` Compose uses. When both names are set in the same place, the BEARS_ one wins; as for
-    every setting, the environment overrides `.env`. Compose's own names (PUID, PGID, DATA_DIR,
-    LIBRARY_DIR, DOWNLOADS_DIR, NAVIDROME_URL, SLSKD_URL) are never read."""
+    (NAVIDROME_USERNAME, NAVIDROME_PASSWORD, APP_CONTACT, DISCOGS_TOKEN, SLSKD_API_KEY) are also
+    read under that unprefixed name, so a local run picks up the same `.env` Compose uses. When
+    both names are set in the same place, the BEARS_ one wins; as for every setting, the
+    environment overrides `.env`. Compose's own names (PUID, PGID, DATA_DIR, LIBRARY_DIR,
+    DOWNLOADS_DIR, NAVIDROME_URL, SLSKD_URL) are never read."""
 
     model_config = SettingsConfigDict(
         env_prefix="BEARS_", env_file=".env", extra="ignore", populate_by_name=True
@@ -49,7 +49,9 @@ class Settings(BaseSettings):
     slskd_url: str = ""
     slskd_api_key: str = also_unprefixed("SLSKD_API_KEY")
 
-    acoustid_api_key: str = also_unprefixed("ACOUSTID_API_KEY")
+    # The user's own AcoustID user key (acoustid.org/api-key); without one AcoustID is off. Bears'
+    # application key is in the code (`core/metadata_apis/acoustid.py`).
+    acoustid_user_key: str = ""
     # Used in the MusicBrainz User-Agent header per their API etiquette.
     app_contact: str = also_unprefixed("APP_CONTACT")
     # A Discogs personal access token (Discogs → Settings → Developers); without one, cover

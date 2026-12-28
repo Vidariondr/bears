@@ -1,4 +1,4 @@
-import { ApiError, apiDelete, apiGet, apiPost, apiPut, apiPutForm } from '../../shared/api'
+import { type AcoustidStatus, ApiError, apiDelete, apiGet, apiPost, apiPut, apiPutForm } from '../../shared/api'
 import type { CoverSearchAnswer, LinkPick } from '../../shared/covers'
 
 export type TrackCandidate = {
@@ -140,7 +140,7 @@ export type PendingImport = {
 export type ImporterStatus = {
   module: string
   status: string
-  acoustid_enabled: boolean
+  acoustid: AcoustidStatus
   /** Navidrome's split rules for a single artist string, as Bears mirrors them. */
   artist_split: string[]
 }

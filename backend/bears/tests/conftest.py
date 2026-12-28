@@ -6,7 +6,7 @@ import pytest
 
 from bears.config import Settings, settings
 from bears.core import http
-from bears.core.metadata_apis import listenbrainz
+from bears.core.metadata_apis import acoustid, listenbrainz
 from bears.tests.http_wire import Wire
 
 AUDIO_FIXTURES = Path(__file__).parent / "fixtures" / "audio"
@@ -21,6 +21,8 @@ def _no_env_file(request, monkeypatch):
         return
     for name, value in Settings(_env_file=None):
         monkeypatch.setattr(settings, name, value)
+    # Nor does a refused AcoustID key carry over from the test before.
+    acoustid.forget_key_state()
 
 
 @pytest.fixture

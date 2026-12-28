@@ -6,7 +6,7 @@ For each new file it enqueues an `importer.match` job (via the shared `bears.cor
 that:
 
 1. Reads any existing tags (`bears.core.tags.read_tags`, via `matcher.read_existing_tags`).
-2. Fingerprints via AcoustID and resolves the match through MusicBrainz, if `BEARS_ACOUSTID_API_KEY`
+2. Fingerprints via AcoustID and resolves the match through MusicBrainz, if `BEARS_ACOUSTID_USER_KEY`
    is set.
 3. Supplements with the best hit of iTunes/Deezer text search. When the file has both a title
    and an artist tag, a hit that disagrees with them ranks below the tags-only candidate.
