@@ -64,7 +64,7 @@ class FakeAcoustid:
 @pytest.fixture
 def acoustid(slskd, monkeypatch):
     """An AcoustID key set, and AcoustID hearing "Take On Me" unless a test says otherwise."""
-    monkeypatch.setattr(settings, "acoustid_api_key", "testkey")
+    monkeypatch.setattr(settings, "acoustid_user_key", "testkey")
     fake = FakeAcoustid("lookup_take_on_me")
     verification.set_fingerprinter(fake.fingerprint)
     slskd.other = fake.handle
@@ -196,6 +196,23 @@ async def test_a_file_nobody_recognises_waits_under_needs_you(
     (unverified,) = request["unverified"]
     assert (unverified["reason"], unverified["heard_as"]) == ("unknown", None)
     assert request["attempts"][0]["outcome"] == "couldn't tell what song it is"
+
+
+async def test_a_file_checked_with_a_refused_acoustid_key_waits_as_unknown(
+    client, queue, http_wire, slskd, supervisor, folders, acoustid, caplog
+):
+    refused = {"status": "error", "error": {"code": 6, "message": "invalid user API key"}}
+    slskd.other = lambda _request: httpx.Response(400, json=refused)
+    slskd.responses = many_peers(3)
+    await discovery_request(client, queue, http_wire, slskd)
+    await in_section(client, "active", state="queued-remote")
+    slskd.finish(slskd.only_transfer())
+
+    request = await attempts_made(client, slskd, 2, section="needs_you")
+    (unverified,) = request["unverified"]
+    assert (unverified["reason"], unverified["heard_as"]) == ("unknown", None)
+    (warning,) = [r.getMessage() for r in caplog.records if r.levelname == "WARNING"]
+    assert "error 6" in warning
 
 
 async def test_without_an_acoustid_key_every_file_is_sent_unchecked(

@@ -1,4 +1,4 @@
-import { apiDelete, apiGet, apiPost, apiPut, apiPutForm } from '../../shared/api'
+import { type AcoustidStatus, apiDelete, apiGet, apiPost, apiPut, apiPutForm } from '../../shared/api'
 
 /** Whether Bears can reach slskd, and slskd is logged in to Soulseek. */
 export type SlskdState = 'not_configured' | 'unreachable' | 'key_refused' | 'logged_out' | 'connected'
@@ -9,8 +9,8 @@ export type Connection = {
   message: string
   /** How to fix it, naming slskd and its settings (shown as a tooltip); null when connected. */
   detail: string | null
-  /** Downloads are checked against what they sound like: only with an AcoustID key set. */
-  verification: boolean
+  /** Downloads are checked against what they sound like: only while AcoustID is on. */
+  verification: AcoustidStatus
 }
 
 export function getConnection(): Promise<Connection> {

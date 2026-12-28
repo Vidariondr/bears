@@ -28,7 +28,7 @@ services:
       BEARS_NAVIDROME_URL: ${NAVIDROME_URL:?set NAVIDROME_URL in .env to your Navidrome's address, e.g. http://navidrome:4533}
       BEARS_NAVIDROME_USERNAME: ${NAVIDROME_USERNAME:-admin}
       BEARS_NAVIDROME_PASSWORD: ${NAVIDROME_PASSWORD:-changeme}
-      BEARS_ACOUSTID_API_KEY: ${ACOUSTID_API_KEY:-}
+      BEARS_ACOUSTID_USER_KEY: ${BEARS_ACOUSTID_USER_KEY:-}
       BEARS_DISCOGS_TOKEN: ${DISCOGS_TOKEN:-}
       BEARS_APP_CONTACT: ${APP_CONTACT:-}
       # Optional: without them Soulseek isn't set up and downloads go to YouTube.

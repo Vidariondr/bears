@@ -16,7 +16,6 @@ from collections.abc import Awaitable, Callable, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 
-from bears.config import settings
 from bears.core import http
 from bears.core.metadata_apis import acoustid as acoustid_api
 from bears.core.metadata_apis import coverartarchive
@@ -412,7 +411,7 @@ class AcoustidSource(CandidateSource):
         self._album_tag = album_tag
 
     async def _identify(self, path: Path, on_step: StepCallback) -> list[TrackCandidate]:
-        if not settings.acoustid_api_key:
+        if not acoustid_api.enabled():
             logger.debug("AcoustID not configured, skipping fingerprint match for %s", path)
             return []
 

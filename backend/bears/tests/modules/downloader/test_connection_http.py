@@ -102,8 +102,10 @@ async def test_no_slskd_url_configured_asks_nothing(client, http_wire):
 
 
 async def test_verification_follows_the_acoustid_key(client, monkeypatch):
-    assert (await client.get("/api/downloader/connection")).json()["verification"] is False
+    body = (await client.get("/api/downloader/connection")).json()
+    assert body["verification"]["state"] == "off"
 
-    monkeypatch.setattr(settings, "acoustid_api_key", "testkey")
+    monkeypatch.setattr(settings, "acoustid_user_key", "testkey")
 
-    assert (await client.get("/api/downloader/connection")).json()["verification"] is True
+    body = (await client.get("/api/downloader/connection")).json()
+    assert body["verification"]["state"] == "on"

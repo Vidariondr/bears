@@ -28,8 +28,8 @@ pytestmark = pytest.mark.live
 
 
 def _acoustid_lookup() -> Awaitable[dict]:
-    if not settings.acoustid_api_key:
-        pytest.skip("no AcoustID key (ACOUSTID_API_KEY in .env)")
+    if not settings.acoustid_user_key:
+        pytest.skip("no AcoustID user key (BEARS_ACOUSTID_USER_KEY in .env)")
     request = recorded("acoustid/lookup_request")
     return acoustid.lookup_fingerprint(request["fingerprint"], request["duration"])
 

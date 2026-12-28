@@ -46,7 +46,8 @@ export default function ImporterPage() {
   const [error, setError] = useState<string | null>(null)
   // From the last Accept, e.g. the track went in without its cover; shown until dismissed.
   const [acceptWarning, setAcceptWarning] = useState<string | null>(null)
-  const [acoustidEnabled, setAcoustidEnabled] = useState<boolean | null>(null)
+  // Why AcoustID isn't matching (off, or a key refused), from the backend; null while it is.
+  const [acoustidWarning, setAcoustidWarning] = useState<string | null>(null)
   // Read once per visit: it only changes in Settings, which remounts this page on the way back.
   const [coverArtMode, setCoverArtMode] = useState<CoverArtMode>('embedded')
 
@@ -74,12 +75,17 @@ export default function ImporterPage() {
   }, [refresh])
 
   useEffect(() => {
-    getImporterStatus()
-      .then((s) => setAcoustidEnabled(s.acoustid_enabled))
-      .catch(() => setAcoustidEnabled(null))
+    // Polled: a key refusal shows up with the lookup that met it.
+    const checkAcoustid = () =>
+      getImporterStatus()
+        .then((s) => setAcoustidWarning(s.acoustid.message))
+        .catch(() => undefined)
+    void checkAcoustid()
+    const interval = setInterval(checkAcoustid, POLL_INTERVAL_MS)
     getCoverArtMode()
       .then(setCoverArtMode)
       .catch(() => setCoverArtMode('embedded'))
+    return () => clearInterval(interval)
   }, [])
 
   // Each finished upload is nudged into the Incoming list, as Rescan folder would.
@@ -213,12 +219,7 @@ export default function ImporterPage() {
         New tracks from your import folder. Listen, pick the right tags, and add them to your library.
       </p>
 
-      {acoustidEnabled === false && (
-        <p className="text-sm text-warning">
-          AcoustID fingerprinting isn't configured — matches rely on iTunes/Deezer text search and the
-          file's own tags/filename only. Set <code>BEARS_ACOUSTID_API_KEY</code> to enable it.
-        </p>
-      )}
+      {acoustidWarning && <p className="text-sm text-warning">{acoustidWarning}</p>}
 
       {error && <p className="text-sm text-danger">{error}</p>}
 

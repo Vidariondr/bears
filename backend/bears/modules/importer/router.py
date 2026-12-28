@@ -1,5 +1,6 @@
 import json
 import logging
+from dataclasses import asdict
 from pathlib import Path
 from typing import Literal
 
@@ -15,6 +16,7 @@ from bears.core.cover_search import CoverSearchOut
 from bears.core.covers import MAX_COVER_BYTES, cover_response, find_front_cover
 from bears.core.db import get_session
 from bears.core.library_layout import UnusableLayoutError
+from bears.core.metadata_apis import acoustid
 from bears.core.tags import UnsupportedTagFormatError, audio_media_type
 from bears.modules.importer import (
     album_accept,
@@ -95,11 +97,12 @@ def _candidate_gone(exc: UnknownCandidateError) -> HTTPException:
 
 
 @router.get("/status")
-async def status() -> dict[str, str | bool | list[str]]:
+async def status() -> dict[str, str | dict[str, str | None] | list[str]]:
     return {
         "module": "importer",
         "status": "ok",
-        "acoustid_enabled": bool(settings.acoustid_api_key),
+        # Off (no user key), on, or a key AcoustID refused, with what the Incoming page shows.
+        "acoustid": asdict(acoustid.status()),
         # The review page splits a Candidate's artist string by these, as Navidrome will.
         "artist_split": settings.navidrome_artist_split,
     }

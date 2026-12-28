@@ -10,8 +10,8 @@ from pathlib import Path
 import httpx
 import pytest
 
+from bears.config import settings
 from bears.core.tags import TrackTags, write_tags
-from bears.modules.importer import candidate_sources
 from bears.modules.importer.candidate_sources import (
     AcoustidSource,
     DeezerSource,
@@ -321,7 +321,7 @@ def _acoustid_with(lookup_recording, album_tag=None) -> AcoustidSource:
 
 @pytest.fixture
 def acoustid_key(monkeypatch):
-    monkeypatch.setattr(candidate_sources.settings, "acoustid_api_key", "testkey")
+    monkeypatch.setattr(settings, "acoustid_user_key", "testkey")
 
 
 async def test_acoustid_gives_one_candidate_per_distinct_release(acoustid_key, http_wire):
@@ -516,7 +516,7 @@ async def test_acoustid_with_no_linked_recording_returns_empty(acoustid_key):
 
 
 async def test_acoustid_unconfigured_runs_no_steps_and_returns_empty(monkeypatch):
-    monkeypatch.setattr(candidate_sources.settings, "acoustid_api_key", "")
+    monkeypatch.setattr(settings, "acoustid_user_key", "")
     source = AcoustidSource(
         lookup_fingerprint=_acoustid_reply,
         lookup_recording=_recording_reply,

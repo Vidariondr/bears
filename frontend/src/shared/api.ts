@@ -5,6 +5,13 @@ export type ModuleStatus = {
   status: string
 }
 
+/** Whether AcoustID is off (no user key), on, or refusing a key, as the latest lookup found. */
+export type AcoustidStatus = {
+  state: 'off' | 'on' | 'user_key_refused' | 'app_key_refused'
+  /** What the page shows, written by the backend; null when AcoustID is on. */
+  message: string | null
+}
+
 export class ApiError extends Error {
   status: number
   /** The `X-Error-Code` header, naming one kind of error among several with the same status. */

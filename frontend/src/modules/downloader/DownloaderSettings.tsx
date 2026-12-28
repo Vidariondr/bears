@@ -70,15 +70,14 @@ export default function DownloaderSettings() {
         >
           {text}
         </p>
-        {connection?.verification === false && (
+        {connection?.verification.message && (
           <>
             <p className="text-sm font-semibold">Checking downloads</p>
             <p
               className="min-w-0 break-words text-sm text-warning"
-              title="Set ACOUSTID_API_KEY to have each file checked by what it sounds like."
+              title="Downloads aren’t checked: every Soulseek file goes to the importer as it is, even when it’s the wrong song."
             >
-              Downloads aren’t checked: every Soulseek file goes to the importer as it is, even when it’s
-              the wrong song.
+              {connection.verification.message}
             </p>
           </>
         )}

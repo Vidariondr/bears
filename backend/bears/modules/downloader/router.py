@@ -1,9 +1,12 @@
+from dataclasses import asdict
+from typing import Literal
+
 from fastapi import APIRouter, HTTPException, Request, UploadFile
 from fastapi.responses import FileResponse, JSONResponse
 from pydantic import BaseModel
 
-from bears.config import settings
 from bears.core.library.download_requests import NotRequestable
+from bears.core.metadata_apis import acoustid
 from bears.core.tags import audio_media_type
 from bears.modules.downloader import (
     pasted,
@@ -19,6 +22,12 @@ from bears.modules.downloader.youtube_port import YouTubeFailed
 router = APIRouter(prefix="/api/downloader", tags=["downloader"])
 
 
+class AcoustidStatus(BaseModel):
+    state: Literal["off", "on", "user_key_refused", "app_key_refused"]
+    # What the Settings page shows when downloads aren't checked; None when they are.
+    message: str | None
+
+
 class Connection(BaseModel):
     slskd: SlskdState
     # The slskd status in plain words, for the Settings page.
@@ -26,8 +35,8 @@ class Connection(BaseModel):
     # How to fix it, naming slskd and its settings (the Settings page's tooltip); None when
     # connected.
     detail: str | None
-    # Whether downloads are checked against AcoustID: only with a key set.
-    verification: bool
+    # Whether downloads are checked against AcoustID: off without a user key, or one refused.
+    verification: AcoustidStatus
 
 
 @router.get("/requests")
@@ -301,5 +310,5 @@ async def connection() -> Connection:
         slskd=slskd.state,
         message=slskd.message,
         detail=slskd.detail,
-        verification=bool(settings.acoustid_api_key),
+        verification=AcoustidStatus(**asdict(acoustid.status())),
     )

@@ -9,7 +9,6 @@ from bears.config import Settings, settings
 
 # Field -> its unprefixed `.env.example` name.
 UNPREFIXED = {
-    "acoustid_api_key": "ACOUSTID_API_KEY",
     "app_contact": "APP_CONTACT",
     "navidrome_username": "NAVIDROME_USERNAME",
     "navidrome_password": "NAVIDROME_PASSWORD",
@@ -34,11 +33,9 @@ def settings_from(tmp_path, dotenv: str) -> Settings:
 def test_dotenv_unprefixed_credentials_are_read(tmp_path, clean_env):
     s = settings_from(
         tmp_path,
-        "ACOUSTID_API_KEY=key123\nAPP_CONTACT=me@example.org\n"
-        "NAVIDROME_USERNAME=bob\nNAVIDROME_PASSWORD=hunter2\n",
+        "APP_CONTACT=me@example.org\nNAVIDROME_USERNAME=bob\nNAVIDROME_PASSWORD=hunter2\n",
     )
 
-    assert s.acoustid_api_key == "key123"
     assert s.app_contact == "me@example.org"
     assert s.navidrome_username == "bob"
     assert s.navidrome_password == "hunter2"
@@ -71,9 +68,9 @@ def test_environment_beats_dotenv_as_for_every_setting(tmp_path, clean_env, fiel
 
 
 def test_unprefixed_environment_is_read(tmp_path, clean_env):
-    clean_env.setenv("ACOUSTID_API_KEY", "from-env")
+    clean_env.setenv("APP_CONTACT", "from-env")
 
-    assert settings_from(tmp_path, "").acoustid_api_key == "from-env"
+    assert settings_from(tmp_path, "").app_contact == "from-env"
 
 
 def test_other_settings_ignore_unprefixed_names(tmp_path, clean_env):
