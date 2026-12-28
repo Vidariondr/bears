@@ -63,6 +63,11 @@ PRs. It is split into ordinary `.scratch` build issues. Publishing itself happen
 - [Which license does Bears use?](issues/08-license.md): AGPL-3.0-or-later, copyright "The
   Bears contributors"; root `LICENSE` + SPDX fields + OCI label, no file headers; generated
   frontend third-party notices; one neutral responsible-use line in the README.
+- [What security posture does Bears launch with?](issues/10-security-posture.md): no login
+  (trusted network or an auth proxy); compose still publishes on all interfaces, with a
+  warning; rebinding, CSRF, cover XSS, SSRF, log redaction, slskd escaping, minimal headers, a
+  required Navidrome password and a pinned uv all land before launch; all GitHub security
+  features on; SECURITY.md scopes reports to reaching Bears without access to its port.
 
 ## Not yet specified
 
@@ -70,7 +75,8 @@ PRs. It is split into ordinary `.scratch` build issues. Publishing itself happen
   announced (changelog, release notes, version policy before 1.0) and whether downgrade
   is ever supported.
 - **Configuration surface**: which `.env` keys are public API that must stay stable, and the
-  dev-only ones (`BEARS_MODULE_*`) that need to be hidden or documented. Keys only the
+  dev-only ones (`BEARS_MODULE_*`) that need to be hidden or documented. The new
+  `BEARS_ALLOWED_HOSTS` (issue 10) is public from day one. Keys only the
   manual env reads move to the private repo (issue 03).
 - **Testing an outside PR by hand**: how the private `/manual-test` and manual env (issue 03)
   run against a fork's branch safely (running untrusted code on the machine with your VPN, slskd and library).
@@ -88,4 +94,6 @@ PRs. It is split into ordinary `.scratch` build issues. Publishing itself happen
 - Turning Forgejo into a mirror of GitHub, or retiring it: the user handles it themselves.
 - Announcing Bears (r/selfhosted, awesome-selfhosted) and handling an inflow of users: a later
   effort.
+- Built-in auth (a password or token, or trusting a proxy's auth header): Bears launches
+  without a login (issue 10); auth is a later effort.
 - Doing the publish: this map ends with the spec; the build issues do it.

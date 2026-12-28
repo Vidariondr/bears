@@ -12,7 +12,7 @@ running beside their own Navidrome, and to trust it with their library? Cover:
 - folder ownership/PUID;
 - the AcoustID key (importer issue 51);
 - MusicBrainz contact;
-- the "no login: don't expose it" warning ([security posture](10-security-posture.md));
+- the "no login: don't expose it" warning ([security posture](10-security-posture.md)): compose publishes on all interfaces, so this carries the weight, including the Docker-bypasses-ufw trap on a VPS;
 - screenshots;
 - the "what Bears will never do to your library" promise (the PID rule).
 
