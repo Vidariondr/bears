@@ -93,19 +93,8 @@ PRs. It is split into ordinary `.scratch` build issues. Publishing itself happen
 
 ## Not yet specified
 
-- **Testing an outside PR by hand**: how the private `/manual-test` and manual env (issue 03)
-  run against a fork's branch safely (running untrusted code on the machine with your VPN, slskd and library).
-- **Staying within the metadata APIs' terms in public**: Deezer forbids local copies of
-  covers and needs an approved app; iTunes artwork is promo-only; Discogs' terms are still
-  unread. (The User-Agent default, the repo URL plus the real version, is decided in issue 12.) Which of these block launch and which become README caveats. (Facts: issue 07.)
-- **The publish cutover itself**: the order of steps (scan → clean → license → push → first
-  release → install), as a checklist issue once the rest is decided. Issue 03's answer drafts
-  the repo side: extract the private repo → clean the tree → filter-repo → gitleaks → push. Includes the tracker
-  switch and open-issue migration (issue 02's answer), and the repo-settings checklist with the
-  ghcr public flip (issue 11's answer). Launch blockers so far: importer issue 51 (AcoustID
-  user key) and re-verifying against Navidrome 0.66 (issue 12's answer), plus a release-checklist
-  step to bump the tested Navidrome version, and (issue 14's answer) steps to write the
-  version's `CHANGELOG.md` section and add its DB snapshot to the upgrade test.
+Nothing: the last fog became tickets on 2026-12-28 (testing outside PRs, the metadata APIs'
+terms, and the cutover checklist, which ends the map).
 
 ## Out of scope
 
