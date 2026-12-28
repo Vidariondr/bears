@@ -289,6 +289,14 @@ async def test_the_library_has_its_own_cover_search(client):
 
     assert response.status_code == 200
     assert response.json() == {
-        "results": [{"source": "itunes", "url": NEW_URL, "artist": "Pixies", "album": "Doolittle"}],
+        "results": [
+            {
+                "source": "itunes",
+                "url": NEW_URL,
+                "artist": "Pixies",
+                "album": "Doolittle",
+                "page_url": None,
+            }
+        ],
         "failed": [],
     }

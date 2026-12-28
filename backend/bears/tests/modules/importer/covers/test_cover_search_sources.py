@@ -160,6 +160,11 @@ async def test_discogs_gives_a_cover_per_result_with_an_image(http_wire, discogs
         "h:617/w:600/czM6Ly9kaXNjb2dz/LWRhdGFiYXNlLWlt/YWdlcy9SLTE2MjI4/ODI4LTE2ODA4Njc5/"
         "MDYtMjM0OC5qcGVn.jpeg"
     )
+    # Each Discogs cover links to its release's page on discogs.com, for the attribution.
+    assert [r.page_url for r in results] == [
+        "https://www.discogs.com/release/16228828-Defiance-Checkmate-The-Demo-Collection",
+        "https://www.discogs.com/release/5277656-Sacrifice-Forward-To-Termination",
+    ]
 
 
 async def test_discogs_skips_a_result_without_any_image():

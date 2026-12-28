@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { coverSourceLabel, type CoverSearchAnswer, type LinkPick } from './covers'
+import { coverCredit, coverSourceLabel, type CoverSearchAnswer, type LinkPick } from './covers'
 import { CoverTile } from './CoverTile'
 import { errorDetail } from './errorDetail'
 import { BUTTON_PRIMARY, INPUT } from './controls'
@@ -20,7 +20,8 @@ type Found = CoverSearchAnswer & { query: string }
 
 /**
  * A Change cover modal's cover search: album covers from iTunes, Deezer, the Cover Art Archive
- * and Discogs (only with a Discogs token), one tile each. A source that couldn't be searched is
+ * and Discogs (only with a Discogs token), one tile each; a Discogs tile carries the credit its
+ * terms ask for (`coverCredit`). A source that couldn't be searched is
  * named under the results, which still show the others'.
  */
 export function CoverSearch({ initialQuery, search, chosenUrl, busyKey, onPick }: Props) {
@@ -78,8 +79,9 @@ export function CoverSearch({ initialQuery, search, chosenUrl, busyKey, onPick }
             <ul className="grid max-h-96 grid-cols-2 gap-2 overflow-y-auto sm:grid-cols-4">
               {found.results.map((result, i) => {
                 const key = `search-${i}`
+                const credit = coverCredit(result)
                 return (
-                  <li key={`${found.query}:${result.url}`}>
+                  <li key={`${found.query}:${result.url}`} className="flex flex-col gap-1">
                     <CoverTile<LinkPick>
                       tile={{
                         key,
@@ -93,6 +95,18 @@ export function CoverSearch({ initialQuery, search, chosenUrl, busyKey, onPick }
                       disabled={busyKey !== null}
                       onPick={(pick) => onPick(key, pick)}
                     />
+                    {credit && (
+                      // Outside the tile: a link can't sit inside its button. No nofollow
+                      // (Discogs' terms).
+                      <a
+                        href={credit.href}
+                        target="_blank"
+                        rel="noopener"
+                        className="truncate text-xs text-muted underline hover:text-fg"
+                      >
+                        {credit.text}
+                      </a>
+                    )}
                   </li>
                 )
               })}

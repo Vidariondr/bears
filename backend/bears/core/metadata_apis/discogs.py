@@ -8,6 +8,7 @@ from bears.config import settings
 from bears.core import http
 
 DISCOGS_BASE_URL = "https://api.discogs.com"
+DISCOGS_SITE_URL = "https://www.discogs.com"
 
 
 async def _get(path: str, params: dict[str, Any] | None = None) -> dict:
@@ -25,6 +26,14 @@ async def search_releases(query: str, per_page: int) -> dict:
     `cover_image` (full size, or a placeholder `spacer.gif` when the release has no image) and
     `thumb` (150px, empty when there is no image)."""
     return await _get("/database/search", {"q": query, "type": "release", "per_page": per_page})
+
+
+def release_page_url(uri: str | None) -> str | None:
+    """A search result's `uri` ("/release/16228828-Defiance-...") as the release's page on
+    discogs.com; None without one. Discogs' terms want its data credited with a link there."""
+    if not uri or not uri.startswith("/"):
+        return None
+    return f"{DISCOGS_SITE_URL}{uri}"
 
 
 def is_placeholder_image(url: str) -> bool:

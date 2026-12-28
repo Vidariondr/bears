@@ -64,6 +64,7 @@ async def test_search_lists_every_sources_results_and_names_the_ones_that_failed
         "url": "https://covers.test/a.jpg",
         "artist": "Pixies",
         "album": "Doolittle",
+        "page_url": None,
     }
     assert body["failed"] == ["Deezer"]
     assert itunes.queries == caa.queries == ["Pixies Doolittle"]

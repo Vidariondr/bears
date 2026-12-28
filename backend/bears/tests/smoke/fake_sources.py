@@ -174,20 +174,30 @@ SEARCH_COVERS_PATH = "/smoke-covers/"
 SEARCH_COVERS = {
     "itunes.png": solid_png((0x8A, 0x4F, 0x9E), 700),
     "archive.png": solid_png((0x5E, 0x6B, 0x2D), 400),
+    "discogs.png": solid_png((0x2D, 0x5E, 0x6B), 500),
 }
+# A Discogs result links its release page, for the tile's "Data provided by Discogs".
+DISCOGS_PAGE_URL = "https://www.discogs.com/release/1-Cover-Band-Test-Tones"
 
 
 class FakeCoverSearch(CoverSearchSource):
     """Any query finds one album cover: `image` from SEARCH_COVERS, labelled as `source`."""
 
-    def __init__(self, base_url: str, source: str, image: str) -> None:
+    def __init__(self, base_url: str, source: str, image: str, page_url: str | None = None) -> None:
         self.name = f"fake {source} covers"
         self._source = source
         self._url = f"{base_url}{SEARCH_COVERS_PATH}{image}"
+        self._page_url = page_url
 
     async def _search(self, query: str, limit: int) -> list[CoverSearchResult]:
         return [
-            CoverSearchResult(source=self._source, url=self._url, artist="Cover Band", album=query)
+            CoverSearchResult(
+                source=self._source,
+                url=self._url,
+                artist="Cover Band",
+                album=query,
+                page_url=self._page_url,
+            )
         ]
 
 
@@ -206,6 +216,7 @@ def smoke_cover_search_sources(base_url: str) -> tuple[CoverSearchSource, ...]:
         FakeCoverSearch(base_url, "itunes", "itunes.png"),
         FakeDownCoverSearch(),
         FakeCoverSearch(base_url, "coverartarchive", "archive.png"),
+        FakeCoverSearch(base_url, "discogs", "discogs.png", DISCOGS_PAGE_URL),
     )
 
 
