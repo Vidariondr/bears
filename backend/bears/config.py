@@ -73,6 +73,12 @@ class Settings(BaseSettings):
     # startup); 0: none after the startup check, only on Refresh.
     discovery_check_interval: float = 86400
 
+    # Names Bears answers to besides any IP address and `localhost`, comma-separated, e.g. the
+    # name a reverse proxy serves it under: exact hostnames, matched ignoring case and port, no
+    # wildcard (list each subdomain). Any other name in a request's Host gets 400, which is what
+    # stops a page elsewhere from reaching Bears by DNS rebinding.
+    allowed_hosts: str = ""
+
     module_discovery_enabled: bool = True
     module_downloader_enabled: bool = True
     module_importer_enabled: bool = True

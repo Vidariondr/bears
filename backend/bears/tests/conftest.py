@@ -21,6 +21,8 @@ def _no_env_file(request, monkeypatch):
         return
     for name, value in Settings(_env_file=None):
         monkeypatch.setattr(settings, name, value)
+    # The suite's HTTP clients talk to `http://test`, a name the Host allowlist would refuse.
+    monkeypatch.setattr(settings, "allowed_hosts", "test")
     # Nor does a refused AcoustID key carry over from the test before.
     acoustid.forget_key_state()
 

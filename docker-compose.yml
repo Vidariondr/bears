@@ -48,3 +48,7 @@ services:
       BEARS_ACOUSTID_USER_KEY: ${BEARS_ACOUSTID_USER_KEY:-}
       BEARS_DISCOGS_TOKEN: ${BEARS_DISCOGS_TOKEN:-}
       BEARS_APP_CONTACT: ${BEARS_APP_CONTACT:-}
+      # Optional: the names you reach Bears by besides an IP address or localhost, comma-separated,
+      # e.g. the one a reverse proxy serves it under (bears.example.org). Exact names, no
+      # wildcard. Bears answers any other name with 400. A proxy must pass the Host header on.
+      BEARS_ALLOWED_HOSTS: ""
