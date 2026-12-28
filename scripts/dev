@@ -55,7 +55,7 @@ uv run --quiet alembic upgrade head
 # project, which a run beside another needs; --strictPort still refuses a port already in use.
 setsid uv run --quiet uvicorn bears.main:app --reload --app-dir backend --port "$api_port" </dev/null &
 api_pid=$!
-(cd frontend && BEARS_API_URL="http://localhost:$api_port" \
+(cd frontend && BEARS_DEV_API_URL="http://localhost:$api_port" \
   exec setsid pnpm dev --port "$web_port" --strictPort --bypass-lock) </dev/null &
 web_pid=$!
 

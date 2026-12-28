@@ -1,6 +1,6 @@
 # Discogs as a metadata source
 
-Bears uses Discogs for cover art only (Change cover's cover search, when `DISCOGS_TOKEN` is set).
+Bears uses Discogs for cover art only (Change cover's cover search, when `BEARS_DISCOGS_TOKEN` is set).
 It doesn't use Discogs as a **Release source** (linking a Library album or an Incoming album to
 a Discogs release and reading its tracklist) or as a **Candidate source** (proposing tags for a
 single track from a Discogs search).

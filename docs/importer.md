@@ -290,7 +290,7 @@ backend: `album_review.py` for the panel, `album_accept.py` for what it does).
   and a MusicBrainz release search pointing at the Cover Art Archive's 1200px front cover, one
   per release group (`/release-group/{id}/front-1200`, so every edition collapses into one
   tile; a release without a group falls back to its own release cover), and, only when a
-  Discogs personal access token is set (`DISCOGS_TOKEN` in `.env`), a Discogs release search
+  Discogs personal access token is set (`BEARS_DISCOGS_TOKEN` in `.env`), a Discogs release search
   (`cover_image`, up to 600px; results with no image or Discogs' `spacer.gif` placeholder give
   no tile; one request per search). Up to 8 covers per source. Only Discogs needs a key;
   without the token it isn't asked and nothing names it. A source that fails is named in the answer's `failed` list and the modal

@@ -33,6 +33,6 @@ removed name, `BEARS_DEV_*` ignored); no reference to an unprefixed name left in
 
 **Blocked by:** importer-backlog 51
 
-**Status:** ready-for-agent
+**Status:** resolved (implemented 2026-12-28; manual check pending)
 
 **Category:** enhancement

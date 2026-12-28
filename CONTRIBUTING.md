@@ -78,8 +78,17 @@ To look at a page without a browser, `scripts/screenshot /library` saves a PNG u
 
 Every setting is a field on `Settings` in `backend/bears/config.py`, with a comment saying what
 it does, and is read from the environment (or `.env`) as `BEARS_` plus the field's name in
-capitals. A new setting is a new field there, plus a line in `docker-compose.yml` (and in
-`.env.example` if it's a secret).
+capitals, and only under that name. A new setting is a new field there, plus a line in
+`docker-compose.yml` (and in `.env.example` if it's a secret); the field is all the start check
+needs to know the name.
+
+At start Bears checks its environment: it refuses to start without a setting in `REQUIRED`
+(those default to empty), or with a name on `REMOVED_NAMES`, naming what to set instead, and
+logs a warning for any other `BEARS_*` name it doesn't know, with the closest real setting.
+Renaming or removing a setting adds its old name to `REMOVED_NAMES` (append-only), mapped to
+what replaces it, so an install still setting it is told instead of silently ignored. A
+variable for dev tooling only (scripts, the dev shell) is named `BEARS_DEV_*`, which the check
+skips.
 
 ## Testing
 

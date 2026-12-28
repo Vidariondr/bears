@@ -12,7 +12,7 @@ export default defineConfig({
   server: {
     proxy: {
       // Overridable so several dev servers can run side by side against different backends.
-      '/api': process.env.BEARS_API_URL ?? 'http://localhost:8000',
+      '/api': process.env.BEARS_DEV_API_URL ?? 'http://localhost:8000',
     },
   },
 })

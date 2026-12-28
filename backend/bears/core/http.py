@@ -74,9 +74,9 @@ _SERVICES: dict[Service, _ServiceConfig] = {
     # Not paced: a check makes a handful of calls a day. Its one retry, which also covers the
     # "Verifying your browser" page, is in `metadata_apis.listenbrainz`.
     "listenbrainz": _ServiceConfig(bears_user_agent=True),
-    # The sibling slskd container: X-API-Key is its API key header, for the key set on slskd as
-    # SLSKD_API_KEY. A short timeout: it's on the same Docker network, and the Settings page
-    # waits on its status.
+    # The sibling slskd container: X-API-Key is its API key header, for one of the keys set in
+    # slskd's web.authentication.api_keys. A short timeout: it's on the same Docker network, and
+    # the Settings page waits on its status.
     "slskd": _ServiceConfig(
         timeout_s=5, base_url_setting="slskd_url", api_key_header=("X-API-Key", "slskd_api_key")
     ),

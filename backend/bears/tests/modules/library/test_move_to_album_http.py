@@ -123,6 +123,7 @@ async def test_a_single_moves_into_its_linked_album_as_a_missing_track(
     client, track, music, http_wire, monkeypatch
 ):
     monkeypatch.setattr(scan_module.settings, "navidrome_username", "admin")
+    monkeypatch.setattr(scan_module.settings, "navidrome_url", "http://navidrome:4533")
     monkeypatch.setattr(scan_module.settings, "navidrome_password", "secret")
     navidrome = FakeNavidrome()
     http_wire.respond(_services(navidrome))

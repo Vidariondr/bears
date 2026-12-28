@@ -118,6 +118,7 @@ class FakeNavidrome:
 @pytest.fixture
 def navidrome(music, http_wire, monkeypatch):
     monkeypatch.setattr(scan_module.settings, "navidrome_username", "admin")
+    monkeypatch.setattr(scan_module.settings, "navidrome_url", "http://navidrome:4533")
     monkeypatch.setattr(scan_module.settings, "navidrome_password", "secret")
     fake = FakeNavidrome()
     http_wire.respond(fake)

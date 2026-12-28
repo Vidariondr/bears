@@ -58,7 +58,7 @@ async def slskd_status() -> SlskdStatus:
                 "key_refused",
                 "The Soulseek client turned Bears away: their keys don't match.",
                 f"slskd at {url} turned down Bears' API key: BEARS_SLSKD_API_KEY has to match "
-                "slskd's SLSKD_API_KEY.",
+                "one of slskd's API keys (web.authentication.api_keys).",
             )
         return unreachable
     except (httpx.HTTPError, ValueError) as exc:

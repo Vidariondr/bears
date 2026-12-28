@@ -42,39 +42,43 @@ Docker image's paths (`/data/...`, `/app/state/bears.db`), which a local run can
 the environment wins. The frontend dev server proxies `/api/*` to the backend's port.
 
 The backend reads `.env` from the repo root (copy it from `.env.example`), so a local run gets the
-same Navidrome credentials, AcoustID user key and MusicBrainz contact as the Docker stack. Its
-Navidrome and slskd addresses are read only as `BEARS_NAVIDROME_URL` (default
-`http://navidrome:4533`) and `BEARS_SLSKD_URL` (default none: no Soulseek), e.g.
-`BEARS_NAVIDROME_URL=http://localhost:4533` in `.env`.
+same Navidrome credentials, AcoustID user key and MusicBrainz contact as the Docker stack. Every
+setting is read only under its `BEARS_*` name. A local run also needs its Navidrome address
+there, e.g. `BEARS_NAVIDROME_URL=http://localhost:4533` (and `BEARS_SLSKD_URL` for Soulseek):
+Bears refuses to start without `BEARS_NAVIDROME_URL`, `BEARS_NAVIDROME_USERNAME` and
+`BEARS_NAVIDROME_PASSWORD`, or with a setting name it no longer reads, and logs any `BEARS_*`
+name it doesn't know.
 
 To run Bears the way it ships in production, `docker-compose.yml` runs Bears alone, next to the
-Navidrome and (optionally) slskd you already run yourself: Bears takes their addresses and keys
-from `.env` and shares folders with them.
+Navidrome and (optionally) slskd you already run yourself: its plain settings (their addresses,
+the folders, the uid:gid it runs as) are written in `docker-compose.yml`, its secrets come from
+`.env`, and it shares folders with them.
 
 ```sh
-cp .env.example .env   # fill in NAVIDROME_URL, credentials, and PUID/PGID from `id -u` / `id -g`
-mkdir -p data/{import,library,downloads,bears}   # as yourself, not root; or under DATA_DIR
+cp .env.example .env   # fill in the Navidrome username and password, and any keys you have
+mkdir -p data/{import,library,downloads,bears}   # as yourself, not root
+# In docker-compose.yml: user: "<id -u>:<id -g>", the folders, BEARS_NAVIDROME_URL
 docker compose up --build
 ```
 
-Bears runs as `PUID:PGID` from `.env`, never as root, and keeps everything in host folders under
-`DATA_DIR`; `LIBRARY_DIR` and `DOWNLOADS_DIR` in `.env` point the library and downloads folders at
-ones you already have. Create the folders yourself first: Docker would create missing ones owned
-by root, which Bears can't write. If you change `PUID` on an existing install, Bears refuses to
-start and prints the one command that fixes the ownership.
+Bears runs as the `user:` in `docker-compose.yml`, never as root, and keeps everything in the host
+folders its `volumes:` name; point the library and downloads ones at folders you already have.
+Create the folders yourself first: Docker would create missing ones owned by root, which Bears
+can't write. If you change the `user:` on an existing install, Bears refuses to start and prints
+the one command that fixes the ownership.
 
 What your own containers must share with Bears:
 
-- **Navidrome**: its music folder is Bears' library folder (`LIBRARY_DIR`). Bears writes it;
-  Navidrome may mount it read-only.
-- **slskd** (optional): its downloads folder is Bears' downloads folder (`DOWNLOADS_DIR`), mounted
+- **Navidrome**: its music folder is Bears' library folder (mounted at `/data/library`). Bears
+  writes it; Navidrome may mount it read-only.
+- **slskd** (optional): its downloads folder is Bears' downloads folder, mounted
   **at the same path inside both containers**, `/data/downloads` (in slskd:
-  `-v "$DOWNLOADS_DIR:/data/downloads"` and `SLSKD_DOWNLOADS_DIR=/data/downloads`). Bears tells
+  `-v "/your/downloads:/data/downloads"` and `SLSKD_DOWNLOADS_DIR=/data/downloads`). Bears tells
   slskd which folder under that path to finish each file into; at any other path slskd writes the
   file where Bears never looks, and the finished download never shows up for Bears. Set
-  `SLSKD_URL` and `SLSKD_API_KEY` (a key from slskd's `web.authentication.api_keys`). Without
-  them Soulseek isn't set up and downloads go to YouTube.
-- **The same `PUID:PGID`** for all of them, so each can move or delete what the others wrote.
+  `BEARS_SLSKD_URL` and `BEARS_SLSKD_API_KEY` (a key from slskd's `web.authentication.api_keys`).
+  Without them Soulseek isn't set up and downloads go to YouTube.
+- **The same uid:gid** for all of them, so each can move or delete what the others wrote.
 - **A way to reach them**: a Docker network Bears shares with them (the URL names the container,
   e.g. `http://navidrome:4533`; for slskd inside a VPN container, that container's name), or
   their ports published on the host (`http://host.docker.internal:4533`; the compose maps that

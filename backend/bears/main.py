@@ -8,7 +8,7 @@ from starlette.exceptions import HTTPException
 from starlette.responses import Response
 from starlette.types import Scope
 
-from bears.config import settings
+from bears.config import enforce_environment, settings
 from bears.core import library_edits, logs
 from bears.core.db import init_models
 from bears.core.jobs import JobQueue
@@ -46,6 +46,9 @@ import_watcher = ImportWatcher(job_queue)
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
+    # Before anything runs: a missing required or removed setting refuses start (as in the
+    # container's startup check, before migrations); an unknown BEARS_* name is logged.
+    enforce_environment(settings)
     await init_models()
     await job_queue.start()
     # Core, not the library module: the importer reads the Library tables even when the

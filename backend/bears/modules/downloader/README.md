@@ -64,7 +64,7 @@ Router prefix: `/api/downloader`.
 ## slskd
 
 `slskd.py` talks to slskd through `bears.core.http`'s `slskd` entry, which adds the base URL
-(`BEARS_SLSKD_URL`) and the `X-API-Key` header (`BEARS_SLSKD_API_KEY`, the same key slskd gets as
-`SLSKD_API_KEY`). slskd runs one search POST and one enqueue POST at a time (429 otherwise), so
+(`BEARS_SLSKD_URL`) and the `X-API-Key` header (`BEARS_SLSKD_API_KEY`, one of the keys in slskd's
+`web.authentication.api_keys`). slskd runs one search POST and one enqueue POST at a time (429 otherwise), so
 those take turns. Recorded replies: `tests/fixtures/http/slskd/`. `GET /api/downloader/connection`
 tells the Settings page whether slskd is reachable and logged in to Soulseek.

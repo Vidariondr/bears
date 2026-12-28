@@ -1,9 +1,15 @@
+import logging
 import os
+import subprocess
+import sys
 from pathlib import Path
 
 import pytest
+from fastapi.testclient import TestClient
 
-from bears.config import Settings
+import bears
+from bears.config import Settings, SettingsRefused, enforce_environment
+from bears.main import app
 from bears.startup_check import write_problem
 
 
@@ -53,7 +59,7 @@ def test_unwritable_music_folder_suggests_matching_puid_never_chown(folders, fie
     assert f"owned by uid {uid}, gid {gid}" in message
     assert f"Bears runs as uid {uid}, gid {gid}" in message
     assert "chown" not in message
-    assert f"PUID={uid} and PGID={gid}" in message
+    assert f'user: "{uid}:{gid}"' in message
 
 
 def test_existing_writable_db_passes(folders):
@@ -95,7 +101,7 @@ def test_root_owned_music_folder_never_suggests_running_as_root(folders):
     message = write_problem(root_owned)
 
     assert message is not None
-    assert "PUID=0" not in message
+    assert 'user: "0:' not in message
     assert "owned by root" in message
 
 
@@ -104,3 +110,55 @@ def test_with_the_downloader_off_its_downloads_folder_isnt_needed(folders):
     folders.module_downloader_enabled = False
 
     assert write_problem(folders) is None
+
+
+def _startup_check(env: dict[str, str], cwd: Path) -> subprocess.CompletedProcess:
+    return subprocess.run(
+        [sys.executable, "-m", "bears.startup_check"],
+        env={"PATH": os.environ["PATH"], **env},
+        cwd=cwd,
+        capture_output=True,
+        text=True,
+    )
+
+
+def test_the_startup_check_refuses_a_missing_required_setting_before_migrations(folders, tmp_path):
+    env = {
+        "PYTHONPATH": str(Path(bears.__file__).resolve().parents[1]),
+        "BEARS_DB_PATH": str(folders.db_path),
+        "BEARS_IMPORT_DIR": str(folders.import_dir),
+        "BEARS_LIBRARY_DIR": str(folders.library_dir),
+        "BEARS_DOWNLOADS_DIR": str(folders.downloads_dir),
+        "BEARS_NAVIDROME_URL": "http://navidrome:4533",
+    }
+
+    refused = _startup_check(env, tmp_path)
+    configured = _startup_check(
+        {**env, "BEARS_NAVIDROME_USERNAME": "bob", "BEARS_NAVIDROME_PASSWORD": "pw"}, tmp_path
+    )
+
+    assert refused.returncode == 1
+    assert "BEARS_NAVIDROME_USERNAME, BEARS_NAVIDROME_PASSWORD" in refused.stderr
+    assert (configured.returncode, configured.stderr) == (0, "")
+
+
+def test_the_app_refuses_to_start_on_a_refusal():
+    # The suite's settings have no Navidrome, as an install that never set it.
+    with pytest.raises(SettingsRefused, match="BEARS_NAVIDROME_URL"), TestClient(app):
+        pass
+
+
+def test_an_unknown_setting_is_logged_and_bears_starts(folders, monkeypatch, caplog):
+    folders.navidrome_url = "http://navidrome:4533"
+    folders.navidrome_username = "bob"
+    folders.navidrome_password = "pw"
+    monkeypatch.setenv("BEARS_NAVIDROME_PASWORD", "typo")
+    # A migration test run in this process before (Alembic's fileConfig) disables every logger
+    # that existed then; the app's own process never runs one.
+    monkeypatch.setattr(logging.getLogger("bears.config"), "disabled", False)
+
+    with caplog.at_level(logging.WARNING, logger="bears"):
+        enforce_environment(folders)
+
+    assert "BEARS_NAVIDROME_PASWORD" in caplog.text
+    assert "BEARS_NAVIDROME_PASSWORD?" in caplog.text

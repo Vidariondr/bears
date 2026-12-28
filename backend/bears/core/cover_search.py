@@ -1,8 +1,8 @@
 """Cover search: album covers found by searching iTunes, Deezer and the Cover Art Archive (through
 a MusicBrainz release search), for the Change cover modal (the importer's and the Library's),
-and Discogs when a Discogs personal access token is set (`settings.discogs_token`, DISCOGS_TOKEN
-in `.env`). The others need no key; without the token Discogs isn't asked at all, so nothing in
-an answer names it.
+and Discogs when a Discogs personal access token is set (`settings.discogs_token`,
+BEARS_DISCOGS_TOKEN). The others need no key; without the token Discogs isn't asked at all, so
+nothing in an answer names it.
 
 Each source asks its own service; `cover_search` asks them all at once. A source that fails is
 named in the answer's `failed` list instead of failing the search, so one service being down

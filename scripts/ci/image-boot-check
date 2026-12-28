@@ -25,8 +25,12 @@ fail() {
   exit 1
 }
 
-# The image's own health command, checked every 2 s instead of every 30 s.
+# The image's own health command, checked every 2 s instead of every 30 s. Bears refuses to
+# start without its three Navidrome settings; this one answers nothing, which Bears survives.
 docker run -d --name "$name" --user "$(id -u):$(id -g)" --health-interval 2s \
+  -e BEARS_NAVIDROME_URL=http://127.0.0.1:9 \
+  -e BEARS_NAVIDROME_USERNAME=boot-check \
+  -e BEARS_NAVIDROME_PASSWORD=boot-check \
   -v "$folders/import:/data/import" \
   -v "$folders/library:/data/library" \
   -v "$folders/downloads:/data/downloads" \

@@ -20,10 +20,10 @@ def playwright_mismatch() -> str | None:
     """The browsers come from nixpkgs (flake.nix), the Python package from uv; they only work
     together at the version nixpkgs pairs them at. Without this, a nixpkgs bump surfaces as
     Playwright's misleading "run `playwright install`" error."""
-    nixpkgs = os.environ.get("BEARS_PLAYWRIGHT_VERSION")
+    nixpkgs = os.environ.get("BEARS_DEV_PLAYWRIGHT_VERSION")
     installed = version("playwright")
     if nixpkgs is None:
-        return "BEARS_PLAYWRIGHT_VERSION is unset; run inside the dev shell (`nix develop`)"
+        return "BEARS_DEV_PLAYWRIGHT_VERSION is unset; run inside the dev shell (`nix develop`)"
     if installed != nixpkgs:
         return (
             f"nixpkgs ships playwright {nixpkgs} but pyproject.toml pins {installed}: "

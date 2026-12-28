@@ -40,7 +40,7 @@ from bears.modules.downloader.youtube_port import (
 from bears.tests.conftest import AUDIO_FIXTURES
 from bears.tests.http_wire import recorded
 
-SLSKD_URL = "http://slskd.test"
+FAKE_SLSKD_URL = "http://slskd.test"
 
 
 @pytest.fixture
@@ -70,7 +70,7 @@ def folders(tmp_path, monkeypatch) -> dict[str, Path]:
     monkeypatch.setattr(settings, "library_dir", paths["music"])
     monkeypatch.setattr(settings, "import_dir", paths["import"])
     monkeypatch.setattr(settings, "downloads_dir", paths["downloads"])
-    monkeypatch.setattr(settings, "slskd_url", SLSKD_URL)
+    monkeypatch.setattr(settings, "slskd_url", FAKE_SLSKD_URL)
     monkeypatch.setattr(settings, "slskd_api_key", "test-key-0123456789")
     return paths
 
@@ -166,7 +166,7 @@ class FakeSlskd:
         self.unreachable: Callable[[httpx.Request], bool] = lambda request: False
 
     def handle(self, request: httpx.Request) -> httpx.Response:
-        if not str(request.url).startswith(SLSKD_URL):
+        if not str(request.url).startswith(FAKE_SLSKD_URL):
             assert self.other is not None, f"unexpected request {request.url}"
             return self.other(request)
         path, method = request.url.path, request.method

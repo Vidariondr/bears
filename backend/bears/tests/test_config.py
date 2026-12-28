@@ -1,26 +1,34 @@
-"""Settings seam: which names `.env` and the environment are read under.
+"""Settings seam: every setting is read only under its BEARS_* name, and the start check
+(`check_environment`) says what's missing, unknown or removed.
 
 Every test builds `Settings` against a temporary `.env` and a cleaned environment, never the
 developer's real `.env`."""
 
+import re
+from pathlib import Path
+
 import pytest
 
-from bears.config import Settings, settings
+from bears.config import (
+    REMOVED_NAMES,
+    Settings,
+    check_environment,
+    environment_names,
+    settings,
+)
 
-# Field -> its unprefixed `.env.example` name.
-UNPREFIXED = {
-    "app_contact": "APP_CONTACT",
-    "navidrome_username": "NAVIDROME_USERNAME",
-    "navidrome_password": "NAVIDROME_PASSWORD",
-    "discogs_token": "DISCOGS_TOKEN",
+REQUIRED = {
+    "BEARS_NAVIDROME_URL": "http://navidrome:4533",
+    "BEARS_NAVIDROME_USERNAME": "bob",
+    "BEARS_NAVIDROME_PASSWORD": "hunter2",
 }
 
 
 @pytest.fixture
 def clean_env(monkeypatch):
-    for name in [*UNPREFIXED.values(), "NAVIDROME_URL", "LIBRARY_DIR"]:
+    for name in ["NAVIDROME_USERNAME", "APP_CONTACT", "LIBRARY_DIR", *REQUIRED]:
         monkeypatch.delenv(name, raising=False)
-        monkeypatch.delenv(f"BEARS_{name}", raising=False)
+    monkeypatch.delenv("BEARS_APP_CONTACT", raising=False)
     return monkeypatch
 
 
@@ -30,65 +38,153 @@ def settings_from(tmp_path, dotenv: str) -> Settings:
     return Settings(_env_file=path)
 
 
-def test_dotenv_unprefixed_credentials_are_read(tmp_path, clean_env):
-    s = settings_from(
-        tmp_path,
-        "APP_CONTACT=me@example.org\nNAVIDROME_USERNAME=bob\nNAVIDROME_PASSWORD=hunter2\n",
-    )
+def configured(**overrides) -> Settings:
+    """Settings with the three required ones set, as a working install has them."""
+    values = {name.removeprefix("BEARS_").lower(): value for name, value in REQUIRED.items()}
+    return Settings(_env_file=None, **{**values, **overrides})
+
+
+def test_a_setting_is_read_under_its_bears_name(tmp_path, clean_env):
+    s = settings_from(tmp_path, "BEARS_APP_CONTACT=me@example.org\nBEARS_NAVIDROME_USERNAME=bob\n")
 
     assert s.app_contact == "me@example.org"
     assert s.navidrome_username == "bob"
-    assert s.navidrome_password == "hunter2"
 
 
-@pytest.mark.parametrize("field,name", UNPREFIXED.items())
-def test_prefixed_name_wins_in_dotenv(tmp_path, clean_env, field, name):
-    s = settings_from(tmp_path, f"{name}=plain\nBEARS_{name}=prefixed\n")
-
-    assert getattr(s, field) == "prefixed"
-
-
-@pytest.mark.parametrize("field,name", UNPREFIXED.items())
-def test_prefixed_name_wins_in_environment(tmp_path, clean_env, field, name):
-    clean_env.setenv(name, "plain")
-    clean_env.setenv(f"BEARS_{name}", "prefixed")
-
-    assert getattr(settings_from(tmp_path, ""), field) == "prefixed"
-
-
-@pytest.mark.parametrize("field,name", UNPREFIXED.items())
-def test_environment_beats_dotenv_as_for_every_setting(tmp_path, clean_env, field, name):
-    """The prefix decides only between two names in the same place: the environment still
-    overrides `.env`, as it does for every setting."""
-    clean_env.setenv(name, "plain-env")
-
-    s = settings_from(tmp_path, f"BEARS_{name}=prefixed-dotenv\n")
-
-    assert getattr(s, field) == "plain-env"
-
-
-def test_unprefixed_environment_is_read(tmp_path, clean_env):
+def test_an_unprefixed_name_is_never_read(tmp_path, clean_env):
     clean_env.setenv("APP_CONTACT", "from-env")
-
-    assert settings_from(tmp_path, "").app_contact == "from-env"
-
-
-def test_other_settings_ignore_unprefixed_names(tmp_path, clean_env):
     clean_env.setenv("LIBRARY_DIR", "/elsewhere")
 
-    s = settings_from(tmp_path, "NAVIDROME_URL=http://elsewhere:4533\n")
+    s = settings_from(tmp_path, "NAVIDROME_USERNAME=bob\n")
 
-    assert s.navidrome_url == "http://navidrome:4533"
+    assert s.app_contact == ""
+    assert s.navidrome_username == ""
     assert str(s.library_dir) == "/data/library"
 
 
-def test_prefixed_name_still_reads_every_other_setting(tmp_path, clean_env):
-    s = settings_from(tmp_path, "BEARS_NAVIDROME_URL=http://localhost:4533\n")
+def test_the_navidrome_settings_have_no_defaults():
+    s = Settings(_env_file=None)
 
-    assert s.navidrome_url == "http://localhost:4533"
+    assert (s.navidrome_url, s.navidrome_username, s.navidrome_password) == ("", "", "")
+
+
+def test_a_working_install_passes_the_check():
+    check = check_environment([*REQUIRED, "BEARS_SLSKD_URL", "PATH", "HOME"], configured())
+
+    assert check.refusals == []
+    assert check.warnings == []
+
+
+def test_missing_required_settings_refuse_start_naming_them():
+    check = check_environment([], configured(navidrome_username="", navidrome_password=""))
+
+    assert len(check.refusals) == 1
+    assert "BEARS_NAVIDROME_USERNAME" in check.refusals[0]
+    assert "BEARS_NAVIDROME_PASSWORD" in check.refusals[0]
+    assert "BEARS_NAVIDROME_URL" not in check.refusals[0]
+
+
+def test_an_unknown_bears_name_warns_with_the_closest_real_setting():
+    check = check_environment(["BEARS_NAVIDROME_PASWORD"], configured())
+
+    assert check.refusals == []
+    assert len(check.warnings) == 1
+    assert "BEARS_NAVIDROME_PASWORD" in check.warnings[0]
+    assert "did you mean BEARS_NAVIDROME_PASSWORD?" in check.warnings[0]
+
+
+def test_an_unknown_bears_name_with_nothing_near_warns_without_a_suggestion():
+    check = check_environment(["BEARS_FAVOURITE_COLOUR"], configured())
+
+    assert len(check.warnings) == 1
+    assert "BEARS_FAVOURITE_COLOUR" in check.warnings[0]
+    assert "did you mean" not in check.warnings[0]
+
+
+def test_names_are_compared_ignoring_case_as_they_are_read():
+    check = check_environment(["bears_slskd_url", "navidrome_password"], configured())
+
+    assert check.warnings == []
+    assert len(check.refusals) == 1
+    assert "BEARS_NAVIDROME_PASSWORD" in check.refusals[0]
+
+
+@pytest.mark.parametrize(
+    "old,new",
+    [
+        ("NAVIDROME_USERNAME", "BEARS_NAVIDROME_USERNAME"),
+        ("NAVIDROME_PASSWORD", "BEARS_NAVIDROME_PASSWORD"),
+        ("APP_CONTACT", "BEARS_APP_CONTACT"),
+        ("DISCOGS_TOKEN", "BEARS_DISCOGS_TOKEN"),
+        ("SLSKD_API_KEY", "BEARS_SLSKD_API_KEY"),
+        ("ACOUSTID_API_KEY", "BEARS_ACOUSTID_USER_KEY"),
+        ("BEARS_ACOUSTID_API_KEY", "BEARS_ACOUSTID_USER_KEY"),
+    ],
+)
+def test_a_removed_name_refuses_start_naming_its_replacement(old, new):
+    check = check_environment([old], configured())
+
+    assert len(check.refusals) == 1
+    assert old in check.refusals[0]
+    assert new in check.refusals[0]
+    assert check.warnings == []
+
+
+def test_every_removed_name_points_at_a_real_setting_or_says_what_replaces_it():
+    known = {f"BEARS_{field.upper()}" for field in Settings.model_fields}
+    for old, replacement in REMOVED_NAMES.items():
+        assert old == old.upper()
+        assert old not in known
+        assert replacement.startswith("BEARS_")
+
+
+def test_dev_names_are_skipped():
+    check = check_environment(
+        ["BEARS_DEV_SHELL", "BEARS_DEV_URL", "BEARS_DEV_ANYTHING"], configured()
+    )
+
+    assert check.refusals == []
+    assert check.warnings == []
+
+
+def test_the_check_reads_names_from_dotenv_too(tmp_path, clean_env):
+    (tmp_path / ".env").write_text("APP_CONTACT=me@example.org\nBEARS_NAVIDROME_URLL=x\n")
+    clean_env.chdir(tmp_path)
+
+    names = environment_names()
+
+    assert {"APP_CONTACT", "BEARS_NAVIDROME_URLL"} <= set(names)
+
+
+REPO = Path(__file__).resolve().parents[3]
+
+
+def test_no_removed_name_is_left_in_code_compose_or_scripts():
+    """Only the removed-names list (and its tests) still say an old name: nothing tells a user
+    to set one, nor reads one."""
+    unprefixed = [old for old in REMOVED_NAMES if not old.startswith("BEARS_")]
+    old_name = re.compile(rf"(?<![A-Z_])({'|'.join(REMOVED_NAMES)})(?![A-Z_])")
+    files = [
+        REPO / ".env.example",
+        *REPO.glob("docker-compose*.yml"),
+        *(path for path in (REPO / "scripts").rglob("*") if path.is_file()),
+        *(REPO / "backend" / "bears").rglob("*.py"),
+        *(REPO / "frontend" / "src").rglob("*.ts*"),
+    ]
+    allowed = {REPO / "backend" / "bears" / "config.py", Path(__file__).resolve()}
+    hits = [
+        f"{path.relative_to(REPO)}:{number}: {line.strip()}"
+        for path in files
+        if path not in allowed
+        for number, line in enumerate(path.read_text().splitlines(), 1)
+        if old_name.search(line)
+    ]
+
+    assert unprefixed  # the pattern has something to find
+    assert hits == []
 
 
 def test_the_suite_s_settings_never_come_from_the_developer_s_env_file():
-    # The repo's `.env` (NAVIDROME_USERNAME=admin, a DISCOGS_TOKEN...) is for local runs and
-    # live tests only (`-m live`): the app's `settings` in every other test ignore it.
+    # The repo's `.env` (BEARS_NAVIDROME_USERNAME, a BEARS_DISCOGS_TOKEN...) is for local runs
+    # and live tests only (`-m live`): the app's `settings` in every other test ignore it.
     assert settings.model_dump() == Settings(_env_file=None).model_dump()

@@ -269,6 +269,7 @@ async def test_accept_waits_while_the_library_track_has_a_pending_move(
     source = await arrive(request_id, "debaser", title="Debaser")
     # Navidrome is configured and still scanning: a retitle's move waits for it.
     monkeypatch.setattr(service.settings, "navidrome_username", "admin")
+    monkeypatch.setattr(service.settings, "navidrome_url", "http://navidrome:4533")
     monkeypatch.setattr(service.settings, "navidrome_password", "secret")
     http_wire.respond({"subsonic-response": {"status": "ok", "scanStatus": {"scanning": True}}})
     retitle = FileChange(track_id, TrackTags(title="Debaser (Live)"), relayout=True)

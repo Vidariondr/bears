@@ -13,7 +13,7 @@ from playwright.sync_api import Browser, expect
 from bears.tests.smoke import scenario
 from bears.tests.smoke.harness import SmokeRun
 
-SLSKD_URL = "http://127.0.0.1:9"
+FAKE_SLSKD_URL = "http://127.0.0.1:9"
 
 # The seeded request (Every source ran out; waits for Let through or Discard) and its files: two
 # the browser can play, and an AIFF it can't.
@@ -70,7 +70,7 @@ def check_settings_status(run: SmokeRun, browser: Browser) -> None:
         run.check(shown == expected, f"slskd status reads {shown!r}, not {expected!r}", pg)
         # The address and how to fix it are in its tooltip.
         tooltip = status.get_attribute("title") or ""
-        run.check(SLSKD_URL in tooltip, f"slskd status tooltip reads {tooltip!r}", pg)
+        run.check(FAKE_SLSKD_URL in tooltip, f"slskd status tooltip reads {tooltip!r}", pg)
         section = pg.get_by_role("region", name="Downloader")
         warning = section.get_by_text("AcoustID isn't set up")
         run.check(warning.is_visible(), "no warning that downloads aren't checked", pg)

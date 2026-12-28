@@ -40,7 +40,7 @@ REPO = Path(__file__).resolve().parents[4]
 DIST = REPO / "frontend" / "dist"
 STARTUP_TIMEOUT_S = 60
 # Port 9 refuses at once: slskd unreachable, the way the Downloader has to cope with it.
-SLSKD_URL = checks_downloader.SLSKD_URL
+FAKE_SLSKD_URL = checks_downloader.FAKE_SLSKD_URL
 
 
 def _free_port() -> int:
@@ -68,14 +68,13 @@ def _start_server(work: Path, port: int) -> subprocess.Popen:
         # work dir so a developer's .env can't fill them in. Port 9 refuses at once, which the
         # importer already treats as a non-fatal failed rescan trigger.
         "BEARS_NAVIDROME_URL": "http://127.0.0.1:9",
-        "BEARS_NAVIDROME_USERNAME": "",
-        "BEARS_NAVIDROME_PASSWORD": "",
+        "BEARS_NAVIDROME_USERNAME": "smoke",
+        "BEARS_NAVIDROME_PASSWORD": "smoke",
         "BEARS_ACOUSTID_USER_KEY": "",
-        # The BEARS_ name wins over an exported unprefixed one (DISCOGS_TOKEN, APP_CONTACT).
         "BEARS_APP_CONTACT": "",
         "BEARS_DISCOGS_TOKEN": "",
         "BEARS_DOWNLOADS_DIR": str(work / "downloads"),
-        "BEARS_SLSKD_URL": SLSKD_URL,
+        "BEARS_SLSKD_URL": FAKE_SLSKD_URL,
         "BEARS_SLSKD_API_KEY": "",
     }
     log = (work / "server.log").open("w")

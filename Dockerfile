@@ -39,7 +39,7 @@ COPY backend/ backend/
 COPY alembic.ini docker-entrypoint.sh ./
 COPY --from=frontend-build /app/frontend/dist frontend/dist
 
-# Runs as whatever uid/gid docker-compose.yml sets (PUID/PGID), never as root: the folders it
+# Runs as whatever uid/gid docker-compose.yml sets (`user:`), never as root: the folders it
 # writes are world-writable with the sticky bit instead of chowned to a baked-in uid.
 RUN chmod +x docker-entrypoint.sh \
     && mkdir -p /app/state /data/import /data/library /data/downloads \

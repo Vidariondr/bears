@@ -36,7 +36,7 @@ def _acoustid_lookup() -> Awaitable[dict]:
 
 def _discogs_search() -> Awaitable[dict]:
     if not settings.discogs_token:
-        pytest.skip("no Discogs token (DISCOGS_TOKEN in .env)")
+        pytest.skip("no Discogs token (BEARS_DISCOGS_TOKEN in .env)")
     return discogs.search_releases("Defiance Demo 1987", 16)
 
 

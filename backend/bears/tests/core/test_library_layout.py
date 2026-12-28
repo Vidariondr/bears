@@ -173,7 +173,7 @@ def test_the_layout_renders_windows_compatible_folder_and_file_names(tmp_path: P
 
 # The user's Picard-tagged library copy (gitignored, so absent in CI and fresh worktrees).
 TEST_MUSIC = Path(
-    os.environ.get("BEARS_TEST_MUSIC", Path(__file__).resolve().parents[4] / "test_music")
+    os.environ.get("BEARS_DEV_TEST_MUSIC", Path(__file__).resolve().parents[4] / "test_music")
 )
 AUDIO = {".mp3", ".flac", ".m4a", ".ogg", ".opus"}
 
@@ -188,7 +188,7 @@ def _misplaced(root: Path, layout: Layout) -> dict[Path, Path]:
     return out
 
 
-@pytest.mark.skipif(not TEST_MUSIC.is_dir(), reason="no test_music/ (set BEARS_TEST_MUSIC)")
+@pytest.mark.skipif(not TEST_MUSIC.is_dir(), reason="no test_music/ (set BEARS_DEV_TEST_MUSIC)")
 def test_windows_compatible_names_place_a_picard_library_where_picard_did() -> None:
     # 2026-12-26, 242 files: 57 misplaced with the setting off, 39 with it on. The 18 it fixes
     # differ only by `: * ? " < > |`; the 39 left are the files' own quirks (Disc N/ folders, an
@@ -296,7 +296,7 @@ PICARD_QUIRKS = {
 }
 
 
-@pytest.mark.skipif(not TEST_MUSIC.is_dir(), reason="no test_music/ (set BEARS_TEST_MUSIC)")
+@pytest.mark.skipif(not TEST_MUSIC.is_dir(), reason="no test_music/ (set BEARS_DEV_TEST_MUSIC)")
 def test_the_picard_template_places_a_picard_library_where_picard_did() -> None:
     # 2026-12-26, 242 files: 16 misplaced, all in PICARD_QUIRKS; the Disc N/ folders (2Pac,
     # Imagine Dragons, Alex Warren, Amy Macdonald) and release comments (8 Graves) are placed.

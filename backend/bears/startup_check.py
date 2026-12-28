@@ -1,7 +1,10 @@
 """Startup write check: before Bears serves (and before migrations touch `bears.db`), make sure
 it can write every place it needs to, and if not, exit with one line that says how to fix it.
 
-The image never runs as root and never `chown`s anything, so changing `PUID` on an existing
+It first runs the settings check (`bears.config.enforce_environment`): a missing required or a
+removed setting exits the same way.
+
+The image never runs as root and never `chown`s anything, so changing Bears' `user:` on an existing
 install leaves old files owned by the previous uid. This check turns that into a clear error
 instead of a confusing crash later.
 
@@ -13,7 +16,7 @@ import sys
 import tempfile
 from pathlib import Path
 
-from bears.config import Settings, settings
+from bears.config import Settings, SettingsRefused, enforce_environment, settings
 
 # SQLite's side files next to bears.db; one left behind by a previous uid blocks the database
 # just as much as bears.db itself.
@@ -71,10 +74,13 @@ def _music_folder_problem(folder: Path) -> str:
     if st.st_uid == 0:
         fix = (
             "it's owned by root, which Bears never runs as; on the host, give the folder to "
-            "the user whose uid/gid are in PUID/PGID"
+            "the user whose uid:gid is Bears' `user:` in docker-compose.yml"
         )
     else:
-        fix = f"set PUID={st.st_uid} and PGID={st.st_gid} in .env to match the folder's owner"
+        fix = (
+            f'set `user: "{st.st_uid}:{st.st_gid}"` on Bears in docker-compose.yml to match '
+            "the folder's owner"
+        )
     return f"Bears can't write to {folder} ({_ownership(folder)}). Fix: {fix}"
 
 
@@ -97,6 +103,13 @@ def write_problem(config: Settings) -> str | None:
 
 
 def main() -> None:
+    # Settings first: a missing or removed one refuses before migrations run. The app logs the
+    # warnings itself when it starts.
+    try:
+        enforce_environment(settings, log_problems=False)
+    except SettingsRefused as refused:
+        print(refused, file=sys.stderr)
+        sys.exit(1)
     message = write_problem(settings)
     if message is not None:
         print(message, file=sys.stderr)

@@ -8,7 +8,7 @@ from bears.config import settings
 from bears.main import app
 from bears.tests.http_wire import recorded
 
-SLSKD_URL = "http://slskd:5030"
+FAKE_SLSKD_URL = "http://slskd:5030"
 API_KEY = "test-slskd-key-0123456789"
 
 
@@ -21,7 +21,7 @@ async def client():
 
 @pytest.fixture
 def slskd_configured(monkeypatch):
-    monkeypatch.setattr(settings, "slskd_url", SLSKD_URL)
+    monkeypatch.setattr(settings, "slskd_url", FAKE_SLSKD_URL)
     monkeypatch.setattr(settings, "slskd_api_key", API_KEY)
 
 
@@ -52,7 +52,7 @@ async def test_logged_in_slskd_reads_connected(client, http_wire, slskd_configur
     assert body["message"] == "Connected to Soulseek."
     assert body["detail"] is None
     request = http_wire.request
-    assert str(request.url) == f"{SLSKD_URL}/api/v0/server"
+    assert str(request.url) == f"{FAKE_SLSKD_URL}/api/v0/server"
     assert request.headers["X-API-Key"] == API_KEY
 
 
@@ -78,7 +78,7 @@ async def test_unreachable_slskd_names_its_address(client, http_wire, slskd_conf
 
     assert body["slskd"] == "unreachable"
     assert body["message"] == "Can't reach the Soulseek client."
-    assert body["detail"] == f"slskd isn't reachable at {SLSKD_URL}."
+    assert body["detail"] == f"slskd isn't reachable at {FAKE_SLSKD_URL}."
 
 
 async def test_wrong_api_key_says_so(client, http_wire, slskd_configured):

@@ -24,6 +24,8 @@ from fastapi import HTTPException
 from fastapi.responses import FileResponse, Response
 from fastapi.routing import APIRoute
 
+from bears import main as bears_main
+from bears.config import Settings
 from bears.core import http
 from bears.core.cover_search import set_cover_search_sources
 from bears.core.covers import set_cover_fetcher
@@ -67,7 +69,19 @@ def _deezer_previews(tone: Path):
     return preview
 
 
+def _check_then_drop_navidrome(config: Settings) -> None:
+    """The app's start check, passed with the smoke check's Navidrome settings (Bears refuses
+    to start without them); then no Navidrome, as the smoke check has none to answer: with a
+    user name set, Library edits would wait on its rescan forever."""
+    _real_enforce_environment(config)
+    config.navidrome_username = ""
+
+
+_real_enforce_environment = bears_main.enforce_environment
+
+
 def main() -> None:
+    bears_main.enforce_environment = _check_then_drop_navidrome
     parser = argparse.ArgumentParser()
     parser.add_argument("port", type=int)
     parser.add_argument("--host", default="127.0.0.1")
