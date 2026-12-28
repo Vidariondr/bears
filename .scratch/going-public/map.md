@@ -60,13 +60,12 @@ PRs. It is split into ordinary `.scratch` build issues. Publishing itself happen
   `pyproject.toml`; native multi-arch images gated on green checks plus a boot check;
   provenance + SBOM + `actions/attest`; SHA-pinned actions; Dependabot; a GPL source bundle per
   release.
+- [Which license does Bears use?](issues/08-license.md): AGPL-3.0-or-later, copyright "The
+  Bears contributors"; root `LICENSE` + SPDX fields + OCI label, no file headers; generated
+  frontend third-party notices; one neutral responsible-use line in the README.
 
 ## Not yet specified
 
-- **README and install docs for strangers**: what a first-time user needs (prereqs: their own
-  Navidrome, optional slskd/VPN; folder ownership/PUID; the AcoustID key; MusicBrainz contact),
-  screenshots, the "what Bears will never do to your library" promise (PID rule). Hangs on
-  what ships, the release shape and the license.
 - **Upgrades for users**: migrations run on start, so how a breaking DB/config change is
   announced (changelog, release notes, version policy before 1.0) and whether downgrade
   is ever supported.
