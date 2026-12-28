@@ -107,3 +107,5 @@ snapshot of what's built and the next step; pending work belongs in `.scratch` i
 - Before an `/implement-spec` run (orchestrator and each implementer):
   `docs/agents/implement-spec.md`.
 - Before a `/prototype`, or deleting a `prototype/*` branch: `docs/agents/prototype.md`.
+- An outside pull request is read only until the maintainer has reviewed it:
+  `docs/agents/outside-prs.md`.

@@ -1,0 +1,16 @@
+name: Feature idea
+description: A concrete change you'd like Bears to make. Looser ideas fit better in Discussions.
+labels: [needs-triage]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: The problem
+      description: What you're trying to do, and what gets in the way today.
+    validations:
+      required: true
+  - type: textarea
+    id: solution
+    attributes:
+      label: Proposed solution
+      description: Optional. How you picture Bears solving it.

@@ -1,0 +1,37 @@
+name: Bug
+description: Bears did something wrong or broke.
+labels: [needs-triage]
+body:
+  - type: input
+    id: version
+    attributes:
+      label: Bears version
+      description: The image tag you run (e.g. `0.1.0`, `latest`, `edge`), or a commit if you built it yourself.
+    validations:
+      required: true
+  - type: textarea
+    id: deployment
+    attributes:
+      label: Deployment
+      description: How you run Bears (Docker Compose or otherwise), your Navidrome version, and slskd if you use it.
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: What you expected
+    validations:
+      required: true
+  - type: textarea
+    id: actual
+    attributes:
+      label: What happened instead
+      description: Steps to get there, if you know them.
+    validations:
+      required: true
+  - type: textarea
+    id: logs
+    attributes:
+      label: Logs
+      description: Bears' log around the time (`docker compose logs bears`). Check it for anything private before pasting.
+      render: text

@@ -17,6 +17,6 @@
 
 **Blocked by:** 08, 09
 
-**Status:** ready-for-agent
+**Status:** resolved (implemented 2026-12-28)
 
 **Category:** documentation
