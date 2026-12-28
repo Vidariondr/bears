@@ -45,6 +45,11 @@ PRs. It is split into ordinary `.scratch` build issues. Publishing itself happen
 - [Where do issues live once Bears is public?](issues/02-where-issues-live.md): GitHub Issues
   only, from the cutover; specs stay repo markdown; open issues migrate, closed don't; today's
   triage labels plus area labels and `manual-check-pending`; agents use `gh` as the maintainer.
+- [What does the public repo contain?](issues/03-what-ships.md): rewrite history (usernames
+  replaced, no re-signing, `main` only); the manual-test environment is never public, now or in
+  history, and moves to a private repo in gitignored `private/` with a maintainer workflow
+  guide; specs move to `docs/specs/`, `.scratch` issues leave the tree; agent tooling ships;
+  `.gitignore` hardened plus gitleaks.
 
 ## Not yet specified
 
@@ -56,18 +61,20 @@ PRs. It is split into ordinary `.scratch` build issues. Publishing itself happen
   announced (changelog, release notes, version policy before 1.0) and whether downgrade
   is ever supported.
 - **Configuration surface**: which `.env` keys are public API that must stay stable, and the
-  dev-only ones (`BEARS_MODULE_*`, manual-env) that need to be hidden or documented.
+  dev-only ones (`BEARS_MODULE_*`) that need to be hidden or documented. Keys only the
+  manual env reads move to the private repo (issue 03).
 - **GitHub repo settings**: branch protection vs the local hook (does the maintainer push
   straight to main?), required checks, who can trigger CI on fork PRs, Discussions on/off.
   Hangs on the CI and contribution tickets.
-- **Testing an outside PR by hand**: how `/manual-test` and the manual env run against a fork's
-  branch safely (running untrusted code on the machine with your VPN, slskd and library).
+- **Testing an outside PR by hand**: how the private `/manual-test` and manual env (issue 03)
+  run against a fork's branch safely (running untrusted code on the machine with your VPN, slskd and library).
 - **Staying within the metadata APIs' terms in public**: Deezer forbids local copies of
   covers and needs an approved app; iTunes artwork is promo-only; the MusicBrainz/ListenBrainz
   User-Agent should default to the GitHub repo with the real version; Discogs' terms are still
   unread. Which of these block launch and which become README caveats. (Facts: issue 07.)
 - **The publish cutover itself**: the order of steps (scan → clean → license → push → first
-  release → install), as a checklist issue once the rest is decided. Includes the tracker
+  release → install), as a checklist issue once the rest is decided. Issue 03's answer drafts
+  the repo side: extract the private repo → clean the tree → filter-repo → gitleaks → push. Includes the tracker
   switch and open-issue migration (issue 02's answer).
 
 ## Out of scope
