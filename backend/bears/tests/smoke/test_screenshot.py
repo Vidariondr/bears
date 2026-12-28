@@ -21,3 +21,7 @@ def test_odd_characters_collapse_to_one_dash():
     assert shot_name("/discovery/search?q=Daft Punk&type=album") == (
         "discovery-search-q-daft-punk-type-album.png"
     )
+
+
+def test_the_dark_shot_has_a_suffix():
+    assert shot_name("/library", phone=True, dark=True) == "library-phone-dark.png"

@@ -17,8 +17,10 @@ code knows nothing about this; the swap goes through the importer's replaceable 
 
 import argparse
 import tempfile
+from collections.abc import Awaitable, Callable
 from pathlib import Path
 
+import httpx
 import uvicorn
 from fastapi import HTTPException
 from fastapi.responses import FileResponse, Response
@@ -32,7 +34,7 @@ from bears.core.covers import set_cover_fetcher
 from bears.core.library.download_requests import DOWNLOAD_JOB
 from bears.core.metadata_apis import coverartarchive
 from bears.main import app
-from bears.modules.importer.candidate_sources import set_candidate_sources
+from bears.modules.importer.candidate_sources import CandidateSources, set_candidate_sources
 from bears.tests.smoke import fake_listenbrainz, scenario
 from bears.tests.smoke.fake_releases import release_transport
 from bears.tests.smoke.fake_sources import (
@@ -80,14 +82,20 @@ def _check_then_drop_navidrome(config: Settings) -> None:
 _real_enforce_environment = bears_main.enforce_environment
 
 
-def main() -> None:
+def main(
+    candidate_sources: CandidateSources | None = None,
+    transport: httpx.AsyncBaseTransport | None = None,
+    archive_cover: Callable[[str, str], Awaitable[Response]] = _archive_cover,
+) -> None:
+    """Runs the app with the smoke check's fakes; the README screenshots (`showcase_server.py`)
+    pass their own Candidate sources, HTTP answers and Cover Art Archive images instead."""
     bears_main.enforce_environment = _check_then_drop_navidrome
     parser = argparse.ArgumentParser()
     parser.add_argument("port", type=int)
     parser.add_argument("--host", default="127.0.0.1")
     parser.add_argument("--public-url")
     args = parser.parse_args()
-    set_candidate_sources(smoke_candidate_sources())
+    set_candidate_sources(candidate_sources or smoke_candidate_sources())
     set_cover_search_sources(
         smoke_cover_search_sources(args.public_url or f"http://127.0.0.1:{args.port}")
     )
@@ -97,11 +105,11 @@ def main() -> None:
     # cover search sources are fakes), so pointing the archive at this server touches nothing else.
     coverartarchive.COVER_ART_ARCHIVE_BASE_URL = f"{public_url}{fake_listenbrainz.COVERS_PATH}"
     app.state.job_queue.register(DOWNLOAD_JOB, _fake_download)
-    http.set_transport(release_transport())
+    http.set_transport(transport or release_transport())
     # Ahead of the frontend's catch-all mount at "/", which would otherwise answer first.
     app.router.routes.insert(0, APIRoute(f"{SEARCH_COVERS_PATH}{{name}}", _search_cover))
     app.router.routes.insert(
-        0, APIRoute(f"{fake_listenbrainz.COVERS_PATH}/release/{{release}}/{{name}}", _archive_cover)
+        0, APIRoute(f"{fake_listenbrainz.COVERS_PATH}/release/{{release}}/{{name}}", archive_cover)
     )
     fake_listenbrainz.PUBLIC_URL = public_url
     with tempfile.TemporaryDirectory(prefix="bears-smoke-previews-") as previews:

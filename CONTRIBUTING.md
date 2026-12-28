@@ -72,7 +72,8 @@ Every other setting comes from a `.env` at the repo root: copy `.env.example` an
 comments, which say what a local run reads. You need your own Navidrome to point it at; slskd and
 the keys are optional.
 To look at a page without a browser, `scripts/screenshot /library` saves a PNG under
-`.screenshots/` (`--help` for more).
+`.screenshots/` (`--help` for more). After a UI change, `scripts/readme-screenshots` redoes the
+README's images in `docs/images/` from a made-up library (build the frontend first).
 
 ## Settings
 

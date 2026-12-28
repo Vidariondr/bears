@@ -1,0 +1,11 @@
+#!/usr/bin/env bash
+# The README's screenshots (docs/images/), of a made-up library seeded on the spot: see
+# backend/bears/tests/smoke/showcase.py. Needs a frontend build (pnpm build in frontend/).
+set -euo pipefail
+
+if [ -z "${BEARS_DEV_SHELL:-}" ]; then
+  exec nix develop --quiet --option warn-dirty false -c "$0" "$@"
+fi
+
+cd "$(git rev-parse --show-toplevel)"
+PYTHONPATH=backend exec uv run --quiet python -m bears.tests.smoke.showcase "$@"

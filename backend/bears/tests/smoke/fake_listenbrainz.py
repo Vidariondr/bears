@@ -123,7 +123,7 @@ DELETABLE = PLAYLISTS[-3:]
 SHOWN = tuple(p for p in PLAYLISTS if p.series != "lb-radio")
 
 
-def _playlist(playlist: FakePlaylist, *, with_tracks: bool) -> dict:
+def _playlist(playlist: FakePlaylist, *, with_tracks: bool, username: str) -> dict:
     return {
         "identifier": f"https://listenbrainz.org/playlist/{playlist.mbid}",
         "title": playlist.title,
@@ -132,7 +132,7 @@ def _playlist(playlist: FakePlaylist, *, with_tracks: bool) -> dict:
         "extension": {
             "https://musicbrainz.org/doc/jspf#playlist": {
                 "additional_metadata": {"algorithm_metadata": {"source_patch": playlist.series}},
-                "created_for": USERNAME,
+                "created_for": username,
                 "public": True,
             }
         },
@@ -158,17 +158,25 @@ def _jspf_track(track: FakeTrack) -> dict:
     }
 
 
-def reply(request: httpx.Request) -> httpx.Response:
+def reply(
+    request: httpx.Request,
+    playlists: tuple[FakePlaylist, ...] = PLAYLISTS,
+    username: str = USERNAME,
+) -> httpx.Response:
+    """ListenBrainz's answer: `username`'s `playlists` (the README screenshots pass their own)."""
     path = request.url.path
-    if path == f"/1/user/{USERNAME}/playlists/createdfor":
-        listed = [{"playlist": _playlist(p, with_tracks=False)} for p in PLAYLISTS]
+    if path == f"/1/user/{username}/playlists/createdfor":
+        listed = [
+            {"playlist": _playlist(p, with_tracks=False, username=username)} for p in playlists
+        ]
         return httpx.Response(
             200,
             json={"count": 100, "offset": 0, "playlist_count": len(listed), "playlists": listed},
         )
-    for playlist in PLAYLISTS:
+    for playlist in playlists:
         if path == f"/1/playlist/{playlist.mbid}":
-            return httpx.Response(200, json={"playlist": _playlist(playlist, with_tracks=True)})
+            body = _playlist(playlist, with_tracks=True, username=username)
+            return httpx.Response(200, json={"playlist": body})
     return httpx.Response(404, json={"code": 404, "error": "Not found"})
 
 
