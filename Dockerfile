@@ -7,10 +7,14 @@ RUN corepack enable
 COPY frontend/package.json frontend/pnpm-lock.yaml ./
 RUN pnpm install --frozen-lockfile
 COPY frontend/ ./
+# The build also writes dist/third-party-notices.txt and fails without it.
 RUN pnpm build
 
 # ---- python runtime stage ----
 FROM python:3.12-slim AS runtime
+
+LABEL org.opencontainers.image.licenses="AGPL-3.0-or-later" \
+      org.opencontainers.image.source="https://github.com/Vidariondr/bears"
 
 # ffmpeg: audio_editor trimming. libchromaprint-tools: provides fpcalc for AcoustID lookups.
 RUN apt-get update && apt-get install -y --no-install-recommends \
@@ -25,7 +29,7 @@ COPY --from=denoland/deno:bin-2.5.6 /deno /usr/local/bin/deno
 WORKDIR /app
 
 # Dependency layer first so it's cached across source-only changes.
-COPY pyproject.toml uv.lock README.md ./
+COPY pyproject.toml uv.lock README.md LICENSE ./
 RUN uv sync --frozen --no-dev
 
 COPY backend/ backend/
