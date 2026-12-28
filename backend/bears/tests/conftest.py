@@ -69,6 +69,12 @@ def http_wire(request, monkeypatch):
     # No waiting between calls unless a test asks for it (tests/core/test_outbound_pacing.py).
     http.set_pacing(http.Pacing())
     monkeypatch.setattr(listenbrainz, "RETRY_PAUSE_S", 0)
+
+    # Every name is a public address (example.com's), never looked up.
+    async def resolve_host(host: str) -> list[str]:
+        return ["93.184.215.14"]
+
+    monkeypatch.setattr(http, "resolve_host", resolve_host)
     try:
         yield wire
     finally:

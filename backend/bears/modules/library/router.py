@@ -1,8 +1,6 @@
 import asyncio
 import logging
-import mimetypes
 from datetime import UTC, datetime
-from pathlib import Path
 from typing import Annotated, Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response, UploadFile
@@ -13,7 +11,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from bears.config import settings
 from bears.core import cover_search, http, library_edits
 from bears.core.cover_search import CoverSearchOut
-from bears.core.covers import MAX_COVER_BYTES, CoverImage
+from bears.core.covers import MAX_COVER_BYTES, CoverImage, cover_response
 from bears.core.db import get_session
 from bears.core.library import (
     LibraryAlbum,
@@ -546,14 +544,10 @@ async def link_proposals(
 @router.get("/albums/{album_id}/cover")
 async def get_album_cover(album_id: int, session: AsyncSession = Depends(get_session)) -> Response:
     """The album's cover image; 204 when it has none, so the table's image falls back to the
-    placeholder without an error in the browser console."""
-    cover = await service.album_cover(session, album_id)
-    if cover is None:
-        return Response(status_code=204)
-    if isinstance(cover, Path):
-        media_type = mimetypes.guess_type(cover.name)[0] or "application/octet-stream"
-        return FileResponse(cover, media_type=media_type)
-    return Response(content=cover.data, media_type=cover.mime)
+    placeholder without an error in the browser console. A cover that isn't a JPEG or PNG is
+    served as none (`cover_response`)."""
+    response = cover_response(await service.album_cover(session, album_id))
+    return response or Response(status_code=204)
 
 
 # --- Change cover -----------------------------------------------------------------------------

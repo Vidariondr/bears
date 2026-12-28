@@ -18,7 +18,8 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
       libchromaprint-tools \
     && rm -rf /var/lib/apt/lists/*
 
-COPY --from=ghcr.io/astral-sh/uv:latest /uv /uvx /usr/local/bin/
+# uv: pinned (Dependabot bumps it), so a rebuild uses the uv the release was built with.
+COPY --from=ghcr.io/astral-sh/uv:0.13.9 /uv /uvx /usr/local/bin/
 # deno: the JavaScript runtime yt-dlp (with yt-dlp-ejs) needs to download from YouTube.
 COPY --from=denoland/deno:bin-2.5.6 /deno /usr/local/bin/deno
 

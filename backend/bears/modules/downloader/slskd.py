@@ -6,6 +6,7 @@ import asyncio
 import logging
 from dataclasses import dataclass
 from typing import Literal
+from urllib.parse import quote
 
 import httpx
 
@@ -164,6 +165,12 @@ async def enqueue_download(username: str, filename: str, size: int, destination:
     return transfers[0]
 
 
+def _transfer_path(username: str, transfer_id: str) -> str:
+    """A transfer's path, its parts quoted: a Soulseek user name is whatever its owner typed, and
+    a `/`, `?` or `#` in it would otherwise point the call at another slskd endpoint."""
+    return f"/api/v0/transfers/downloads/{quote(username, safe='')}/{quote(transfer_id, safe='')}"
+
+
 async def get_transfer(username: str, transfer_id: str) -> dict | None:
     """`GET /api/v0/transfers/downloads/{username}/{id}` -> `{state, size, bytesTransferred,
     averageSpeed (bytes/s), percentComplete, exception?, ...}`; None when slskd doesn't know it
@@ -171,7 +178,7 @@ async def get_transfer(username: str, transfer_id: str) -> dict | None:
     `"Queued, Remotely"`, `"Initializing"`, `"InProgress"`, `"Completed, Succeeded"`,
     `"Completed, Aborted"` (or `Cancelled`, `TimedOut`, `Errored`, `Rejected`)."""
     async with http.client("slskd") as client:
-        response = await client.get(f"/api/v0/transfers/downloads/{username}/{transfer_id}")
+        response = await client.get(_transfer_path(username, transfer_id))
         if response.status_code == 404:
             return None
         response.raise_for_status()
@@ -183,7 +190,7 @@ async def cancel_transfer(username: str, transfer_id: str) -> None:
     /api/v0/transfers/downloads/{username}/{id}?remove=true` (404 when it's already gone)."""
     async with http.client("slskd") as client:
         response = await client.delete(
-            f"/api/v0/transfers/downloads/{username}/{transfer_id}", params={"remove": "true"}
+            _transfer_path(username, transfer_id), params={"remove": "true"}
         )
         if response.status_code != 404:
             response.raise_for_status()

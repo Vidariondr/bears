@@ -53,12 +53,13 @@ only applies to the 5 content modules themselves.
 | `cover_search.py` | Cover search (iTunes, Deezer, Cover Art Archive, and Discogs when `DISCOGS_TOKEN` is set) for the importer's and the Library's Change cover; tests swap its sources |
 | `pid.py` | Navidrome PID expression parser + impact checker — see `navidrome-pid.md` |
 | `tags.py` | `TrackTags` + reading/writing a file's tags via mutagen (incl. MusicBrainz IDs) and `pid_impact` — the Navidrome PID verdict for writing new tags onto an existing file |
-| `navidrome_client.py` | Subsonic API client (ping, trigger scan, ...) |
+| `navidrome_client.py` | Subsonic API client (ping, trigger scan, ...); its errors never hold the `u`/`t`/`s` credentials (`redact`) |
+| `covers.py` | Embedded and Folder covers (JPEG/PNG by their bytes), downloading one from a link, and `cover_response`: every endpoint serving a cover goes through it (JPEG/PNG only, `nosniff`) |
 | `files.py` | Atomic file write/move helpers, `cover.jpg` writer |
 | `library_layout.py` | Renders a library file path from a user-configurable template + tags, with path-escape sanitization |
 | `settings_store.py` / `settings_router.py` | Generic DB-backed settings get/set + `/api/settings` |
 | `metadata_apis/` | Thin clients for AcoustID, MusicBrainz, iTunes, Deezer, Discogs (token-only), ListenBrainz (a user's Playlists, no token), and Cover Art Archive image URLs |
-| `http.py` | The one place outbound httpx clients are made (per-service timeout, redirects, MusicBrainz User-Agent); tests swap its transport |
+| `http.py` | The one place outbound httpx clients are made (per-service timeout, redirects, MusicBrainz User-Agent; for cover links, local and private addresses refused on every redirect hop); tests swap its transport and name lookup |
 
 ## Why no Redis/Celery
 

@@ -3,8 +3,11 @@ a health check, and triggering and watching a library rescan. Expand with starre
 endpoints as the Library and playlist-sync features need them."""
 
 import hashlib
+import re
 import secrets
 from dataclasses import dataclass
+
+import httpx
 
 from bears.config import settings
 from bears.core import http
@@ -14,8 +17,18 @@ API_VERSION = "1.16.1"
 
 
 class NavidromeError(Exception):
-    """Navidrome answered, but refused the call (Subsonic status "failed", e.g. wrong
-    credentials). Technical: for the log."""
+    """A Navidrome call failed: it couldn't be reached, answered with an HTTP error, or refused
+    the call (Subsonic status "failed", e.g. wrong credentials). Technical: for the log, and
+    never holding the credentials (`redact`)."""
+
+
+# Subsonic's auth query parameters: user name, token, salt, and the plain or hex password.
+_AUTH_PARAM = re.compile(r"([?&](?:u|t|s|p)=)[^&#\s'\"]*")
+
+
+def redact(text: str) -> str:
+    """`text` (a URL, or an error message holding one) with Subsonic's auth parameters blanked."""
+    return _AUTH_PARAM.sub(r"\1[redacted]", text)
 
 
 @dataclass(frozen=True)
@@ -53,13 +66,19 @@ class NavidromeClient:
         }
 
     async def _get(self, endpoint: str, params: dict[str, str] | None = None) -> dict:
-        async with http.client("navidrome", base_url=self.base_url) as client:
-            response = await client.get(
-                f"/rest/{endpoint}",
-                params={**self._auth_params(), **(params or {})},
-            )
-            response.raise_for_status()
-            return response.json()["subsonic-response"]
+        try:
+            async with http.client("navidrome", base_url=self.base_url) as client:
+                response = await client.get(
+                    f"/rest/{endpoint}",
+                    params={**self._auth_params(), **(params or {})},
+                )
+                response.raise_for_status()
+                return response.json()["subsonic-response"]
+        except httpx.HTTPError as exc:
+            # httpx's message holds the whole URL, the user name, token and salt included, and
+            # callers log it: raised afresh, redacted and without the original chained on.
+            message = f"{type(exc).__name__}: {redact(str(exc))}"  # exc-text-ok: log-only
+            raise NavidromeError(message) from None
 
     async def ping(self) -> bool:
         data = await self._get("ping")

@@ -4,6 +4,7 @@ matters, and required headers. What a service does with the reply is the callers
 
 import asyncio
 import hashlib
+import traceback
 from pathlib import Path
 from typing import get_args
 from urllib.parse import parse_qs
@@ -12,7 +13,7 @@ import httpx
 import pytest
 
 from bears.core import http
-from bears.core.covers import CoverImage, download_cover
+from bears.core.covers import CoverDownloadError, CoverImage, download_cover
 from bears.core.metadata_apis import acoustid, deezer, discogs, itunes, musicbrainz
 from bears.core.navidrome_client import NavidromeClient, NavidromeError
 
@@ -299,6 +300,42 @@ async def test_cover_download_follows_redirects_to_the_image(http_wire):
     ]
 
 
+@pytest.mark.parametrize(
+    "target",
+    [
+        "http://127.0.0.1:8000/api/settings",
+        "http://[::1]/",
+        "http://192.168.1.10/admin",
+        "http://169.254.169.254/latest/meta-data/",
+        "http://host.docker.internal:4533/rest/ping",
+        "http://intranet.example/cover.jpg",  # a name resolving to a private address
+    ],
+)
+async def test_a_cover_link_never_reaches_a_local_or_private_address(
+    http_wire, monkeypatch, target
+):
+    # "Cover from a link" fetches whatever URL it's given, redirects included: checked on each
+    # hop, so a public page can't bounce Bears onto its own host or network.
+    async def resolve(host: str) -> list[str]:
+        return ["10.0.0.5"] if host == "intranet.example" else ["93.184.215.14"]
+
+    monkeypatch.setattr(http, "resolve_host", resolve)
+
+    def reply(request: httpx.Request) -> httpx.Response:
+        if request.url.host == "covers.example":
+            return httpx.Response(302, headers={"Location": target})
+        return httpx.Response(200, content=JPEG)
+
+    http_wire.respond(reply)
+
+    with pytest.raises(CoverDownloadError, match="private network"):
+        await download_cover("https://covers.example/front.jpg")
+    with pytest.raises(CoverDownloadError, match="private network"):
+        await download_cover(target)
+
+    assert [r.url.host for r in http_wire.requests] == ["covers.example"]
+
+
 # --- Navidrome ------------------------------------------------------------------------------
 
 
@@ -360,3 +397,20 @@ async def test_navidrome_refusing_the_scan_status_raises(http_wire):
 
     with pytest.raises(NavidromeError):
         await NavidromeClient("http://navidrome.test:4533", "admin", "x").get_scan_status()
+
+
+@pytest.mark.parametrize("status", [503, 404])
+async def test_a_failed_navidrome_call_logs_no_credentials(http_wire, status):
+    # httpx puts the whole URL in its error, Subsonic's u/t/s query included; callers log the
+    # error with its traceback, which users paste into public issues.
+    http_wire.respond(lambda request: httpx.Response(status, request=request))
+    client = NavidromeClient("http://navidrome.test:4533", "admin-name", "secret")
+
+    with pytest.raises(NavidromeError) as caught:
+        await client.start_scan()
+
+    logged = "".join(traceback.format_exception(caught.value))
+    sent = _query(http_wire.request)
+    assert "navidrome.test:4533/rest/startScan" in logged
+    for secret in ("admin-name", sent["t"][0], sent["s"][0]):
+        assert secret not in logged

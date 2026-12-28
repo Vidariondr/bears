@@ -17,6 +17,7 @@ Cover image downloads, Navidrome and slskd aren't limited."""
 
 import asyncio
 import heapq
+import ipaddress
 import itertools
 import time
 from collections.abc import Iterator
@@ -55,6 +56,9 @@ class _ServiceConfig:
     base_url_setting: str | None = None
     # (header, `Settings` field holding the key): sent on every call when the key is set.
     api_key_header: tuple[str, str] | None = None
+    # Refuse local and private addresses, on every redirect hop (`PrivateAddressError`): for a
+    # URL the user pastes, which must not reach Bears' own host or network.
+    public_only: bool = False
 
 
 # Every service's client settings, in one place (pacing and retry: `Pacing` below).
@@ -65,7 +69,7 @@ _SERVICES: dict[Service, _ServiceConfig] = {
     "deezer": _ServiceConfig(),
     "discogs": _ServiceConfig(bears_user_agent=True),
     # Cover images are the only downloads of any size.
-    "covers": _ServiceConfig(timeout_s=15, follow_redirects=True),
+    "covers": _ServiceConfig(timeout_s=15, follow_redirects=True, public_only=True),
     "navidrome": _ServiceConfig(),
     # Not paced: a check makes a handful of calls a day. Its one retry, which also covers the
     # "Verifying your browser" page, is in `metadata_apis.listenbrainz`.
@@ -294,6 +298,51 @@ def describe_error(exc: BaseException) -> str:
     return f"{type(exc).__name__}: {message}" if message else type(exc).__name__
 
 
+class PrivateAddressError(httpx.RequestError):
+    """A `public_only` client was sent (or redirected) to a loopback, private, link-local or
+    otherwise non-public address, or to `host.docker.internal`."""
+
+
+# Names for the Docker host that resolve only inside a container (or not in a test at all).
+_PRIVATE_NAMES = {"host.docker.internal", "gateway.docker.internal", "localhost"}
+
+
+async def resolve_host(host: str) -> list[str]:
+    """Every address `host` resolves to. Tests replace it (the `http_wire` fixture), so they
+    never look a name up."""
+    infos = await asyncio.get_running_loop().getaddrinfo(host, None)
+    return [str(info[4][0]) for info in infos]
+
+
+def _is_public(address: str) -> bool:
+    ip = ipaddress.ip_address(address.split("%")[0])  # an IPv6 zone id isn't part of it
+    if isinstance(ip, ipaddress.IPv6Address) and ip.ipv4_mapped is not None:
+        ip = ip.ipv4_mapped
+    return not (
+        ip.is_loopback
+        or ip.is_private
+        or ip.is_link_local
+        or ip.is_unspecified
+        or ip.is_reserved
+        or ip.is_multicast
+    )
+
+
+async def _refuse_private(request: httpx.Request) -> None:
+    """An httpx request hook, so it runs for each redirect hop too. The address is checked when
+    the request goes out, not pinned for the connection: a name that re-resolves in between
+    could still slip through, which Bears accepts for a cover link."""
+    host = request.url.host
+    if host.lower().rstrip(".") in _PRIVATE_NAMES:
+        raise PrivateAddressError(f"{host} is the Docker host", request=request)
+    try:
+        addresses = [str(ipaddress.ip_address(host))]
+    except ValueError:
+        addresses = await resolve_host(host)
+    if not all(_is_public(a) for a in addresses):
+        raise PrivateAddressError(f"{host} is a local or private address", request=request)
+
+
 def musicbrainz_user_agent() -> str:
     contact = settings.app_contact or "no-contact-configured"
     return f"Bears/0.1 ({contact})"
@@ -320,6 +369,8 @@ def client(service: Service, *, base_url: str = "") -> httpx.AsyncClient:
         "follow_redirects": config.follow_redirects,
         "transport": _transport,
     }
+    if config.public_only:
+        options["event_hooks"] = {"request": [_refuse_private]}
     limiter = _limiter(service)
     if limiter is None:
         return httpx.AsyncClient(**options)
