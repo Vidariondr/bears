@@ -35,3 +35,7 @@ Open for triage:
   the user key is read only as `BEARS_ACOUSTID_USER_KEY`, with no alias. `ACOUSTID_API_KEY`
   (prefixed or not) goes on the removed-names list, which refuses to start and names the new
   setting.
+- From the Going public map's cutover decision (`.scratch/going-public/issues/18-cutover-checklist.md`):
+  triage and fix this **now**, as an ordinary importer issue, ahead of the launch work (due
+  2027-01-01). Launch slice 01 (`.scratch/launch/issues/01-settings-under-one-name.md`) waits on it
+  and adds the old names to the removed-names list.

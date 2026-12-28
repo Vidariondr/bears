@@ -84,7 +84,9 @@ Still to grill: later Discovery slices (Deezer playlists/m3u, charts). The manua
 talks to a slskd the agent starts by hand behind the user's VPN container
 (`bears-manual-slskd`, `--network container:gluetun_slskd`).
 
-Pending work: `scripts/issues`. Next step: triage its `needs-triage` issues. Real-world importer
+Pending work: `scripts/issues`. Next step: triage and fix importer-backlog 51 (AcoustID, due
+2027-01-01), then build the launch spec (`.scratch/launch/spec.md`, the going-public map's
+outcome) with `/implement-spec`; triage the other `needs-triage` issues alongside. Real-world importer
 feedback lands in `.scratch/importer-backlog/` and takes priority when the user reports it.
 
 Commit after each working increment. This section is the resume point after a break: keep it a

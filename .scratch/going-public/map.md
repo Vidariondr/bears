@@ -102,11 +102,16 @@ PRs. It is split into ordinary `.scratch` build issues. Publishing itself happen
   bind each user who runs Bears; Deezer and iTunes are kept as they are, with caveats; Discogs
   attribution and a "Services Bears calls" section in `docs/install.md` block launch; a
   per-source off switch and Deezer-refusal messaging are backlog.
+- [What is the cutover's order, and how does it split into build issues?](issues/18-cutover-checklist.md):
+  the launch spec `.scratch/launch/spec.md` with 20 slices; everything a stranger sees lands on
+  Forgejo before the push; the repo is public from the first push; the tracker switch sits inside
+  the cut; settings, the shakedown and `v0.1.0` come after; AcoustID 51 is fixed now, outside the
+  launch.
 
 ## Not yet specified
 
-Nothing: the last fog became tickets on 2026-12-28 (testing outside PRs, the metadata APIs'
-terms, and the cutover checklist, which ends the map). Only the cutover checklist remains.
+Nothing. The map was complete on 2026-12-28: the way is clear, and the work continues as the
+launch spec's build issues (`.scratch/launch/`).
 
 ## Out of scope
 
