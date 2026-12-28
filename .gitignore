@@ -27,6 +27,10 @@ data/
 # a worktree's symlink to it is ignored too.
 /test_music
 
+# The maintainer's private repo (the manual test environment), cloned in here; its own git repo,
+# never part of this one
+/private/
+
 # Local dev run (scripts/dev): import, library, downloads and database
 /.dev-data/
 
