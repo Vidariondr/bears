@@ -54,6 +54,12 @@ PRs. It is split into ordinary `.scratch` build issues. Publishing itself happen
   anything (issue first advised for big ones); green CI is the bar, architecture rules via a
   PR checklist; no CLA/DCO; short custom CoC; no response-time promise; `ready-for-human` is
   the maintainer's; root `CONTRIBUTING.md`, issue forms with blank issues allowed.
+- [What do CI and releases look like?](issues/06-ci-release-pipeline.md): one
+  `scripts/check <part>` list for hook and CI; the hook stays mandatory; CI always runs three
+  parallel jobs; a pre-launch flake shakedown; hand-pushed `vX.Y.Z` tags checked against
+  `pyproject.toml`; native multi-arch images gated on green checks plus a boot check;
+  provenance + SBOM + `actions/attest`; SHA-pinned actions; Dependabot; a GPL source bundle per
+  release.
 
 ## Not yet specified
 
@@ -68,8 +74,9 @@ PRs. It is split into ordinary `.scratch` build issues. Publishing itself happen
   dev-only ones (`BEARS_MODULE_*`) that need to be hidden or documented. Keys only the
   manual env reads move to the private repo (issue 03).
 - **GitHub repo settings**: branch protection vs the local hook (does the maintainer push
-  straight to main?), required checks, who can trigger CI on fork PRs, Discussions on/off.
-  Hangs on the CI ticket; the contribution policy (issue 04) wants CI as the PR gate.
+  straight to main?), required checks (CI's `fast`/`pytest`/`smoke` jobs, always run: issue 06),
+  who can trigger CI on fork PRs, Discussions on/off. The contribution policy (issue 04) wants
+  CI as the PR gate.
 - **Testing an outside PR by hand**: how the private `/manual-test` and manual env (issue 03)
   run against a fork's branch safely (running untrusted code on the machine with your VPN, slskd and library).
 - **Staying within the metadata APIs' terms in public**: Deezer forbids local copies of
