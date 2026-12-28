@@ -31,3 +31,7 @@ Open for triage:
   this issue **blocks the public launch**. The README and `docs/install.md` describe the state after
   this fix: the user puts their own free AcoustID *user* key in `.env` (optional but strongly
   recommended), and Bears ships its application key.
+- From the Going public map's configuration decision (`.scratch/going-public/issues/13-configuration-surface.md`):
+  the user key is read only as `BEARS_ACOUSTID_USER_KEY`, with no alias. `ACOUSTID_API_KEY`
+  (prefixed or not) goes on the removed-names list, which refuses to start and names the new
+  setting.

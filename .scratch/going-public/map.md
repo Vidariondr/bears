@@ -79,6 +79,12 @@ PRs. It is split into ordinary `.scratch` build issues. Publishing itself happen
   service block whose `.env` holds only secrets, checked against the reference files by a docs
   test; Navidrome 0.66 re-verification and AcoustID issue 51 block launch; the User-Agent
   defaults to the repo URL.
+- [Which settings are Bears's public configuration?](issues/13-configuration-surface.md):
+  `BEARS_*` names only (no unprefixed fallback); Navidrome URL/username/password required, the
+  rest optional; `BEARS_ACOUSTID_USER_KEY` and a public `BEARS_DISABLED_MODULES` replace the old
+  names; the paths are dev-only and the mount targets public; unknown names warn, removed names
+  and bad values refuse start; settings set in the app are user data, never set from the
+  environment.
 
 ## Not yet specified
 
@@ -103,3 +109,5 @@ PRs. It is split into ordinary `.scratch` build issues. Publishing itself happen
 - Built-in auth (a password or token, or trusting a proxy's auth header): Bears launches
   without a login (issue 10); auth is a later effort.
 - Doing the publish: this map ends with the spec; the build issues do it.
+- A settings pass (more settings; which become editable in the app): after launch, a backlog
+  issue filed at cutover ([Which settings are Bears's public configuration?](issues/13-configuration-surface.md)).
