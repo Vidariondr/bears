@@ -1,0 +1,27 @@
+# Labels a PR `touches-tooling` when it changes what runs on the maintainer's machine or in CI
+# (hooks, scripts, the dev shell, agent instructions, workflows, lockfiles; .github/labeler.yml has
+# the list), so those files get a line-by-line read before the PR is ever checked out.
+#
+# pull_request_target, so it can write a label on a fork's PR. It runs the base branch's workflow
+# and config, never the PR's code: actions/labeler reads only the changed-file list through the
+# API. Don't add a checkout here. The label must exist (the GitHub setup creates it).
+name: labeler
+
+on:
+  pull_request_target:
+    types: [opened, synchronize, reopened]
+
+permissions:
+  contents: read
+
+jobs:
+  touches-tooling:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      pull-requests: write
+    steps:
+      - uses: actions/labeler@bf12e9b00b37c5c0ca2b87b79b2daf7891dbda13 # v7.0.0
+        with:
+          sync-labels: true # drop the label again when a later push no longer touches them

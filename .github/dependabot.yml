@@ -1,0 +1,53 @@
+# Version updates: weekly, minor and patch grouped per ecosystem, a major alone, nothing newer
+# than 7 days; the Nix flake monthly. No auto-merge.
+# A flake.lock bump moves nixpkgs' Playwright: its pyproject.toml pin has to move with it by hand
+# (the smoke check fails until it does).
+version: 2
+
+updates:
+  - package-ecosystem: uv
+    directory: /
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 7
+    groups:
+      uv:
+        update-types: [minor, patch]
+
+  - package-ecosystem: npm # pnpm, through frontend/pnpm-lock.yaml
+    directory: /frontend
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 7
+    groups:
+      npm:
+        update-types: [minor, patch]
+
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 7
+    groups:
+      github-actions:
+        update-types: [minor, patch]
+
+  # The Dockerfile's base images and its pinned COPY --from images (uv, deno). Whether Dependabot
+  # bumps the COPY --from ones is checked on its first run; else they're bumped by hand.
+  - package-ecosystem: docker
+    directory: /
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 7
+    groups:
+      docker:
+        update-types: [minor, patch]
+
+  - package-ecosystem: nix
+    directory: /
+    schedule:
+      interval: monthly

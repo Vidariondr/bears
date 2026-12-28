@@ -1,0 +1,46 @@
+#!/usr/bin/env bash
+# Starts a built image the way a first install does (empty folders, no .env, as the caller's
+# uid:gid) and waits for its own HEALTHCHECK (/healthz) to report `healthy`. Fails, with the
+# container's log, if it reports `unhealthy`, stops, or isn't healthy within the timeout. CI runs
+# it on every image before anything is pushed.
+#
+#   scripts/ci/image-boot-check IMAGE [TIMEOUT_SECONDS]     timeout defaults to 120
+set -euo pipefail
+
+image=${1:?usage: scripts/ci/image-boot-check IMAGE [TIMEOUT_SECONDS]}
+timeout=${2:-120}
+name="bears-boot-check-$$"
+folders=$(mktemp -d)
+mkdir "$folders"/{import,library,downloads,state}
+
+cleanup() {
+  docker rm -f "$name" >/dev/null 2>&1 || true
+  rm -rf "$folders"
+}
+trap cleanup EXIT
+
+fail() {
+  echo "image-boot-check: $image $1; its log:" >&2
+  docker logs "$name" >&2 || true
+  exit 1
+}
+
+# The image's own health command, checked every 2 s instead of every 30 s.
+docker run -d --name "$name" --user "$(id -u):$(id -g)" --health-interval 2s \
+  -v "$folders/import:/data/import" \
+  -v "$folders/library:/data/library" \
+  -v "$folders/downloads:/data/downloads" \
+  -v "$folders/state:/app/state" \
+  "$image" >/dev/null
+
+deadline=$((SECONDS + timeout))
+while [ "$SECONDS" -lt "$deadline" ]; do
+  state=$(docker inspect -f '{{.State.Status}} {{if .State.Health}}{{.State.Health.Status}}{{end}}' "$name")
+  case "$state" in
+    "running healthy") echo "image-boot-check: $image is healthy"; exit 0 ;;
+    "running unhealthy") fail "reported unhealthy" ;;
+    running*) sleep 1 ;;
+    *) fail "stopped (${state% *})" ;;
+  esac
+done
+fail "wasn't healthy within ${timeout}s"

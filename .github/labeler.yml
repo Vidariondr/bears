@@ -1,0 +1,19 @@
+# actions/labeler (.github/workflows/labeler.yml): files a reviewer reads line by line, since
+# they run on the maintainer's machine or in CI rather than in the app.
+touches-tooling:
+  - changed-files:
+      - any-glob-to-any-file:
+          - .githooks/**
+          - .claude/**
+          - CLAUDE.md
+          - docs/agents/**
+          - flake.nix
+          - flake.lock
+          - scripts/**
+          - frontend/scripts/**
+          - frontend/package.json
+          - Dockerfile
+          - docker-entrypoint.sh
+          - .github/**
+          - uv.lock
+          - frontend/pnpm-lock.yaml

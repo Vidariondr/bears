@@ -1,7 +1,9 @@
 # syntax=docker/dockerfile:1
 
 # ---- frontend build stage ----
-FROM node:22-slim AS frontend-build
+# Built on the builder's own platform: dist/ is the same static files on every arch, so an arm64
+# image doesn't run node under emulation.
+FROM --platform=$BUILDPLATFORM node:22-slim AS frontend-build
 WORKDIR /app/frontend
 RUN corepack enable
 COPY frontend/package.json frontend/pnpm-lock.yaml ./

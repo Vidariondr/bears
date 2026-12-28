@@ -1,0 +1,93 @@
+#!/usr/bin/env bash
+# The GPL source duty for the Debian packages inside a Bears image (ffmpeg and friends).
+#
+#   scripts/ci/image-sources manifest IMAGE OUTDIR       packages.tsv + snapshot.txt  (:edge)
+#   scripts/ci/image-sources bundle IMAGE OUTDIR NAME    packages.tsv + NAME-gpl-sources.tar
+#                                                        (a release's assets)
+#
+# packages.tsv: one installed package per line: package, version, source package, source version.
+# snapshot.txt: where snapshot.debian.org keeps the sources of exactly those versions.
+# The bundle is `apt-get source --download-only` of every source package (falling back to
+# snapshot.debian.org for a version the mirror no longer has), as one tar, split into
+# NAME-gpl-sources.tar.partNN pieces when it's over a release asset's 2 GiB limit
+# (`cat NAME-gpl-sources.tar.part* > NAME-gpl-sources.tar` joins them).
+# Needs docker, curl and jq (all on GitHub's ubuntu runners).
+set -euo pipefail
+
+usage() {
+  echo "usage: scripts/ci/image-sources manifest IMAGE OUTDIR | bundle IMAGE OUTDIR NAME" >&2
+  exit 2
+}
+
+mode=${1:-}
+image=${2:-}
+out=${3:-}
+name=${4:-}
+case "$mode" in
+  manifest) [ -n "$out" ] || usage ;;
+  bundle) [ -n "$name" ] || usage ;;
+  *) usage ;;
+esac
+mkdir -p "$out"
+out=$(cd "$out" && pwd)
+
+# Runs a bash script inside the image as root, with OUTDIR at /out.
+in_image() {
+  docker run --rm --user 0 --entrypoint bash -v "$out:/out" "$image" -c "$1"
+}
+
+in_image 'dpkg-query -W -f="\${binary:Package}\t\${Version}\t\${source:Package}\t\${source:Version}\n" | sort > /out/packages.tsv'
+echo "image-sources: $(wc -l < "$out/packages.tsv") packages"
+
+if [ "$mode" = manifest ]; then
+  stamp=$(date -u +%Y%m%dT%H%M%SZ)
+  {
+    echo "Debian sources of the package versions in packages.tsv, as published at $stamp:"
+    echo "https://snapshot.debian.org/archive/debian/$stamp/"
+    echo "https://snapshot.debian.org/archive/debian-security/$stamp/"
+  } > "$out/snapshot.txt"
+  exit 0
+fi
+
+work=$(mktemp -d)
+trap 'rm -rf "$work"' EXIT
+mkdir "$work/sources"
+cut -f3,4 "$out/packages.tsv" | sort -u > "$work/sources.tsv"
+echo "image-sources: $(wc -l < "$work/sources.tsv") source packages"
+
+# From the image's own Debian mirror first. A source version the mirror has dropped since (the
+# base image is older than the newest point release) is listed in missing.tsv.
+cp "$work/sources.tsv" "$out/.sources.tsv"
+in_image '
+  set -euo pipefail
+  sed -i "s/^Types: deb\$/Types: deb deb-src/" /etc/apt/sources.list.d/debian.sources
+  apt-get update -qq
+  mkdir -p /out/.sources && cd /out/.sources
+  : > /out/.missing.tsv
+  while IFS=$'"'"'\t'"'"' read -r src ver; do
+    apt-get source --download-only -qq "$src=$ver" >/dev/null 2>&1 || printf "%s\t%s\n" "$src" "$ver" >> /out/.missing.tsv
+  done < /out/.sources.tsv
+  chown -R '"$(id -u):$(id -g)"' /out
+'
+mv "$out/.sources"/* "$work/sources/" 2>/dev/null || true
+mv "$out/.missing.tsv" "$work/missing.tsv"
+rm -rf "$out/.sources" "$out/.sources.tsv"
+
+# The rest from snapshot.debian.org, which keeps every version ever published.
+while IFS=$'\t' read -r src ver; do
+  echo "image-sources: $src $ver from snapshot.debian.org"
+  curl -fsS --retry 3 "https://snapshot.debian.org/mr/package/$src/$ver/srcfiles?fileinfo=1" \
+    | jq -r '.fileinfo | to_entries[] | "\(.key) \(.value[0].name)"' \
+    | while read -r hash file; do
+        curl -fsS --retry 3 -o "$work/sources/$file" "https://snapshot.debian.org/file/$hash"
+      done
+done < "$work/missing.tsv"
+
+tar -cf "$out/$name-gpl-sources.tar" -C "$work" sources
+size=$(stat -c %s "$out/$name-gpl-sources.tar")
+limit=$((1900 * 1024 * 1024))
+if [ "$size" -gt "$limit" ]; then
+  split -b "$limit" -d -a 2 "$out/$name-gpl-sources.tar" "$out/$name-gpl-sources.tar.part"
+  rm "$out/$name-gpl-sources.tar"
+fi
+echo "image-sources: $((size / 1024 / 1024)) MiB of sources in $out"

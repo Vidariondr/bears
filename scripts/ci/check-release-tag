@@ -1,0 +1,32 @@
+#!/usr/bin/env bash
+# Refuses a release tag unless it's vX.Y.Z, on main, matching pyproject.toml's version, with a
+# CHANGELOG.md section for that version (`## [X.Y.Z]` or `## X.Y.Z`). Reads the tagged commit's
+# files, not the working tree. CI runs it on a tag push before any image is pushed.
+#
+#   scripts/ci/check-release-tag vX.Y.Z [MAIN_REF]     MAIN_REF defaults to origin/main
+set -euo pipefail
+
+tag=${1:?usage: scripts/ci/check-release-tag vX.Y.Z [MAIN_REF]}
+main=${2:-origin/main}
+
+refuse() {
+  echo "release tag $tag refused: $1" >&2
+  exit 1
+}
+
+[[ $tag =~ ^v([0-9]+\.[0-9]+\.[0-9]+)$ ]] || refuse "a release tag is vX.Y.Z"
+version=${BASH_REMATCH[1]}
+
+commit=$(git rev-parse --verify -q "$tag^{commit}") || refuse "no such tag"
+git merge-base --is-ancestor "$commit" "$main" || refuse "its commit isn't on ${main#origin/}"
+
+# The [project] table's `version = "..."`, not some other table's.
+declared=$(git show "$commit:pyproject.toml" \
+  | sed -n '/^\[project\]/,/^\[/{s/^version *= *"\([^"]*\)".*/\1/p}' | head -n 1)
+[ "$declared" = "$version" ] || refuse "pyproject.toml says ${declared:-no version}; bump it first"
+
+heading="^## \[?${version//./\\.}\]?([[:space:]]|$)"
+git show "$commit:CHANGELOG.md" 2>/dev/null | grep -Eq "$heading" \
+  || refuse "CHANGELOG.md has no section for $version (## [$version] - date)"
+
+echo "release tag $tag: on ${main#origin/}, pyproject.toml $version, CHANGELOG.md section found"

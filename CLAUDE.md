@@ -66,6 +66,10 @@ commit (every staged path a `*.md` outside `backend/`/`frontend/`, or under `.sc
 - The smoke check (`scripts/smoke-check`, after a frontend build) starts the real app offline
   and fails on any console error or a second audio player:
   `backend/bears/tests/smoke/__main__.py`.
+- GitHub CI (`.github/workflows/ci.yml`, not runnable locally) runs the `fast`, `pytest` and
+  `smoke` parts as jobs, then builds, boot-checks and publishes the image; its shell steps are
+  `scripts/ci/*`, tested in `test_scripts_ci.py`. Pin any new action to a full SHA with a
+  `# vX.Y.Z` comment (`test_github_automation.py` checks).
 - After changing `Dockerfile`, `docker-compose.yml` or `docker-entrypoint.sh`, run
   `scripts/manual-env check` (the real stack, slow, not in the hook).
 - Once an issue is committed and the hook passed, suggest the user run `/manual-test`.

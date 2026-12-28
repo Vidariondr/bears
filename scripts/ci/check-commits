@@ -1,0 +1,27 @@
+#!/usr/bin/env bash
+# What the pre-commit hook checks on staged changes, over the commits CI is given instead:
+# whitespace errors (`git diff --check`) and secrets in any commit of BASE..HEAD (gitleaks, which
+# also sees a secret added and removed again). Needs the full history (checkout fetch-depth 0).
+#
+#   scripts/ci/check-commits BASE    a PR's base sha, or a push's `before`
+#
+# With BASE empty, forty zeros (a new ref) or unknown here (a force push), only HEAD's own commit
+# is checked.
+set -euo pipefail
+
+base=${1:-}
+if [ -z "$base" ] || [[ $base =~ ^0+$ ]] || ! git cat-file -e "$base^{commit}" 2>/dev/null; then
+  base=$(git rev-parse -q --verify 'HEAD^') || base=
+fi
+
+if [ -n "$base" ]; then
+  range="$base..HEAD"
+  git diff --check "$base" HEAD
+else
+  # HEAD is the root commit: diff it against the empty tree.
+  range=HEAD
+  git diff --check "$(git hash-object -t tree /dev/null)" HEAD
+fi
+
+echo "check-commits: no whitespace errors in $range; scanning it for secrets"
+gitleaks git --log-opts="$range" --redact --no-banner --verbose --log-level warn

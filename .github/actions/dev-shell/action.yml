@@ -1,0 +1,38 @@
+name: Dev shell
+description: >-
+  Nix with the flake's dev shell (every tool the checks use), its store cached; uv's and pnpm's
+  caches; the frontend's dependencies installed. Run the checks as `nix develop -c <cmd>`.
+runs:
+  using: composite
+  steps:
+    - uses: nixbuild/nix-quick-install-action@e0ea8f6061c766e5c1d927cea8be769a1c5108a9 # v36
+
+    # The dev shell's store paths (~2.4 GB, all from cache.nixos.org): one cache per flake.lock,
+    # restored by the three check jobs, saved by whichever finishes first.
+    - uses: nix-community/cache-nix-action@7df957e333c1e5da7721f60227dbba6d06080569 # v7.0.2
+      with:
+        primary-key: nix-${{ runner.os }}-${{ hashFiles('flake.nix', 'flake.lock') }}
+        restore-prefixes-first-match: nix-${{ runner.os }}-
+
+    - name: Enter the dev shell
+      id: paths
+      shell: bash
+      run: |
+        nix develop --quiet -c bash -c \
+          'echo "uv=$(uv cache dir)"; echo "pnpm=$(cd frontend && pnpm store path)"' >> "$GITHUB_OUTPUT"
+
+    - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: ${{ steps.paths.outputs.uv }}
+        key: uv-${{ runner.os }}-${{ hashFiles('uv.lock') }}
+        restore-keys: uv-${{ runner.os }}-
+
+    - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: ${{ steps.paths.outputs.pnpm }}
+        key: pnpm-${{ runner.os }}-${{ hashFiles('frontend/pnpm-lock.yaml') }}
+        restore-keys: pnpm-${{ runner.os }}-
+
+    - name: Install the frontend's dependencies
+      shell: bash
+      run: nix develop --quiet -c bash -c 'cd frontend && pnpm install --frozen-lockfile'

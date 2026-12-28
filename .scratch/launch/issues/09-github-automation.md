@@ -21,6 +21,21 @@ can't run until the push; slice 19 makes it green.
 
 **Blocked by:** 08
 
-**Status:** ready-for-agent
+**Status:** resolved (implemented 2026-12-28)
 
 **Category:** enhancement
+
+## Comments
+
+Built 2026-12-28, untested on GitHub (actionlint clean; slice 19 makes it green):
+
+- `.github/workflows/ci.yml` (checks, `release-check`, `image <arch>`, `publish`, `sources`),
+  `.github/actions/dev-shell/`, `.github/workflows/labeler.yml` + `.github/labeler.yml`,
+  `.github/dependabot.yml`; shell steps in `scripts/ci/` (`check-commits`, `check-release-tag`,
+  `image-boot-check`, `image-sources`), tested in `backend/bears/tests/test_scripts_ci.py`.
+- The image uses a hand-written native matrix + `imagetools create`, not `docker/github-builder`:
+  the boot check has to run on each arch's image before anything is pushed, between the build and
+  the push, which the reusable workflow doesn't allow.
+- `:edge`'s package manifest and snapshot.debian.org pointer are a workflow artifact
+  (`edge-packages`, kept 90 days); a release's are draft-Release assets.
+- Required checks for slice 18's ruleset: `fast`, `pytest`, `smoke`, `image amd64`.

@@ -1,0 +1,251 @@
+# The checks, then the image. One workflow so the image jobs can `needs:` the checks: nothing is
+# pushed off a red commit.
+#
+#   pull_request        fast, pytest, smoke; the amd64 image built and boot-checked, not pushed
+#   push to main        the same, then amd64 + arm64 pushed as :edge (+ its package manifest)
+#   push of vX.Y.Z      refused unless on main, matching pyproject.toml, with a CHANGELOG.md
+#                       section; then :X.Y.Z, :X.Y, :latest and a draft GitHub Release carrying
+#                       the GPL source bundle
+#   workflow_dispatch   the checks and the amd64 boot check on any branch (flake hunting)
+#
+# Never pull_request_target here: a PR's code runs with a read-only token and no secrets.
+# Every action is pinned to a full commit SHA (Dependabot bumps them, version comment included).
+name: ci
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+    tags: ["v*.*.*"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  # A newer push to a PR replaces its run; main and tags always finish.
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  fast:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0 # check-commits reads every commit since the base
+          persist-credentials: false
+      - uses: ./.github/actions/dev-shell
+      - name: Whitespace errors and secrets in the new commits
+        env:
+          # A PR's base, or the commit main was at before this push (all zeros for a new tag;
+          # empty on workflow_dispatch): check-commits then checks only HEAD's commit.
+          BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+        run: nix develop --quiet -c scripts/ci/check-commits "$BASE"
+      - run: nix develop --quiet -c scripts/check fast
+
+  pytest:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/dev-shell
+      - run: nix develop --quiet -c scripts/check pytest
+
+  smoke:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/dev-shell
+      - run: nix develop --quiet -c scripts/check smoke
+
+  release-check:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - if: github.ref_type == 'tag'
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0 # origin/main, to see that the tag is on it
+          persist-credentials: false
+      - if: github.ref_type == 'tag'
+        run: scripts/ci/check-release-tag "$GITHUB_REF_NAME" origin/main
+
+  # One native runner per arch. Each image is boot-checked before anything is pushed, then pushed
+  # by digest; `publish` joins the digests under their tags.
+  image:
+    name: image ${{ matrix.arch }}
+    needs: [fast, pytest, smoke, release-check]
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 45
+    permissions:
+      contents: read
+      packages: write
+    strategy:
+      matrix:
+        include: ${{ fromJSON(github.event_name == 'push' && '[{"arch":"amd64","runner":"ubuntu-24.04"},{"arch":"arm64","runner":"ubuntu-24.04-arm"}]' || '[{"arch":"amd64","runner":"ubuntu-24.04"}]') }}
+    env:
+      PUSH: ${{ github.event_name == 'push' }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Image name
+        run: echo "IMAGE=ghcr.io/${GITHUB_REPOSITORY,,}" >> "$GITHUB_ENV"
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+      - id: meta
+        uses: docker/metadata-action@dc802804100637a589fabce1cb79ff13a1411302 # v6.2.0
+        with:
+          images: ${{ env.IMAGE }}
+
+      - name: Build
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          platforms: linux/${{ matrix.arch }}
+          load: true
+          tags: bears:boot-check
+          labels: ${{ steps.meta.outputs.labels }}
+          provenance: false # not with load
+          cache-from: type=gha,scope=image-${{ matrix.arch }}
+          # Only main and tags write the layer cache: PR runs would crowd it out.
+          cache-to: ${{ env.PUSH == 'true' && format('type=gha,mode=max,scope=image-{0}', matrix.arch) || '' }}
+      - name: Boot check (empty folders, must reach healthy)
+        run: scripts/ci/image-boot-check bears:boot-check
+
+      - if: env.PUSH == 'true'
+        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - if: env.PUSH == 'true'
+        id: push
+        name: Push by digest (the same build, from the cache)
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          platforms: linux/${{ matrix.arch }}
+          labels: ${{ steps.meta.outputs.labels }}
+          outputs: type=image,name=${{ env.IMAGE }},push-by-digest=true,name-canonical=true,push=true
+          provenance: mode=max
+          sbom: true
+          cache-from: type=gha,scope=image-${{ matrix.arch }}
+      - if: env.PUSH == 'true'
+        env:
+          DIGEST: ${{ steps.push.outputs.digest }}
+        run: mkdir digests && touch "digests/${DIGEST#sha256:}"
+      - if: env.PUSH == 'true'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: digest-${{ matrix.arch }}
+          path: digests/*
+          if-no-files-found: error
+          retention-days: 1
+
+  publish:
+    if: github.event_name == 'push'
+    needs: image
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      packages: write
+      id-token: write
+      attestations: write
+      artifact-metadata: write
+    outputs:
+      digest: ${{ steps.index.outputs.digest }}
+    steps:
+      - name: Image name
+        run: echo "IMAGE=ghcr.io/${GITHUB_REPOSITORY,,}" >> "$GITHUB_ENV"
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: digest-*
+          merge-multiple: true
+          path: digests
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+      - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      # :X.Y.Z, :X.Y and :latest (flavor latest=auto) for a vX.Y.Z tag; :edge for main.
+      - id: meta
+        uses: docker/metadata-action@dc802804100637a589fabce1cb79ff13a1411302 # v6.2.0
+        with:
+          images: ${{ env.IMAGE }}
+          tags: |
+            type=semver,pattern={{version}}
+            type=semver,pattern={{major}}.{{minor}}
+            type=edge,branch=main
+      - name: Join the arch images under the tags
+        id: index
+        working-directory: digests
+        env:
+          VERSION: ${{ steps.meta.outputs.version }}
+        run: |
+          args=()
+          while read -r tag; do args+=(-t "$tag"); done < <(jq -r '.tags[]' <<< "$DOCKER_METADATA_OUTPUT_JSON")
+          for digest in *; do args+=("$IMAGE@sha256:$digest"); done
+          docker buildx imagetools create "${args[@]}"
+          digest=$(docker buildx imagetools inspect "$IMAGE:$VERSION" --format '{{json .Manifest}}' | jq -r .digest)
+          echo "digest=$digest" >> "$GITHUB_OUTPUT"
+      # Users check it with: gh attestation verify oci://ghcr.io/<owner>/bears:X.Y.Z -R <owner>/bears
+      - uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        with:
+          subject-name: ${{ env.IMAGE }}
+          subject-digest: ${{ steps.index.outputs.digest }}
+          push-to-registry: true
+
+  # The GPL source duty for the Debian packages in the image (ffmpeg...), from the amd64 image just
+  # pushed. A release: a draft GitHub Release with the `apt-get source` bundle and the package
+  # manifest, which the maintainer edits and publishes (releases are immutable once published).
+  # :edge: the manifest and a snapshot.debian.org pointer, kept as a workflow artifact.
+  sources:
+    needs: publish
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    permissions:
+      contents: write # the draft Release (tags only)
+      packages: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Image
+        env:
+          DIGEST: ${{ needs.publish.outputs.digest }}
+          TOKEN: ${{ secrets.GITHUB_TOKEN }} # the package is private until the ghcr flip
+        run: |
+          image="ghcr.io/${GITHUB_REPOSITORY,,}@$DIGEST"
+          docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin <<< "$TOKEN"
+          docker pull --platform linux/amd64 "$image"
+          echo "IMAGE=$image" >> "$GITHUB_ENV"
+
+      - if: github.ref_type == 'branch'
+        run: scripts/ci/image-sources manifest "$IMAGE" sources
+      - if: github.ref_type == 'branch'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: edge-packages
+          path: sources/*
+          if-no-files-found: error
+          retention-days: 90
+
+      - if: github.ref_type == 'tag'
+        run: scripts/ci/image-sources bundle "$IMAGE" sources "bears-${GITHUB_REF_NAME#v}"
+      - if: github.ref_type == 'tag'
+        name: Draft the GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mv sources/packages.tsv "sources/bears-${GITHUB_REF_NAME#v}-packages.tsv"
+          gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --draft --verify-tag \
+            --title "Bears ${GITHUB_REF_NAME#v}" --generate-notes sources/*
