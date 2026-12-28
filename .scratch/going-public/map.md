@@ -85,6 +85,11 @@ PRs. It is split into ordinary `.scratch` build issues. Publishing itself happen
   names; the paths are dev-only and the mount targets public; unknown names warn, removed names
   and bad values refuse start; settings set in the app are user data, never set from the
   environment.
+- [How do upgrades work for someone running Bears?](issues/14-upgrades-for-users.md): before
+  1.0 only minors break (breaking = the user must act; schema changes aren't); `CHANGELOG.md`
+  with a Breaking section is the release notes; renames refuse start, never aliased; downgrades
+  refused at start; an automatic pre-migration DB copy (keep 3); skipping versions guaranteed,
+  tested from every released schema.
 
 ## Not yet specified
 
@@ -99,7 +104,8 @@ PRs. It is split into ordinary `.scratch` build issues. Publishing itself happen
   switch and open-issue migration (issue 02's answer), and the repo-settings checklist with the
   ghcr public flip (issue 11's answer). Launch blockers so far: importer issue 51 (AcoustID
   user key) and re-verifying against Navidrome 0.66 (issue 12's answer), plus a release-checklist
-  step to bump the tested Navidrome version.
+  step to bump the tested Navidrome version, and (issue 14's answer) steps to write the
+  version's `CHANGELOG.md` section and add its DB snapshot to the upgrade test.
 
 ## Out of scope
 
