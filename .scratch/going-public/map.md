@@ -82,14 +82,6 @@ PRs. It is split into ordinary `.scratch` build issues. Publishing itself happen
 
 ## Not yet specified
 
-- **Upgrades for users**: migrations run on start, so how a breaking DB/config change is
-  announced (changelog, release notes, version policy before 1.0) and whether downgrade
-  is ever supported.
-- **Configuration surface**: which `.env` keys are public API that must stay stable, and the
-  dev-only ones (`BEARS_MODULE_*`) that need to be hidden or documented. The new
-  `BEARS_ALLOWED_HOSTS` (issue 10) is public from day one. Keys only the
-  manual env reads move to the private repo (issue 03). Issue 12 already settles the shape:
-  the compose file sets non-secrets inline as `BEARS_*`, and `.env` holds secrets only.
 - **Testing an outside PR by hand**: how the private `/manual-test` and manual env (issue 03)
   run against a fork's branch safely (running untrusted code on the machine with your VPN, slskd and library).
 - **Staying within the metadata APIs' terms in public**: Deezer forbids local copies of
