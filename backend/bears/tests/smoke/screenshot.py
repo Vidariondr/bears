@@ -10,7 +10,7 @@ import re
 import sys
 from pathlib import Path
 
-from playwright.sync_api import Browser, ConsoleMessage, Error, Response, sync_playwright
+from playwright.sync_api import Browser, ConsoleMessage, Error, Page, Response, sync_playwright
 
 from bears.tests.smoke.browser import launch_chromium, playwright_mismatch
 from bears.tests.smoke.harness import HTTP_ERROR as _HTTP_ERROR
@@ -27,16 +27,29 @@ LOAD_TIMEOUT_MS = 15_000
 SETTLE_TIMEOUT_MS = 10_000
 
 
-def shot_name(path: str, phone: bool = False) -> str:
+def shot_name(path: str, phone: bool = False, dark: bool = False) -> str:
     """`/discovery/search?q=avicii` → `discovery-search-q-avicii.png`; `/` → `home.png`."""
     stem = re.sub(r"[^a-z0-9]+", "-", path.lower()).strip("-") or "home"
-    return f"{stem}-phone.png" if phone else f"{stem}.png"
+    return stem + "-phone" * phone + "-dark" * dark + ".png"
 
 
-def _shoot(browser: Browser, url: str, out: Path, width: int, height: int) -> list[str]:
-    """Saves the page at `url` to `out`; returns its errors (a failed load is one)."""
+def shoot(
+    browser: Browser,
+    url: str,
+    out: Path,
+    width: int,
+    height: int,
+    *,
+    dark: bool = False,
+    click: str | None = None,
+) -> list[str]:
+    """Saves the page at `url` to `out`, in the OS's light or `dark` scheme (the app's default
+    System theme follows it), after clicking the element `click` selects, if any; returns its
+    errors (a failed load, or nothing to click, is one)."""
     problems: list[str] = []
-    page = browser.new_context(viewport={"width": width, "height": height}).new_page()
+    page = browser.new_context(
+        viewport={"width": width, "height": height}, color_scheme="dark" if dark else "light"
+    ).new_page()
     # Chromium's console line for an error status leaves out the request: name the earliest
     # error response with that status not yet named.
     error_responses: list[Response] = []
@@ -66,14 +79,29 @@ def _shoot(browser: Browser, url: str, out: Path, width: int, height: int) -> li
         return [*problems, f"page failed to load: {reason}"]
     if response is not None and response.status >= 400:
         problems.append(f"page failed to load: HTTP {response.status}")
-    try:
-        page.wait_for_load_state("networkidle", timeout=SETTLE_TIMEOUT_MS)
-    except Error:
-        print(f"  note: still busy after {SETTLE_TIMEOUT_MS // 1000}s; shot anyway")
+    _settle(page)
+    if click is not None:
+        try:
+            page.locator(click).first.click(timeout=SETTLE_TIMEOUT_MS)
+        except Error as exc:
+            page.context.close()
+            return [*problems, f"nothing to click: {exc.message.splitlines()[0]}"]
+        _settle(page)
     page.screenshot(path=str(out), full_page=True)
     print(f"  {out}")
     page.context.close()
     return problems
+
+
+def _settle(page: Page) -> None:
+    """Until the network is idle and no spinner (`animate-spin`) shows: a request the page
+    makes after a moment's wait (Loading the Release…) starts after the network went idle."""
+    try:
+        page.wait_for_load_state("networkidle", timeout=SETTLE_TIMEOUT_MS)
+        page.locator(".animate-spin").first.wait_for(state="hidden", timeout=SETTLE_TIMEOUT_MS)
+        page.wait_for_load_state("networkidle", timeout=SETTLE_TIMEOUT_MS)
+    except Error:
+        print(f"  note: still busy after {SETTLE_TIMEOUT_MS // 1000}s; shot anyway")
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -90,6 +118,10 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--width", type=int, default=DEFAULT_WIDTH, help="default 1400")
     parser.add_argument(
         "--phone", action="store_true", help=f"also a {PHONE_WIDTH}px wide shot per path"
+    )
+    parser.add_argument("--dark", action="store_true", help="in the dark theme")
+    parser.add_argument(
+        "--click", metavar="SELECTOR", help="click this element first (a Playwright selector)"
     )
     args = parser.parse_args(argv)
 
@@ -112,7 +144,15 @@ def main(argv: list[str] | None = None) -> int:
             for phone, width, height in sizes:
                 url = base + path
                 print(f"{url} ({width}px)")
-                problems = _shoot(browser, url, out_dir / shot_name(path, phone), width, height)
+                problems = shoot(
+                    browser,
+                    url,
+                    out_dir / shot_name(path, phone, dark=args.dark),
+                    width,
+                    height,
+                    dark=args.dark,
+                    click=args.click,
+                )
                 for problem in problems:
                     print(f"  ✗ {problem}")
                 failed += bool(problems)

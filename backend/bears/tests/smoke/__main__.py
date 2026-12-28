@@ -58,7 +58,13 @@ def _request(url: str, method: str = "GET", body: dict | None = None) -> bytes:
         return resp.read()
 
 
-def _start_server(work: Path, port: int, disabled_modules: str = "") -> subprocess.Popen:
+def _start_server(
+    work: Path,
+    port: int,
+    disabled_modules: str = "",
+    server_module: str = "bears.tests.smoke.server",
+    settings: dict[str, str] | None = None,
+) -> subprocess.Popen:
     env = {
         **os.environ,
         "PYTHONPATH": str(REPO / "backend"),
@@ -78,10 +84,11 @@ def _start_server(work: Path, port: int, disabled_modules: str = "") -> subproce
         "BEARS_SLSKD_URL": FAKE_SLSKD_URL,
         "BEARS_SLSKD_API_KEY": "",
         "BEARS_DISABLED_MODULES": disabled_modules,
+        **(settings or {}),
     }
     log = (work / "server.log").open("w")
     return subprocess.Popen(
-        [sys.executable, "-m", "bears.tests.smoke.server", str(port)],
+        [sys.executable, "-m", server_module, str(port)],
         cwd=work,
         env=env,
         stdout=log,
