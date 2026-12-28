@@ -60,6 +60,7 @@ content modules themselves.
 | `tags.py` | `TrackTags` + reading/writing a file's tags via mutagen (incl. MusicBrainz IDs) and `pid_impact` — the Navidrome PID verdict for writing new tags onto an existing file |
 | `navidrome_client.py` | Subsonic API client (ping, trigger scan, ...); its errors never hold the `u`/`t`/`s` credentials (`redact`) |
 | `covers.py` | Embedded and Folder covers (JPEG/PNG by their bytes), downloading one from a link, and `cover_response`: every endpoint serving a cover goes through it (JPEG/PNG only, `nosniff`) |
+| `request_guard.py` | In front of every route: the Host allowlist (`BEARS_ALLOWED_HOSTS`, against DNS rebinding), refusing cross-site non-GETs (CSRF), and the security headers on every response |
 | `files.py` | Atomic file write/move helpers, `cover.jpg` writer |
 | `library_layout.py` | Renders a library file path from a user-configurable template + tags, with path-escape sanitization |
 | `settings_store.py` / `settings_router.py` | Generic DB-backed settings get/set + `/api/settings` |

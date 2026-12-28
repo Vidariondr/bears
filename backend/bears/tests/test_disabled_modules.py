@@ -30,7 +30,7 @@ paths = {
     "library": "/api/library/status",
     "audio_editor": "/api/audio-editor/status",
 }
-with TestClient(app) as client:
+with TestClient(app, base_url="http://localhost") as client:  # Host allowlist: not testserver
     print(json.dumps({
         "modules": client.get("/api/modules").json(),
         "status": {name: client.get(path).status_code for name, path in paths.items()},

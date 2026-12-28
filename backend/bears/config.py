@@ -80,6 +80,12 @@ class Settings(BaseSettings):
     # startup); 0: none after the startup check, only on Refresh.
     discovery_check_interval: float = 86400
 
+    # Names Bears answers to besides any IP address and `localhost`, comma-separated, e.g. the
+    # name a reverse proxy serves it under: exact hostnames, matched ignoring case and port, no
+    # wildcard (list each subdomain). Any other name in a request's Host gets 400, which is what
+    # stops a page elsewhere from reaching Bears by DNS rebinding.
+    allowed_hosts: str = ""
+
     # Modules turned off, comma-separated (any of MODULES, ignoring case and spaces). A disabled
     # module has no page, nav entry or routes, and its jobs and timers don't run; its data stays,
     # so enabling it again carries on where it was. Empty: every module is on.

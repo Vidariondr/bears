@@ -189,7 +189,9 @@ def test_no_removed_name_is_left_in_code_compose_or_scripts():
 def test_the_suite_s_settings_never_come_from_the_developer_s_env_file():
     # The repo's `.env` (BEARS_NAVIDROME_USERNAME, a BEARS_DISCOGS_TOKEN...) is for local runs
     # and live tests only (`-m live`): the app's `settings` in every other test ignore it.
-    assert settings.model_dump() == Settings(_env_file=None).model_dump()
+    # Only the suite's own host is added (tests/conftest.py: its clients call `http://test`).
+    expected = Settings(_env_file=None).model_dump() | {"allowed_hosts": "test"}
+    assert settings.model_dump() == expected
 
 
 # Disabled modules (launch slice 02) ---------------------------------------------------------

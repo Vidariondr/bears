@@ -15,6 +15,7 @@ from bears.core.db import init_models
 from bears.core.jobs import JobQueue
 from bears.core.library import register_scan_job, scan_on_schedule
 from bears.core.library.download_requests import DOWNLOAD_JOB, register_download_requests
+from bears.core.request_guard import RequestGuard
 from bears.core.settings_router import router as settings_router
 from bears.core.version import VERSION
 from bears.modules.audio_editor.router import router as audio_editor_router
@@ -114,6 +115,8 @@ async def lifespan(app: FastAPI):
 
 
 app = FastAPI(title="Bears", lifespan=lifespan)
+# In front of every route and the frontend: Host allowlist, cross-site refusals, headers.
+app.add_middleware(RequestGuard)
 app.state.import_watcher = import_watcher
 app.state.job_queue = job_queue
 

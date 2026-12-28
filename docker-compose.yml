@@ -51,3 +51,7 @@ services:
       # Optional: modules to turn off, comma-separated (discovery, downloader, importer,
       # library, audio_editor). Their data stays; take a name out to turn it back on.
       BEARS_DISABLED_MODULES: ""
+      # Optional: the names you reach Bears by besides an IP address or localhost, comma-separated,
+      # e.g. the one a reverse proxy serves it under (bears.example.org). Exact names, no
+      # wildcard. Bears answers any other name with 400. A proxy must pass the Host header on.
+      BEARS_ALLOWED_HOSTS: ""
