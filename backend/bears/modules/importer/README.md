@@ -46,7 +46,9 @@ may already have a Persistent ID for — it calls `bears.core.tags.replacement_p
 (which compares the library file's real tags, MusicBrainz IDs included, with what the retagged
 Incoming file will hold once it replaces it) and returns `409` with the reason instead
 of silently overwriting, unless `force: true` is passed. A brand-new import has no existing PID
-to protect, so this is a no-op in the common case.
+to protect, so this is a no-op in the common case. A forced Accept keeps a copy of the file it
+replaces in the set-aside area (`bears.core.library_edits.set_aside`) before the move, and
+fails with nothing changed when it can't.
 
 All tag reading/writing, field naming, and the MusicBrainz ID TXXX / freeform-atom registration
 live in `bears.core.tags`; the importer never maps tag field names itself. WAVE/AIFF have no

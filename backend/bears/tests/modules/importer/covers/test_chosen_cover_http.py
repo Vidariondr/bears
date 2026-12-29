@@ -18,6 +18,7 @@ from bears.tests.modules.importer.covers.scene import (
     accept,
     album_files,
 )
+from bears.tests.modules.importer.set_aside_area import set_aside_files
 
 CHOSEN = "/api/importer/pending/p1/chosen-cover"
 # What a pick of the second Candidate records: its source, and the link it was fetched from so
@@ -251,7 +252,29 @@ async def test_file_mode_replaces_the_album_cover_with_the_chosen_one(
     track = library_dir.joinpath(*TARGET)
     assert read_front_cover(track) is None
     assert back_covers(track) == []
-    assert [p for p in state_dir.rglob("*") if p.is_file()] == []
+    # The old Folder cover is kept in the set-aside area, not deleted (importer-backlog 53).
+    assert set_aside_files() == {"folder.webp": b"RIFF....WEBP someone else's cover"}
+
+
+async def test_a_chosen_cover_sets_aside_an_old_cover_of_its_own_name_and_every_other(
+    client, incoming, library_dir, covers, file_mode
+):
+    album = library_dir.joinpath(*ALBUM)
+    album.mkdir(parents=True)
+    (album / "cover.jpg").write_bytes(b"\xff\xd8\xff an old jpeg cover")
+    (album / "Front.png").write_bytes(b"\x89PNG an old front")
+    await incoming(embedded=EXISTING)
+    await _choose(client, kind="candidate", candidate_id="deezer")
+
+    response = await accept(client, candidate_id="itunes")
+
+    assert response.status_code == 200
+    assert (album / "cover.jpg").read_bytes() == FROM_DEEZER
+    assert not (album / "Front.png").exists()
+    assert set_aside_files() == {
+        "cover.jpg": b"\xff\xd8\xff an old jpeg cover",
+        "Front.png": b"\x89PNG an old front",
+    }
 
 
 async def test_a_chosen_cover_that_went_missing_is_reported_on_accept(

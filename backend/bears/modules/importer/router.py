@@ -59,6 +59,7 @@ from bears.modules.importer.service import (
     ReplacementFailed,
     ReplacementRefused,
     RetryNotAllowedError,
+    SetAsideFailed,
     UndoRejectError,
     UnknownCandidateError,
 )
@@ -496,7 +497,7 @@ async def accept_pending(
         raise HTTPException(
             status_code=409, detail=str(exc), headers={"X-Error-Code": "replacement_refused"}
         ) from exc
-    except ReplacementFailed as exc:
+    except (ReplacementFailed, SetAsideFailed) as exc:
         raise HTTPException(status_code=500, detail=str(exc)) from exc
     except UnsupportedTagFormatError as exc:
         logger.warning("accept of %s refused: %s", pending_id, exc)

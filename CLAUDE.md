@@ -101,9 +101,11 @@ Navidrome 0.66, README screenshots, stranger and contributor docs, the private r
 (launch 04's and importer 51's Comments): the next run touching covers, AcoustID or slskd tries
 them. Bears isn't deployed anywhere yet; only this dev env runs it.
 
-Pending work: `scripts/issues`. Next step: fix importer-backlog 53 (Accept deletes library
-files; the README dropped its "never deletes" promise) before the cut; then launch slice 17 (the
-cut) with the maintainer (slice 16, the maintainer guide, is done). Triage the `needs-triage`
+Pending work: `scripts/issues`. Next step: hand-test importer-backlog 53 (Accept now sets a
+replaced library file and old Folder covers aside; the README's set-aside line is back), and
+library-backlog 09 (refuse start with the state folder inside a music folder,
+`ready-for-agent`) before the cut; then launch slice 17 (the cut) with the maintainer (slice 16,
+the maintainer guide, is done). Triage the `needs-triage`
 issues alongside. Real-world importer feedback lands in `.scratch/importer-backlog/` and takes
 priority when the user reports it.
 

@@ -31,7 +31,6 @@ from bears.core.covers import (
     folder_cover_files,
     pictures_snapshot,
     restore_pictures,
-    write_folder_cover,
     write_front_cover,
 )
 from bears.core.db import async_session
@@ -576,20 +575,24 @@ def _write_folder_cover(
     """Change one folder's Folder cover. Each step done adds its reverse to `undo`, so a failure
     here or in a later folder can put every folder back."""
     before: list[tuple[Path, str]] = []
+    after: str | None = None
+    if change.image is not None and not change.restore:
+        written, before = set_aside.replace_folder_cover(change.folder, change.image, folder)
+        undo.append(lambda: set_aside.put_back_folder_covers(change.folder, written, before))
+        return {
+            "folder": str(change.folder),
+            "before": [[str(p), name] for p, name in before],
+            "after": written.name,
+        }
     for old in folder_cover_files(change.folder):
         aside = set_aside.move_aside(folder(), old)
         before.append((aside, old.name))
         undo.append(lambda aside=aside, old=old: atomic_move(aside, old))
-    after: str | None = None
     if change.restore:
         for src, name in change.restore:
             atomic_move(src, change.folder / name)
             undo.append(lambda src=src, dest=change.folder / name: atomic_move(dest, src))
         after = change.restore[0][1]
-    elif change.image is not None:
-        written = write_folder_cover(change.folder, change.image)
-        undo.append(written.unlink)
-        after = written.name
     return {
         "folder": str(change.folder),
         "before": [[str(p), name] for p, name in before],

@@ -1,6 +1,6 @@
 # 53: Accept deletes library files outright: a same-format Replace and a Chosen cover's old Folder covers
 
-**Status:** ready-for-agent
+**Status:** resolved (implemented 2026-12-29; manual check pending)
 
 **Category:** bug
 

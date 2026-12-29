@@ -126,6 +126,11 @@ steps, endpoints, the 409 / `force` collision rule, the Reject area and its 7-da
 - **Before Accept**, the UI calls `POST /pending/{id}/library-target`. If the target path
   already holds a library track, it shows an inline "already in your library" warning with the
   PID verdict (changes / doesn't change / unknown), and Accept becomes **Replace anyway**.
+  The library file it replaces isn't deleted: Accept first copies it into a new folder of the
+  set-aside area (`<state>/set-aside`, kept `KEEP_DAYS` = 7 days; a copy, so the library path
+  is never empty for a Navidrome scan to catch), then moves the new file over it. When that copy
+  can't be made, Accept changes nothing and says so. Accept has no Undo: the file is got back by
+  hand from there. A replaced file of another format is moved there the same way.
 - On Accept, Bears asks Navidrome to rescan (best effort). It records the final tags (read back
   from the file, so a value kept from the file is in them) and the
   library path, which **Recently handled** then shows.
@@ -279,7 +284,8 @@ backend: `album_review.py` for the panel, `album_accept.py` for what it does).
 - On Accept a Chosen cover replaces what's there. Embedded mode: it becomes the front-cover
   picture, leaving back covers and booklets alone. File mode: it's written as `cover.jpg` or
   `cover.png` and every other Folder cover file in the album (`folder.webp`, `Front.png`, an old
-  `cover.jpg`, ...) is removed once it's in place, so the album ends with exactly one; then the
+  `cover.jpg`, ...) is set aside (`set_aside.replace_folder_cover`, the one the Library's
+  Change cover uses), so the album ends with exactly one and never has none; then the
   embedded pictures are cleared as usual. The band's caption says so: "will replace embedded"
   (or "will embed"), or "will replace album cover" since it changes the cover of every track in
   the album.

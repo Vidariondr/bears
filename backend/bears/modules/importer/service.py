@@ -24,7 +24,6 @@ from bears.core.covers import (
     folder_cover_files,
     has_pictures,
     image_size,
-    replace_folder_cover,
     write_folder_cover,
     write_front_cover,
 )
@@ -80,6 +79,17 @@ class RetryNotAllowedError(Exception):
 class RejectNotAllowedError(Exception):
     """Reject was asked for an Incoming track that isn't awaiting review or errored. The message
     is for the user."""
+
+
+class SetAsideFailed(Exception):
+    """Accept couldn't keep a copy of the library file it would replace, so it replaced nothing.
+    The message is for the user."""
+
+
+SET_ASIDE_FAILED = (
+    "Couldn't keep a copy of the library file this would replace, so nothing was changed. "
+    "Check that Bears' state folder has free space and can be written to."
+)
 
 
 class PidCollisionError(Exception):
@@ -811,8 +821,18 @@ async def accept_into_library(
     ReplayGain, the move into its album folder, its cover (the album's one cover when
     `album_cover` is given, else the track's own by today's rules); the row ACCEPTED and
     committed, the track registered in the Library. No Navidrome rescan: the caller asks for
-    one (Accept album asks once for all its files). Returns the warnings for the user."""
+    one (Accept album asks once for all its files). Returns the warnings for the user. Raises
+    `SetAsideFailed`, with nothing changed, when the library file it replaces can't be kept."""
     source_path = Path(pending.source_path)
+    if target.path.is_file():
+        # The library file the move replaces (a Replace of the same format, or a confirmed
+        # collision at the layout path): a copy kept a while in the set-aside area, made first
+        # so nothing changes if it fails. A copy, so the library path is never empty.
+        try:
+            set_aside.copy_aside(set_aside.new_folder(), target.path)
+        except OSError as exc:
+            logger.warning("can't set %s aside before Accept", target.path, exc_info=True)
+            raise SetAsideFailed(SET_ASIDE_FAILED) from exc
     # Leftover tags go first, so a field the Candidate leaves blank keeps the file's value.
     remove_leftover_tags(source_path)
     write_tags(source_path, target.tags, clear=target.clear)
@@ -994,13 +1014,29 @@ async def _apply_album_cover(session: AsyncSession, path: Path, cover: AlbumCove
     already = len(present) == 1 and present[0].read_bytes() == image.data if image else False
     if image is not None and not already and (cover.chosen or not present):
         try:
-            (replace_folder_cover if cover.chosen else write_folder_cover)(album_dir, image)
+            if cover.chosen:
+                _replace_folder_cover(album_dir, image)
+            else:
+                write_folder_cover(album_dir, image)
         except OSError:
             logger.warning("album cover for %s not written", path, exc_info=True)
             warning = "Couldn't write the album's folder cover."
     if find_folder_cover(album_dir) is None and has_pictures(path):
         return warning
     return _clear_embedded(path) or warning
+
+
+def _replace_folder_cover(album_dir: Path, image: CoverImage) -> None:
+    """A Chosen cover becomes the album's only Folder cover; the old Folder cover files go to
+    one set-aside folder (made only when there are any), not deleted."""
+    folder: list[Path] = []
+
+    def aside() -> Path:
+        if not folder:
+            folder.append(set_aside.new_folder())
+        return folder[0]
+
+    set_aside.replace_folder_cover(album_dir, image, aside)
 
 
 async def _apply_embedded_cover(
@@ -1044,7 +1080,7 @@ async def _apply_folder_cover(
     album_dir = path.parent
     if chosen is not None:
         try:
-            replace_folder_cover(album_dir, chosen)
+            _replace_folder_cover(album_dir, chosen)
         except OSError:
             logger.warning("album cover for %s not replaced", path, exc_info=True)
             return "Couldn't replace the album cover. The embedded cover was kept."

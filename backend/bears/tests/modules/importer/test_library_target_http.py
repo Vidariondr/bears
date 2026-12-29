@@ -10,11 +10,13 @@ from fastapi import FastAPI
 from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 
 from bears.core.db import get_session
+from bears.core.library_edits import set_aside
 from bears.core.models import Base, Setting
 from bears.core.tags import TrackTags, read_tags, write_tags
 from bears.modules.importer import service
 from bears.modules.importer.models import PendingImport
 from bears.modules.importer.router import router as importer_router
+from bears.tests.modules.importer.set_aside_area import set_aside_files
 
 MB_TRACK_ID = "9a2a7e8c-0000-4000-8000-000000000001"  # the recording id, in no PID
 # The release track id: Navidrome's musicbrainz_trackid, the track PID's priority field.
@@ -196,10 +198,33 @@ async def test_accept_without_force_still_conflicts_and_force_replaces(
     assert incoming.exists()
     assert read_tags(library_track) == LIBRARY_TAGS
 
+    old = library_track.read_bytes()
     forced = await client.post("/api/importer/pending/p1/accept", json={**body, "force": True})
     assert forced.status_code == 200
     assert not incoming.exists()
     assert read_tags(library_track).musicbrainz_releasetrackid == OTHER_MB_RELEASE_TRACK_ID
+    # The file it replaced at the layout path is kept in the set-aside area (importer-backlog 53).
+    assert set_aside_files() == {library_track.name: old}
+
+
+async def test_an_accept_that_cant_keep_the_replaced_file_changes_nothing(
+    client, incoming, library_track, monkeypatch
+):
+    def _full(folder, path):
+        raise OSError(28, "No space left on device")
+
+    monkeypatch.setattr(set_aside, "copy_aside", _full)
+    old, new = library_track.read_bytes(), incoming.read_bytes()
+
+    response = await client.post(
+        "/api/importer/pending/p1/accept", json={"candidate_id": "pixies", "force": True}
+    )
+
+    assert response.status_code == 500
+    assert response.json()["detail"] == service.SET_ASIDE_FAILED
+    assert (library_track.read_bytes(), incoming.read_bytes()) == (old, new)
+    listed = (await client.get("/api/importer/pending")).json()
+    assert [t["status"] for t in listed] == ["needs_review"]
 
 
 async def test_unknown_incoming_track_is_not_found(client):

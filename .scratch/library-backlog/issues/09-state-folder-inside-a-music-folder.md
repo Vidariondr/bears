@@ -1,6 +1,6 @@
 # 09: Bears starts with its state folder inside the library, so set-aside files reach Navidrome
 
-**Status:** needs-triage
+**Status:** ready-for-agent
 
 **Category:** bug
 
@@ -30,7 +30,7 @@ set-aside and needs no check. `scripts/dev`'s `.dev-data/{library,import,downloa
 layout passes. `docs/install.md`'s `/app/state` row could say it must stay outside the music
 folders.
 
-Open for triage: refuse or only warn (a refusal stops a running install after an upgrade if
-someone already set it up that way; the CHANGELOG would need to say so).
+Decided (maintainer, 2026-12-29): refuse. Bears isn't deployed anywhere yet, so no existing
+install can be stopped by it after an upgrade, and the CHANGELOG needn't warn of it.
 
 **Blocked by:** None

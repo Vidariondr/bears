@@ -103,6 +103,9 @@ repo are the full reference files.
 - Before any change that would give a track a new Navidrome ID (which loses its favorites,
   ratings, play counts and playlist entries), it warns you first.
 - It never writes to Navidrome's database. It only asks Navidrome to rescan.
+- It doesn't delete library files outright. A file it replaces or removes (a track, an old
+  cover) is kept for 7 days in its own data folder (`/app/state/set-aside`), where you can get
+  it back. A Library edit, a Trim included, can also be undone from Recent edits.
 
 How Navidrome's IDs work and what Bears checks: [docs/navidrome-pid.md](docs/navidrome-pid.md).
 

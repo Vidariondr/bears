@@ -420,17 +420,6 @@ def find_folder_cover(album_dir: Path) -> Path | None:
     return files[0] if files else None
 
 
-def replace_folder_cover(album_dir: Path, image: CoverImage) -> Path:
-    """Make `image` the album's only Folder cover: write `cover.<ext>`, then remove every other
-    Folder cover file (`folder.webp`, `Front.png`, an old `cover.jpg`, ...), so Navidrome can't
-    keep showing one of those. The old ones go only once the new one is in place."""
-    path = write_folder_cover(album_dir, image)
-    for other in folder_cover_files(album_dir):
-        if other.name != path.name:
-            other.unlink(missing_ok=True)
-    return path
-
-
 def write_folder_cover(album_dir: Path, image: CoverImage) -> Path:
     """Write `image` as the album's Folder cover, `cover.jpg` or `cover.png` to match its bytes,
     creating the folder if needed. Atomic, so a Navidrome scan never sees half an image."""

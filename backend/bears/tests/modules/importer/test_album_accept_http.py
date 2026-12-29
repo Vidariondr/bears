@@ -28,6 +28,7 @@ from bears.modules.importer import album_accept, album_cover, album_review, serv
 from bears.modules.importer import watcher as watcher_module
 from bears.modules.importer.models import IncomingAlbum, PendingImport
 from bears.modules.importer.router import router as importer_router
+from bears.tests.modules.importer.set_aside_area import set_aside_files
 
 DOOLITTLE = "5b11f4ce-a62d-471e-81fc-a69a8278c7da"
 TITLES = ["Debaser", "Tame", "Wave of Mutilation", "I Bleed"]
@@ -484,10 +485,13 @@ async def test_files_whose_library_path_holds_a_track_need_replace_anyway(
     assert refused.status_code == 409
     assert await _status(maker, "p1") == "needs_review"
 
+    old = target.read_bytes()
     forced = await client.post("/api/importer/albums/a1/accept", json={"force": True})
     assert forced.status_code == 200, forced.text
     await _drain(queue)
     assert [await _status(maker, f"p{n}") for n in (1, 2)] == ["accepted", "accepted"]
+    # The library track it replaced is kept in the set-aside area (importer-backlog 53).
+    assert set_aside_files() == {target.name: old}
 
 
 # --- Reject album -----------------------------------------------------------------------------

@@ -21,6 +21,7 @@ from bears.core.tags import TrackTags, read_tags, write_tags
 from bears.modules.importer import service
 from bears.modules.importer.models import PendingImport
 from bears.modules.importer.router import router as importer_router
+from bears.tests.modules.importer.set_aside_area import set_aside_files
 
 DISCOVERY = "6c2d8a5e-1f0b-4d7a-9c3e-2b1a0f9e8d7c"
 DISCOVERY_KEY = f"mbid:{DISCOVERY}"
@@ -432,6 +433,7 @@ async def test_a_duplicate_replaces_the_library_file_wherever_it_is(
     old = library_dir / "Daft Punk/2001 - Discovery/01 - One More Time.flac"
     await incoming([SINGLE])
     body = {"candidate_id": (await _candidates(client))[0]["id"]}
+    before = old.read_bytes()
 
     conflict = await client.post("/api/importer/pending/p1/accept", json=body)
     replaced = await client.post("/api/importer/pending/p1/accept", json={**body, "force": True})
@@ -440,7 +442,10 @@ async def test_a_duplicate_replaces_the_library_file_wherever_it_is(
     assert str(old) in conflict.json()["detail"]
     assert replaced.status_code == 200, replaced.text
     assert replaced.json()["library_path"] == str(old)
-    assert not (library_dir / "Daft Punk/Discovery").exists()  # no second copy
+    assert not (library_dir / "Daft Punk/Discovery").exists()  # no second copy in the library
+    # A Replace of the same format keeps the old file in the set-aside area (importer-backlog 53).
+    assert old.read_bytes() != before
+    assert set_aside_files() == {old.name: before}
 
 
 async def test_a_duplicate_of_another_format_takes_the_library_file_s_place(
