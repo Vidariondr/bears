@@ -33,7 +33,7 @@ dev = [
 [build-system]
 # Bears is installed into its own environment (editable in dev) so its version comes from the
 # package metadata: `bears.core.version`.
-requires = ["uv_build>=0.9,<0.14"]
+requires = ["uv_build>=0.14.0,<0.15"]
 build-backend = "uv_build"
 
 [tool.uv.build-backend]
