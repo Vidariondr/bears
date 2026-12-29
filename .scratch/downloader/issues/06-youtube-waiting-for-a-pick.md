@@ -3,7 +3,7 @@
 **What to build:** when a request reaches YouTube in the user's source order, it waits for the
 user to Pick one of a few YouTube options (each linking to the video) or paste a link; the
 picked audio goes straight to the importer. Library and Discovery rows show Waiting for a pick.
-Spec: `.scratch/downloader/spec.md` ("YouTube", "Source order and running out"); glossary:
+Spec: `docs/specs/downloader.md` ("YouTube", "Source order and running out"); glossary:
 YouTube option, Waiting for a pick, Pick.
 
 **Blocked by:** 02

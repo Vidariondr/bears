@@ -2,7 +2,7 @@
 
 **What to build:** Bears can reach slskd and has a private downloads folder the importer doesn't
 watch. The Settings page gets a Downloader section showing whether slskd is reachable and logged
-in to Soulseek. Nothing is downloaded yet. Spec: `.scratch/downloader/spec.md` ("Deployment",
+in to Soulseek. Nothing is downloaded yet. Spec: `docs/specs/downloader.md` ("Deployment",
 "Soulseek search and choice" first bullet, "Settings").
 
 **Blocked by:** None (can start immediately)

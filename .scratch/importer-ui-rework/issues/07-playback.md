@@ -2,7 +2,7 @@
 
 **What to build:** The detail panel gets a player (play/pause, seek bar) so the user can listen to an Incoming track before Accepting or Rejecting. The backend streams the file from the import folder with HTTP range support so seeking works, and only serves files that belong to a known Incoming track — never an arbitrary path. Formats the browser can't play (AIFF) show "preview not available".
 
-See spec: `.scratch/importer-ui-rework/spec.md`, slices 3–4.
+See spec: `docs/specs/importer-ui-rework.md`, slices 3–4.
 
 **Blocked by:** 02 (List + detail layout with the Candidate list)
 

@@ -3,7 +3,7 @@
 **What to build:** a Playlist the user has gone through can be deleted: from the card (✕ on
 hover), from the Playlist page ("Delete playlist"), or a whole row's opened ones ("Delete opened
 (N)"). Each asks first and can't be undone. A deleted Playlist doesn't come back on the next
-check. Spec: `.scratch/discovery/spec.md` ("Delete is permanent").
+check. Spec: `docs/specs/discovery.md` ("Delete is permanent").
 
 **Blocked by:** 01
 

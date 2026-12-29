@@ -10,7 +10,7 @@
 | `lookup_recording.json` | `lookup_recording("30f3f33e-8d0c-4e69-8539-cbd701d18f28")`, the recording `../acoustid/lookup.json` names (Nine Inch Nails, 999,999; 8 Releases of The Slip): `GET https://musicbrainz.org/ws/2/recording/30f3f33e-8d0c-4e69-8539-cbd701d18f28?fmt=json&inc=releases%2Bartist-credits%2Bmedia%2Brelease-groups` |
 | `search_recordings_feat.json` | `search_recordings("Rihanna We Found Love Calvin Harris", 10)`: `GET https://musicbrainz.org/ws/2/recording?query=Rihanna+We+Found+Love+Calvin+Harris&limit=10&fmt=json`. Its 4th recording is `lookup_recording_feat.json`'s |
 | `lookup_recording_feat.json` | `lookup_recording("80c7772f-0a28-4d1a-80c2-983c245730ce")`: "We Found Love (Calvin Harris extended mix)", credited "Rihanna feat. Calvin Harris", on Rihanna's album Talk That Talk (issue 20: Separate artists, album artist from the Release): the same request |
-| `lookup_recording_e.json` | `lookup_recording("5b9b9d94-82df-44c7-bfa9-9e02ee0905ca")`, manual-env recording E (Gymnopedie No 1, on Pretentious Game OST, 2011): the same request for that recording |
+| `lookup_recording_e.json` | `lookup_recording("5b9b9d94-82df-44c7-bfa9-9e02ee0905ca")`, Kevin MacLeod (Gymnopedie No 1, on Pretentious Game OST, 2011): the same request for that recording |
 
 `search_recordings.json`: `recordings` and `releases` trimmed to 3 (`count` is untrimmed).
 `search_releases_fielded.json`: `releases` trimmed to 3 (`count` is untrimmed).

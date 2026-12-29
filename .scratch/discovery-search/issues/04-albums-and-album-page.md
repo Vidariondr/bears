@@ -5,7 +5,7 @@ cards (title, artist, "In Library"), "Show more" turning it into a wrapping grid
 A card opens the album page: "← Back", the header (cover, record type, title, artist, year,
 "N of M in Library"), "Tick all not in Library", and its tracks as numbered rows without the
 album column. Album names on track rows link to the album page. Spec:
-`.scratch/discovery-search/spec.md` (Decisions "Album page", "In Library for cards", Layout,
+`docs/specs/discovery-search.md` (Decisions "Album page", "In Library for cards", Layout,
 Deezer facts). Layout: variant A's album page (`/discovery?variant=A&q=pixies&album=106387` on
 the prototype branch).
 

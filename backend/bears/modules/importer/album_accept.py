@@ -1,4 +1,4 @@
-"""Acting on an Incoming album (`.scratch/album-review/spec.md`, "Accept album" to "Reject
+"""Acting on an Incoming album (`docs/specs/album-review.md`, "Accept album" to "Reject
 album"): placing a member by hand, taking one out, Break up, the library check, Accept album
 (a background job) and Reject album with its Undo, and the album entries of Recently handled.
 

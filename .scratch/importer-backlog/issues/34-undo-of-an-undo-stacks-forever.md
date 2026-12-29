@@ -4,7 +4,7 @@
 "Undo: <label>", and every edit not yet undone gets an **Undo** button, including those. So an
 Undo can be undone (in effect a Redo), and that one again, forever, each adding another "Undo: "
 to the label. The spec only asks for "Undo on recent edits, refused when the file changed outside
-Bears" (`.scratch/library/spec.md`, user story 27); it says nothing about undoing an Undo, so
+Bears" (`docs/specs/library.md`, user story 27); it says nothing about undoing an Undo, so
 whether this should be a proper Redo, or no button at all on an Undo entry, is open.
 
 **Blocked by:** None

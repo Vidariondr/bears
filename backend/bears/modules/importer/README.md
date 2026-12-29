@@ -57,7 +57,7 @@ Router prefix: `/api/importer`.
 
 ## Incoming albums
 
-Several Incoming tracks reviewed together (`.scratch/album-review/spec.md`). Stored as an
+Several Incoming tracks reviewed together (`docs/specs/album-review.md`). Stored as an
 `IncomingAlbum` row (`incoming_albums`: `id`, `folder`, `state_json`); each member's
 `PendingImport.incoming_album_id` names it, and stays set after Accept or Reject.
 

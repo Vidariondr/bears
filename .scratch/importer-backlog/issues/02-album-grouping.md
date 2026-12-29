@@ -2,9 +2,9 @@
 
 **What to build:** Let the user pick several Incoming tracks and review them as one album (shared album / album artist / year, per-track title and number), without a global "album mode" — a batch can mix an album and unrelated single tracks.
 
-**Blocked by:** None (was: the downloader's design, built since). Came out of the importer UI rework grilling (`.scratch/importer-ui-rework/spec.md`, Out of Scope).
+**Blocked by:** None (was: the downloader's design, built since). Came out of the importer UI rework grilling (`docs/specs/importer-ui-rework.md`, Out of Scope).
 
-**Status:** resolved (specced 2026-12-25: `.scratch/album-review/spec.md`)
+**Status:** resolved (specced 2026-12-25: `docs/specs/album-review.md`)
 
 **Category:** enhancement
 
@@ -34,4 +34,4 @@
 > single tracks in the same look. Layout prototyped on branch `prototype/incoming-album`,
 > commit `6b9273b`
 > (variant D: the folder-sectioned list with variant A's panels). Spec:
-> `.scratch/album-review/spec.md`; tickets: `.scratch/album-review/issues/01`–`07`.
+> `docs/specs/album-review.md`; tickets: `.scratch/album-review/issues/01`–`07`.

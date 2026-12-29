@@ -85,7 +85,7 @@ new id; what that does to the album's star and rating is in the next section too
 
 ## What Navidrome stores (observed in 0.65.0, re-checked in 0.66.0)
 
-Observed in the manual test environment (Navidrome 0.65.0, `deluan/navidrome:latest`), with
+Observed by the maintainer, by hand (Navidrome 0.65.0, `deluan/navidrome:latest`), with
 before/after values in importer backlog issue 27's Comments, and re-checked on 0.66.0 (below):
 
 - The track PID is its own column, `media_file.pid`, next to the track's id, `media_file.id`.
@@ -116,7 +116,7 @@ before/after values in importer backlog issue 27's Comments, and re-checked on 0
   ```
 
 Re-checked on Navidrome 0.66.0 (`deluan/navidrome:0.66.0`, 2026-12-28) with three changes in
-one scan, each on its own file of AVĪCI (01), then `scripts/manual-env navidrome --rescan`:
+one scan, each on its own file of AVĪCI (01), then a Navidrome rescan:
 
 ```
 Friend of Mine   release track id changed   id 301eBh22b9RbSgGBNU38Tj kept,
@@ -139,8 +139,9 @@ something Navidrome sees: a file overwritten with junk kept its id and favorite 
 "01 - Pure Tone" under [Unknown Album] until a Replace restored it (issue 25's manual test).
 
 That's retags and one move, not the retag + move case below. Check a new claim before
-relying on it: `scripts/manual-env navidrome` prints each track's id and PID, each album's id,
-the starred albums, the favorites and the playlist; make the change, then `scripts/manual-env navidrome --rescan` and compare. Check
+relying on it: note each track's id and PID (`media_file.pid` in Navidrome's database), each
+album's id, the starred albums, the favorites and the playlist; make the change, rescan, and
+compare. Check
 both a retag and a move: a retag alone suggested "the id follows the path", which the move
 disproved.
 
@@ -229,8 +230,7 @@ only gains `browsable` flags: `navidrome-tags.md`). What touches a library Bears
   without MusicBrainz ids whose names showed `�` get new ids and lose their stars and ratings,
   with no migration. That is Navidrome's own upgrade, not a Bears edit.
 - #6706: every database timestamp becomes INTEGER Unix milliseconds on first start; older
-  versions can't read the converted database. Bears reads no Navidrome timestamps
-  (`tests/manual_env/navidrome.py` reads ids, PIDs, names and paths).
+  versions can't read the converted database. Bears reads no Navidrome timestamps.
 - #6712: `getScanStatus` hides `error` from non-admins; Bears reads only `scanning`.
 
 ## One unrelated historical event, for context

@@ -56,10 +56,10 @@ lowercased, so these become `artists` / `albumartists`. A description with a spa
 `ALBUM ARTISTS`, would become `album artists` and match no alias, despite the
 `txxx:album artists` entry above.
 
-Checked against Navidrome 0.65 in `scripts/manual-env` (2026-12-18): with these spellings, an MP3
+Checked by hand against Navidrome 0.65 (2026-12-18): with these spellings, an MP3
 and a FLAC each got their `ARTISTS` and `ALBUMARTISTS` names as separate participants
 (`GET /api/song`, `participants.artist` / `participants.albumartist`), also where the list
-differed from the `ARTIST`/`ALBUMARTIST` string. MP4 is unchecked (no seeded M4A).
+differed from the `ARTIST`/`ALBUMARTIST` string. MP4 is unchecked (no M4A was tried).
 
 ## MusicBrainz ids: "track id" means two different things
 

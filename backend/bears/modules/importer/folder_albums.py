@@ -1,5 +1,5 @@
 """Which Incoming tracks make one Incoming album by the folder they arrived in: a pure function
-of the files' paths and disc tags (`.scratch/album-review/spec.md`, "Where an Incoming album
+of the files' paths and disc tags (`docs/specs/album-review.md`, "Where an Incoming album
 comes from"). The watcher stores what it returns (`IncomingAlbum`,
 `PendingImport.incoming_album_id`)."""
 

@@ -1,6 +1,6 @@
 # 02: Light/dark toggle
 
-**What to build:** a System / Light / Dark control in the app shell. The choice is remembered in this browser (not in the server-side settings), defaults to System (follow the OS), switches the theme instantly, and is applied before first paint so a reload never flashes the wrong theme. See `../spec.md`.
+**What to build:** a System / Light / Dark control in the app shell. The choice is remembered in this browser (not in the server-side settings), defaults to System (follow the OS), switches the theme instantly, and is applied before first paint so a reload never flashes the wrong theme. See `docs/specs/ui-rework.md`.
 
 **Blocked by:** 01
 

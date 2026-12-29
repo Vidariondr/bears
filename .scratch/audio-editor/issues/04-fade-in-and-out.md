@@ -1,7 +1,7 @@
 # 04: Fade in and out, heard live
 
 **What to build:** The user adds a fade in from the new start and a fade out to the new end,
-sees them on the waveforms and hears them live. Spec: `.scratch/audio-editor/spec.md` (stories
+sees them on the waveforms and hears them live. Spec: `docs/specs/audio-editor.md` (stories
 11, 22–23, 26–27, 30–31; "The cut rules"). Look and feel: variant B on
 `prototype/audio-editor-layout` (commit `87ee468`).
 

@@ -2,7 +2,7 @@
 
 **What to build:** Save works for MP3, AAC (m4a), Ogg Vorbis and Opus tracks: re-encoded once
 with the same codec, sample rate and channels, and the bitrate matched to the source, so the
-quality loss is as small as it can be. Spec: `.scratch/audio-editor/spec.md` (stories 43, 45;
+quality loss is as small as it can be. Spec: `docs/specs/audio-editor.md` (stories 43, 45;
 "Rendering a Trim", lossy bullet; "Further Notes" on encoders).
 
 **Blocked by:** 05

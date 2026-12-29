@@ -3,9 +3,9 @@
 Status: resolved (implemented)
 
 The route to this spec, and the reasoning behind every decision in it, is the wayfinder map
-`.scratch/library/map.md` and its resolved tickets `issues/01`–`11`. This spec states what to
-build; when a build issue says "see ticket NN", that ticket's `## Answer` is the source of truth
-for the detail. Build issues are `issues/12`–`33`.
+`docs/specs/library-map.md` and its resolved tickets `.scratch/library/issues/01`–`11`. This spec
+states what to build; when a build issue says "see ticket NN", that ticket's `## Answer` is the
+source of truth for the detail. Build issues are `.scratch/library/issues/12`–`33`.
 
 ## Problem Statement
 
@@ -177,9 +177,9 @@ Core pieces several issues share, and the issue that builds each:
   duplicated in frontend tests; see `docs/agents/issue-tracker.md`).
 - The smoke check gains the Library page (renamed from `tag-editor`) and keeps failing on a
   second audio player.
-- Album-wide edits, Write Release to files and Rename artist each get a manual test step against
-  real Navidrome (`scripts/manual-env navidrome` before/after) confirming where the album's star
-  lands. Suggest `/manual-test` after each.
+- Album-wide edits, Write Release to files and Rename artist are each tested by hand against a
+  real Navidrome (its ids, PIDs and stars before and after), confirming where the album's star
+  lands.
 
 ## Out of Scope
 

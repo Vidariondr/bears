@@ -2,7 +2,7 @@
 
 **What to build:** a request that collected Unverified downloads on Soulseek and then reached
 YouTube shows both together, so one decision ends it. Settings gains the number of YouTube
-options and a cookies file. Spec: `.scratch/downloader/spec.md` ("YouTube", "Verification").
+options and a cookies file. Spec: `docs/specs/downloader.md` ("YouTube", "Verification").
 
 **Blocked by:** 05, 06
 

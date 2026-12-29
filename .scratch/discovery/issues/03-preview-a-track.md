@@ -2,7 +2,7 @@
 
 **What to build:** each track row on the Playlist page has a play button. An In Library track
 plays its Library file. Any other track plays Deezer's 30-second clip, found when the button is
-pressed. Spec: `.scratch/discovery/spec.md` ("Preview").
+pressed. Spec: `docs/specs/discovery.md` ("Preview").
 
 **Blocked by:** 02
 

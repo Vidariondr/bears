@@ -5,7 +5,7 @@ tracks", a Search button). Enter or the button searches Deezer; the results take
 the Playlist shelves, and clearing the box or Back brings the shelves back. This ticket shows
 the **Tracks** group only, read-only: 8 rows in the Playlist row style (01), "Show more" for the
 rest, each marked "In Library" when the Library has it, each playable as Deezer's 30-second
-preview. Spec: `.scratch/discovery-search/spec.md` (Decisions, Layout "Results", Deezer facts).
+preview. Spec: `docs/specs/discovery-search.md` (Decisions, Layout "Results", Deezer facts).
 Layout: variant A of the prototype (branch `prototype/discovery-search`, commit `2b720aa`,
 `/discovery?variant=A&q=pixies`); rewrite, don't copy.
 

@@ -72,26 +72,25 @@ commit (every staged path a `*.md` outside `backend/`/`frontend/`, or under `.sc
   `smoke` parts as jobs, then builds, boot-checks and publishes the image; its shell steps are
   `scripts/ci/*`, tested in `test_scripts_ci.py`. Pin any new action to a full SHA with a
   `# vX.Y.Z` comment (`test_github_automation.py` checks).
-- After changing `Dockerfile`, `docker-compose.yml` or `docker-entrypoint.sh`, run
-  `scripts/manual-env check` (the real stack, slow, not in the hook).
-- Once an issue is committed and the hook passed, suggest the user run `/manual-test`.
+- After changing `Dockerfile`, `docker-compose.yml` or `docker-entrypoint.sh`, build the image
+  and run `scripts/ci/image-boot-check <image>` on it (slow, not in the hook), and tell the user:
+  the maintainer tries the real stack by hand.
+- Once an issue is committed and the hook passed, suggest the user test it by hand.
 
 ## Current state
 
 Built, in `main` and manual-tested (the last run 2026-12-26):
 
 - `core` kernel; `importer` (`docs/importer.md`) with Incoming albums
-  (`.scratch/album-review/spec.md`)
-- Library (`.scratch/library/spec.md`)
-- Discovery: ListenBrainz Playlists (`.scratch/discovery/spec.md`) and Search
-  (`.scratch/discovery-search/spec.md`)
-- `downloader` (`.scratch/downloader/spec.md`): Soulseek via slskd with Verification, YouTube
+  (`docs/specs/album-review.md`)
+- Library (`docs/specs/library.md`)
+- Discovery: ListenBrainz Playlists (`docs/specs/discovery.md`) and Search
+  (`docs/specs/discovery-search.md`)
+- `downloader` (`docs/specs/downloader.md`): Soulseek via slskd with Verification, YouTube
   via yt-dlp; fulfils the Library's and Discovery's Download requests
-- `audio_editor` (`.scratch/audio-editor/spec.md`): Trim one Library track, with Undo
+- `audio_editor` (`docs/specs/audio-editor.md`): Trim one Library track, with Undo
 
-Still to grill: later Discovery slices (Deezer playlists/m3u, charts). The manual env's Bears
-talks to a slskd the agent starts by hand behind the user's VPN container
-(`bears-manual-slskd`, `--network container:gluetun_slskd`).
+Still to grill: later Discovery slices (Deezer playlists/m3u, charts).
 
 Pending work: `scripts/issues`. Next step: triage and fix importer-backlog 51 (AcoustID, due
 2027-01-01), then build the launch spec (`.scratch/launch/spec.md`, the going-public map's
@@ -103,8 +102,9 @@ snapshot of what's built and the next step; pending work belongs in `.scratch` i
 
 ## Agent skills
 
-- Issues: local markdown under `.scratch/<feature>/`: `docs/agents/issue-tracker.md`; status
-  labels: `docs/agents/triage-labels.md`.
+- Issues: local markdown under `.scratch/<feature>/` (gitignored: `git add -f` a new file),
+  specs in `docs/specs/`: `docs/agents/issue-tracker.md`; status labels:
+  `docs/agents/triage-labels.md`.
 - Domain docs: one `GLOSSARY.md` and `docs/adr/` at the repo root: `docs/agents/domain.md`.
 - Before an `/implement-spec` run (orchestrator and each implementer):
   `docs/agents/implement-spec.md`.

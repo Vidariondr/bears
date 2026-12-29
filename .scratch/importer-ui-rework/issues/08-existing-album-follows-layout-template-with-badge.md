@@ -2,7 +2,7 @@
 
 **What to build:** Existing album detection renders the album folder from the configured library layout template rather than a hard-coded album-artist/album path, so it keeps working after the template is changed. Each Candidate row in the detail panel carries a prominent badge when it would add to an Existing album: "Adds to *Doolittle* (8 tracks already)". Candidates are not re-ranked by it (Accept indexes Candidates by position).
 
-See spec: `.scratch/importer-ui-rework/spec.md`, slices 3–4. Glossary: Existing album.
+See spec: `docs/specs/importer-ui-rework.md`, slices 3–4. Glossary: Existing album.
 
 **Blocked by:** 02 (List + detail layout with the Candidate list)
 

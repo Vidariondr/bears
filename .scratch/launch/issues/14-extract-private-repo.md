@@ -16,7 +16,7 @@ files are not yet deleted from the public tree (slice 15).
 
 **Blocked by:** None
 
-**Status:** ready-for-human (agent part implemented 2026-12-28: the maintainer builds the private repo with the kit, then pushes; see Comments)
+**Status:** resolved (implemented 2026-12-29)
 
 **Category:** enhancement
 
@@ -32,3 +32,5 @@ to apply onto that tree; the private tests (86) pass against this branch, and `m
 from the private copy started the real compose stack (Bears up, no restarts, files owned by the
 user). Public side: `/private/` gitignored and docker-ignored, public pytest and ruff skip it,
 `scripts/manual-env` and the `/manual-test` skill hand over to `private/`.
+
+2026-12-29 (implementer of 15): the maintainer built and pushed the private repo (`private/` main = `a0654d5`, matching its origin); resolved.

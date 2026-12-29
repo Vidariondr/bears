@@ -2,7 +2,7 @@
 
 **What to build:** every row under **Single tracks** gets a tick box. With two or more ticked,
 a bar shows "N picked · **Review as an album**", which makes them an Incoming album "grouped by
-hand" and opens its panel. Spec: `.scratch/album-review/spec.md` (Decisions "By hand",
+hand" and opens its panel. Spec: `docs/specs/album-review.md` (Decisions "By hand",
 "Requested files never join"; Layout "The list is split by folder").
 
 **Blocked by:** 03

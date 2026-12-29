@@ -1,7 +1,7 @@
 # 40: A file downloaded from Discovery gets its picked recording's Candidate first
 
 **What's wanted:** a Download request made from Discovery carries the MusicBrainz recording id
-of the track the user picked (`.scratch/discovery/spec.md`, issue discovery 06). When its file
+of the track the user picked (`docs/specs/discovery.md`, issue discovery 06). When its file
 arrives, the importer could look up that recording and put its MusicBrainz Candidate first, so
 the user doesn't have to find the right Release by hand. Today such a request is a plain Incoming
 track (`requested_candidate` returns None when the request has no Library target).

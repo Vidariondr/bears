@@ -9,7 +9,7 @@ tables at once (and a replaced library file is updated), instead of waiting for 
 
 **Status:** resolved (implemented 2026-12-19)
 
-See spec: `.scratch/library/spec.md`. Decision: ticket 10 point 6.
+See spec: `docs/specs/library.md`. Decision: ticket 10 point 6.
 
 ## Agent Brief
 

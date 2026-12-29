@@ -2,7 +2,7 @@
 
 **What to build:** Before the user clicks Accept, the detail panel shows an inline warning when the selected Candidate (or the manual-edit form) would land on a library path where a file already exists: "This track already exists in your library at …", including the specific Navidrome PID verdict from the core tags module. Accept still returns a conflict without force, and the in-page "Replace anyway" confirmation remains — the user is warned twice because the inline warning can be missed.
 
-Navidrome PID rule (CLAUDE.md) applies. See spec: `.scratch/importer-ui-rework/spec.md`, slice 3.
+Navidrome PID rule (CLAUDE.md) applies. See spec: `docs/specs/importer-ui-rework.md`, slice 3.
 
 **Blocked by:** 01 (Core tags module and PID fix), 02 (List + detail layout with the Candidate list)
 

@@ -3,7 +3,7 @@
 **What to build:** once a downloader exists, the Playlist page has a checkbox per track,
 "Tick all not in Library", and a sticky "Download N tracks" bar. Pressing it makes one Download
 request per ticked track. Rows then show the request's state, in every Playlist that has the same
-track. Without a downloader none of this shows. Spec: `.scratch/discovery/spec.md` ("Picking
+track. Without a downloader none of this shows. Spec: `docs/specs/discovery.md` ("Picking
 only once a downloader exists", "A Discovery Download request", "Request state on rows").
 
 **Blocked by:** 02

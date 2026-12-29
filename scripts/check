@@ -43,10 +43,9 @@ docs_only() {
 }
 
 # The smoke check tests the frontend/dist just built: only worth its minutes when app code is
-# staged. The manual-env tools under backend/ aren't loaded by the app, so they don't count.
+# staged.
 app_code_staged() {
-  git diff --cached --name-only --no-renames -- frontend backend ':!backend/bears/tests/manual_env' \
-    | grep -q .
+  git diff --cached --name-only --no-renames -- frontend backend | grep -q .
 }
 
 staged_parts() {

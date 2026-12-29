@@ -386,9 +386,9 @@ YouTube options (default 5, 1–10), downloads at once (default 3, 1–10), stuc
 - Frontend: Vitest for pure logic only (sorting requests into sections, the needs-you count,
   length-difference text), as `*.test.ts` beside it.
 - The smoke check covers the Downloader page with slskd unreachable: no console errors.
-- `scripts/manual-env check` after the compose, Dockerfile and entrypoint changes.
-- `docs/manual-test-cases.md` gains cases for a Soulseek download end to end, an Unverified
-  download let through, and a YouTube pick with a pasted link.
+- The maintainer tries the real stack by hand after the compose, Dockerfile and entrypoint
+  changes, and tests by hand a Soulseek download end to end, an Unverified download let through,
+  and a YouTube pick with a pasted link.
 
 ## Out of Scope
 

@@ -1,4 +1,4 @@
-"""What Accept album writes when the user changed it (`.scratch/album-review/spec.md`, "Edit
+"""What Accept album writes when the user changed it (`docs/specs/album-review.md`, "Edit
 tags", "Separate artists of an edited track", "Tag by hand"): Edit tags laid over the chosen
 Release's tags, and Tag by hand's form as tags. Pure; `album_review` uses it."""
 

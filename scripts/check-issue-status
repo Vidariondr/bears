@@ -1,11 +1,11 @@
 #!/usr/bin/env bash
-# Every `Status:` line in a .scratch issue must start with a label from
+# Every `Status:` line in a .scratch issue or a docs/specs spec must start with a label from
 # docs/agents/triage-labels.md (`claimed` comes from the wayfinding flow in issue-tracker.md).
 set -euo pipefail
 cd "$(git rev-parse --show-toplevel)"
 
 labels='needs-triage|needs-info|ready-for-agent|ready-for-human|wontfix|claimed|resolved'
-bad=$(grep -rnE '^(\*\*)?Status:' .scratch --include='*.md' \
+bad=$(grep -rnE '^(\*\*)?Status:' .scratch docs/specs --include='*.md' \
   | grep -vE "^[^:]+:[0-9]+:(\*\*Status:\*\*|Status:) ($labels)\b" || true)
 
 if [ -n "$bad" ]; then

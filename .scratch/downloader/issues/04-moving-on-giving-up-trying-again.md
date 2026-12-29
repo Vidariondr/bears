@@ -3,7 +3,7 @@
 **What to build:** one bad peer doesn't stall or fail a request: Bears moves on to the next
 Soulseek result by itself, gives up after a few tries, and a failed request can be tried again
 from the Downloader page or its Library/Discovery row. The user sees what was tried. Spec:
-`.scratch/downloader/spec.md` ("Transfers and retries", "Source order and running out",
+`docs/specs/downloader.md` ("Transfers and retries", "Source order and running out",
 "Ownership and the module boundary" last bullet).
 
 **Blocked by:** 02

@@ -3,7 +3,7 @@
 **What to build:** two ways to change what Accept album writes. **Edit tags** (beside the Tracks
 heading) keeps the chosen Release and changes a few of its tags; **Tag by hand** (the last row
 under Release) drops Releases altogether for a hand-filled form. Spec:
-`.scratch/album-review/spec.md` (Decisions "Edit tags", "Separate artists of an edited track",
+`docs/specs/album-review.md` (Decisions "Edit tags", "Separate artists of an edited track",
 "Tag by hand"; Layout "Edit tags"). Layout: the prototype's Edit tags and Tag by hand (branch
 `prototype/incoming-album`, `/importer?variant=D`, the Drive soundtrack); rewrite, don't copy.
 

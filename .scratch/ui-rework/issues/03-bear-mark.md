@@ -1,6 +1,6 @@
 # 03: Bear mark
 
-**What to build:** a hand-drawn SVG mark (a brown bear head with yellow headphones) replaces the 🐻🎧 emoji in the app header and Vite's default lightning-bolt favicon. It reads well at favicon size and on both light and dark backgrounds. See `../spec.md`.
+**What to build:** a hand-drawn SVG mark (a brown bear head with yellow headphones) replaces the 🐻🎧 emoji in the app header and Vite's default lightning-bolt favicon. It reads well at favicon size and on both light and dark backgrounds. See `docs/specs/ui-rework.md`.
 
 **Blocked by:** None (can start immediately)
 

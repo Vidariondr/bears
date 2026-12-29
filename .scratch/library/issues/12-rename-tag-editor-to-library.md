@@ -9,7 +9,7 @@ prefix, frontend route, nav label, smoke check and docs. No behaviour beyond the
 
 **Status:** resolved (implemented 2026-12-19)
 
-See spec: `.scratch/library/spec.md` (Implementation Decisions, first bullet).
+See spec: `docs/specs/library.md` (Implementation Decisions, first bullet).
 
 ## Agent Brief
 

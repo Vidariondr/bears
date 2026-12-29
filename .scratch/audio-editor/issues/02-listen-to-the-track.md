@@ -2,7 +2,7 @@
 
 **What to build:** In the editor, Play/Pause plays the track; the playhead moves across the
 waveform and the time shows next to Play; a click on the waveform seeks. AIFF plays too. Spec:
-`.scratch/audio-editor/spec.md` (stories 34, 37; "API": `/audio`; "Preview playback").
+`docs/specs/audio-editor.md` (stories 34, 37; "API": `/audio`; "Preview playback").
 
 **Blocked by:** 01
 

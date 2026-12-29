@@ -1,5 +1,5 @@
 """The grouping rule: which Incoming tracks of the import folder make one Incoming album, by the
-folder they arrived in (`.scratch/album-review/spec.md`, "Where an Incoming album comes
+folder they arrived in (`docs/specs/album-review.md`, "Where an Incoming album comes
 from")."""
 
 from pathlib import Path

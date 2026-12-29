@@ -3,7 +3,7 @@
 **What to build:** Save turns the cut and fades into a Trim of a FLAC, WAV, AIFF or ALAC track:
 same format and quality, same place, every tag and picture kept, track gain measured again, an
 undoable edit in Recent edits. The editor then shows a "Trimmed" notice with Undo and reloads
-on the trimmed track. Spec: `.scratch/audio-editor/spec.md` (stories 41–56; "API": `/trim` and
+on the trimmed track. Spec: `docs/specs/audio-editor.md` (stories 41–56; "API": `/trim` and
 `/edits/{entry_id}/undo`; "Rendering a Trim").
 
 **Blocked by:** 03

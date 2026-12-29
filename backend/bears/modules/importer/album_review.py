@@ -1,4 +1,4 @@
-"""The album panel of an Incoming album (`.scratch/album-review/spec.md`, "Matching"): its album
+"""The album panel of an Incoming album (`docs/specs/album-review.md`, "Matching"): its album
 Candidates and the chosen Release's tracklist with each member placed on its track.
 
 Computed each time it is served, like Library Candidates, so a member that finishes matching,

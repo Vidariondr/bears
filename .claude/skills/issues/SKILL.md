@@ -16,8 +16,8 @@ disable-model-invocation: true
    - **Blocked**: `ready-for-agent` with open blockers; name them.
    - **Needs you**: `needs-triage`, `needs-info`, `ready-for-human`, and any spec not yet
      `resolved`.
-   - **Needs a manual test**: `manual-test-saved` (a run saved with its cases, next for
-     `/manual-test`), then `manual-check-pending` grouped by folder (`discovery 01–06`).
+   - **Needs a manual test**: `manual-test-saved` (a hand-test run the maintainer saved, not
+     finished yet), then `manual-check-pending` grouped by folder (`discovery 01–06`).
    - **Tidy-ups**: every "stale Blocked by line" the script flags (the line names only closed
      issues; fix it at the issue's next triage).
 

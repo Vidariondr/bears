@@ -14,7 +14,7 @@ service no descriptive User-Agent (`bears_user_agent` is False; MusicBrainz and 
 
 ## Found by the agent before /manual-test
 
-Checked 2026-12-22 against `f9ab5dd` and the live API, user LB_USER: the bot check came back
+Checked 2026-12-22 against `f9ab5dd` and the live API, with the maintainer's own ListenBrainz account: the bot check came back
 every time with curl's default User-Agent, and 2 of 4 times with `python-httpx/0.28.1` (Bears'
 client), while `/user/{name}/playlists/createdfor` returned JSON.
 
@@ -22,7 +22,7 @@ During the run on `24496dd` the first check failed differently, a 500 from Liste
 log):
 
 ```
-ListenBrainz check failed: HTTPStatusError 500 from api.listenbrainz.org/1/user/LB_USER/playlists/createdfor
+ListenBrainz check failed: HTTPStatusError 500 from api.listenbrainz.org/1/user/<user>/playlists/createdfor
 job 876d1700-1ecd-4ccb-8a6b-d7b1ff750a0c (discovery.refresh) failed
 ```
 

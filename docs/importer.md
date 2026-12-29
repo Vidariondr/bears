@@ -175,7 +175,7 @@ message for that file and goes on with the rest.
 
 ## Incoming albums
 
-Several Incoming tracks reviewed and accepted together (`.scratch/album-review/spec.md`;
+Several Incoming tracks reviewed and accepted together (`docs/specs/album-review.md`;
 backend: `album_review.py` for the panel, `album_accept.py` for what it does).
 
 - **Grouping:** the files in one subfolder of the import folder (2 or more; disc subfolders count

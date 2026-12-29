@@ -4,7 +4,7 @@
 (from its row or under Not on this Release); a member can be taken out or Rejected; **Break up**
 dissolves the Incoming album; **Accept album** puts every member into the library in one
 background job; **Reject album** Rejects them all, with Undo. Spec:
-`.scratch/album-review/spec.md` (Decisions "Accept album", "It runs as a background job",
+`docs/specs/album-review.md` (Decisions "Accept album", "It runs as a background job",
 "The library check", "After Accept album, the dropped folder is deleted", "No album
 ReplayGain", "Reject album"; Layout "The album panel").
 

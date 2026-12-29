@@ -2,7 +2,7 @@
 
 **What to build:** While an Incoming track is being matched, the list shows which step it's on as text — e.g. "Fingerprinting…", "Looking up AcoustID…", "Searching iTunes…", "Searching Deezer…" — instead of nothing. Matching records its current step on the Incoming track as it progresses and the API exposes it. No percentages.
 
-See spec: `.scratch/importer-ui-rework/spec.md`, slice 3.
+See spec: `docs/specs/importer-ui-rework.md`, slice 3.
 
 **Blocked by:** 02 (List + detail layout with the Candidate list)
 

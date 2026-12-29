@@ -5,7 +5,7 @@
 columns, **Release** (album Candidates, a search box) and **Tracks** (the chosen Release's
 tracklist with each file placed on its track, Missing tracks greyed, a **Not on this Release**
 box). Read-only in this ticket: no placing by hand, no Accept album (03). Spec:
-`.scratch/album-review/spec.md` (Decisions "Matching", "Files and tracks that don't line up",
+`docs/specs/album-review.md` (Decisions "Matching", "Files and tracks that don't line up",
 "While members are matching"; Layout "The album panel", "Artist credits"). Layout: the
 prototype's `VariantA.tsx` `Panel` (branch `prototype/incoming-album`, commit `6b9273b`, `/importer?variant=D`);
 rewrite, don't copy.

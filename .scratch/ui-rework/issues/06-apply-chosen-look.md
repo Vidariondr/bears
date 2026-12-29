@@ -1,6 +1,6 @@
 # 06: Apply the chosen look app-wide
 
-**What to build:** the look chosen in 05 becomes the only look, applied everywhere: the app frame (navigation, Settings link, theme control), the Settings page, the 4 stub module pages and the importer. The other looks and the `?look=` switch are deleted. CLAUDE.md's "Brown/yellow bear-with-headphones theme" line describes the new theme, and `importer-backlog/09` is resolved, pointing to this spec. See `../spec.md`.
+**What to build:** the look chosen in 05 becomes the only look, applied everywhere: the app frame (navigation, Settings link, theme control), the Settings page, the 4 stub module pages and the importer. The other looks and the `?look=` switch are deleted. CLAUDE.md's "Brown/yellow bear-with-headphones theme" line describes the new theme, and `importer-backlog/09` is resolved, pointing to this spec. See `docs/specs/ui-rework.md`.
 
 **Blocked by:** 05 (and the user's choice recorded there)
 
@@ -9,7 +9,7 @@
 - [x] Only the chosen look exists in the code; `?look=` has no effect
 - [x] Settings and every stub module page use the chosen look in both themes
 - [x] CLAUDE.md's theme line is updated
-- [x] `importer-backlog/09` is marked resolved, pointing to `.scratch/ui-rework/spec.md`
+- [x] `importer-backlog/09` is marked resolved, pointing to `docs/specs/ui-rework.md`
 - [x] `uv run pytest` still passes (backend untouched)
 - [x] Screenshots in light and dark, desktop and narrow, show no regressions; no console errors
 - [x] `pnpm lint` and `pnpm build` pass

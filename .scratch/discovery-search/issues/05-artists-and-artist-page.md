@@ -6,7 +6,7 @@ pictures with names and "In Library", "Show more" for the rest. A picture opens 
 top 10, rows without the artist column, tickable), then **Albums**, **EPs** and **Singles** as
 wrapping grids of cards (title, year, In Library), newest first. A card opens the album page
 (04). Artist names on track rows and on the album page link to the artist page. Spec:
-`.scratch/discovery-search/spec.md` (Decisions "Artist page", Layout, Deezer facts). Layout:
+`docs/specs/discovery-search.md` (Decisions "Artist page", Layout, Deezer facts). Layout:
 variant A's artist page (`/discovery?variant=A&q=pixies&artist=652` on the prototype branch).
 
 **Blocked by:** 04

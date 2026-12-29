@@ -5,7 +5,7 @@ import folder and keeps them together as an **Incoming album**. The Importer lis
 folder: one box per Incoming album (heading row: the folder name until 02 gives it an album
 name, "N files"; its members listed under it), then a **Single tracks** box with everything
 else. Clicking a member opens today's single-track review for it, so each member is still
-reviewed and Accepted on its own in this ticket. Spec: `.scratch/album-review/spec.md`
+reviewed and Accepted on its own in this ticket. Spec: `docs/specs/album-review.md`
 (Decisions "Where an Incoming album comes from", Layout "The list is split by folder").
 Layout: the prototype's list (branch `prototype/incoming-album`, commit `6b9273b`, `VariantC.tsx` `List`,
 `/importer?variant=D`); rewrite, don't copy.

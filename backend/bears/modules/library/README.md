@@ -3,7 +3,7 @@
 The Library (see `GLOSSARY.md`): the artists, albums and tracks in the user's music folder, as
 Bears knows them, and the screen for browsing and editing them: hand-editing tags and artwork (a
 Folder cover via `bears.core.covers.write_folder_cover`), moving a track to another album, and
-linking albums to Releases. Spec: `.scratch/library/spec.md`.
+linking albums to Releases. Spec: `docs/specs/library.md`.
 Like `importer`, every tag write or move goes through `bears.core.pid.check_pid_impact` first —
 see `docs/navidrome-pid.md` for why, and the sequencing rule (retag, let a scan settle, then
 move — or vice versa — rather than both at once) that avoids orphaning Navidrome favorites.

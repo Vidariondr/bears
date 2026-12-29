@@ -2,7 +2,7 @@
 
 **What to build:** Soulseek picks the right song in the quality the user wants: cleaner searches,
 near-miss versions ruled out, a quality range set in Settings, and a sensible ranking. Spec:
-`.scratch/downloader/spec.md` ("Soulseek search and choice").
+`docs/specs/downloader.md` ("Soulseek search and choice").
 
 **Blocked by:** 02
 

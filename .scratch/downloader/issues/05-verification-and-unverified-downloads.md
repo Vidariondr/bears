@@ -3,7 +3,7 @@
 **What to build:** every Soulseek file is checked by its audio (AcoustID) before it reaches the
 importer. A file that isn't confirmed becomes an Unverified download under Needs you, which the
 user can Let through or Discard, while Bears keeps trying other files. Spec:
-`.scratch/downloader/spec.md` ("Verification"); glossary: Verification, Unverified download, Let
+`docs/specs/downloader.md` ("Verification"); glossary: Verification, Unverified download, Let
 through, Discard.
 
 **Blocked by:** 04

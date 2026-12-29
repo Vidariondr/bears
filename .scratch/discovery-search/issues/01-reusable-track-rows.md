@@ -4,7 +4,7 @@
 "Clear", the sticky "Download N tracks" bar and its one preview player become pieces any
 Discovery page can use with its own list of tracks, so the Search pages (02-05) reuse them
 instead of copying them. The Playlist page looks and behaves exactly as it does now.
-Spec: `.scratch/discovery-search/spec.md` ("Track rows reuse the Playlist rows as they are").
+Spec: `docs/specs/discovery-search.md` ("Track rows reuse the Playlist rows as they are").
 
 Today these live inside the Playlist page and are tied to it: the ticks are keyed by Playlist
 id and numeric Playlist track ids, "Download" posts the ids to the Playlist's downloads

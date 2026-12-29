@@ -3,8 +3,8 @@
 Every rule that decides "the Library has this" by artist + title, with the real pairs it must
 match and the near-misses it must not. A spec or brief that defines or reuses one of these rules
 names its row here and runs it against the pairs before it is `ready-for-agent`
-(`docs/agents/issue-tracker.md`); a new rule gets a row. Real pairs are a `test_music/` file's tags
-(`scripts/manual-env tags FILE`) against the live service's entry for the same song.
+(`docs/agents/issue-tracker.md`); a new rule gets a row. Real pairs are the tags of a file from the
+maintainer's own music against the live service's entry for the same song.
 
 ## The rules
 
@@ -43,7 +43,7 @@ Real pairs it matches (Library file → Deezer), unit-tested in
 Slowly" → "… (feat. Alessia Cara)", "Alex Warren | Burning Down" → "… (with Joe Jonas)", "2Pac |
 Changes feat. Talent" → "Changes", "Aerosmith | Cryin’" → "Cryin'", "a‐ha" (U+2010) → "a-ha",
 "André Rieu | España Cañi" → "Espana Cani", "Aronchupa, Little Sis Nora" → "AronChupa". The
-prototype run over every `test_music/` file (203, Deezer's top 10 each, 2026-12-25) found 44
+prototype run over every file of the maintainer's test music (203, Deezer's top 10 each, 2026-12-25) found 44
 files the old whole-tag rule missed; the 14 still missed are other versions, covers or odd tags.
 
 Known limitations (accepted):
@@ -93,7 +93,7 @@ also live in `test_live_matching.py`:
   186 s, no Playlist length, "Without You (Otto Knows Remix)" (213 s) and another artist's
   "Without You" at 182 s don't.
 - **Editions with another title** ("Doolittle" against "Doolittle (Remastered)"): cards don't
-  match them. Accepted in `.scratch/discovery-search/spec.md`.
+  match them. Accepted in `docs/specs/discovery-search.md`.
 
 ## Near-misses that must stay apart
 

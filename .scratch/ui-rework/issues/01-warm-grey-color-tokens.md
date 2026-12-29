@@ -1,6 +1,6 @@
 # 01: Warm-grey color tokens
 
-**What to build:** the whole app uses one set of named color tokens (surface, raised, fg, muted, line, accent and the text color on top of it, danger, warning, success), each with a light and a dark value, defined once in the global stylesheet. The backgrounds become warm greys (close to Tailwind's `stone`), yellow is used only as the accent (primary button, selected item, focus rings, seekbar), and body text stays neutral. Light/dark still follows the OS (the toggle comes in 02). Every component moves onto the tokens in this one ticket. See `../spec.md`.
+**What to build:** the whole app uses one set of named color tokens (surface, raised, fg, muted, line, accent and the text color on top of it, danger, warning, success), each with a light and a dark value, defined once in the global stylesheet. The backgrounds become warm greys (close to Tailwind's `stone`), yellow is used only as the accent (primary button, selected item, focus rings, seekbar), and body text stays neutral. Light/dark still follows the OS (the toggle comes in 02). Every component moves onto the tokens in this one ticket. See `docs/specs/ui-rework.md`.
 
 **Blocked by:** None (can start immediately)
 

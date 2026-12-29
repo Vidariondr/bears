@@ -57,7 +57,7 @@ for f in $(find .scratch -path '*/issues/*.md' | sort -V); do
   echo "$f | $st | $blockers | $(title_of "$f")"
 done
 
-for f in $(find .scratch -maxdepth 2 \( -name spec.md -o -name map.md \) | sort); do
+for f in $(find .scratch -maxdepth 2 \( -name spec.md -o -name map.md \) | sort) docs/specs/*.md; do
   st=$(status_of "$f")
   # A map has no Status line of its own: its tickets carry the state.
   [ -z "$st" ] && continue

@@ -2,7 +2,7 @@
 
 **What to build:** From a Library track's modal, "Send to audio editor" opens the Audio editor on
 that track: its title, artist, format and bitrate, and the whole-track waveform drawn from
-server-side peaks. Nothing plays or edits yet. Spec: `.scratch/audio-editor/spec.md` (stories
+server-side peaks. Nothing plays or edits yet. Spec: `docs/specs/audio-editor.md` (stories
 1–9, 12; "API": `GET /tracks/{id}` and `/peaks`; "The page" header and whole-track waveform;
 "Library side").
 

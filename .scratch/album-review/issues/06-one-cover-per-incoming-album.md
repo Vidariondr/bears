@@ -2,7 +2,7 @@
 
 **What to build:** the album panel's band shows the cover Accept album gives every member, with
 **Change cover**, and Accept album writes it by the Cover art mode, as single tracks do today.
-Spec: `.scratch/album-review/spec.md` (Decisions "One cover for every member"; Layout "The album
+Spec: `docs/specs/album-review.md` (Decisions "One cover for every member"; Layout "The album
 panel": the caption gives resolution and action, never the source).
 
 **Blocked by:** 03

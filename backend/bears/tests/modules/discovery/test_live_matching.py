@@ -1,6 +1,6 @@
 """Opt-in (`uv run pytest -m live`): Search's In Library rule and the preview's title rule run
-against real pairs, as `docs/matching.md` asks. Each Library side is a seeded file's tags as
-`scripts/manual-env tags` prints them; each Deezer side is Deezer's own entry for the same song,
+against real pairs, as `docs/matching.md` asks. Each Library side is the tags of a file from the
+maintainer's own music; each Deezer side is Deezer's own entry for the same song,
 fetched live."""
 
 import httpx

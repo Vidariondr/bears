@@ -2,7 +2,7 @@
 
 **What to build:** When the selected Candidate adds to an Existing album, the detail panel lists the tracks already in that album folder (track number + title from their tags, falling back to filename) so gaps and duplicates are visible, and warns when the selected Candidate's track number is already taken in that album.
 
-See spec: `.scratch/importer-ui-rework/spec.md`, slices 3–4.
+See spec: `docs/specs/importer-ui-rework.md`, slices 3–4.
 
 **Blocked by:** 08 (Existing album follows the layout template, with a prominent badge)
 

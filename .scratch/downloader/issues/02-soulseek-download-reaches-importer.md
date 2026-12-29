@@ -4,7 +4,7 @@
 without the user doing anything: Bears searches, downloads one file into the downloads folder,
 moves it into the import folder, and the importer shows it as usual. The Downloader page
 (today a placeholder) shows the request while it runs and after it ends. Matching is
-deliberately simple here; ticket 03 makes it good. Spec: `.scratch/downloader/spec.md`
+deliberately simple here; ticket 03 makes it good. Spec: `docs/specs/downloader.md`
 ("Ownership and the module boundary", "Running downloads", "Downloader data", "Frontend").
 Layout: prototype variant A on branch `prototype/downloader-page` (`1a299e0`); rewrite it, don't
 copy it.

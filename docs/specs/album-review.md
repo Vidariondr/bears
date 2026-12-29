@@ -1,6 +1,6 @@
 # Spec: Incoming albums — review and Accept several Incoming tracks as one album
 
-Status: ready-for-agent (grilled and prototyped 2026-12-25; tickets in `issues/`)
+Status: ready-for-agent (grilled and prototyped 2026-12-25; tickets in `.scratch/album-review/issues/`)
 
 ## Problem Statement
 

@@ -4,7 +4,7 @@
 
 **Blocked by:** None (can start immediately)
 
-**Status:** resolved (see `.scratch/ui-rework/spec.md`)
+**Status:** resolved (see `docs/specs/ui-rework.md`)
 
 - [x] Neutral backgrounds (near-white light / dark grey dark) instead of brown
 - [x] Yellow used only as the accent: primary button, selected item, focus rings, sliders; body text stays neutral
@@ -13,4 +13,4 @@
 ## Comments
 
 - 2026-12-14: Grilled and broken down into `.scratch/ui-rework/` (spec + tickets 01–06). Resolve this when ticket 06 is done.
-- 2026-12-14: Resolved by `.scratch/ui-rework/spec.md`: ticket 06 applied the chosen `rail` look to every page.
+- 2026-12-14: Resolved by `docs/specs/ui-rework.md`: ticket 06 applied the chosen `rail` look to every page.

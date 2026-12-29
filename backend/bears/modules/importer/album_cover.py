@@ -1,4 +1,4 @@
-"""One cover for every member of an Incoming album (`.scratch/album-review/spec.md`, "One cover
+"""One cover for every member of an Incoming album (`docs/specs/album-review.md`, "One cover
 for every member"): the cover Accept album gives them all, by the Cover art mode.
 
 The default is the first that exists: the album's Chosen cover (state `chosen_cover`, its image

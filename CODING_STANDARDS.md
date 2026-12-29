@@ -43,7 +43,7 @@ Raw exception text is technical detail too: log it, and give the user a plain me
 ## A tightened matching rule names its real pair
 
 A finding that makes a matching or normalising rule stricter (fewer things match) quotes a real
-pair it stops matching wrongly, from `test_music/` or a live service response, and the pair it
+pair it stops matching wrongly, from real music files or a live service response, and the pair it
 keeps matching. A spec line read strictly is not enough on its own. Discovery's review made the
 recording MBIDs decide whenever both sides had one, from the spec's wording alone; the same song
 carries different MBIDs in the user's files and in ListenBrainz, so their own tracks stopped

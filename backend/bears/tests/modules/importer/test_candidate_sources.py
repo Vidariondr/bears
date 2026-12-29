@@ -282,8 +282,8 @@ async def test_musicbrainz_failure_returns_empty():
 
 # --- AcoustID (+ MusicBrainz follow-up) ------------------------------------------------------
 
-# The recordings are Nine Inch Nails, "999,999" (manual-env recording A), on 8 Releases of The
-# Slip: seven from 2008 (one a Pseudo-Release), one 2025 reissue, each with it as disc 1 track 1.
+# The recordings are Nine Inch Nails, "999,999", on 8 Releases of The Slip: seven from 2008 (one
+# a Pseudo-Release), one 2025 reissue, each with it as disc 1 track 1.
 _NIN_RECORDING = "30f3f33e-8d0c-4e69-8539-cbd701d18f28"
 _NIN_RELEASE = "12b57d46-a192-499e-a91f-7da66790a1c1"  # The Slip, 2008-05-05: the earliest
 _NIN_REISSUE = "d3252f73-5a42-4ab7-b20a-4d65debd8b10"  # The Slip, 2025-12-17
@@ -367,7 +367,7 @@ async def test_acoustid_gives_one_candidate_per_distinct_release(acoustid_key, h
 
 
 async def test_acoustid_candidate_proposes_its_releases_year_and_track(acoustid_key):
-    # Manual-env recording E: its one Release is Pretentious Game OST (2011), track 1 of 3.
+    # Kevin MacLeod, "Gymnopedie No 1": its one Release is Pretentious Game OST (2011), track 1/3.
     async def reply(_mbid: str) -> dict:
         return recorded("musicbrainz/lookup_recording_e")
 

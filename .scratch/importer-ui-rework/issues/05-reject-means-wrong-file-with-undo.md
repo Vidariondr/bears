@@ -4,7 +4,7 @@
 
 This also fixes the existing bug where a rejected file still in the import folder is re-detected on the next poll and comes straight back for review.
 
-See spec: `.scratch/importer-ui-rework/spec.md`, slice 2.
+See spec: `docs/specs/importer-ui-rework.md`, slice 2.
 
 **Blocked by:** 02 (List + detail layout with the Candidate list)
 

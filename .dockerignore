@@ -1,15 +1,16 @@
-.git
-.venv
-node_modules
-frontend/node_modules
-frontend/dist
-backend/bears/**/__pycache__
+# The build context is only what the Dockerfile copies; everything else (local data, secrets,
+# caches, clones) stays out. A new COPY source needs its line here.
+*
+!frontend/
+!backend/
+!pyproject.toml
+!uv.lock
+!README.md
+!LICENSE
+!alembic.ini
+!docker-entrypoint.sh
+**/node_modules
 **/__pycache__
-*.pyc
-.pytest_cache
-.ruff_cache
-data
-*.db
-.env
-.manual-env
-private
+**/*.pyc
+**/*.db
+frontend/dist

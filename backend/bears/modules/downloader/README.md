@@ -4,7 +4,7 @@ Fetches the tracks Download requests ask for, from Soulseek (through the sibling
 container's REST API) or YouTube (yt-dlp, bundled), into its own downloads folder
 (`BEARS_DOWNLOADS_DIR`, default `/data/downloads`), which slskd also uses as its downloads
 folder and the importer doesn't watch. A finished download is moved into the import folder;
-that's the whole handoff to the importer. Spec: `.scratch/downloader/spec.md`.
+that's the whole handoff to the importer. Spec: `docs/specs/downloader.md`.
 
 Router prefix: `/api/downloader`.
 

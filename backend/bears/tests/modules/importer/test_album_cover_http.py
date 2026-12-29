@@ -1,5 +1,5 @@
 # ruff: noqa: F811 (the album fixtures come from test_album_accept_http.py)
-"""HTTP seam: one cover for every member of an Incoming album (`.scratch/album-review/spec.md`,
+"""HTTP seam: one cover for every member of an Incoming album (`docs/specs/album-review.md`,
 "One cover for every member"). The album panel shows the cover Accept album gives every member,
 the first that exists of: a Chosen cover the user picked for the album, a cover image in the
 dropped folder itself, the chosen album Candidate's cover, the first member's Embedded cover;

@@ -10,7 +10,7 @@ first-scan banner and last-scan summary. Read-only.
 
 **Status:** resolved (implemented 2026-12-19)
 
-See spec: `.scratch/library/spec.md` stories 1–8, 10–11. Decisions: ticket 06 (variant D, points
+See spec: `docs/specs/library.md` stories 1–8, 10–11. Decisions: ticket 06 (variant D, points
 1–3, 6), ticket 09 point 7 (artist filter), ticket 10 points 1, 7, 12. Prototype: branch
 `prototype/library-screens`, `/tag-editor?variant=D` in `pnpm dev` (layout reference only).
 

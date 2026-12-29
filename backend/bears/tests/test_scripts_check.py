@@ -60,7 +60,7 @@ def test_markdown_inside_the_app_is_not_docs(repo: Path) -> None:
 
 
 def test_non_app_files_skip_the_smoke_check(repo: Path) -> None:
-    _stage(repo, "flake.nix", "backend/bears/tests/manual_env/env.py")
+    _stage(repo, "flake.nix", "scripts/tool")
     assert _parts(repo) == ["fast", "pytest"]
 
 

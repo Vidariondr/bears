@@ -440,7 +440,7 @@ async def test_a_replacements_target_is_the_library_tracks_place_not_a_collision
 # AcoustID hears Nine Inch Nails, "999,999" (recorded replies, as in test_candidate_sources.py).
 NIN_RECORDING = "30f3f33e-8d0c-4e69-8539-cbd701d18f28"
 NIN_RELEASE = "12b57d46-a192-499e-a91f-7da66790a1c1"
-# Manual-env recording E: Kevin MacLeod, "Gymnopedie No 1", on Pretentious Game OST.
+# Kevin MacLeod, "Gymnopedie No 1", on Pretentious Game OST.
 GYMNOPEDIE = "5b9b9d94-82df-44c7-bfa9-9e02ee0905ca"
 NOT_PICKED = "This doesn't sound like the recording you picked in Discovery."
 

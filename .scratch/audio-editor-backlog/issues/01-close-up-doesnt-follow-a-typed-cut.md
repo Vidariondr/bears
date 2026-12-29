@@ -8,7 +8,7 @@ as the box, so the cut stays outside the window. The fade knob sits on the cut, 
 cut the fade can only be typed too, never dragged.
 
 This follows the spec as written: "A window moves only when its box is dragged, or when Trim
-silence, Reset or Save sets a new cut (they re-centre both)" (`.scratch/audio-editor/spec.md`,
+silence, Reset or Save sets a new cut (they re-centre both)" (`docs/specs/audio-editor.md`,
 "The cut rules"). `index.tsx:284-285`: "The boxes move only when dragged, or when `recentre`
 sets a new cut." `setField` (`cut.ts:49`) touches only the cut. The rule needs changing, for
 example: a typed or nudged value outside its close-up re-centres that close-up on it, or a box
@@ -64,7 +64,7 @@ amount (`moveBox`), so the cut stays out of view; the fade can then only be type
   nudging inside the view).
 - A typed fade length doesn't move a box.
 - Box drags, handle drags, Reset, Trim silence and Save behave as built.
-- The spec's cut rule changes to match: `.scratch/audio-editor/spec.md` "The cut rules", "A window
+- The spec's cut rule changes to match: `docs/specs/audio-editor.md` "The cut rules", "A window
   moves only when its box is dragged, or when Trim silence, Reset or Save sets a new cut" gains
   "or when a typed or nudged cut point lands outside it (that window re-centres on it)". Update
   the code comments that state the old rule (the `Boxes` doc comment, the editor's "The boxes

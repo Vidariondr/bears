@@ -3,7 +3,7 @@
 **What to build:** clicking a card opens the Playlist page: "← Discovery", the cover grid,
 series name, a date title, "50 tracks · 12 in Library", then the track table. Each row shows its
 cover thumbnail, title, artist, album and length. A track in the Library shows "In Library". The
-cards on the home gain "· N in Library". Spec: `.scratch/discovery/spec.md` ("In Library",
+cards on the home gain "· N in Library". Spec: `docs/specs/discovery.md` ("In Library",
 "Card"). Layout: variant A's Playlist page.
 
 **Blocked by:** 01

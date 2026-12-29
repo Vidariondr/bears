@@ -25,7 +25,7 @@ PRs. It is split into ordinary `.scratch` build issues. Publishing itself happen
   `test_music/`) sit untracked in the working tree. (`gluetun.yaml` was deleted 2026-12-26.)
 - Every session: grilling tickets call the Skill tool for "grilling" and "domain-modeling".
 - Research findings live on `research/<name>` branches (never merged), pointed at from their
-  ticket. They must never quote a secret's value, only its location and kind.
+  ticket. The ones from before the cutover stay on Forgejo; new ones are pushed to GitHub. They must never quote a secret's value, only its location and kind.
 
 ## Decisions so far
 

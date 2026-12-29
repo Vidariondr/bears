@@ -18,6 +18,19 @@ usernames finds nothing outside dated prose the issue lists.
 
 **Blocked by:** 14
 
-**Status:** ready-for-agent
+**Status:** resolved (implemented 2026-12-29)
 
 **Category:** housekeeping
+
+## Comments
+
+2026-12-29 (implementer): the seven manual-env paths are deleted (the private repo holds them),
+with 14's `scripts/manual-env` shim and `/manual-test` stub; the listed docs, tests and READMEs
+say "the maintainer tests by hand"; `CLAUDE.md` lost the VPN/slskd line and the
+`scripts/manual-env check` step (now: build the image and run `scripts/ci/image-boot-check`).
+Specs and the Library map are in `docs/specs/` (references rewritten; `scripts/issues` and
+`check-issue-status` read them there); the going-public map and the launch spec stay in
+`.scratch` (they go to `private/` at the cut). `.gitignore` hardened, `.scratch/` included
+(tracked files stay tracked; a new one needs `git add -f`); `.dockerignore` is now an allowlist
+of the Dockerfile's COPY sources (image built and boot-checked healthy). The ListenBrainz
+username is gone from the tree. `test_public_tree.py` checks the grep and the ignore rules.

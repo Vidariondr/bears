@@ -5,7 +5,7 @@ and on a Refresh button. It stores each new Weekly Exploration, Weekly Jams and 
 Playlist with its tracks, and keeps them all. Discovery's home shows one row per series, newest
 card first: a 2×2 cover grid (the bear mark when fewer than 4 covers), the date, "N tracks", and
 a "New" mark until the Playlist is first opened. With no username, the page shows the empty
-state. Spec: `.scratch/discovery/spec.md` ("ListenBrainz facts", "Decisions": username, three
+state. Spec: `docs/specs/discovery.md` ("ListenBrainz facts", "Decisions": username, three
 series, history, New mark, card, empty state). Layout: prototype variant A's home
 (`prototype/discovery-ui`, `VariantA.tsx`).
 

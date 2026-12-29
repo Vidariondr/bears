@@ -1,6 +1,6 @@
 # 04: Importer layout: header band, two columns, list rows, Recently handled modal
 
-**What to build:** the importer page gets its new layout, with functionality unchanged. See `../spec.md`.
+**What to build:** the importer page gets its new layout, with functionality unchanged. See `docs/specs/ui-rework.md`.
 
 - The detail panel's top becomes a header band that stays visible while you scroll, holding the cover thumbnail, title, source path, a compact player (seekbar about 20rem at most) and the action buttons (Accept / Reject / Edit, plus whatever appears today).
 - The page content is capped at about 80rem and centred.

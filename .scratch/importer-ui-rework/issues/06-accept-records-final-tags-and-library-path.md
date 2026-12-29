@@ -2,7 +2,7 @@
 
 **What to build:** Accept stores exactly what it wrote and where: the final tags (Candidate merged with any manual edits) and the library path the file was moved to. Recently handled now also lists accepted Incoming tracks from the last 7 days, showing those final tags and the library path. Rows accepted before this change show "details not recorded". No Undo on accepted entries — changes to library files belong to the tag editor.
 
-See spec: `.scratch/importer-ui-rework/spec.md`, slice 2.
+See spec: `docs/specs/importer-ui-rework.md`, slice 2.
 
 **Blocked by:** 05 (Reject means "wrong file", with Undo) — it introduces the Recently handled section
 

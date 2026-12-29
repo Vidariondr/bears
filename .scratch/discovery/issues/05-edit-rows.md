@@ -3,7 +3,7 @@
 **What to build:** an "Edit rows" button on the Discovery home opens a panel listing the three
 series. Each can be moved up or down and hidden or shown. The order and hidden set are saved in
 Bears, so they're the same on any browser. A hidden series is no longer checked; showing it
-again checks right away. Spec: `.scratch/discovery/spec.md` ("Rows can be reordered and
+again checks right away. Spec: `docs/specs/discovery.md` ("Rows can be reordered and
 hidden").
 
 **Blocked by:** 01

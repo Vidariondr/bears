@@ -3,7 +3,7 @@
 **What to build:** Search's track rows get the Playlist page's picking: a checkbox per row,
 "Download N tracks" in the sticky bar, and the request's state on the row afterwards. Each
 picked track becomes a Discovery **Download request**, which the downloader fulfils and the
-importer reviews like any Incoming track. Spec: `.scratch/discovery-search/spec.md` ("The
+importer reviews like any Incoming track. Spec: `docs/specs/discovery-search.md` ("The
 Download request", "Track rows reuse the Playlist rows", Layout "The same song on several
 rows").
 

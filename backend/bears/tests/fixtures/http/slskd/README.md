@@ -5,7 +5,7 @@ Recorded 2026-12-22 through Bears' own client (`bears.modules.downloader.slskd`)
 `SLSKD_DOWNLOADS_DIR=/data/downloads`).
 
 `server_logged_out.json` came from a slskd with no Soulseek account (ticket 01); the rest from one
-logged in to Soulseek with a throwaway account (ticket 02), searching for a `test_music/` track,
+logged in to Soulseek with a throwaway account (ticket 02), searching for a track from the maintainer's own music,
 "a-ha Take On Me".
 
 | File | Request |

@@ -2,7 +2,7 @@
 
 **What to build:** The user sets where the track starts and ends, roughly by dragging the Start
 and End boxes on the whole-track waveform, precisely in the Start and End panels' close-ups and
-fields, and hears the result live. Nothing is saved yet. Spec: `.scratch/audio-editor/spec.md`
+fields, and hears the result live. Nothing is saved yet. Spec: `docs/specs/audio-editor.md`
 (stories 10, 13–21, 23–29, 31–36, 40, 57–58; "The cut rules"; "The page"). Look and feel:
 variant B on `prototype/audio-editor-layout` (commit `87ee468`), run with `pnpm dev`, open
 `/audio-editor?track=<id>`.

@@ -1,6 +1,6 @@
 # 05: Importer looks to compare
 
-**What to build:** 2–3 looks of the importer, switchable in the running app with a `?look=` URL parameter, so the user can compare them on their real Incoming tracks. All start from the "quiet, dense workbench" direction and share the tokens, theme control, bear mark and importer layout. They differ only in navigation (a left sidebar with the bear mark, the 5 modules, then Settings and the theme control at the bottom, vs a slim top bar), spacing density and font. Fonts are bundled through `@fontsource` npm packages (no CDN). The importer's empty state ("nothing waiting for review") gets the bear mark. Use the `frontend-design` skill. See `../spec.md`.
+**What to build:** 2–3 looks of the importer, switchable in the running app with a `?look=` URL parameter, so the user can compare them on their real Incoming tracks. All start from the "quiet, dense workbench" direction and share the tokens, theme control, bear mark and importer layout. They differ only in navigation (a left sidebar with the bear mark, the 5 modules, then Settings and the theme control at the bottom, vs a slim top bar), spacing density and font. Fonts are bundled through `@fontsource` npm packages (no CDN). The importer's empty state ("nothing waiting for review") gets the bear mark. Use the `frontend-design` skill. See `docs/specs/ui-rework.md`.
 
 **Blocked by:** 02, 03, 04
 

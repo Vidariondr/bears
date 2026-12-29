@@ -1,7 +1,7 @@
 # 07: Single Incoming tracks get the album panel's look
 
 **What to build:** the single-track review moves to the album panel's layout so both read alike.
-Nothing about matching or Accept changes. Spec: `.scratch/album-review/spec.md` (Decisions
+Nothing about matching or Accept changes. Spec: `docs/specs/album-review.md` (Decisions
 "Single tracks get the same look"; Layout "The single-track panel"). Layout: the prototype's
 `SingleTrackA.tsx` (branch `prototype/incoming-album`, commit `6b9273b`, `/importer?variant=D`, click Levitating);
 rewrite, don't copy.

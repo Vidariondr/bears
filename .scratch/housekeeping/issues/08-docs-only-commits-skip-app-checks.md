@@ -15,7 +15,7 @@ if git diff --cached --name-only -- frontend backend ':!backend/bears/tests/manu
   echo "pre-commit: browser smoke check"
 ```
 
-So committing a spec and one glossary entry (`.scratch/discovery-search/spec.md` + `GLOSSARY.md`,
+So committing a spec and one glossary entry (`docs/specs/discovery-search.md` + `GLOSSARY.md`,
 2026-12-24) sat through the full pytest run, ruff, oxlint, the frontend build and Vitest,
 none of which can be affected by those files. Grilling, triage, `/manual-test` notes and
 CLAUDE.md edits are all commits like this, and they're frequent.

@@ -2,7 +2,7 @@
 
 **What to build:** A Trim silence button sets Start and End to where the audio actually begins
 and ends, as a suggestion the user can adjust before saving. Spec:
-`.scratch/audio-editor/spec.md` (stories 38–39; "API": `/silence`).
+`docs/specs/audio-editor.md` (stories 38–39; "API": `/silence`).
 
 **Blocked by:** 03
 

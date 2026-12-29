@@ -6,7 +6,7 @@ above the files' own 13-track MusicBrainz Release. From the album-review 02 real
 Candidates, above the files' own 13-track MusicBrainz Release, named by only 9 (four files'
 tags lack the album id). On the Deezer one 10 of 12 tracks get a file [...] ranking by members
 named counts a source's Candidates, not the Release's fit." The spec's "ranked by how many
-members they hold" (`.scratch/album-review/spec.md`, Matching) may mean placed files.
+members they hold" (`docs/specs/album-review.md`, Matching) may mean placed files.
 
 **Blocked by:** None
 

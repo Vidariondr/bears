@@ -11,8 +11,8 @@ Run as its own process (`python -m bears.tests.smoke.server <port>`) by `bears.t
 which sets the BEARS_* env vars first: `bears.config` reads them once, at import. Production
 code knows nothing about this; the swap goes through the importer's replaceable source list.
 
-`scripts/manual-env --offline` runs it in the container too, with `--host 0.0.0.0` and the
-`--public-url` the browser reaches it at (the port is mapped), for the cover search links.
+Run in a container, it takes `--host 0.0.0.0` and the `--public-url` the browser reaches it at
+(the port is mapped), for the cover search links.
 """
 
 import argparse
