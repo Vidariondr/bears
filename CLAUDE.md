@@ -102,10 +102,10 @@ Navidrome 0.66, README screenshots, stranger and contributor docs, the private r
 them. Bears isn't deployed anywhere yet; only this dev env runs it.
 
 Pending work: `scripts/issues`. Next step: fix importer-backlog 53 (Accept deletes library
-files; the README dropped its "never deletes" promise) before the cut; then launch slice 16
-(maintainer guide) and 17 (the cut) with the maintainer. Triage the `needs-triage` issues
-alongside. Real-world importer feedback lands in `.scratch/importer-backlog/` and takes priority
-when the user reports it.
+files; the README dropped its "never deletes" promise) before the cut; then launch slice 17 (the
+cut) with the maintainer (slice 16, the maintainer guide, is done). Triage the `needs-triage`
+issues alongside. Real-world importer feedback lands in `.scratch/importer-backlog/` and takes
+priority when the user reports it.
 
 Commit after each working increment. This section is the resume point after a break: keep it a
 snapshot of what's built and the next step; pending work belongs in `.scratch` issues.

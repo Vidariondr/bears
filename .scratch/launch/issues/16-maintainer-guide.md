@@ -11,6 +11,18 @@ Written with the maintainer.
 
 **Blocked by:** 14
 
-**Status:** ready-for-human
+**Status:** resolved (written 2026-12-29)
 
 **Category:** documentation
+
+## Comments
+
+- 2026-12-29: written with the maintainer as `private/docs/maintainer.md`, command by command
+  (the maintainer asked for that after the first draft). Decided: outside and Dependabot PRs are
+  squash-merged pinned to the reviewed sha (`gh pr merge --squash --match-head-commit`); green CI
+  is enough for grouped minor/patch Dependabot updates, a manual test first for majors, the base
+  image, yt-dlp, tag/audio libraries and the flake; releases when worth it, no schedule; a
+  version's DB snapshot goes in the release commit, before the tag. The manual-test conventions
+  had already moved to the private repo in slices 14/15; `docs/agents/issue-tracker.md` keeps
+  only the generic "manual check pending" bullet. `/manual-test` now checks each case marked pass
+  left its trace.
