@@ -92,9 +92,17 @@ Built, in `main` and manual-tested (the last run 2026-12-26):
 
 Still to grill: later Discovery slices (Deezer playlists/m3u, charts).
 
-Pending work: `scripts/issues`. Next step: triage and fix importer-backlog 51 (AcoustID, due
-2027-01-01), then build the launch spec (`.scratch/launch/spec.md`, the going-public map's
-outcome) with `/implement-spec`; triage the other `needs-triage` issues alongside. Real-world importer
+Built on branch `launch`, not yet in `main` (2026-12-29): importer-backlog 51 (AcoustID user
+key) and launch slices 01–15 of `.scratch/launch/spec.md`: settings under `BEARS_*` only,
+`BEARS_DISABLED_MODULES`, request and data hardening, safe upgrades, AGPL licensing,
+`scripts/check`, GitHub automation (untested until the push), Navidrome 0.66, README
+screenshots, stranger and contributor docs, the private repo (`private/`) and the public-tree
+scrub. Several are `manual check pending`.
+
+Pending work: `scripts/issues`. Next step: the maintainer tries the pending checks by hand and
+merges `launch` into `main`, then launch slice 16 (maintainer guide) and 17 (the cut) with the
+maintainer; triage the `needs-triage` issues alongside (importer-backlog 53, the README's dropped
+"never deletes" promise, is worth fixing before the cut). Real-world importer
 feedback lands in `.scratch/importer-backlog/` and takes priority when the user reports it.
 
 Commit after each working increment. This section is the resume point after a break: keep it a
