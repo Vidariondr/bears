@@ -71,7 +71,7 @@ def folders(tmp_path, monkeypatch) -> dict[str, Path]:
     monkeypatch.setattr(settings, "import_dir", paths["import"])
     monkeypatch.setattr(settings, "downloads_dir", paths["downloads"])
     monkeypatch.setattr(settings, "slskd_url", FAKE_SLSKD_URL)
-    monkeypatch.setattr(settings, "slskd_api_key", "test-key-0123456789")
+    monkeypatch.setattr(settings, "slskd_api_key", "test-key-0123456789")  # gitleaks:allow
     return paths
 
 

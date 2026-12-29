@@ -9,7 +9,7 @@ from bears.main import app
 from bears.tests.http_wire import recorded
 
 FAKE_SLSKD_URL = "http://slskd:5030"
-API_KEY = "test-slskd-key-0123456789"
+API_KEY = "test-slskd-key-0123456789"  # gitleaks:allow (made up)
 
 
 @pytest.fixture
