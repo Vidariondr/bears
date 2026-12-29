@@ -7,7 +7,7 @@ maintainer's real library is never used. From [What does the README tell a stran
 
 **Blocked by:** 02
 
-**Status:** resolved (implemented 2026-12-28; manual check pending)
+**Status:** resolved (implemented 2026-12-28)
 
 **Category:** enhancement
 

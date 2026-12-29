@@ -7,6 +7,6 @@ slice 05. (The not-affiliated notice and the docs are slice 12.)
 
 **Blocked by:** 05
 
-**Status:** resolved (implemented 2026-12-28; manual check pending)
+**Status:** resolved (implemented 2026-12-28)
 
 **Category:** enhancement

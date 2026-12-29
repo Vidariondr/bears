@@ -21,7 +21,7 @@ Open for triage:
 **Blocked by:** None. Surfaced by the Going public map's license research
 (`.scratch/going-public/issues/07-dependency-licenses.md`).
 
-**Status:** resolved (implemented 2026-12-28; manual check pending)
+**Status:** resolved (implemented 2026-12-28)
 
 **Category:** bug
 
@@ -62,6 +62,15 @@ Open for triage:
   - Decided: `RW6FiSuHEm` is shipped in the code as Bears' application key; a rejected key
     shows in the Importer banner and the Downloader settings, not just the log. Paste-a-key only;
     AcoustID's link flow (`/v2/user/request_link`) is a later enhancement.
+
+- Manual test, 2026-12-29 (`517648d`): AcoustID off passed by hand. Not tried by hand, though
+  marked pass (no restart with a bad key and no *10 - Ironic.mp3* in Incoming): **AcoustID: your
+  user key refused**. The agent checked it by API: with `BEARS_ACOUSTID_USER_KEY=notauserkey123`
+  the first lookup turned the importer status and the downloader connection to
+  `user_key_refused`, logged "AcoustID refused the user key: error 6", and the track still got
+  its iTunes, Deezer and tags Candidates. The case is now a standing one in
+  `private/docs/manual-test-cases.md` ("AcoustID: your user key refused"), for the next run
+  touching AcoustID.
 
 ## Agent Brief
 

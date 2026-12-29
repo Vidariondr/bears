@@ -92,18 +92,20 @@ Built, in `main` and manual-tested (the last run 2026-12-26):
 
 Still to grill: later Discovery slices (Deezer playlists/m3u, charts).
 
-In `main`, not yet manual-tested (merged 2026-12-29): importer-backlog 51 (AcoustID user key)
-and launch slices 01–15 of `.scratch/launch/spec.md`: settings under `BEARS_*` only,
-`BEARS_DISABLED_MODULES`, request and data hardening, safe upgrades, AGPL licensing,
-`scripts/check`, GitHub automation (untested until the push), Navidrome 0.66, README
-screenshots, stranger and contributor docs, the private repo (`private/`) and the public-tree
-scrub. Bears isn't deployed anywhere yet; only this dev env runs it.
+Also in `main` (merged 2026-12-29), manual-tested 2026-12-29 where a person can see it:
+importer-backlog 51 (AcoustID user key) and launch slices 01–15 of `.scratch/launch/spec.md`:
+settings under `BEARS_*` only, `BEARS_DISABLED_MODULES`, request and data hardening, safe
+upgrades, AGPL licensing, `scripts/check`, GitHub automation (untested until the push),
+Navidrome 0.66, README screenshots, stranger and contributor docs, the private repo
+(`private/`) and the public-tree scrub. Four standing cases weren't run by hand that time
+(launch 04's and importer 51's Comments): the next run touching covers, AcoustID or slskd tries
+them. Bears isn't deployed anywhere yet; only this dev env runs it.
 
-Pending work: `scripts/issues`. Next step: the maintainer tries the `manual-check-pending`
-tickets by hand; fix importer-backlog 53 (Accept deletes library files; the README dropped its
-"never deletes" promise) before the cut; then launch slice 16 (maintainer guide) and 17 (the
-cut) with the maintainer. Triage the `needs-triage` issues alongside. Real-world importer
-feedback lands in `.scratch/importer-backlog/` and takes priority when the user reports it.
+Pending work: `scripts/issues`. Next step: fix importer-backlog 53 (Accept deletes library
+files; the README dropped its "never deletes" promise) before the cut; then launch slice 16
+(maintainer guide) and 17 (the cut) with the maintainer. Triage the `needs-triage` issues
+alongside. Real-world importer feedback lands in `.scratch/importer-backlog/` and takes priority
+when the user reports it.
 
 Commit after each working increment. This section is the resume point after a break: keep it a
 snapshot of what's built and the next step; pending work belongs in `.scratch` issues.

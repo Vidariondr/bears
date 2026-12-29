@@ -10,6 +10,6 @@ Copyright line: `Copyright (C) 2026 The Bears contributors`.
 
 **Blocked by:** None
 
-**Status:** resolved (implemented 2026-12-28; manual check pending)
+**Status:** resolved (implemented 2026-12-28)
 
 **Category:** enhancement
