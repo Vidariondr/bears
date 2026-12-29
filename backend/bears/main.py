@@ -1,7 +1,9 @@
 import asyncio
 import logging
-from contextlib import asynccontextmanager, suppress
+from collections.abc import AsyncIterator, Callable, Coroutine
+from contextlib import AbstractAsyncContextManager, AsyncExitStack, asynccontextmanager, suppress
 from pathlib import Path
+from typing import Any, Protocol
 
 from fastapi import FastAPI
 from fastapi.staticfiles import StaticFiles
@@ -29,13 +31,11 @@ from bears.modules.downloader.admit import register_download_job
 from bears.modules.downloader.router import router as downloader_router
 from bears.modules.downloader.supervisor import supervisor as downloader_supervisor
 from bears.modules.importer.album_accept import ACCEPT_JOB, register_accept_album_job
-from bears.modules.importer.matcher import run_match_job
+from bears.modules.importer.matcher import MATCH_JOB, run_match_job
 from bears.modules.importer.router import router as importer_router
 from bears.modules.importer.watcher import ImportWatcher
 from bears.modules.library.link_all import LINK_ALL_JOB, register_link_all_job
 from bears.modules.library.router import router as library_router
-
-MATCH_JOB = "importer.match"
 
 
 def _register_importer_jobs(queue: JobQueue) -> None:
@@ -59,6 +59,34 @@ _MODULE_ROUTERS = {
     "audio_editor": audio_editor_router,
 }
 
+
+class _Startable(Protocol):
+    def start(self) -> None: ...
+    async def stop(self) -> None: ...
+
+
+@asynccontextmanager
+async def _task(make: Callable[[], Coroutine[Any, Any, None]]) -> AsyncIterator[None]:
+    """`make()` running as a task while the app runs; cancelled at shutdown."""
+    task = asyncio.create_task(make())
+    try:
+        yield
+    finally:
+        task.cancel()
+        with suppress(asyncio.CancelledError):
+            await task
+
+
+@asynccontextmanager
+async def _started(thing: _Startable) -> AsyncIterator[None]:
+    """`thing` started while the app runs; stopped at shutdown."""
+    thing.start()
+    try:
+        yield
+    finally:
+        await thing.stop()
+
+
 logs.configure()  # Bears' INFO lines into its log
 log = logging.getLogger(__name__)
 job_queue = JobQueue()
@@ -72,6 +100,17 @@ for module, (register, job_types) in _MODULE_JOBS.items():
 register_download_requests(job_queue)
 import_watcher = ImportWatcher(job_queue)
 
+# What each module runs beside the job queue while the app runs (named for tests), started only
+# when the module is enabled; stopped in reverse order at shutdown.
+_MODULE_BACKGROUND: dict[str, tuple[str, Callable[[], AbstractAsyncContextManager[None]]]] = {
+    "discovery": (
+        "discovery checks",
+        lambda: _task(lambda: refresh_on_schedule(job_queue, settings.discovery_check_interval)),
+    ),
+    "importer": ("import watcher", lambda: _started(import_watcher)),
+    "downloader": ("downloader supervisor", lambda: _started(downloader_supervisor)),
+}
+
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
@@ -81,40 +120,27 @@ async def lifespan(app: FastAPI):
     enforce_environment(settings)
     await init_models()
     await job_queue.start()
-    # Core, not the library module: the importer reads the Library tables even when the
-    # library module is disabled.
-    library_scans = asyncio.create_task(scan_on_schedule(job_queue, settings.library_scan_interval))
-    # Library edits: Pending moves from before a restart carry on; old set-aside files go.
-    await library_edits.resume_pending_moves()
-    set_aside_purge = asyncio.create_task(library_edits.purge_on_schedule())
-    tasks = [library_scans, set_aside_purge]
-    background = ["library scans", "set-aside purge"]
-    if settings.module_enabled("discovery"):
-        tasks.append(
-            asyncio.create_task(refresh_on_schedule(job_queue, settings.discovery_check_interval))
+    async with AsyncExitStack() as background:
+        # Core, not the library module: the importer reads the Library tables even when the
+        # library module is disabled.
+        await background.enter_async_context(
+            _task(lambda: scan_on_schedule(job_queue, settings.library_scan_interval))
         )
-        background.append("discovery checks")
-    if settings.module_enabled("importer"):
-        import_watcher.start()
-        background.append("import watcher")
-    if settings.module_enabled("downloader"):
-        downloader_supervisor.start()
-        background.append("downloader supervisor")
-    app.state.background = background  # what runs beside the job queue, for tests
-    yield
-    if settings.module_enabled("downloader"):
-        await downloader_supervisor.stop()
-    if settings.module_enabled("importer"):
-        await import_watcher.stop()
-    for task in tasks:
-        task.cancel()
-        with suppress(asyncio.CancelledError):
-            await task
+        # Library edits: Pending moves from before a restart carry on; old set-aside files go.
+        await library_edits.resume_pending_moves()
+        await background.enter_async_context(_task(library_edits.purge_on_schedule))
+        names = ["library scans", "set-aside purge"]
+        for module, (name, running) in _MODULE_BACKGROUND.items():
+            if settings.module_enabled(module):
+                await background.enter_async_context(running())
+                names.append(name)
+        app.state.background = names  # what runs beside the job queue, for tests
+        yield
     await library_edits.moves.stop()
     await job_queue.stop()
 
 
-app = FastAPI(title="Bears", lifespan=lifespan)
+app = FastAPI(title="Bears", version=VERSION, lifespan=lifespan)
 # In front of every route and the frontend: Host allowlist, cross-site refusals, headers.
 app.add_middleware(RequestGuard)
 app.state.import_watcher = import_watcher

@@ -10,7 +10,8 @@ and backs it up before any migration touches it.
   migration), which names the backup; a database from before this has none ("unknown").
 
 Run as `python -m bears.upgrade` from the container entrypoint, after `bears.startup_check`, and
-from `scripts/dev`. Decided in `.scratch/going-public/issues/14-upgrades-for-users.md`.
+from `scripts/dev`. What users see: `docs/install.md` "Upgrading"; the rules for migrations:
+CONTRIBUTING.md.
 """
 
 import logging

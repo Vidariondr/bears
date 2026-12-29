@@ -3,6 +3,7 @@ cloned into a gitignored `private/` and this repo's checks never touch it, the m
 environment isn't in the tree, and `.gitignore` keeps private files from being committed by
 accident."""
 
+import hashlib
 import os
 import shutil
 import subprocess
@@ -76,6 +77,12 @@ def test_the_tree_never_names_the_manual_test_environment():
         "song.mp3",
         "music/Artist/01 - Song.flac",
         "frontend/public/a.opus",
+        "rip/track.wav",
+        "rip/track.aiff",
+        "rip/track.wv",
+        "rip/track.ape",
+        "rip/track.wma",
+        "rip/track.aac",
         "private/README.md",
         ".scratch/notes/issues/01-x.md",
     ],
@@ -90,8 +97,19 @@ def test_gitignore_keeps_private_files_out(tmp_path, path):
         ".env.example",
         "backend/bears/tests/fixtures/audio/silent.mp3",
         "backend/bears/tests/fixtures/audio/silent.flac",
+        "backend/bears/tests/fixtures/audio/silent.wav",
+        "backend/bears/tests/fixtures/audio/silent.aiff",
         ".claude/skills/issues/SKILL.md",
     ],
 )
 def test_gitignore_lets_the_repos_own_files_in(tmp_path, path):
     assert not _ignored(tmp_path, path)
+
+
+# gnu.org's agpl-3.0.txt, byte for byte: GitHub detects the license only from the verbatim text.
+AGPL_3_0_SHA256 = "0d96a4ff68ad6d4b6f1f30f713b18d5184912ba8dd389f86aa7710db079abcb0"
+
+
+def test_license_is_the_verbatim_agpl_and_the_copyright_line_is_in_the_readme():
+    assert hashlib.sha256((REPO / "LICENSE").read_bytes()).hexdigest() == AGPL_3_0_SHA256
+    assert "Copyright (C) 2026 The Bears contributors" in (REPO / "README.md").read_text()

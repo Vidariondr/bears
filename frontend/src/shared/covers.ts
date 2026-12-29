@@ -15,10 +15,13 @@ export type CoverSearchResult = {
 }
 
 /** The credit a cover search tile must show for its source: Discogs' terms want "Data provided
- * by Discogs" linked to the release's discogs.com page (launch 07). Null for the others. */
-export function coverCredit(result: CoverSearchResult): { text: string; href: string } | null {
-  if (result.source === 'discogs' && result.page_url) {
-    return { text: 'Data provided by Discogs', href: result.page_url }
+ * by Discogs" linked to the release's discogs.com page (launch 07); a result without its page
+ * keeps the credit, unlinked (`href` null). Null for the others. */
+export function coverCredit(
+  result: CoverSearchResult,
+): { text: string; href: string | null } | null {
+  if (result.source === 'discogs') {
+    return { text: 'Data provided by Discogs', href: result.page_url ?? null }
   }
   return null
 }

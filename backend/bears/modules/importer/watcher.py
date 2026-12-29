@@ -17,6 +17,7 @@ from bears.core.library.download_requests import request_for_import_path
 from bears.core.tags import AUDIO_EXTENSIONS, read_tags
 from bears.modules.importer import album_accept, album_cover, chosen_cover
 from bears.modules.importer.folder_albums import IncomingFile, group_by_folder
+from bears.modules.importer.matcher import MATCH_JOB
 from bears.modules.importer.models import IncomingAlbum, PendingImport
 from bears.modules.importer.rejected_area import is_ignored, purge_expired
 from bears.modules.importer.status import TERMINAL_STATUSES, IncomingStatus
@@ -240,7 +241,7 @@ class ImportWatcher:
             )
             await session.commit()
         await self._job_queue.enqueue(
-            "importer.match", {"pending_import_id": pending_id, "source_path": str(path)}
+            MATCH_JOB, {"pending_import_id": pending_id, "source_path": str(path)}
         )
         logger.info("new import detected: %s", path)
 

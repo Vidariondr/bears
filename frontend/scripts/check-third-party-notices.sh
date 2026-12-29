@@ -4,7 +4,13 @@
 # file is how the MIT and OFL notices ship with it.
 set -euo pipefail
 cd "$(dirname "$0")/.."
-notices=dist/third-party-notices.txt
+# The file name the Vite plugin writes (its NOTICES_FILE), read from there so the two can't drift.
+name=$(sed -n "s/^export const NOTICES_FILE = '\(.*\)'$/\1/p" scripts/third-party-notices.ts)
+if [ -z "$name" ]; then
+  echo "check-third-party-notices: no NOTICES_FILE in scripts/third-party-notices.ts"
+  exit 1
+fi
+notices=dist/$name
 
 if [ ! -s "$notices" ]; then
   echo "check-third-party-notices: $notices is missing or empty"

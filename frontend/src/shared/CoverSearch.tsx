@@ -95,7 +95,7 @@ export function CoverSearch({ initialQuery, search, chosenUrl, busyKey, onPick }
                       disabled={busyKey !== null}
                       onPick={(pick) => onPick(key, pick)}
                     />
-                    {credit && (
+                    {credit?.href ? (
                       // Outside the tile: a link can't sit inside its button. No nofollow
                       // (Discogs' terms).
                       <a
@@ -106,6 +106,8 @@ export function CoverSearch({ initialQuery, search, chosenUrl, busyKey, onPick }
                       >
                         {credit.text}
                       </a>
+                    ) : (
+                      credit && <span className="truncate text-xs text-muted">{credit.text}</span>
                     )}
                   </li>
                 )

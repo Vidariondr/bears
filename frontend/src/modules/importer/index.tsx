@@ -13,6 +13,7 @@ import {
   type IncomingAlbum,
   type PendingImport,
 } from './api'
+import type { AcoustidStatus } from '../../shared/api'
 import { selectedCandidate } from './candidateSelection'
 import { AlbumPanel } from './AlbumPanel'
 import { DetailPanel } from './DetailPanel'
@@ -47,7 +48,7 @@ export default function ImporterPage() {
   // From the last Accept, e.g. the track went in without its cover; shown until dismissed.
   const [acceptWarning, setAcceptWarning] = useState<string | null>(null)
   // Why AcoustID isn't matching (off, or a key refused), from the backend; null while it is.
-  const [acoustidWarning, setAcoustidWarning] = useState<string | null>(null)
+  const [acoustid, setAcoustid] = useState<AcoustidStatus | null>(null)
   // Read once per visit: it only changes in Settings, which remounts this page on the way back.
   const [coverArtMode, setCoverArtMode] = useState<CoverArtMode>('embedded')
 
@@ -78,7 +79,7 @@ export default function ImporterPage() {
     // Polled: a key refusal shows up with the lookup that met it.
     const checkAcoustid = () =>
       getImporterStatus()
-        .then((s) => setAcoustidWarning(s.acoustid.message))
+        .then((s) => setAcoustid(s.acoustid))
         .catch(() => undefined)
     void checkAcoustid()
     const interval = setInterval(checkAcoustid, POLL_INTERVAL_MS)
@@ -219,7 +220,11 @@ export default function ImporterPage() {
         New tracks from your import folder. Listen, pick the right tags, and add them to your library.
       </p>
 
-      {acoustidWarning && <p className="text-sm text-warning">{acoustidWarning}</p>}
+      {acoustid?.message && (
+        <p className="text-sm text-warning" title={acoustid.detail ?? undefined}>
+          {acoustid.message}
+        </p>
+      )}
 
       {error && <p className="text-sm text-danger">{error}</p>}
 

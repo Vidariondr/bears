@@ -28,20 +28,25 @@ _APP_KEY_REFUSED_CODE = 4
 State = Literal["off", "on", "user_key_refused", "app_key_refused"]
 Refusal = Literal["user_key_refused", "app_key_refused"]
 
-_MESSAGES: dict[State, str | None] = {
+# What the page shows, in plain words (no service or setting names), and how to fix it, naming
+# AcoustID and the setting (the page's tooltip). None for both when AcoustID is on.
+_NOT_MATCHED = "so tracks aren't matched by how they sound and downloads aren't checked"
+_MESSAGES: dict[State, tuple[str | None, str | None]] = {
     "off": (
-        "AcoustID isn't set up, so tracks aren't matched by how they sound and downloads aren't"
-        " checked. Set BEARS_ACOUSTID_USER_KEY to your own free AcoustID user key from"
-        " acoustid.org/api-key."
+        f"Song recognition isn't set up, {_NOT_MATCHED}.",
+        "AcoustID is off: set BEARS_ACOUSTID_USER_KEY to your own free AcoustID user key from"
+        " acoustid.org/api-key.",
     ),
-    "on": None,
+    "on": (None, None),
     "user_key_refused": (
-        "AcoustID refused your user key, so fingerprinting and download checks are off. Check"
-        " BEARS_ACOUSTID_USER_KEY against your key at acoustid.org/api-key."
+        f"The song recognition service turned down your key, {_NOT_MATCHED}.",
+        "AcoustID refused your user key: check BEARS_ACOUSTID_USER_KEY against your key at"
+        " acoustid.org/api-key.",
     ),
     "app_key_refused": (
-        "AcoustID refused Bears' own application key, so fingerprinting and download checks are"
-        " off. This is a problem in Bears, not your setup: please report it."
+        f"The song recognition service turned Bears away, {_NOT_MATCHED}. This is a problem in"
+        " Bears, not your setup: please report it.",
+        "AcoustID refused Bears' own application key.",
     ),
 }
 
@@ -49,22 +54,33 @@ _MESSAGES: dict[State, str | None] = {
 _refusal: Refusal | None = None
 
 
-class KeyRefused(Exception):
+class LookupFailed(Exception):
+    """AcoustID answered a lookup with an error (`code`): an ordinary failed lookup."""
+
+    def __init__(self, code: int, message: str, text: str | None = None) -> None:
+        super().__init__(text or f"AcoustID error {code} ({message})")
+        self.code = code
+
+
+class KeyRefused(LookupFailed):
     """AcoustID refused a lookup's user key or Bears' application key (`refusal`), with its
     error `code`."""
 
     def __init__(self, refusal: Refusal, code: int, message: str) -> None:
         which = "user key" if refusal == "user_key_refused" else "application key"
-        super().__init__(f"AcoustID refused the {which}: error {code} ({message})")
+        super().__init__(code, message, f"AcoustID refused the {which}: error {code} ({message})")
         self.refusal = refusal
-        self.code = code
 
 
 @dataclass(frozen=True)
 class Status:
+    """AcoustID's state as the importer's status and the downloader's connection answer it."""
+
     state: State
-    # What the page shows: how to fix it, or None when AcoustID is on.
+    # What the page shows, in plain words; None when AcoustID is on.
     message: str | None
+    # How to fix it, naming AcoustID and its setting: the page's tooltip; None when on.
+    detail: str | None
 
 
 def enabled() -> bool:
@@ -75,7 +91,7 @@ def enabled() -> bool:
 def status() -> Status:
     """Whether AcoustID is on, and the latest lookup's verdict on the keys."""
     state: State = "off" if not enabled() else _refusal or "on"
-    return Status(state, _MESSAGES[state])
+    return Status(state, *_MESSAGES[state])
 
 
 def forget_key_state() -> None:
@@ -100,8 +116,8 @@ def _error(response) -> tuple[int, str] | None:
 
 
 async def lookup_fingerprint(fingerprint: str, duration: int) -> dict:
-    """AcoustID's lookup reply. Raises `KeyRefused` when AcoustID refuses a key, or an httpx
-    error for any other failure."""
+    """AcoustID's lookup reply. Raises `KeyRefused` when AcoustID refuses a key, an httpx error
+    for an HTTP failure, or `LookupFailed` for any other error AcoustID answers with."""
     global _refusal
     params = {
         "fingerprint": fingerprint,
@@ -124,8 +140,10 @@ async def lookup_fingerprint(fingerprint: str, duration: int) -> dict:
             _refusal = "app_key_refused"
             raise KeyRefused(_refusal, code, message)
     response.raise_for_status()
-    if error is None:
-        _refusal = None
+    if error is not None:
+        # An error answered with 200 is still a failed lookup, not "no match".
+        raise LookupFailed(*error)
+    _refusal = None
     return response.json()
 
 

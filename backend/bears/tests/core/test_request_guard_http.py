@@ -1,11 +1,16 @@
 """HTTP seam: what Bears refuses from a browser on someone else's page (launch slice 03):
 a Host that isn't Bears' (DNS rebinding), a cross-site non-GET (CSRF), and the security headers
-on every response."""
+on every response, and the Host allowlist for a websocket too."""
 
 import httpx
 import pytest
+from starlette.applications import Starlette
+from starlette.routing import WebSocketRoute
+from starlette.testclient import TestClient
+from starlette.websockets import WebSocketDisconnect
 
 from bears.config import settings
+from bears.core.request_guard import RequestGuard
 from bears.main import app
 
 
@@ -128,3 +133,27 @@ async def test_every_response_has_the_security_headers(method, path, host, heade
 
     for name, value in SECURITY_HEADERS.items():
         assert response.headers.get_list(name) == [value], name
+
+
+def _websocket_app():
+    """A bare websocket route behind the guard: Bears has none yet, but a future one is covered."""
+
+    async def echo(websocket):
+        await websocket.accept()
+        await websocket.send_text("hello")
+        await websocket.close()
+
+    return RequestGuard(Starlette(routes=[WebSocketRoute("/ws", echo)]))
+
+
+@pytest.mark.parametrize("host,allowed", [("evil.example", False), ("127.0.0.1:8000", True)])
+def test_a_websocket_gets_the_same_host_allowlist(monkeypatch, host, allowed):
+    monkeypatch.setattr(settings, "allowed_hosts", "")
+    client = TestClient(_websocket_app())
+
+    if allowed:
+        with client.websocket_connect(f"ws://{host}/ws") as websocket:
+            assert websocket.receive_text() == "hello"
+    else:
+        with pytest.raises(WebSocketDisconnect), client.websocket_connect(f"ws://{host}/ws"):
+            pass

@@ -21,8 +21,14 @@ describe('coverCredit', () => {
     ).toEqual({ text: 'Data provided by Discogs', href: 'https://www.discogs.com/release/1-A' })
   })
 
-  it('gives no credit for a source that asks none, or a Discogs result without its page', () => {
+  it('still credits Discogs, unlinked, for a result without its page', () => {
+    expect(coverCredit({ source: 'discogs', url: 'https://i.discogs.com/a.jpeg' })).toEqual({
+      text: 'Data provided by Discogs',
+      href: null,
+    })
+  })
+
+  it('gives no credit for a source that asks none', () => {
     expect(coverCredit({ source: 'itunes', url: 'https://x/a.jpg', page_url: 'https://x' })).toBeNull()
-    expect(coverCredit({ source: 'discogs', url: 'https://i.discogs.com/a.jpeg' })).toBeNull()
   })
 })

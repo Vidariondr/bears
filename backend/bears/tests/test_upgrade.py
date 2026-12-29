@@ -89,6 +89,12 @@ def test_the_version_is_pyprojects():
     assert pyproject["project"]["version"] == VERSION
 
 
+def test_the_api_description_carries_the_version():
+    from bears.main import app
+
+    assert app.openapi()["info"]["version"] == VERSION
+
+
 def test_a_new_database_is_created_at_head_with_no_backup(db, caplog):
     with caplog.at_level(logging.INFO, logger="bears"):
         upgrade_database(db, now=NOW)

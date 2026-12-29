@@ -25,8 +25,9 @@ updates:
       npm:
         update-types: [minor, patch]
 
+  # The workflows, and the pins inside the repo's own composite actions (dev-shell).
   - package-ecosystem: github-actions
-    directory: /
+    directories: ["/", "/.github/actions/*"]
     schedule:
       interval: weekly
     cooldown:

@@ -8,6 +8,7 @@ itself: run `scripts/dev` first. Screenshots go to the gitignored `.screenshots/
 import argparse
 import re
 import sys
+from contextlib import suppress
 from pathlib import Path
 
 from playwright.sync_api import Browser, ConsoleMessage, Error, Page, Response, sync_playwright
@@ -25,6 +26,8 @@ PHONE_WIDTH = 390
 PHONE_HEIGHT = 844
 LOAD_TIMEOUT_MS = 15_000
 SETTLE_TIMEOUT_MS = 10_000
+# How long a click gets to show its spinner before the page counts as settled without one.
+CLICK_SPINNER_MS = 3_000
 
 
 def shot_name(path: str, phone: bool = False, dark: bool = False) -> str:
@@ -86,19 +89,26 @@ def shoot(
         except Error as exc:
             page.context.close()
             return [*problems, f"nothing to click: {exc.message.splitlines()[0]}"]
-        _settle(page)
+        _settle(page, clicked=True)
     page.screenshot(path=str(out), full_page=True)
     print(f"  {out}")
     page.context.close()
     return problems
 
 
-def _settle(page: Page) -> None:
+def _settle(page: Page, *, clicked: bool = False) -> None:
     """Until the network is idle and no spinner (`animate-spin`) shows: a request the page
-    makes after a moment's wait (Loading the Release…) starts after the network went idle."""
+    makes after another one answers (Loading the Release… after the album) starts after the
+    network went idle. After a click, the network is still idle from the page load, so both
+    waits would pass before the click's requests even start: first give the click's spinner up
+    to `CLICK_SPINNER_MS` to appear (a click that shows none just costs that wait)."""
+    spinner = page.locator(".animate-spin").first
     try:
+        if clicked:
+            with suppress(Error):
+                spinner.wait_for(state="attached", timeout=CLICK_SPINNER_MS)
         page.wait_for_load_state("networkidle", timeout=SETTLE_TIMEOUT_MS)
-        page.locator(".animate-spin").first.wait_for(state="hidden", timeout=SETTLE_TIMEOUT_MS)
+        spinner.wait_for(state="hidden", timeout=SETTLE_TIMEOUT_MS)
         page.wait_for_load_state("networkidle", timeout=SETTLE_TIMEOUT_MS)
     except Error:
         print(f"  note: still busy after {SETTLE_TIMEOUT_MS // 1000}s; shot anyway")

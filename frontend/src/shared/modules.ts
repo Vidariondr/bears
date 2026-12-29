@@ -14,7 +14,14 @@ let loading: Promise<EnabledModules> | null = null
 // Once loaded, a component mounted later has it from its first render (no blank frame).
 let known: EnabledModules | null = null
 
-const ALL_ON: EnabledModules = { discovery: true, downloader: true, importer: true, library: true, audio_editor: true }
+/** Every module enabled: what a failed `/api/modules` counts as (and the tests' starting point). */
+export const ALL_ON: EnabledModules = {
+  discovery: true,
+  downloader: true,
+  importer: true,
+  library: true,
+  audio_editor: true,
+}
 
 /** The enabled modules, fetched once per page load; null until known. When Bears can't be asked,
  * every module counts as enabled, so its pages show their own errors rather than nothing. */

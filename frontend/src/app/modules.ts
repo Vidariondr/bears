@@ -13,6 +13,13 @@ export const MODULES: ModuleEntry[] = [
   { key: 'audio_editor', label: 'Audio Editor', path: '/audio-editor' },
 ]
 
+/** A module's name as the page shows it. */
+export function moduleLabel(key: ModuleKey): string {
+  const entry = MODULES.find((m) => m.key === key)
+  if (!entry) throw new Error(`No module ${key}`)
+  return entry.label
+}
+
 /** The modules to show in the nav: the enabled ones; none until Bears has said which. */
 export function enabledModules(modules: EnabledModules | null): ModuleEntry[] {
   return modules ? MODULES.filter((m) => modules[m.key]) : []

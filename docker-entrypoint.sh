@@ -9,9 +9,10 @@ fi
 
 # Before migrations touch bears.db: exit naming what to set if a required setting is missing or
 # a removed one is set, or with a one-line fix if any folder isn't writable as this uid (e.g.
-# after changing its `user:` on an existing install).
-PYTHONPATH=backend python -m bears.startup_check
+# after changing its `user:` on an existing install). `bears` is an installed package in the
+# image (`uv sync`), so no PYTHONPATH or --app-dir is needed.
+python -m bears.startup_check
 # Migrations: refuses a database a newer Bears wrote, and backs up bears.db before migrating it
 # (/app/state/backups, newest 3 kept).
 python -m bears.upgrade
-exec uvicorn bears.main:app --app-dir backend --host 0.0.0.0 --port 8000
+exec uvicorn bears.main:app --host 0.0.0.0 --port 8000

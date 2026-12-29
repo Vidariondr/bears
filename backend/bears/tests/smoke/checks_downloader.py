@@ -72,8 +72,12 @@ def check_settings_status(run: SmokeRun, browser: Browser) -> None:
         tooltip = status.get_attribute("title") or ""
         run.check(FAKE_SLSKD_URL in tooltip, f"slskd status tooltip reads {tooltip!r}", pg)
         section = pg.get_by_role("region", name="Downloader")
-        warning = section.get_by_text("AcoustID isn't set up")
+        warning = section.get_by_text("Song recognition isn't set up")
         run.check(warning.is_visible(), "no warning that downloads aren't checked", pg)
+        # The service and its setting are in its tooltip, not the text.
+        tooltip = warning.get_attribute("title") or ""
+        named = "BEARS_ACOUSTID_USER_KEY" in tooltip
+        run.check(named, f"unchecked-downloads tooltip reads {tooltip!r}", pg)
         cookies = section.get_by_text("No cookies file.")
         expect(cookies).to_be_visible()
         pg.context.close()

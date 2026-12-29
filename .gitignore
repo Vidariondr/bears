@@ -32,11 +32,25 @@ wg*.conf
 *.m4a
 *.ogg
 *.opus
+*.wav
+*.aac
+*.aif
+*.aiff
+*.wv
+*.ape
+*.wma
 !/backend/bears/tests/fixtures/**/*.mp3
 !/backend/bears/tests/fixtures/**/*.flac
 !/backend/bears/tests/fixtures/**/*.m4a
 !/backend/bears/tests/fixtures/**/*.ogg
 !/backend/bears/tests/fixtures/**/*.opus
+!/backend/bears/tests/fixtures/**/*.wav
+!/backend/bears/tests/fixtures/**/*.aac
+!/backend/bears/tests/fixtures/**/*.aif
+!/backend/bears/tests/fixtures/**/*.aiff
+!/backend/bears/tests/fixtures/**/*.wv
+!/backend/bears/tests/fixtures/**/*.ape
+!/backend/bears/tests/fixtures/**/*.wma
 
 # The maintainer's private repo, cloned in here; its own git repo, never part of this one
 /private/

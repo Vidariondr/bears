@@ -26,8 +26,8 @@ def user_key(monkeypatch):
 
 
 async def _reported(client) -> list[dict]:
-    """AcoustID's state and message, as the importer's status and the downloader's connection
-    give them."""
+    """AcoustID's state, message and detail, as the importer's status and the downloader's
+    connection give them."""
     importer = (await client.get("/api/importer/status")).json()["acoustid"]
     downloader = (await client.get("/api/downloader/connection")).json()["verification"]
     return [importer, downloader]
@@ -44,15 +44,25 @@ async def _lookup_fails(error: type[Exception] = acoustid.KeyRefused) -> None:
         await acoustid.lookup_fingerprint("AQAAfake", 228)
 
 
+def _names_nothing_internal(message: str) -> bool:
+    """The shown message keeps the service and setting names out (CODING_STANDARDS.md "User-facing
+    copy"): they're in `detail`, the page's tooltip."""
+    return "AcoustID" not in message and "BEARS_" not in message
+
+
 async def test_without_a_user_key_acoustid_is_off_and_says_how_to_set_one(client):
     for reported in await _reported(client):
         assert reported["state"] == "off"
-        assert "BEARS_ACOUSTID_USER_KEY" in reported["message"]
-        assert "acoustid.org/api-key" in reported["message"]
+        assert _names_nothing_internal(reported["message"])
+        assert "BEARS_ACOUSTID_USER_KEY" in reported["detail"]
+        assert "acoustid.org/api-key" in reported["detail"]
+
+
+ON = {"state": "on", "message": None, "detail": None}
 
 
 async def test_with_a_user_key_acoustid_is_on_with_nothing_to_show(client, user_key):
-    assert await _reported(client) == [{"state": "on", "message": None}] * 2
+    assert await _reported(client) == [ON] * 2
 
 
 @pytest.mark.parametrize(
@@ -68,12 +78,13 @@ async def test_a_refused_user_key_is_reported_until_a_lookup_goes_through(
 
     for reported in await _reported(client):
         assert reported["state"] == "user_key_refused"
-        assert "BEARS_ACOUSTID_USER_KEY" in reported["message"]
+        assert _names_nothing_internal(reported["message"])
+        assert "BEARS_ACOUSTID_USER_KEY" in reported["detail"]
 
     http_wire.respond({"status": "ok", "results": []})
     await acoustid.lookup_fingerprint("AQAAfake", 228)
 
-    assert await _reported(client) == [{"state": "on", "message": None}] * 2
+    assert await _reported(client) == [ON] * 2
 
 
 async def test_a_refused_application_key_is_reported_as_bears_problem(client, user_key, http_wire):
@@ -82,7 +93,9 @@ async def test_a_refused_application_key_is_reported_as_bears_problem(client, us
 
     for reported in await _reported(client):
         assert reported["state"] == "app_key_refused"
+        assert _names_nothing_internal(reported["message"])
         assert "report it" in reported["message"]
+        assert "application key" in reported["detail"]
 
 
 @pytest.mark.parametrize(
@@ -90,10 +103,11 @@ async def test_a_refused_application_key_is_reported_as_bears_problem(client, us
     [
         (_error(14, 503), httpx.HTTPStatusError),  # rate limit
         (_error(3), httpx.HTTPStatusError),  # invalid fingerprint
+        (_error(14, 200), acoustid.LookupFailed),  # an error answered with 200
         (lambda request: (_ for _ in ()).throw(httpx.ReadTimeout("slow", request=request)),
          httpx.ReadTimeout),
     ],
-    ids=["rate limit", "invalid fingerprint", "timeout"],
+    ids=["rate limit", "invalid fingerprint", "error at 200", "timeout"],
 )  # fmt: skip
 async def test_other_failures_leave_the_key_state_as_it_was(
     client, user_key, http_wire, reply, error

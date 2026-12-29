@@ -7,7 +7,7 @@ import DownloaderPage from '../modules/downloader'
 import ImporterPage from '../modules/importer'
 import LibraryPage from '../modules/library'
 import { useEnabledModules } from '../shared/modules'
-import { homePath, type ModuleKey, MODULES } from './modules'
+import { homePath, moduleLabel, type ModuleKey } from './modules'
 import SettingsPage from './SettingsPage'
 import { Shell } from './Shell'
 
@@ -17,12 +17,12 @@ function ModulePage({ name, children }: { name: ModuleKey; children: ReactNode }
   const modules = useEnabledModules()
   if (modules === null) return null
   if (modules[name]) return children
-  const label = MODULES.find((m) => m.key === name)?.label
+  const label = moduleLabel(name)
   return (
     <section className="space-y-2" data-module-off={name}>
       <h1 className="text-2xl font-bold">{label}</h1>
-      <p className="text-muted">
-        {label} is turned off on this Bears: it’s listed in <code>BEARS_DISABLED_MODULES</code>.
+      <p className="text-muted" title={`It’s listed in BEARS_DISABLED_MODULES.`}>
+        {label} is turned off on this Bears.
       </p>
     </section>
   )

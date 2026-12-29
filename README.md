@@ -80,6 +80,10 @@ BEARS_ACOUSTID_USER_KEY=
 BEARS_SLSKD_API_KEY=
 ```
 
+In the compose file, point the library volume at your Navidrome's music folder, and
+`BEARS_NAVIDROME_URL` / `BEARS_SLSKD_URL` at your Navidrome and slskd as Bears reaches them on
+the Docker network.
+
 Then create the folders as yourself (Docker would create missing ones owned by root, which
 Bears can't write), and start it:
 
@@ -88,8 +92,7 @@ mkdir -p data/import data/library data/bears data/downloads
 docker compose up -d
 ```
 
-Open `http://<your server>:8000`. Point the library folder at your Navidrome's music folder,
-and the URLs at your Navidrome and slskd as Bears sees them on the Docker network.
+Open `http://<your server>:8000`.
 [docs/install.md](docs/install.md) covers sharing folders with Navidrome and slskd, networks,
 every setting, upgrading and troubleshooting; `docker-compose.yml` and `.env.example` in this
 repo are the full reference files.
@@ -120,7 +123,7 @@ content.
 
 ## License
 
-AGPL-3.0-or-later, see [LICENSE](LICENSE).
+Copyright (C) 2026 The Bears contributors. AGPL-3.0-or-later, see [LICENSE](LICENSE).
 
 Made by [@Vidariondr](https://github.com/Vidariondr).
 

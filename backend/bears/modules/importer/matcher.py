@@ -30,6 +30,9 @@ from bears.modules.importer.status import IncomingStatus
 
 logger = logging.getLogger(__name__)
 
+# The job `run_match_job` runs, one per Incoming track (the watcher and Retry enqueue it).
+MATCH_JOB = "importer.match"
+
 # The tags-only Candidate's confidence when the file has a title or artist tag.
 TAGS_ONLY_CONFIDENCE = 0.1
 # Scales a disagreeing text-search hit's confidence (at most 1.0) below TAGS_ONLY_CONFIDENCE,

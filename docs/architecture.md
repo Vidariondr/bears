@@ -41,7 +41,8 @@ content modules themselves.
    `README.md`.
 2. Add its name to `MODULES` in `backend/bears/config.py` (a public name from then on).
 3. In `main.py`, add its router to `_MODULE_ROUTERS`, its job registration and job types to
-   `_MODULE_JOBS`, and start any timer only when `settings.module_enabled(<name>)`.
+   `_MODULE_JOBS`, and anything it runs beside the job queue (a timer, a watcher) to
+   `_MODULE_BACKGROUND`; each table is applied only when the module is enabled.
 4. If the frontend needs a page for it, add `frontend/src/modules/<name>/index.tsx` and a
    route + nav entry in `frontend/src/app/` (`modules.ts`, keyed by the module's name).
 5. Only depend on `bears.core` — not on another module's `service.py` or `models.py`.
@@ -60,7 +61,7 @@ content modules themselves.
 | `tags.py` | `TrackTags` + reading/writing a file's tags via mutagen (incl. MusicBrainz IDs) and `pid_impact` — the Navidrome PID verdict for writing new tags onto an existing file |
 | `navidrome_client.py` | Subsonic API client (ping, trigger scan, ...); its errors never hold the `u`/`t`/`s` credentials (`redact`) |
 | `covers.py` | Embedded and Folder covers (JPEG/PNG by their bytes), downloading one from a link, and `cover_response`: every endpoint serving a cover goes through it (JPEG/PNG only, `nosniff`) |
-| `request_guard.py` | In front of every route: the Host allowlist (`BEARS_ALLOWED_HOSTS`, against DNS rebinding), refusing cross-site non-GETs (CSRF), and the security headers on every response |
+| `request_guard.py` | In front of every route: the Host allowlist (`BEARS_ALLOWED_HOSTS`, against DNS rebinding; websockets too), refusing cross-site non-GETs (CSRF), and the security headers on every response |
 | `files.py` | Atomic file write/move helpers, `cover.jpg` writer |
 | `library_layout.py` | Renders a library file path from a user-configurable template + tags, with path-escape sanitization |
 | `settings_store.py` / `settings_router.py` | Generic DB-backed settings get/set + `/api/settings` |

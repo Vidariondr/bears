@@ -92,6 +92,8 @@ def test_dependabot_watches_every_ecosystem_with_a_week_of_cooldown() -> None:
 
     assert set(by_ecosystem) == {"uv", "npm", "github-actions", "docker", "nix"}
     assert by_ecosystem["npm"]["directory"] == "/frontend"
+    # The composite actions' pins too, not only the workflows'.
+    assert by_ecosystem["github-actions"]["directories"] == ["/", "/.github/actions/*"]
     assert by_ecosystem["nix"]["schedule"]["interval"] == "monthly"
     for name in ("uv", "npm", "github-actions", "docker"):
         update = by_ecosystem[name]

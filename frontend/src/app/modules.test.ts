@@ -1,14 +1,7 @@
 import { describe, expect, it } from 'vitest'
-import type { EnabledModules } from '../shared/modules'
-import { enabledModules, homePath } from './modules'
+import { ALL_ON, type EnabledModules } from '../shared/modules'
+import { enabledModules, homePath, moduleLabel } from './modules'
 
-const ALL_ON: EnabledModules = {
-  discovery: true,
-  downloader: true,
-  importer: true,
-  library: true,
-  audio_editor: true,
-}
 const ALL_OFF: EnabledModules = {
   discovery: false,
   downloader: false,
@@ -53,5 +46,12 @@ describe('the home page', () => {
 
   it('is Settings with every module disabled', () => {
     expect(homePath(ALL_OFF)).toBe('/settings')
+  })
+})
+
+describe('a module’s label', () => {
+  it('is the name the nav shows', () => {
+    expect(moduleLabel('audio_editor')).toBe('Audio Editor')
+    expect(moduleLabel('importer')).toBe('Importer')
   })
 })

@@ -1,13 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { audioEditorLink, type EnabledModules } from './modules'
-
-const ALL_ON: EnabledModules = {
-  discovery: true,
-  downloader: true,
-  importer: true,
-  library: true,
-  audio_editor: true,
-}
+import { ALL_ON, audioEditorLink } from './modules'
 
 describe('the link that sends a Library track to the audio editor', () => {
   it('opens the audio editor on that track', () => {

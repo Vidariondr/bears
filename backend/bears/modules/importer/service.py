@@ -53,7 +53,7 @@ from bears.modules.importer.existing_album import (
 )
 from bears.modules.importer.library_candidates import SOURCE as LIBRARY_SOURCE
 from bears.modules.importer.library_candidates import album_name_candidates, library_candidates
-from bears.modules.importer.matcher import dedupe_merge, read_existing_tags
+from bears.modules.importer.matcher import MATCH_JOB, dedupe_merge, read_existing_tags
 from bears.modules.importer.models import PendingImport
 from bears.modules.importer.rejected_area import RETENTION, mark_rejected_now, rejected_location
 from bears.modules.importer.schemas import (
@@ -435,7 +435,7 @@ async def retry_pending(
     pending.matching_step = None
     await session.commit()
     await job_queue.enqueue(
-        "importer.match", {"pending_import_id": pending.id, "source_path": pending.source_path}
+        MATCH_JOB, {"pending_import_id": pending.id, "source_path": pending.source_path}
     )
     return await _to_out(session, pending)
 

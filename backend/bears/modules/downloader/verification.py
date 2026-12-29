@@ -49,10 +49,6 @@ class Verdict:
         return "couldn't tell what song it is"
 
 
-def enabled() -> bool:
-    return acoustid.enabled()
-
-
 # Dashes MusicBrainz uses in names ("a‐ha") that `normalised` keeps apart from "-".
 _DASHES = re.compile(r"[‐‑‒–—−]")
 
@@ -85,7 +81,7 @@ def _heard(recording: dict) -> str:
 
 async def verify(target: Target, path: Path) -> Verdict:
     """Whether the file at `path` is what `target` asks for."""
-    if not enabled():
+    if not acoustid.enabled():
         return Verdict(confirmed=True)
     try:
         duration, fingerprint = await asyncio.to_thread(_fingerprint, path)

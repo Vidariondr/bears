@@ -1,4 +1,5 @@
 import difflib
+import functools
 import logging
 import os
 from collections.abc import Iterable
@@ -91,21 +92,34 @@ class Settings(BaseSettings):
     # so enabling it again carries on where it was. Empty: every module is on.
     disabled_modules: str = ""
 
-    def disabled(self) -> tuple[set[str], list[str]]:
-        """The modules `disabled_modules` turns off (an old name counts as its module's), and
-        the entries in it that name no module."""
-        off: set[str] = set()
-        unknown: list[str] = []
-        for entry in self.disabled_modules.split(","):
-            name = MODULE_OLD_NAMES.get(entry.strip().lower(), entry.strip().lower())
-            if name in MODULES:
-                off.add(name)
-            elif name:
-                unknown.append(entry.strip())
-        return off, unknown
+    def disabled(self) -> "DisabledModules":
+        return _parse_disabled_modules(self.disabled_modules)
 
     def module_enabled(self, name: str) -> bool:
-        return name not in self.disabled()[0]
+        return name not in self.disabled().off
+
+
+@dataclass(frozen=True)
+class DisabledModules:
+    """What `BEARS_DISABLED_MODULES` says: the modules it turns off (an old name counts as its
+    module's), and its entries that name no module."""
+
+    off: frozenset[str]
+    unknown: tuple[str, ...]
+
+
+@functools.cache
+def _parse_disabled_modules(text: str) -> DisabledModules:
+    # Cached by the text: read on every request, and tests change the setting in place.
+    off: set[str] = set()
+    unknown: list[str] = []
+    for entry in text.split(","):
+        name = MODULE_OLD_NAMES.get(entry.strip().lower(), entry.strip().lower())
+        if name in MODULES:
+            off.add(name)
+        elif name:
+            unknown.append(entry.strip())
+    return DisabledModules(frozenset(off), tuple(unknown))
 
 
 # Settings Bears refuses to start without (left empty, they read as missing).
@@ -162,7 +176,7 @@ def check_environment(names: Iterable[str], config: Settings) -> EnvironmentChec
     missing = [f"BEARS_{name.upper()}" for name in REQUIRED if not getattr(config, name)]
     if missing:
         check.refusals.append(f"Bears can't start: set {', '.join(missing)}.")
-    unknown_modules = config.disabled()[1]
+    unknown_modules = config.disabled().unknown
     if unknown_modules:
         check.refusals.append(
             f"Bears can't start: BEARS_DISABLED_MODULES names {', '.join(unknown_modules)}, "

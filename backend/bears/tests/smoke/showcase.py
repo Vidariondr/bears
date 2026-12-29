@@ -545,8 +545,8 @@ def main() -> int:
             work,
             port,
             server_module="bears.tests.smoke.showcase_server",
-            # Any key: the Importer's "AcoustID isn't set up" notice stays out of the shot, and
-            # the identify stand-in answers in AcoustID's place.
+            # Any key: the Importer's "Song recognition isn't set up" notice stays out of the
+            # shot, and the identify stand-in answers in AcoustID's place.
             settings={"BEARS_ACOUSTID_USER_KEY": "showcase"},
         )
         try:

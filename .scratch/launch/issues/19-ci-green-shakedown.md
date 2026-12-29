@@ -12,3 +12,12 @@ event, not a deadline). Takes in housekeeping 12 (downloader tests fail under lo
 **Status:** ready-for-agent
 
 **Category:** housekeeping
+
+## Comments
+
+- From the launch code review (2026-12-29): the `image` job boot-checks a `load: true` build,
+  then on a push builds again from the gha cache and pushes that by digest, so the pushed digest
+  isn't necessarily the image the boot check ran. On GitHub, verify it is: compare the loaded
+  image's id with the pushed one's config digest (`docker buildx imagetools inspect` of the digest),
+  and if they differ, push the checked image itself (e.g. `docker push` of the loaded one, or
+  boot-check the pushed digest) rather than a rebuild.

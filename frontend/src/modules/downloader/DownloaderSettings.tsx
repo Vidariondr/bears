@@ -75,7 +75,7 @@ export default function DownloaderSettings() {
             <p className="text-sm font-semibold">Checking downloads</p>
             <p
               className="min-w-0 break-words text-sm text-warning"
-              title="Downloads aren’t checked: every Soulseek file goes to the importer as it is, even when it’s the wrong song."
+              title={connection.verification.detail ?? undefined}
             >
               {connection.verification.message}
             </p>

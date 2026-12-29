@@ -2,7 +2,8 @@
 no login, so a page elsewhere must not reach it through the user's browser.
 
 - DNS rebinding: a `Host` that isn't an IP literal, `localhost` or a name in
-  `BEARS_ALLOWED_HOSTS` gets 400. Rebinding needs a domain name, so the default closes it.
+  `BEARS_ALLOWED_HOSTS` gets 400 (a websocket handshake: 403). Rebinding needs a domain name,
+  so the default closes it.
 - CSRF: a non-GET whose `Origin` (or, without one, `Sec-Fetch-Site`) isn't same-origin gets 403,
   bodiless POSTs included. A request with neither header didn't come from a page (curl, a script).
 - Security headers on every response, refusals included; one a route already set is kept.
@@ -10,6 +11,7 @@ no login, so a page elsewhere must not reach it through the user's browser.
 Same-origin compares the `Origin`'s host and port with `Host`, not its scheme: behind a TLS
 proxy the browser saw https and Bears sees http. A reverse proxy must pass `Host` on."""
 
+import functools
 import ipaddress
 import json
 from urllib.parse import urlsplit
@@ -47,13 +49,19 @@ def _is_ip(name: str) -> bool:
     return True
 
 
+@functools.cache
+def _allowed_names(text: str) -> frozenset[str]:
+    """`BEARS_ALLOWED_HOSTS`' names, lowercase; cached by the text (read on every request, and
+    tests change the setting in place)."""
+    return frozenset(entry.strip().lower() for entry in text.split(",")) - {""}
+
+
 def host_allowed(host: str) -> bool:
     split = _split_host(host)
     if split is None:
         return False
     name = split[0]
-    allowed = {entry.strip().lower() for entry in settings.allowed_hosts.split(",")}
-    return _is_ip(name) or name == "localhost" or name in allowed - {""}
+    return _is_ip(name) or name == "localhost" or name in _allowed_names(settings.allowed_hosts)
 
 
 def _same_origin(origin: str, host: str) -> bool:
@@ -84,6 +92,14 @@ class RequestGuard:
         self.app = app
 
     async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
+        if scope["type"] == "websocket":
+            # A websocket is DNS-rebindable too: the same Host allowlist, refused before accept
+            # (the server answers the handshake 403).
+            if host_allowed(Headers(scope=scope).get("host", "")):
+                await self.app(scope, receive, send)
+            else:
+                await send({"type": "websocket.close", "code": 1008})
+            return
         if scope["type"] != "http":
             await self.app(scope, receive, send)
             return
