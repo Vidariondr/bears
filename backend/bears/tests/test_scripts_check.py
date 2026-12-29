@@ -45,7 +45,7 @@ def _parts(repo: Path) -> list[str]:
 
 
 def test_docs_only_commit_runs_the_docs_part(repo: Path) -> None:
-    _stage(repo, "README.md", ".scratch/x/issue.txt", "docs/notes.txt")
+    _stage(repo, "README.md", "docs/notes.txt")
     assert _parts(repo) == ["docs"]
 
 

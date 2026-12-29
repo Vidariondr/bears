@@ -1,22 +1,34 @@
-# Issue tracker: Local Markdown
+# Issue tracker: GitHub Issues
 
-Issues for this repo live as markdown files in `.scratch/`; specs and maps in `docs/specs/`.
+Issues for this repo are GitHub Issues on `Vidariondr/bears`, read and written with `gh`
+(in the dev shell; signed in as the maintainer once with `! gh auth login`). Anyone files them:
+strangers, the maintainer and agents alike. There is no second backlog. Specs and maps stay
+versioned markdown in `docs/specs/`. Before the cut (launch 17, 2026-12-29) issues were markdown
+files under `.scratch/`; closed ones live in git history there, open ones were recreated on
+GitHub with a line naming their old path.
 
 ## Conventions
 
-- One feature per directory: `.scratch/<feature-slug>/`
+- An issue's title says what is wrong or wanted, in the user's words where there is a user.
+  Its body follows the old file's shape: what to build or what happens, the evidence, then
+  `## Agent Brief` when it's `ready-for-agent`
+- Labels, not body lines, carry its state, category and area: one state label, `bug` or
+  `enhancement`, one area label (`triage-labels.md`). A built issue not yet tried by hand stays
+  open with `manual-check-pending` and no state label; `/manual-test` closes it
+- `Blocked by: #12, #14` as its own line near the top of the body says what it waits on;
+  `scripts/issues` reads that line
+- A spec's build slices are issues that link back to `docs/specs/<feature>.md`, with the
+  slice's number in the title (`album-review 03: ...`), so the spec's table can name them
 - The spec is `docs/specs/<feature-slug>.md` (a map: `docs/specs/<feature-slug>-map.md`)
-- Implementation issues are one file per ticket at `.scratch/<feature-slug>/issues/<NN>-<slug>.md`, numbered from `01`, never a single combined tickets file
-- Triage state is recorded as a `Status:` line near the top of each issue file (see `triage-labels.md` for the role strings)
-- An open question for the user is a `needs-info` issue in the feature's folder, so
-  `scripts/issues` lists it. "Old Playlists stay after a username change" lived only in
-  CLAUDE.md's prose and was found only by grepping
-- An issue built but not yet tried by hand says so in its status:
-  `resolved (implemented <date>; manual check pending)`; the maintainer drops the note once
-  they have tested it by hand
-- Comments and conversation history append to the bottom of the file under a `## Comments` heading;
-  when an `## Agent Brief` follows `## Comments`, a new comment goes at the end of `## Comments`,
-  just before the brief
+- An open question for the user is a `needs-info` issue, so `scripts/issues` lists it. "Old
+  Playlists stay after a username change" lived only in CLAUDE.md's prose and was found only
+  by grepping
+- Discussion goes in the issue's comments (`gh issue comment <n> --body-file <file>`); the
+  Agent Brief is a comment too, the latest one being the contract. Every comment an agent
+  posts during triage starts with the triage skill's disclaimer line
+- An issue number in this file's examples below ("Issue 13", "issue 28") is an old `.scratch`
+  one, `importer-backlog` unless the folder is named, findable in git history before the cut.
+  A new issue is named `#n`
 - When an issue relies on how a third-party image, service or API behaves (default user, folder
   ownership, response shape), check it while writing the issue (`docker image inspect`, one
   request) and quote the evidence in the issue. Issue 13 assumed Navidrome and slskd would run
@@ -61,26 +73,30 @@ Issues for this repo live as markdown files in `.scratch/`; specs and maps in `d
 - A brief names the behaviour to test, not the test's place. Issue 25 asked for frontend tests
   of the warning text, which meant a second copy of backend strings; review undid it by
   having the backend send the text
-- A bare "issue 38" means `.scratch/importer-backlog/issues/`; an issue in any other folder is
-  named with it, "issue library-backlog 02"
 
 ## When a skill says "publish to the issue tracker"
 
-Create a new file under `.scratch/<feature-slug>/` (creating the directory if needed).
-`.scratch/` is gitignored, so stage a new file with `git add -f`; files already in it are
-tracked as before.
+`gh issue create --title "<title>" --body-file <file> --label <state> --label <category>
+--label <area>`. Write the body to a file in the job's temp folder first, so quoting can't
+mangle it. A new issue from an agent starts at `needs-triage` unless the maintainer said
+otherwise.
 
 ## When a skill says "fetch the relevant ticket"
 
-Read the file at the referenced path. The user will normally pass the path or the issue number directly.
+`gh issue view <n> --comments`. The user will normally pass the number (`#42` or `42`).
 
 ## Wayfinding operations
 
-Used by `/wayfinder`. The **map** is a file with one **child** file per ticket.
+Used by `/wayfinder`. The **map** is a file with one **child** issue per ticket.
 
 - **Map**: `docs/specs/<effort>-map.md` (the Notes / Decisions-so-far / Fog body).
-- **Child ticket**: `.scratch/<effort>/issues/NN-<slug>.md`, numbered from `01`, with the question in the body. A `Type:` line records the ticket type (`research`/`prototype`/`grilling`/`task`); a `Status:` line records `claimed`/`resolved`.
-- **Blocking**: a `Blocked by: NN, NN` line near the top. A ticket is unblocked when every file it lists is `resolved`.
-- **Frontier**: scan `.scratch/<effort>/issues/` for files that are open, unblocked, and unclaimed; first by number wins.
-- **Claim**: set `Status: claimed` and save before any work.
-- **Resolve**: append the answer under an `## Answer` heading, set `Status: resolved`, then append a context pointer (gist + link) to the map's Decisions-so-far.
+- **Child ticket**: a GitHub issue titled `<effort> NN: <question>`, numbered from `01`, with
+  the question in the body, labelled `wayfinder:<type>` (`research`/`prototype`/`grilling`/
+  `task`). The map lists each child as `#n`.
+- **Blocking**: a `Blocked by: #n, #n` line in the child's body. A ticket is unblocked when
+  every issue it names is closed.
+- **Frontier**: the open children (`gh issue list --label wayfinder:<type> --search
+  "<effort> in:title"`) that are unblocked and unassigned; first by number wins.
+- **Claim**: assign it before any work (`gh issue edit <n> --add-assignee @me`).
+- **Resolve**: post the answer as a comment headed `## Answer`, close the issue, then append a
+  context pointer (gist + `#n`) to the map's Decisions-so-far.

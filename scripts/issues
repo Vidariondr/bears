@@ -1,73 +1,55 @@
 #!/usr/bin/env bash
-# List what's pending in .scratch, one per line: path | status | open blockers | title.
-# Default: what's still pending. `--all`: every issue, closed ones too.
+# List what's pending on GitHub Issues, one per line: #n | status | open blockers | title [area].
+# Default: open issues. `--all`: closed ones too. Needs `gh` signed in (the dev shell has it).
 #
-# Issues: open ones (status not resolved/wontfix), plus resolved ones whose Status note says
-# "manual check pending" (shown as status `manual-check-pending`: built, not yet /manual-test-ed).
-# "open blockers" are the issue numbers named on the `Blocked by:` line that are still open in
-# the same feature folder; "none" when every one named there is resolved (or none is named).
-# A `Blocked by:` line naming only closed issues is marked "stale" so triage can tidy it.
+# status: the issue's state label (docs/agents/triage-labels.md), `manual-check-pending` for a
+# built issue not yet tried by hand, `closed` for one closed without a label, `?` for an open
+# one with none (untriaged). "open blockers" are the `#n` on the body's `Blocked by:` line that
+# are still open; a line naming only closed issues is marked "stale" so triage can tidy it.
 #
-# Then specs and maps whose Status isn't closed, and saved /manual-test runs
-# (`.scratch/<feature>/manual-test.md`) with cases still unannotated (status `manual-test-saved`).
+# Then specs and maps in docs/specs/ whose Status isn't closed.
 set -euo pipefail
 cd "$(git rev-parse --show-toplevel)"
 
-all=false
-[ "${1:-}" = "--all" ] && all=true
+state=open
+[ "${1:-}" = "--all" ] && state=all
 
-status_line() { # file -> the whole first Status: value
-  sed -nE 's/^(\*\*)?Status:(\*\*)? *(.*)/\3/p' "$1" | head -1
-}
+# `BEARS_ISSUES_JSON` (a file of `gh issue list --json` output) stands in for GitHub in tests.
+if [ -n "${BEARS_ISSUES_JSON:-}" ]; then
+  issues=$(cat "$BEARS_ISSUES_JSON")
+else
+  issues=$(gh issue list --state "$state" --limit 1000 --json number,title,state,labels,body)
+fi
+
+jq -r '
+  def states: ["needs-triage", "needs-info", "ready-for-agent", "ready-for-human", "wontfix",
+               "manual-check-pending"];
+  def areas: ["importer", "library", "discovery", "downloader", "audio-editor", "housekeeping"];
+  (map({key: (.number | tostring), value: .state}) | from_entries) as $state
+  | sort_by(.number)[]
+  | (.labels | map(.name)) as $labels
+  | ([$labels[] | select(IN(states[]))][0]
+     // (if .state == "OPEN" then "?" else "closed" end)) as $status
+  | ([(.body // "") | scan("(?m)^\\**Blocked by:\\** *(.*)$")[0]][0] // "") as $line
+  | [$line | scan("#([0-9]+)")[0]] as $named
+  | [$named[] | select($state[.] == "OPEN")] as $open
+  | (if ($open | length) > 0 then "blocked by " + ($open | map("#" + .) | join(" "))
+     elif ($named | length) > 0 and .state == "OPEN" then "none (stale Blocked by line)"
+     else "none" end) as $blockers
+  | [$labels[] | select(IN(areas[]))] as $area
+  | "#\(.number) | \($status) | \($blockers) | \(.title)"
+    + (if ($area | length) > 0 then " [\($area | join(","))]" else "" end)
+' <<<"$issues"
 
 status_of() { # file -> status label (first word after Status:)
   sed -nE 's/^(\*\*)?Status:(\*\*)? *([a-z-]+).*/\3/p' "$1" | head -1
 }
 
-closed() { [ "$1" = resolved ] || [ "$1" = wontfix ]; }
-
-title_of() { head -1 "$1" | sed -E 's/^# *//'; }
-
-for f in $(find .scratch -path '*/issues/*.md' | sort -V); do
-  label=$(status_of "$f")
-  [ -z "$label" ] && label="?"
-  st=$label
-  if [ "$st" = resolved ] && grep -q 'manual check pending' <<<"$(status_line "$f")"; then
-    st=manual-check-pending
-  fi
-  if ! $all && closed "$st"; then continue; fi
-  dir=$(dirname "$f")
-  blocked=$(sed -nE 's/^(\*\*)?Blocked by:(\*\*)? *(.*)/\3/p' "$f" | head -1)
-  open=()
-  named=0
-  # Bare 1-2 digit numbers on the line are issue numbers in this folder.
-  for n in $(grep -oE '(^|[ ,(])[0-9]{1,2}\b' <<<"$blocked" | grep -oE '[0-9]+' || true); do
-    match=$(ls "$dir"/$(printf '%02d' "$((10#$n))")-*.md 2>/dev/null | head -1 || true)
-    [ -z "$match" ] && continue
-    named=$((named + 1))
-    closed "$(status_of "$match")" || open+=("$((10#$n))")
-  done
-  if [ ${#open[@]} -gt 0 ]; then
-    blockers="blocked by ${open[*]}"
-  elif [ "$named" -gt 0 ] && ! closed "$label"; then
-    blockers="none (stale Blocked by line)"
-  else
-    blockers="none"
-  fi
-  echo "$f | $st | $blockers | $(title_of "$f")"
-done
-
-for f in $(find .scratch -maxdepth 2 \( -name spec.md -o -name map.md \) | sort) docs/specs/*.md; do
+for f in docs/specs/*.md; do
+  [ -f "$f" ] || continue
   st=$(status_of "$f")
   # A map has no Status line of its own: its tickets carry the state.
   [ -z "$st" ] && continue
-  if ! $all && closed "$st"; then continue; fi
-  echo "$f | $st | none | $(title_of "$f")"
-done
-
-for f in $(find .scratch -maxdepth 2 -name manual-test.md | sort); do
-  cases=$(grep -c '^Result:' "$f" || true)
-  unrun=$(grep -cE '^Result: *\(pass / fail / feels wrong\) *$' "$f" || true)
-  [ "$unrun" -eq 0 ] && continue
-  echo "$f | manual-test-saved | none | $(title_of "$f") ($unrun of $cases cases not run)"
+  if [ "$state" = open ] && { [ "$st" = resolved ] || [ "$st" = wontfix ]; }; then continue; fi
+  echo "$f | $st | none | $(head -1 "$f" | sed -E 's/^# *//')"
 done

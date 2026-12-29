@@ -5,7 +5,9 @@ Status: resolved (implemented)
 The route to this spec, and the reasoning behind every decision in it, is the wayfinder map
 `docs/specs/library-map.md` and its resolved tickets `.scratch/library/issues/01`–`11`. This spec
 states what to build; when a build issue says "see ticket NN", that ticket's `## Answer` is the
-source of truth for the detail. Build issues are `.scratch/library/issues/12`–`33`.
+source of truth for the detail. Build issues are `.scratch/library/issues/12`–`33`. The
+`.scratch/` issue files this spec names left the tree at the cut (launch 17, 2026-12-29);
+`git log --all -- <path>` finds each in history.
 
 ## Problem Statement
 

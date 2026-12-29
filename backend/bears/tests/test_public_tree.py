@@ -54,8 +54,8 @@ def test_pytest_ruff_and_docker_leave_private_alone():
 
 
 def test_the_tree_never_names_the_manual_test_environment():
-    """Only `.scratch/` (dated issues and the launch map, gone at the cut) may still name it, and
-    `.gitignore`'s pattern for VPN configs."""
+    """Only `.gitignore`'s pattern for VPN configs may name it (and `.scratch/`, local scratch
+    space that is never committed since the cut)."""
     words = "|".join(PRIVATE_WORDS)
     found = _git(REPO, "grep", "-l", "-i", "-E", words, "--", ":!.scratch", ":!.gitignore")
 

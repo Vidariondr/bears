@@ -56,9 +56,8 @@ run on merge commits; enable per clone with `git config core.hooksPath .githooks
 `git diff --check` and gitleaks on the staged changes, then `scripts/check --staged`: `fast` and
 `pytest`, plus `smoke` when app code under `frontend/` or `backend/` is staged. To check finished
 work, commit it: the hook is the check, and a failing hook leaves nothing committed. A docs-only
-commit (every staged path a `*.md` outside `backend/`/`frontend/`, or under `.scratch/` or
-`docs/`) runs only the `docs` part (`check-issue-status`, `check-glossary-copy`,
-`pytest -m docs`), so it doesn't check the app; mark any new test that reads the repo's docs
+commit (every staged path a `*.md` outside `backend/`/`frontend/`, or under `docs/`) runs only
+the `docs` part (`check-glossary-copy`, `pytest -m docs`), so it doesn't check the app; mark any new test that reads the repo's docs
 `@pytest.mark.docs`. A made-up key in a test that gitleaks flags gets a `gitleaks:allow` comment.
 
 - Vitest is for pure logic only, as `*.test.ts` beside it: no DOM, no components.
@@ -93,7 +92,8 @@ Built, in `main` and manual-tested (the last run 2026-12-26):
 Still to grill: later Discovery slices (Deezer playlists/m3u, charts).
 
 Also in `main` (merged 2026-12-29), manual-tested 2026-12-29 where a person can see it:
-importer-backlog 51 (AcoustID user key) and launch slices 01–15 of `.scratch/launch/spec.md`:
+importer-backlog 51 (AcoustID user key) and launch slices 01–15 (the launch spec, now in
+`private/launch/`):
 settings under `BEARS_*` only, `BEARS_DISABLED_MODULES`, request and data hardening, safe
 upgrades, AGPL licensing, `scripts/check`, GitHub automation (untested until the push),
 Navidrome 0.66, README screenshots, stranger and contributor docs, the private repo
@@ -101,22 +101,24 @@ Navidrome 0.66, README screenshots, stranger and contributor docs, the private r
 (launch 04's and importer 51's Comments): the next run touching covers, AcoustID or slskd tries
 them. Bears isn't deployed anywhere yet; only this dev env runs it.
 
-Pending work: `scripts/issues`. Next step: hand-test importer-backlog 53 (Accept now sets a
-replaced library file and old Folder covers aside; the README's set-aside line is back), and
-library-backlog 09 (refuse start with the state folder inside a music folder,
-`ready-for-agent`) before the cut; then launch slice 17 (the cut) with the maintainer (slice 16,
-the maintainer guide, is done). Triage the `needs-triage`
-issues alongside. Real-world importer feedback lands in `.scratch/importer-backlog/` and takes
-priority when the user reports it.
+Also in `main` (2026-12-29): importer-backlog 53, Accept sets a replaced library file and old
+Folder covers aside (built, not yet tried by hand).
+
+The cut (launch 17, 2026-12-29): the tracker is GitHub Issues; `.scratch/` left the tree (closed
+issues are in git history; the open ones wait in `private/open-issues/` for launch 18 to
+recreate them). Pending work: `scripts/issues`. Next step: launch 18 (GitHub settings, labels,
+the issue migration), 19 (CI green) and 20 (first release), in `private/launch/issues/`; then
+hand-test 53 and build the state-folder guard (library-backlog 09, `ready-for-agent`). Triage the
+`needs-triage` issues alongside. Real-world importer feedback lands as `importer` issues and
+takes priority when the user reports it.
 
 Commit after each working increment. This section is the resume point after a break: keep it a
-snapshot of what's built and the next step; pending work belongs in `.scratch` issues.
+snapshot of what's built and the next step; pending work belongs in GitHub issues.
 
 ## Agent skills
 
-- Issues: local markdown under `.scratch/<feature>/` (gitignored: `git add -f` a new file),
-  specs in `docs/specs/`: `docs/agents/issue-tracker.md`; status labels:
-  `docs/agents/triage-labels.md`.
+- Issues: GitHub Issues via `gh` (in the dev shell; `! gh auth login` once), specs in
+  `docs/specs/`: `docs/agents/issue-tracker.md`; labels: `docs/agents/triage-labels.md`.
 - Domain docs: one `GLOSSARY.md` and `docs/adr/` at the repo root: `docs/agents/domain.md`.
 - Before an `/implement-spec` run (orchestrator and each implementer):
   `docs/agents/implement-spec.md`.

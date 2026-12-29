@@ -23,6 +23,7 @@
           sqlite
           jq
           gitleaks # secrets in staged changes (.githooks/pre-commit)
+          gh # the issue tracker is GitHub Issues (docs/agents/issue-tracker.md, scripts/issues)
           ruff # nixpkgs build: the pip wheel `uv run ruff` installs can't run on NixOS
         ];
 

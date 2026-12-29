@@ -1,6 +1,7 @@
 # Release tracklist sources: MusicBrainz, Deezer, iTunes
 
-Research for `.scratch/library/issues/01-release-tracklist-sources.md`. Checked 2026-12-18.
+Research for `.scratch/library/issues/01-release-tracklist-sources.md` (in git history since
+the cut). Checked 2026-12-18.
 Terms (Release, Candidate source, Missing track, Library) are from `GLOSSARY.md`.
 
 Question: which Candidate sources can return a Release's full tracklist, looked up by which id

@@ -8,7 +8,7 @@
 #   fast    ruff, scripts/check-*, color tokens, frontend lint/build/Vitest
 #   pytest  the whole pytest suite (not -m live)
 #   smoke   frontend build, then the browser smoke check
-#   docs    the checks that read docs: issue Status lines, GLOSSARY.md copy, pytest -m docs
+#   docs    the checks that read docs: GLOSSARY.md copy, pytest -m docs
 #   all     fast pytest smoke (docs is part of fast and pytest)
 set -euo pipefail
 
@@ -24,8 +24,8 @@ fi
 
 cd "$(git rev-parse --show-toplevel)"
 
-# A doc is `*.md` outside backend/ and frontend/, or anything under .scratch/ or docs/. Docs-only:
-# every staged path is one (both sides of a rename; an empty commit is a full run), so a new file
+# A doc is `*.md` outside backend/ and frontend/, or anything under docs/. Docs-only: every
+# staged path is one (both sides of a rename; an empty commit is a full run), so a new file
 # anywhere else gets the full run. During a merge the index holds the merge result, so this sees
 # everything the branch brings in.
 docs_only() {
@@ -33,7 +33,7 @@ docs_only() {
   while IFS= read -r -d '' path; do
     staged=1
     case "$path" in
-      .scratch/* | docs/*) ;;
+      docs/*) ;;
       backend/* | frontend/*) return 1 ;;
       *.md) ;;
       *) return 1 ;;
@@ -67,11 +67,9 @@ frontend_build() {
 }
 
 # Shared by `fast` and `docs`: a docs-only commit still runs these.
-copy_and_issue_checks() {
+copy_checks() {
   echo "check: no GLOSSARY terms or status values in messages"
   scripts/check-glossary-copy
-  echo "check: issue status labels"
-  scripts/check-issue-status
 }
 
 part_fast() {
@@ -80,7 +78,7 @@ part_fast() {
   ruff format --check backend || { echo "run: ruff format backend"; exit 1; }
   echo "check: no raw exception text in messages"
   scripts/check-exception-text
-  copy_and_issue_checks
+  copy_checks
   echo "check: color tokens only"
   frontend/scripts/check-color-tokens.sh
   echo "check: oxlint + type-check + frontend unit tests"
@@ -101,7 +99,7 @@ part_smoke() {
 }
 
 part_docs() {
-  copy_and_issue_checks
+  copy_checks
   echo "check: pytest -m docs"
   uv run pytest -q -m docs
 }

@@ -55,8 +55,8 @@ wg*.conf
 # The maintainer's private repo, cloned in here; its own git repo, never part of this one
 /private/
 
-# Local scratch space. Files already tracked under it stay tracked until the cut (launch 17);
-# a new one needs `git add -f` until then.
+# Local scratch space, never committed (the issue tracker is GitHub Issues since the cut,
+# launch 17)
 /.scratch/
 
 # Nix

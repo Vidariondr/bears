@@ -312,4 +312,4 @@ backend: `album_review.py` for the panel, `album_accept.py` for what it does).
   `write_folder_cover`) live in `bears.core.covers`, so the Library can reuse them.
   Pictures aren't part of any Navidrome PID expression, so writing them can't change a PID.
 
-Known follow-ups: `.scratch/importer-backlog/`.
+Known follow-ups: GitHub issues labelled `importer`.

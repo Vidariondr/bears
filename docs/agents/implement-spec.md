@@ -1,6 +1,6 @@
 # /implement-spec in this repo
 
-The Library build (`.scratch/library/`, 22 tickets) ran parallel implementers that reached
+The Library build (22 tickets, `docs/specs/library.md`) ran parallel implementers that reached
 140k–350k tokens each and hit the usage limit twice. Run it more cheaply:
 
 - **One merge, at the end.** Each implementer merges the integration branch into its own once,

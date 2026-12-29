@@ -51,7 +51,7 @@ asyncio_default_fixture_loop_scope = "function"
 # Live tests call the real services: only `uv run pytest -m live` runs them (a later -m wins).
 # --strict-markers: a typo or unregistered marker fails the run instead of warning.
 addopts = ["-m", "not live", "--strict-markers"]
-# docs: reads the repo's own docs (docs/, .scratch/, GLOSSARY.md); a docs-only commit runs only these
+# docs: reads the repo's own docs (docs/, GLOSSARY.md); a docs-only commit runs only these
 # (.githooks/pre-commit), so mark any new test that reads them.
 markers = [
     "live: calls the real outside services (opt-in: uv run pytest -m live)",

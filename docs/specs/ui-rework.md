@@ -2,7 +2,8 @@
 
 Status: resolved
 
-Supersedes `.scratch/importer-backlog/issues/09-frontend-design-rework.md`.
+Supersedes `.scratch/importer-backlog/issues/09-frontend-design-rework.md`, in git history
+since the cut (launch 17).
 
 ## Problem Statement
 
