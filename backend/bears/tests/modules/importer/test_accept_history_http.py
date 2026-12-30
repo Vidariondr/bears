@@ -8,9 +8,9 @@ from datetime import UTC, datetime, timedelta
 import httpx
 import pytest
 from fastapi import FastAPI
-from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
+from sqlalchemy.ext.asyncio import async_sessionmaker
 
-from bears.core.db import get_session
+from bears.core.db import get_session, make_engine
 from bears.core.library import register_file
 from bears.core.library import scan as library_scan
 from bears.core.models import Base
@@ -35,7 +35,7 @@ CANDIDATE = {
 
 @pytest.fixture
 async def maker():
-    engine = create_async_engine("sqlite+aiosqlite:///:memory:")
+    engine = make_engine("sqlite+aiosqlite:///:memory:")
     async with engine.begin() as conn:
         await conn.run_sync(Base.metadata.create_all)
     yield async_sessionmaker(engine, expire_on_commit=False)

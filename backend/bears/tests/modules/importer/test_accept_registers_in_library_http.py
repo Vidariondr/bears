@@ -8,10 +8,10 @@ import httpx
 import pytest
 from fastapi import FastAPI
 from sqlalchemy import select
-from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
+from sqlalchemy.ext.asyncio import async_sessionmaker
 
 import bears.core.library.models  # noqa: F401  (registers the Library tables on Base)
-from bears.core.db import get_session
+from bears.core.db import get_session, make_engine
 from bears.core.library import LibraryAlbum, LibraryTrack, scan_library
 from bears.core.library import scan as library_scan
 from bears.core.models import Base
@@ -36,7 +36,7 @@ BODY = {"candidate_id": "c1"}
 @pytest.fixture
 async def maker(tmp_path, monkeypatch):
     # One file DB shared by the importer's session and the Library's own sessions.
-    engine = create_async_engine(f"sqlite+aiosqlite:///{tmp_path / 'bears.db'}")
+    engine = make_engine(f"sqlite+aiosqlite:///{tmp_path / 'bears.db'}")
     async with engine.begin() as conn:
         await conn.run_sync(Base.metadata.create_all)
     maker = async_sessionmaker(engine, expire_on_commit=False)

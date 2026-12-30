@@ -3,16 +3,16 @@
 import httpx
 import pytest
 from fastapi import FastAPI
-from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
+from sqlalchemy.ext.asyncio import async_sessionmaker
 
-from bears.core.db import get_session
+from bears.core.db import get_session, make_engine
 from bears.core.models import Base
 from bears.core.settings_router import router
 
 
 @pytest.fixture
 async def client():
-    engine = create_async_engine("sqlite+aiosqlite:///:memory:")
+    engine = make_engine("sqlite+aiosqlite:///:memory:")
     async with engine.begin() as conn:
         await conn.run_sync(Base.metadata.create_all)
     maker = async_sessionmaker(engine, expire_on_commit=False)

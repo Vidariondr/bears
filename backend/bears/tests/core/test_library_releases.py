@@ -3,8 +3,9 @@ audio files: the scan links albums by their tags' Release id, a linked album's t
 once and cached, and links follow (or drop with) changes made outside Bears."""
 
 import pytest
-from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
+from sqlalchemy.ext.asyncio import async_sessionmaker
 
+from bears.core.db import make_engine
 from bears.core.library import (
     album_key,
     cached_tracklist,
@@ -23,7 +24,7 @@ OTHER_MBID = "5f0d3c2a-9b8e-4c7d-a6b5-1e2f3a4b5c6d"
 
 @pytest.fixture
 async def session_maker(monkeypatch, tmp_path):
-    engine = create_async_engine(f"sqlite+aiosqlite:///{tmp_path / 'bears.db'}")
+    engine = make_engine(f"sqlite+aiosqlite:///{tmp_path / 'bears.db'}")
     async with engine.begin() as conn:
         await conn.run_sync(Base.metadata.create_all)
     maker = async_sessionmaker(engine, expire_on_commit=False)

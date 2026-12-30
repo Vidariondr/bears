@@ -7,10 +7,10 @@ import httpx
 import pytest
 from fastapi import FastAPI
 from sqlalchemy import select
-from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
+from sqlalchemy.ext.asyncio import async_sessionmaker
 
 from bears.core import jobs as jobs_module
-from bears.core.db import get_session
+from bears.core.db import get_session, make_engine
 from bears.core.jobs import JobQueue
 from bears.core.models import Base
 from bears.modules.importer import router as importer_router_module
@@ -28,7 +28,7 @@ async def client(tmp_path, monkeypatch):
     import_dir.mkdir()
     monkeypatch.setattr(importer_router_module.settings, "import_dir", import_dir)
 
-    engine = create_async_engine("sqlite+aiosqlite:///:memory:")
+    engine = make_engine("sqlite+aiosqlite:///:memory:")
     async with engine.begin() as conn:
         await conn.run_sync(Base.metadata.create_all)
     maker = async_sessionmaker(engine, expire_on_commit=False)

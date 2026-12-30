@@ -4,11 +4,11 @@ import asyncio
 
 import httpx
 import pytest
-from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
+from sqlalchemy.ext.asyncio import async_sessionmaker
 from sqlalchemy.pool import StaticPool
 
 from bears.config import settings
-from bears.core.db import get_session
+from bears.core.db import get_session, make_engine
 from bears.core.models import Base
 from bears.main import app
 from bears.modules.importer import matcher
@@ -19,7 +19,7 @@ from bears.tests.modules.importer.fake_candidate_source import FakeCandidateSour
 @pytest.fixture
 async def maker(monkeypatch, tmp_path):
     # StaticPool: the match job and the HTTP request use separate sessions on one in-memory DB.
-    engine = create_async_engine("sqlite+aiosqlite:///:memory:", poolclass=StaticPool)
+    engine = make_engine("sqlite+aiosqlite:///:memory:", poolclass=StaticPool)
     async with engine.begin() as conn:
         await conn.run_sync(Base.metadata.create_all)
     maker = async_sessionmaker(engine, expire_on_commit=False)

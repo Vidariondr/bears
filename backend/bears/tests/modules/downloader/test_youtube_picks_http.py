@@ -14,11 +14,12 @@ from bears.tests.http_wire import recorded
 from bears.tests.modules.discovery.helpers import run_jobs
 from bears.tests.modules.downloader.helpers import (
     discovery_request,
+    discovery_shows,
     discovery_status,
     four_requests,
     in_section,
     library_request,
-    library_status,
+    library_shows,
     sections,
     until,
     without_lengths,
@@ -75,8 +76,7 @@ async def test_a_request_reaching_youtube_waits_for_a_pick_with_five_options(
     }
     assert youtube.searches == [("a-ha Take On Me", 5, True), ("a-ha Take On Me", 5, False)]
     assert slskd.searches == []
-    status = await discovery_status(client, playlist_id)
-    assert status["status"] == "waiting"
+    await discovery_shows(client, playlist_id, "waiting")
 
 
 async def test_a_request_moves_on_to_youtube_when_soulseek_runs_out(
@@ -90,7 +90,7 @@ async def test_a_request_moves_on_to_youtube_when_soulseek_runs_out(
     assert waiting["source"] == "youtube"
     assert len(waiting["youtube_options"]) == 5
     assert slskd.searches == ["a-ha Take On Me", "Take On Me"]  # then the title alone
-    assert (await discovery_status(client, playlist_id))["status"] == "waiting"
+    await discovery_shows(client, playlist_id, "waiting")
 
 
 async def test_with_youtube_first_soulseek_isnt_searched(
@@ -116,8 +116,8 @@ async def test_with_youtube_left_out_a_request_soulseek_cant_fill_fails(
     reason = "Nothing found on Soulseek. YouTube is turned off."
     assert failed["error"] == reason
     assert youtube.searches == []
-    status = await discovery_status(client, playlist_id)
-    assert (status["status"], status["error"]) == ("failed", reason)
+    status = await discovery_shows(client, playlist_id, "failed")
+    assert status["error"] == reason
 
 
 async def test_options_are_searched_once_not_on_each_page_load_or_restart(
@@ -182,7 +182,7 @@ async def test_a_library_row_shows_its_request_waiting(
     await run_jobs(queue)
     await in_section(client, "needs_you", state="waiting-for-pick")
 
-    assert (await library_status(client))["status"] == "waiting"
+    await library_shows(client, "waiting")
     # On its way: asking again gives the same request.
     (album,) = (await client.get("/api/library/albums")).json()["albums"]
     (row,) = (await client.get(f"/api/library/albums/{album['id']}")).json()["tracks"]
@@ -219,7 +219,7 @@ async def test_picking_an_option_sends_its_audio_straight_to_the_importer(
     assert response.status_code == 204, response.text
     (active,) = await in_section(client, "active", state="downloading")
     assert active["source"] == "youtube"
-    assert (await discovery_status(client, playlist_id))["status"] == "requested"
+    await discovery_shows(client, playlist_id, "requested")
 
     assert active["attempt"]["file"] == "Take On Me (2015 Remaster)"
 
@@ -238,7 +238,7 @@ async def test_picking_an_option_sends_its_audio_straight_to_the_importer(
     assert youtube.fetched == ["https://www.youtube.com/watch?v=musicB"]
     assert (folders["import"] / "musicB.opus").read_bytes() == b"OggS fake opus"
     assert list(folders["downloads"].iterdir()) == []
-    assert (await discovery_status(client, playlist_id))["status"] == "arrived"
+    await discovery_shows(client, playlist_id, "arrived")
     assert (await sections(client))["needs_you"] == []
 
 
@@ -317,7 +317,7 @@ async def test_a_failed_fetch_puts_the_request_back_to_waiting_with_the_error(
     assert again["error"] == "This video isn't available. Pick another or paste a link."
     assert again["youtube_options"] == waiting["youtube_options"]
     assert list(folders["downloads"].iterdir()) == []
-    assert (await discovery_status(client, playlist_id))["status"] == "waiting"
+    await discovery_shows(client, playlist_id, "waiting")
 
     youtube.failing = None
     await client.post(pick_path(waiting), json={"option_id": "musicB"})

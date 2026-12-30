@@ -5,9 +5,9 @@ import mutagen
 import pytest
 from fastapi import FastAPI
 from mutagen.id3 import TDRC
-from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
+from sqlalchemy.ext.asyncio import async_sessionmaker
 
-from bears.core.db import get_session
+from bears.core.db import get_session, make_engine
 from bears.core.models import Base
 from bears.core.tags import TrackTags, read_tags, write_tags
 from bears.modules.importer import service
@@ -35,7 +35,7 @@ LIBRARY_TAGS = TrackTags(
 
 @pytest.fixture
 async def session():
-    engine = create_async_engine("sqlite+aiosqlite:///:memory:")
+    engine = make_engine("sqlite+aiosqlite:///:memory:")
     async with engine.begin() as conn:
         await conn.run_sync(Base.metadata.create_all)
     maker = async_sessionmaker(engine, expire_on_commit=False)

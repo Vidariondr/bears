@@ -86,6 +86,18 @@ async def discovery_status(client, playlist_id) -> dict | None:
     return row["request"]
 
 
+async def discovery_shows(client, playlist_id, status: str) -> dict:
+    """Wait until Discovery shows the track's Download request as `status`: the downloader
+    records it on the core request in a write after its own state, so the Downloader page can
+    show it a moment earlier."""
+
+    async def check():
+        request = await discovery_status(client, playlist_id)
+        return request if request and request["status"] == status else None
+
+    return await until(check)
+
+
 def without_lengths(responses: list[dict]) -> list[dict]:
     """The recorded responses with no file lengths, as from peers whose client doesn't report
     them (the Library's test tracks are a second long, the recorded files nearly 4 minutes)."""
@@ -111,6 +123,17 @@ async def library_status(client) -> dict | None:
     (album,) = (await client.get("/api/library/albums")).json()["albums"]
     (row,) = (await client.get(f"/api/library/albums/{album['id']}")).json()["tracks"]
     return row["download"]
+
+
+async def library_shows(client, status: str) -> dict:
+    """Wait until the Library row shows its Download request as `status` (it can lag the
+    Downloader page by a write, as `discovery_shows` says)."""
+
+    async def check():
+        request = await library_status(client)
+        return request if request and request["status"] == status else None
+
+    return await until(check)
 
 
 ARTISTS = ["a-ha", "A1", "Aqua", "Hurts"]
@@ -230,6 +253,21 @@ async def missing_request(client, queue, http_wire, slskd, track, responses=None
     )
     await download_missing(client, queue, album["id"])
     return album["id"]
+
+
+async def missing_shows(client, album_id: int, status: str) -> dict:
+    """Wait until the album's Missing track "Song 2" shows its Download request as `status` on
+    the Library's album page (it can lag the Downloader page by a write, as `discovery_shows`
+    says): what the user sees before asking for it again."""
+
+    async def check():
+        response = await client.get(f"/api/library/albums/{album_id}/release")
+        assert response.status_code == 200, response.text
+        (song,) = [t for t in response.json()["tracks"] if t["release_track_id"] == "rt-2"]
+        request = song["download"]
+        return request if request and request["status"] == status else None
+
+    return await until(check)
 
 
 async def download_missing(client, queue, album_id: int) -> None:

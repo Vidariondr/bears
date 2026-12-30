@@ -23,7 +23,7 @@ from bears.tests.modules.downloader.helpers import (
     FIRST_FILE,
     attempts_made,
     discovery_request,
-    discovery_status,
+    discovery_shows,
     in_section,
     latest,
     many_peers,
@@ -105,7 +105,7 @@ async def test_a_file_heard_as_the_requested_recording_is_sent(
     assert done["state"] == "sent"
     assert acoustid.fingerprinted == [FIRST_FILE]
     assert imported(folders) == [FIRST_FILE]
-    assert (await discovery_status(client, playlist_id))["status"] == "arrived"
+    await discovery_shows(client, playlist_id, "arrived")
     (verdict,) = verdicts(caplog)
     assert verdict.startswith(f"Verified {FIRST_FILE} as Somebody Else – Take On Me, recording ")
     assert f"by recording id: AcoustID's recording {TAKE_ON_ME_MBID} " in verdict
@@ -175,7 +175,7 @@ async def test_a_file_heard_as_another_recording_waits_under_needs_you_while_the
     assert request["attempts"][0]["outcome"] == "it sounds like “Nine Inch Nails – 999,999”"
     assert downloads(folders) == [PEERS_FILE]
     assert imported(folders) == []
-    assert (await discovery_status(client, playlist_id))["status"] == "requested"
+    await discovery_shows(client, playlist_id, "requested")
     assert (await client.get("/api/downloader/needs-you")).json() == {"count": 1}
     assert verdicts(caplog)[0].startswith(
         f"Not verified {PEERS_FILE} as a-ha – Take On Me, recording "
@@ -268,7 +268,7 @@ async def test_let_through_sends_the_file_and_stops_the_remaining_tries(
     await until(lambda: second in slskd.cancelled)
     await until(lambda: downloads(folders) == [])
     assert (await client.get("/api/downloader/needs-you")).json() == {"count": 0}
-    assert (await discovery_status(client, request["playlist_id"]))["status"] == "arrived"
+    await discovery_shows(client, request["playlist_id"], "arrived")
 
 
 async def test_discard_deletes_the_file_at_once_and_the_tries_go_on(
@@ -419,18 +419,19 @@ async def test_a_stop_right_after_a_file_was_kept_doesnt_keep_it_twice(
     slskd.responses = many_peers(3)
     await discovery_request(client, queue, http_wire, slskd)
     await in_section(client, "active", state="queued-remote")
-    real_update = store.update_attempt
+    real_keep = store.add_unverified
+    kept = asyncio.Event()
 
-    async def the_app_stops_before_the_outcome(attempt_id, **values):
-        if str(values.get("outcome")).startswith("it sounds like"):
-            await asyncio.Event().wait()  # never returns: the supervisor is stopped here
-        await real_update(attempt_id, **values)
+    async def the_app_stops_right_after_the_keep(*args, **values):
+        await real_keep(*args, **values)
+        kept.set()
+        await asyncio.Event().wait()  # never returns: the supervisor is stopped here
 
-    monkeypatch.setattr(store, "update_attempt", the_app_stops_before_the_outcome)
+    monkeypatch.setattr(store, "add_unverified", the_app_stops_right_after_the_keep)
     slskd.finish(slskd.only_transfer())
-    await in_section(client, "needs_you")  # the file waits as an Unverified download
+    await until(kept.is_set)  # the file waits as an Unverified download
     await supervisor.stop()
-    monkeypatch.setattr(store, "update_attempt", real_update)
+    monkeypatch.setattr(store, "add_unverified", real_keep)
 
     restarted = Supervisor()
     restarted.start()
@@ -478,7 +479,7 @@ async def test_running_out_with_unverified_downloads_waits_and_the_last_discard_
         return found if found["state"] == "ran-out" and len(found["unverified"]) == 2 else None
 
     request = await until(ran_out)
-    assert (await discovery_status(client, playlist_id))["status"] == "requested"
+    await discovery_shows(client, playlist_id, "requested")
     assert (await client.get("/api/downloader/needs-you")).json() == {"count": 1}
     first, second = request["unverified"]
 
@@ -491,7 +492,7 @@ async def test_running_out_with_unverified_downloads_waits_and_the_last_discard_
     assert done["state"] == "failed"
     assert done["error"].startswith("None of 2 Soulseek downloads worked out")
     assert downloads(folders) == []
-    assert (await discovery_status(client, playlist_id))["status"] == "failed"
+    await discovery_shows(client, playlist_id, "failed")
 
 
 async def test_a_request_that_ran_out_can_still_let_one_through(
@@ -513,7 +514,7 @@ async def test_a_request_that_ran_out_can_still_let_one_through(
     (done,) = (await sections(client))["finished"]
     assert done["state"] == "sent"
     assert imported(folders) == [PEERS_FILE]
-    assert (await discovery_status(client, playlist_id))["status"] == "arrived"
+    await discovery_shows(client, playlist_id, "arrived")
 
 
 async def test_with_youtube_next_unverified_downloads_wait_beside_the_youtube_options(
@@ -531,7 +532,7 @@ async def test_with_youtube_next_unverified_downloads_wait_beside_the_youtube_op
     assert request["source"] == "youtube"
     assert len(request["youtube_options"]) == 5
     assert len(request["unverified"]) == 1
-    assert (await discovery_status(client, playlist_id))["status"] == "waiting"
+    await discovery_shows(client, playlist_id, "waiting")
     assert (await client.get("/api/downloader/needs-you")).json() == {"count": 1}
 
 
@@ -572,7 +573,7 @@ async def test_letting_one_through_ends_a_request_waiting_for_a_pick(
     assert imported(folders) == [PEERS_FILE]
     assert downloads(folders) == []
     assert youtube.fetched == []
-    assert (await discovery_status(client, request["playlist_id"]))["status"] == "arrived"
+    await discovery_shows(client, request["playlist_id"], "arrived")
 
 
 async def test_picking_a_video_ends_the_request_and_deletes_its_unverified_downloads(
@@ -589,7 +590,7 @@ async def test_picking_a_video_ends_the_request_and_deletes_its_unverified_downl
     assert done["unverified"] == []
     assert imported(folders) == ["musicB.opus"]
     assert downloads(folders) == []
-    assert (await discovery_status(client, request["playlist_id"]))["status"] == "arrived"
+    await discovery_shows(client, request["playlist_id"], "arrived")
 
 
 async def test_discarding_every_unverified_download_keeps_the_request_waiting_for_a_pick(
@@ -605,7 +606,7 @@ async def test_discarding_every_unverified_download_keeps_the_request_waiting_fo
     assert (still["state"], still["unverified"]) == ("waiting-for-pick", [])
     assert still["youtube_options"] == request["youtube_options"]
     assert downloads(folders) == []
-    assert (await discovery_status(client, request["playlist_id"]))["status"] == "waiting"
+    await discovery_shows(client, request["playlist_id"], "waiting")
     assert (await client.get("/api/downloader/needs-you")).json() == {"count": 1}
 
 

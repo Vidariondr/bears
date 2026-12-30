@@ -7,9 +7,9 @@ import json
 import httpx
 import pytest
 from fastapi import FastAPI
-from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
+from sqlalchemy.ext.asyncio import async_sessionmaker
 
-from bears.core.db import get_session
+from bears.core.db import get_session, make_engine
 from bears.core.library_edits import set_aside
 from bears.core.models import Base, Setting
 from bears.core.tags import TrackTags, read_tags, write_tags
@@ -49,7 +49,7 @@ OTHER_ALBUM = {**CANDIDATE, "id": "surfer-rosa", "source": "deezer", "album": "S
 
 @pytest.fixture
 async def maker():
-    engine = create_async_engine("sqlite+aiosqlite:///:memory:")
+    engine = make_engine("sqlite+aiosqlite:///:memory:")
     async with engine.begin() as conn:
         await conn.run_sync(Base.metadata.create_all)
     yield async_sessionmaker(engine, expire_on_commit=False)

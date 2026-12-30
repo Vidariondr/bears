@@ -4,9 +4,10 @@ progress and cancel."""
 import asyncio
 
 import pytest
-from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
+from sqlalchemy.ext.asyncio import async_sessionmaker
 
 from bears.core import jobs as jobs_module
+from bears.core.db import make_engine
 from bears.core.jobs import JobCancelled, JobQueue, current_job
 from bears.core.models import Base, Job
 
@@ -14,7 +15,7 @@ from bears.core.models import Base, Job
 @pytest.fixture
 async def session_maker(monkeypatch, tmp_path):
     # A file database: lanes run jobs at the same time, each in its own connection.
-    engine = create_async_engine(f"sqlite+aiosqlite:///{tmp_path / 'bears.db'}")
+    engine = make_engine(f"sqlite+aiosqlite:///{tmp_path / 'bears.db'}")
     async with engine.begin() as conn:
         await conn.run_sync(Base.metadata.create_all)
     maker = async_sessionmaker(engine, expire_on_commit=False)

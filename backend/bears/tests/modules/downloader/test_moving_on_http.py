@@ -5,22 +5,26 @@ skipping the files already tried. The page shows each attempt under "What was tr
 
 slskd is the fake in `conftest.py`; the clock stands still until a test moves it on."""
 
+import asyncio
+
 import pytest
 
+from bears.core.library import download_requests
 from bears.tests.modules.discovery.helpers import run_jobs
 from bears.tests.modules.downloader.helpers import (
     ARTISTS,
     attempts_made,
     discovery_request,
-    discovery_status,
+    discovery_shows,
     download_missing,
     four_requests,
     in_section,
     latest,
     library_request,
-    library_status,
+    library_shows,
     many_peers,
     missing_request,
+    missing_shows,
     sections,
     set_settings,
     until,
@@ -55,7 +59,7 @@ async def test_a_turned_down_transfer_moves_on_to_the_next_file(
     assert second_try["outcome"] is None
     assert second_try["peer"] != first_try["peer"]
     assert request["attempt"]["peer"] == second_try["peer"]
-    assert (await discovery_status(client, playlist_id))["status"] == "requested"
+    await discovery_shows(client, playlist_id, "requested")
 
     slskd.finish(latest(slskd))
     (done,) = await in_section(client, "finished")
@@ -190,8 +194,8 @@ async def test_the_fifth_failure_fails_the_request(
         f"None of 5 Soulseek downloads worked out; the last, from {last_peer}: "
         "turned down by the peer. YouTube is turned off."
     )
-    status = await discovery_status(client, playlist_id)
-    assert (status["status"], status["error"]) == ("failed", failed["error"])
+    status = await discovery_shows(client, playlist_id, "failed")
+    assert status["error"] == failed["error"]
 
 
 async def test_running_out_of_files_before_five_fails_the_request(
@@ -252,10 +256,10 @@ async def test_try_again_on_the_page_skips_the_files_already_tried(
 
     assert again["id"] != failed["id"]
     assert again["attempt"]["peer"] not in tried
-    assert (await discovery_status(client, playlist_id))["status"] == "requested"
+    await discovery_shows(client, playlist_id, "requested")
     slskd.finish(latest(slskd))
     await in_section(client, "finished", state="sent")
-    assert (await discovery_status(client, playlist_id))["status"] == "arrived"
+    await discovery_shows(client, playlist_id, "arrived")
 
 
 async def test_try_again_with_every_file_tried_says_nothing_new_was_found(
@@ -276,6 +280,35 @@ async def test_try_again_with_every_file_tried_says_nothing_new_was_found(
     assert len(slskd.transfers) == 1
 
 
+async def test_try_again_right_as_the_request_fails_makes_a_new_request(
+    client, queue, http_wire, slskd, supervisor, soulseek_only, monkeypatch
+):
+    slskd.responses = many_peers(1)
+    playlist_id = await discovery_request(client, queue, http_wire, slskd)
+    await in_section(client, "active", state="queued-remote")
+    real_record = download_requests.record_failure
+    recorded_by = []
+
+    async def the_supervisor_records_it_late(request_id, error):
+        recorded_by.append(request_id)
+        if len(recorded_by) == 1:  # the supervisor's: the page already shows the request failed
+            await asyncio.Event().wait()
+        await real_record(request_id, error)
+
+    monkeypatch.setattr(download_requests, "record_failure", the_supervisor_records_it_late)
+    slskd.reject(latest(slskd))
+    (failed,) = await in_section(client, "finished")
+    await until(lambda: recorded_by)
+
+    response = await client.post(f"/api/downloader/requests/{failed['id']}/try-again")
+    await run_jobs(queue)
+
+    assert response.status_code == 204
+    (again,) = await in_section(client, "finished")
+    assert again["id"] != failed["id"]
+    await discovery_shows(client, playlist_id, "failed")
+
+
 async def test_try_again_from_a_library_row_skips_the_files_already_tried(
     client,
     queue,
@@ -289,7 +322,7 @@ async def test_try_again_from_a_library_row_skips_the_files_already_tried(
     await run_jobs(queue)
     failed = await fail_five(client, slskd)
     tried = {a["peer"] for a in failed["attempts"]}
-    assert (await library_status(client))["status"] == "failed"
+    await library_shows(client, "failed")
 
     response = await client.post(f"/api/library/tracks/{track_id}/redownload")
     assert response.status_code == 200, response.text
@@ -298,7 +331,7 @@ async def test_try_again_from_a_library_row_skips_the_files_already_tried(
 
     assert again["attempt"]["peer"] not in tried
     assert again["attempts"][0]["peer"] == again["attempt"]["peer"]
-    assert (await library_status(client))["status"] == "requested"
+    await library_shows(client, "requested")
 
 
 async def test_a_request_tried_again_leaves_finished(
@@ -324,6 +357,7 @@ async def test_a_missing_track_requested_again_from_the_library_leaves_finished(
     album_id = await missing_request(client, queue, http_wire, slskd, track, many_peers(7))
     failed = await fail_five(client, slskd)
     assert failed["origin"] == "missing"
+    await missing_shows(client, album_id, "failed")  # the Library offers it again
 
     await download_missing(client, queue, album_id)
     (again,) = await in_section(client, "active", state="queued-remote")

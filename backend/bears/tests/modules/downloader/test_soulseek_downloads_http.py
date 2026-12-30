@@ -22,11 +22,12 @@ from bears.tests.modules.downloader.helpers import (
     album_track,
     attempts_made,
     discovery_request,
+    discovery_shows,
     discovery_status,
     four_requests,
     in_section,
     library_request,
-    library_status,
+    library_shows,
     many_peers,
     missing_request,
     sections,
@@ -54,7 +55,7 @@ async def test_a_discovery_request_arrives_in_the_import_folder(
     assert done["state"] == "sent"
     assert (folders["import"] / FIRST_FILE).is_file()
     assert list(folders["downloads"].iterdir()) == []
-    assert (await discovery_status(client, playlist_id))["status"] == "arrived"
+    await discovery_shows(client, playlist_id, "arrived")
     body = await sections(client)
     assert body["active"] == body["queued"] == body["needs_you"] == []
 
@@ -75,14 +76,14 @@ async def test_a_library_redownload_arrives_with_its_progress_shown_meanwhile(
     assert active["origin"] == "redownload"
     assert active["progress"] == pytest.approx(0.5)
     assert active["speed"] == 1_500_000
-    assert (await library_status(client))["status"] == "requested"
+    await library_shows(client, "requested")
 
     slskd.finish(transfer)
     (done,) = await in_section(client, "finished")
 
     assert done["state"] == "sent"
     assert (folders["import"] / FIRST_FILE).is_file()
-    assert (await library_status(client))["status"] == "arrived"
+    await library_shows(client, "arrived")
 
 
 async def test_a_taken_name_in_the_import_folder_gets_a_number(
@@ -112,8 +113,8 @@ async def test_nothing_that_qualifies_fails_the_request_with_a_reason(
     assert failed["state"] == "failed"
     assert failed["error"] == "Nothing found on Soulseek. YouTube is turned off."
     assert slskd.transfers == {}
-    status = await discovery_status(client, playlist_id)
-    assert (status["status"], status["error"]) == ("failed", failed["error"])
+    status = await discovery_shows(client, playlist_id, "failed")
+    assert status["error"] == failed["error"]
 
 
 async def test_a_file_whose_name_lacks_a_word_of_the_title_doesnt_qualify(
@@ -145,7 +146,7 @@ async def test_slskd_out_of_reach_fails_the_request_when_soulseek_is_the_only_so
     (failed,) = await in_section(client, "finished")
 
     assert failed["error"] == "Couldn't reach Soulseek (see Settings). YouTube is turned off."
-    assert (await discovery_status(client, playlist_id))["status"] == "failed"
+    await discovery_shows(client, playlist_id, "failed")
 
 
 async def test_slskd_out_of_reach_moves_the_request_on_to_youtube(
@@ -390,5 +391,5 @@ async def test_a_stop_while_a_file_is_being_sent_finishes_sending_it_after_a_res
     assert done["state"] == "sent"
     assert [p.name for p in folders["import"].iterdir()] == [FIRST_FILE]
     assert list(folders["downloads"].iterdir()) == []
-    assert (await discovery_status(client, playlist_id))["status"] == "arrived"
+    await discovery_shows(client, playlist_id, "arrived")
     assert len(slskd.transfers) == 1

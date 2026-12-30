@@ -1,9 +1,10 @@
 from collections.abc import Sequence
 
 import pytest
-from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
+from sqlalchemy.ext.asyncio import async_sessionmaker
 
 from bears.core.cover_search import set_cover_search_sources
+from bears.core.db import make_engine
 from bears.core.library import scan as library_scan
 from bears.modules.importer.candidate_sources import (
     CandidateSource,
@@ -35,7 +36,7 @@ async def _library_db_of_its_own(tmp_path, monkeypatch):
     opens its own sessions. Unless a test shares its DB with it (test_accept_registers_in_
     library_http.py patches the same attribute), those go to a throwaway file DB with no
     tables, never to `settings.db_path`: the register fails, and that is only logged."""
-    engine = create_async_engine(f"sqlite+aiosqlite:///{tmp_path / 'library-only.db'}")
+    engine = make_engine(f"sqlite+aiosqlite:///{tmp_path / 'library-only.db'}")
     monkeypatch.setattr(
         library_scan, "async_session", async_sessionmaker(engine, expire_on_commit=False)
     )

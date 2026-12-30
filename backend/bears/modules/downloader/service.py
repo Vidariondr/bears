@@ -290,6 +290,9 @@ async def try_again(row_id: int, queue: JobQueue) -> None:
         raise NotFailed(row_id)
     if await store.tried_again([row.download_request_id]):
         raise AlreadyTriedAgain(row_id)
+    # The failure reaches the core request in a write after the row's own (`supervisor._fail`):
+    # a Try again in between would otherwise find that request still on its way and get it back.
+    await download_requests.record_failure(row.download_request_id, row.error or "")
     async with db.async_session() as session:
         request = await session.get(DownloadRequest, row.download_request_id)
         if request is None:

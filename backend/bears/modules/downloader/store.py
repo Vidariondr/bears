@@ -164,18 +164,27 @@ async def delete_unverified(unverified: UnverifiedDownload, keep_file: bool = Fa
 
 
 async def add_attempt(row_id: int, **values) -> DownloaderAttempt:
+    """A new attempt with its download folder, made the request's current attempt, in one go: a
+    stop between them would leave an attempt with no outcome that a restart never picks up (it
+    starts the next one beside it), or one without a folder."""
     async with db.async_session() as session:
         attempt = DownloaderAttempt(request_id=row_id, created_at=now(), **values)
         session.add(attempt)
+        await session.flush()
+        attempt.folder = delivery.attempt_folder(row_id, attempt.id).name
+        await session.execute(
+            update(DownloaderRequest)
+            .where(DownloaderRequest.id == row_id, DownloaderRequest.state.not_in(FINISHED))
+            .values(
+                current_attempt_id=attempt.id,
+                bytes_done=0,
+                progress=None,
+                speed=None,
+                progressed_at=now(),
+                updated_at=now(),
+            )
+        )
         await session.commit()
-    await update_request(
-        row_id,
-        current_attempt_id=attempt.id,
-        bytes_done=0,
-        progress=None,
-        speed=None,
-        progressed_at=now(),
-    )
     return attempt
 
 

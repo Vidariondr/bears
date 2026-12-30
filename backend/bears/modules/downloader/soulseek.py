@@ -228,9 +228,6 @@ async def try_candidates(
             size=candidate.size,
             quality=candidate.quality,
         )
-        folder = delivery.attempt_folder(target.id, attempt.id).name
-        await store.update_attempt(attempt.id, folder=folder)
-        attempt.folder = folder
         path = await _try(target, attempt)
         if path is not None:
             return Downloaded(path)

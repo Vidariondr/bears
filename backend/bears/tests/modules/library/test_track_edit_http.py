@@ -6,10 +6,10 @@ from pathlib import Path
 
 import httpx
 import pytest
-from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
+from sqlalchemy.ext.asyncio import async_sessionmaker
 
 from bears.core import jobs as jobs_module
-from bears.core.db import get_session
+from bears.core.db import get_session, make_engine
 from bears.core.library import register_file, scan_library
 from bears.core.library import scan as scan_module
 from bears.core.library_edits import engine as engine_module
@@ -24,7 +24,7 @@ DOOLITTLE = TrackTags(album="Doolittle", album_artist="Pixies", artist="Pixies",
 
 @pytest.fixture
 async def session_maker(monkeypatch, tmp_path):
-    engine = create_async_engine(f"sqlite+aiosqlite:///{tmp_path / 'bears.db'}")
+    engine = make_engine(f"sqlite+aiosqlite:///{tmp_path / 'bears.db'}")
     async with engine.begin() as conn:
         await conn.run_sync(Base.metadata.create_all)
     maker = async_sessionmaker(engine, expire_on_commit=False)
