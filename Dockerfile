@@ -2,8 +2,8 @@
 
 # Pinned images the runtime stage copies tools from, as stages of their own: Dependabot bumps a
 # FROM line, never a COPY --from=<image> (checked on its first run, 2026-12-29).
-FROM ghcr.io/astral-sh/uv:0.13.9 AS uv
-FROM denoland/deno:bin-2.5.6 AS deno
+FROM ghcr.io/astral-sh/uv:0.14.0 AS uv
+FROM denoland/deno:bin-2.9.10 AS deno
 
 # ---- frontend build stage ----
 # Built on the builder's own platform: dist/ is the same static files on every arch, so an arm64
