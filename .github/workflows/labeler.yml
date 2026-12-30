@@ -5,6 +5,9 @@
 # pull_request_target, so it can write a label on a fork's PR. It runs the base branch's workflow
 # and config, never the PR's code: actions/labeler reads only the changed-file list through the
 # API. Don't add a checkout here. The label must exist (the GitHub setup creates it).
+# GitHub blocks pull_request_target on public repositories unless an Actions policy allows it:
+# the repo's "labeler may use pull_request_target" policy (Settings > Actions > Policies) allows
+# it for this file only. Without it every run ends in a startup failure.
 name: labeler
 
 on:

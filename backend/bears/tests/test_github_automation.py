@@ -102,6 +102,19 @@ def test_dependabot_watches_every_ecosystem_with_a_week_of_cooldown() -> None:
         assert [g["update-types"] for g in update["groups"].values()] == [["minor", "patch"]]
 
 
+def test_dependabot_leaves_what_moves_with_the_flake_alone() -> None:
+    """playwright follows nixpkgs' (the smoke check refuses a mismatch), and node's major the dev
+    shell's nodejs_*: a Dependabot bump of either alone can't pass."""
+    updates = yaml.safe_load((GITHUB / "dependabot.yml").read_text())["updates"]
+    by_ecosystem = {u["package-ecosystem"]: u for u in updates}
+
+    assert {"dependency-name": "playwright"} in by_ecosystem["uv"]["ignore"]
+    assert {
+        "dependency-name": "node",
+        "update-types": ["version-update:semver-major"],
+    } in by_ecosystem["docker"]["ignore"]
+
+
 def test_the_frontend_stage_builds_on_the_builders_own_platform() -> None:
     dockerfile = (ROOT / "Dockerfile").read_text()
     assert re.search(r"^FROM --platform=\$BUILDPLATFORM \S+ AS frontend-build$", dockerfile, re.M)
