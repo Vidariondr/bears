@@ -1,0 +1,21 @@
+#!/usr/bin/env bash
+# The tsgolint binary oxlint-tsgolint installed (the version in package.json, for this machine),
+# started through the dev shell's dynamic loader ($BEARS_DEV_LOADER, flake.nix): since 7.1 it's
+# dynamically linked, and NixOS can't start such a binary directly. oxlint finds this wrapper
+# through OXLINT_TSGOLINT_PATH, also set in flake.nix. Elsewhere (no loader set) it runs as is.
+set -euo pipefail
+
+modules="$(cd "$(dirname "$0")/.." && pwd)/node_modules"
+version=$(sed -n 's/^ *"version": *"\([^"]*\)".*/\1/p' "$modules/oxlint-tsgolint/package.json")
+case "$(uname -m)" in
+  x86_64) arch=x64 ;;
+  aarch64 | arm64) arch=arm64 ;;
+  *) echo "tsgolint: no build for $(uname -m)" >&2; exit 1 ;;
+esac
+bin="$modules/.pnpm/@oxlint-tsgolint+linux-$arch@$version/node_modules/@oxlint-tsgolint/linux-$arch/tsgolint"
+[ -x "$bin" ] || { echo "tsgolint: $bin missing (run pnpm install in frontend/)" >&2; exit 1; }
+
+if [ -n "${BEARS_DEV_LOADER:-}" ]; then
+  exec "$BEARS_DEV_LOADER" --library-path "$(dirname "$BEARS_DEV_LOADER")" "$bin" "$@"
+fi
+exec "$bin" "$@"

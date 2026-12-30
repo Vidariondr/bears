@@ -41,6 +41,11 @@
           export PLAYWRIGHT_BROWSERS_PATH="${pkgs.playwright-driver.browsers-chromium}"
           export PLAYWRIGHT_NODEJS_PATH="${pkgs.nodejs_22}/bin/node"
           export PLAYWRIGHT_SKIP_VALIDATE_HOST_REQUIREMENTS=true
+          # oxlint's type-aware lint runs npm's tsgolint (the version oxlint-tsgolint pins, in
+          # step with oxlint). Since 7.1 it's dynamically linked, which NixOS can't start, so
+          # oxlint gets a wrapper that starts it through nixpkgs' loader instead.
+          export BEARS_DEV_LOADER="${pkgs.stdenv.cc.bintools.dynamicLinker}"
+          export OXLINT_TSGOLINT_PATH="$(git rev-parse --show-toplevel 2>/dev/null || pwd)/frontend/scripts/tsgolint"
         '';
       };
     };
