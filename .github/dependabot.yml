@@ -1,8 +1,8 @@
 # Version updates: weekly, minor and patch grouped per ecosystem, a major alone, nothing newer
 # than 7 days; the Nix flake monthly. No auto-merge.
-# A flake.lock bump moves nixpkgs' Playwright: its pyproject.toml pin has to move with it by hand
-# (the smoke check fails until it does). So the uv updates leave playwright alone: a bump there
-# can't pass until nixpkgs ships that version.
+# A flake.lock bump moves nixpkgs' Playwright and uv: pyproject.toml's playwright pin and uv_build
+# range have to move with them by hand (the smoke check, or `uv sync`, fails until they do). So
+# the uv updates leave both alone: a bump there can't pass until nixpkgs ships that version.
 version: 2
 
 updates:
@@ -14,6 +14,9 @@ updates:
       default-days: 7
     ignore:
       - dependency-name: playwright # moves with the flake's nixpkgs (above)
+      # pyproject.toml's build requirement moves with the dev shell's uv: outside its range uv
+      # downloads the uv-build binary, which can't run on NixOS.
+      - dependency-name: uv-build
     groups:
       uv:
         update-types: [minor, patch]

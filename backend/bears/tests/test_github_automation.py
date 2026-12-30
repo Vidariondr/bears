@@ -103,12 +103,13 @@ def test_dependabot_watches_every_ecosystem_with_a_week_of_cooldown() -> None:
 
 
 def test_dependabot_leaves_what_moves_with_the_flake_alone() -> None:
-    """playwright follows nixpkgs' (the smoke check refuses a mismatch), and node's major the dev
-    shell's nodejs_*: a Dependabot bump of either alone can't pass."""
+    """playwright follows nixpkgs' (the smoke check refuses a mismatch), the uv-build range the dev
+    shell's uv, and node's major its nodejs_*: a Dependabot bump of any alone can't pass."""
     updates = yaml.safe_load((GITHUB / "dependabot.yml").read_text())["updates"]
     by_ecosystem = {u["package-ecosystem"]: u for u in updates}
 
     assert {"dependency-name": "playwright"} in by_ecosystem["uv"]["ignore"]
+    assert {"dependency-name": "uv-build"} in by_ecosystem["uv"]["ignore"]
     assert {
         "dependency-name": "node",
         "update-types": ["version-update:semver-major"],
