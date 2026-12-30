@@ -5,7 +5,7 @@
 #   scripts/check fast|pytest|smoke|docs|all ...   run those parts, in the order given
 #   scripts/check --staged [--dry-run]             the parts what's staged needs (--dry-run: print them)
 #
-#   fast    ruff, scripts/check-*, color tokens, frontend lint/build/Vitest
+#   fast    uv vs uv_build, ruff, scripts/check-*, color tokens, frontend lint/build/Vitest
 #   pytest  the whole pytest suite (not -m live), in parallel
 #   smoke   frontend build, then the browser smoke check
 #   docs    the checks that read docs: GLOSSARY.md copy, pytest -m docs
@@ -72,7 +72,13 @@ copy_checks() {
   scripts/check-glossary-copy
 }
 
+uv_build_check() {
+  echo "check: uv fits pyproject.toml's uv_build range"
+  scripts/check-uv-build   # outside it, every `uv run` fails with a stub-ld error
+}
+
 part_fast() {
+  uv_build_check
   echo "check: ruff"
   ruff check backend   # nixpkgs ruff; `uv run ruff` can't run on NixOS
   ruff format --check backend || { echo "run: ruff format backend"; exit 1; }
@@ -88,6 +94,7 @@ part_fast() {
 }
 
 part_pytest() {
+  uv_build_check
   echo "check: pytest"
   # One worker per CPU (pytest-xdist): about 1.5 min instead of 9 here. A single test file run by
   # hand needs no -n.

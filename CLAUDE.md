@@ -57,6 +57,7 @@ that reads the repo's docs `@pytest.mark.docs`. A made-up key in a test that git
 a `gitleaks:allow` comment.
 
 - Vitest is for pure logic only, as `*.test.ts` beside it: no DOM, no components.
+- A flaky test is hunted under load with `scripts/stress` (`--help`), never hand-written loops.
 - `uv run pytest -m live` (opt-in, never in the hook) runs real services against
   `tests/fixtures/http/`. Outbound HTTP goes through `bears.core.http`, faked by
   `tests/http_wire.py`.
@@ -100,8 +101,8 @@ snapshot of what's built and the next step; pending work belongs in GitHub issue
 
 ## Agent skills
 
-- Issues: GitHub Issues via `gh` (in the dev shell; `! gh auth login` once), specs in
-  `docs/specs/`: `docs/agents/issue-tracker.md`; labels: `docs/agents/triage-labels.md`.
+- Issues: GitHub Issues via `gh`, specs in `docs/specs/`: `docs/agents/issue-tracker.md` (also
+  signing in and pushing); labels: `docs/agents/triage-labels.md`.
 - Domain docs: one `GLOSSARY.md` and `docs/adr/` at the repo root: `docs/agents/domain.md`.
 - Before an `/implement-spec` run (orchestrator and each implementer):
   `docs/agents/implement-spec.md`.

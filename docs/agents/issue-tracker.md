@@ -1,11 +1,35 @@
 # Issue tracker: GitHub Issues
 
-Issues for this repo are GitHub Issues on `Vidariondr/bears`, read and written with `gh`
-(in the dev shell; signed in as the maintainer once with `! gh auth login`). Anyone files them:
-strangers, the maintainer and agents alike. There is no second backlog. Specs and maps stay
-versioned markdown in `docs/specs/`. Before the cut (launch 17, 2026-12-29) issues were markdown
-files under `.scratch/`; closed ones live in git history there, open ones were recreated on
-GitHub with a line naming their old path.
+Issues for this repo are GitHub Issues on `Vidariondr/bears`, read and written with `gh` (in
+the dev shell, see "Signing in" below). Anyone files them: strangers, the maintainer and agents
+alike. There is no second backlog. Specs and maps stay versioned markdown in `docs/specs/`.
+Before the cut (launch 17, 2026-12-29) issues were markdown files under `.scratch/`; closed ones
+live in git history there, open ones were recreated on GitHub with a line naming their old path.
+
+## Signing in, and pushing
+
+`gh` is only in the dev shell, so the maintainer signs in once (the `!` runs it in the session):
+
+    ! nix develop --quiet --option warn-dirty false -c gh auth login -s workflow
+
+The `workflow` scope is what lets a push change `.github/workflows/`; without it GitHub refuses
+the push at the end ("refusing to allow an OAuth App to create or update workflow"). A login
+missing it gets it with `gh auth refresh -h github.com -s workflow`, the same way.
+
+The `github` remote is HTTPS with no credential helper of its own, so a push goes through `gh`:
+
+    nix develop --quiet --option warn-dirty false -c \
+      git -c credential.helper= -c 'credential.helper=!gh auth git-credential' push github main
+
+A workflow run ending in `startup_failure` has no jobs, and its reason is in no API (no check
+run, no annotation): it's only on the run's page, which the public repo serves without a login:
+
+    curl -sL https://github.com/Vidariondr/bears/actions/runs/<id> \
+      | sed 's/<[^>]*>/\n/g' | grep -v '^\s*$' | grep -A3 '^Annotations$'
+
+Pass `-R Vidariondr/bears` to `gh` when the shell isn't in the repo. In zsh a command kept in a
+variable doesn't split into words: put several dev-shell commands in one `bash -c '...'` or a
+script file.
 
 ## Conventions
 

@@ -68,7 +68,7 @@ extend-exclude = ["private"]
 [tool.ruff.lint]
 # Explicit so a ruff upgrade can't silently change what the pre-commit hook enforces.
 # E501: `ruff format` doesn't wrap comments or long strings, so check line length too.
-select = ["E4", "E501", "E7", "E9", "F", "I", "UP", "B", "SIM", "RUF100", "PLE"]
+select = ["E4", "E501", "E7", "E9", "F", "I", "UP", "B", "SIM", "RUF100", "PLE", "TID251"]
 # try/except/pass is as readable as contextlib.suppress here.
 ignore = ["SIM105"]
 
@@ -76,6 +76,11 @@ ignore = ["SIM105"]
 # FastAPI dependency injection is a call in an argument default by design.
 extend-immutable-calls = ["fastapi.Depends"]
 
+[tool.ruff.lint.flake8-tidy-imports.banned-api]
+"sqlalchemy.ext.asyncio.create_async_engine".msg = "use bears.core.db.make_engine: every connection to Bears' database (the tests' too) is set up there, WAL included"
+
 [tool.ruff.lint.per-file-ignores]
 # Deliberately contains a bidi override character to test path sanitisation.
 "backend/bears/tests/core/test_library_layout.py" = ["PLE2502"]
+# The one place an engine is made (`make_engine`).
+"backend/bears/core/db.py" = ["TID251"]

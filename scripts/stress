@@ -1,0 +1,74 @@
+#!/usr/bin/env bash
+# Hunts flaky tests: runs pytest COPIES at a time, ROUNDS times, then prints each run's result
+# line and how often each test failed. Every copy gets its own --basetemp: copies sharing
+# pytest's numbered temp root delete each other's folders (database and downloads included) and
+# fail in ways that look like app bugs.
+#
+#   scripts/stress [-c COPIES] [-r ROUNDS] [--cores LIST] [--keep] [--] PYTEST_ARGS...
+#
+#   -c COPIES     runs side by side (default 4): the load a few parallel hooks put on a machine
+#   -r ROUNDS     rounds of COPIES runs (default 3)
+#   --cores LIST  pin every run to these CPUs (taskset, e.g. 0-3), as a smaller machine or CI
+#   --keep        keep the logs and temp folders (printed at the end); otherwise only a failing
+#                 run's log is kept
+#
+#   scripts/stress backend/bears/tests/modules/downloader
+#   scripts/stress -c 1 -r 40 'backend/bears/tests/x_test.py::test_name'
+#   scripts/stress --cores 0-3 -c 1 -r 2 -- -n 4     the whole suite on 4 cores, twice
+set -euo pipefail
+
+usage() { sed -n '2,/^set -euo/p' "$0" | sed '$d; s/^# \{0,1\}//'; }
+
+if [ -z "${BEARS_DEV_SHELL:-}" ]; then
+  exec nix develop --quiet --option warn-dirty false -c "$0" "$@"
+fi
+cd "$(git rev-parse --show-toplevel)"
+
+copies=4 rounds=3 cores="" keep=""
+while [ $# -gt 0 ]; do
+  case "$1" in
+    -h | --help) usage; exit 0 ;;
+    -c) copies=${2:?}; shift 2 ;;
+    -r) rounds=${2:?}; shift 2 ;;
+    --cores) cores=${2:?}; shift 2 ;;
+    --keep) keep=1; shift ;;
+    --) shift; break ;;
+    *) break ;;
+  esac
+done
+
+# Not under $TMPDIR: inside the dev shell that is nix develop's own, deleted when it exits.
+work=$(mktemp -d /tmp/bears-stress.XXXXXX)
+pin=()
+[ -n "$cores" ] && pin=(taskset -c "$cores")
+
+for round in $(seq 1 "$rounds"); do
+  for copy in $(seq 1 "$copies"); do
+    run="$round-$copy"
+    mkdir -p "$work/$run"
+    "${pin[@]}" uv run pytest -q -p no:cacheprovider --basetemp="$work/$run/tmp" "$@" \
+      > "$work/$run.log" 2>&1 &
+  done
+  wait || true
+  echo "round $round/$rounds done"
+done
+
+failed_runs=0
+for log in "$work"/*.log; do
+  result=$(tail -n 1 "$log")
+  echo "  $(basename "$log" .log): $result"
+  if grep -q "^FAILED\|^ERROR" "$log"; then failed_runs=$((failed_runs + 1)); fi
+done
+echo "$failed_runs of $((rounds * copies)) runs failed"
+grep -h "^FAILED\|^ERROR" "$work"/*.log | sed 's/ - .*//' | sort | uniq -c | sort -rn || true
+
+if [ -n "$keep" ]; then
+  echo "logs and temp folders: $work"
+else
+  for log in "$work"/*.log; do
+    grep -q "^FAILED\|^ERROR" "$log" || rm -f "$log"
+    rm -rf "${log%.log}"
+  done
+  rmdir "$work" 2>/dev/null || echo "failing runs' logs: $work"
+fi
+[ "$failed_runs" -eq 0 ]

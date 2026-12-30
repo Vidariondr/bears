@@ -1,7 +1,7 @@
 # Version updates: weekly, minor and patch grouped per ecosystem, a major alone, nothing newer
 # than 7 days; the Nix flake monthly. No auto-merge.
 # A flake.lock bump moves nixpkgs' Playwright and uv: pyproject.toml's playwright pin and uv_build
-# range have to move with them by hand (the smoke check, or `uv sync`, fails until they do). So
+# range have to move with them by hand (the smoke check and scripts/check-uv-build say so). So
 # the uv updates leave both alone: a bump there can't pass until nixpkgs ships that version.
 version: 2
 
