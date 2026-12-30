@@ -1,5 +1,10 @@
 # syntax=docker/dockerfile:1
 
+# Pinned images the runtime stage copies tools from, as stages of their own: Dependabot bumps a
+# FROM line, never a COPY --from=<image> (checked on its first run, 2026-12-29).
+FROM ghcr.io/astral-sh/uv:0.13.9 AS uv
+FROM denoland/deno:bin-2.5.6 AS deno
+
 # ---- frontend build stage ----
 # Built on the builder's own platform: dist/ is the same static files on every arch, so an arm64
 # image doesn't run node under emulation.
@@ -24,10 +29,10 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
       libchromaprint-tools \
     && rm -rf /var/lib/apt/lists/*
 
-# uv: pinned (Dependabot bumps it), so a rebuild uses the uv the release was built with.
-COPY --from=ghcr.io/astral-sh/uv:0.13.9 /uv /uvx /usr/local/bin/
+# uv: pinned (the `uv` stage above), so a rebuild uses the uv the release was built with.
+COPY --from=uv /uv /uvx /usr/local/bin/
 # deno: the JavaScript runtime yt-dlp (with yt-dlp-ejs) needs to download from YouTube.
-COPY --from=denoland/deno:bin-2.5.6 /deno /usr/local/bin/deno
+COPY --from=deno /deno /usr/local/bin/deno
 
 WORKDIR /app
 
