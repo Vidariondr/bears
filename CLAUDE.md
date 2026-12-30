@@ -88,7 +88,7 @@ Built, in `main` and manual-tested (the last run 2026-12-26):
 
 Still to grill: later Discovery slices (Deezer playlists/m3u, charts). Also built: the launch
 work (launch 01–19, the spec in `private/launch/`), public on GitHub since 2026-12-29 but not
-deployed anywhere; #23 (importer-backlog 53, `manual-check-pending`). Four cases weren't run by
+deployed anywhere; #23 (importer-backlog 53), tested by hand 2026-12-30. Four cases weren't run by
 hand (launch 04's and importer 51's Comments): the next run touching covers, AcoustID or slskd
 tries them.
 
