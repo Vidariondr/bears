@@ -88,15 +88,17 @@ Built, in `main` and manual-tested (the last run 2026-12-26):
 
 Still to grill: later Discovery slices (Deezer playlists/m3u, charts). Also built: the launch
 work (launch 01–19, the spec in `private/launch/`), public on GitHub since 2026-12-29;
-**v0.1.0 released 2026-12-30** (ghcr `:0.1.0`/`:0.1`/`:latest`, public), not yet installed
-anywhere; #23 (importer-backlog 53), tested by hand 2026-12-30. Four cases weren't run by
+**v0.1.0 released 2026-12-30** (ghcr `:0.1.0`/`:0.1`/`:latest`, public), and running on the
+maintainer's server from `:edge` (launch 20 done); `main` also has `BEARS_PORT` (#37, default
+4545, Breaking: unreleased, for 0.2.0); #23 (importer-backlog 53), tested by hand 2026-12-30. Four cases weren't run by
 hand (launch 04's and importer 51's Comments): the next run touching covers, AcoustID or slskd
 tries them.
 
-Pending work: `scripts/issues` (the old open issues are #9–#26). Next step: the rest of launch 20
-(`private/launch/issues/`): the maintainer installs 0.1.0 on their server from the README alone;
-what goes wrong becomes GitHub issues. Real-world importer feedback lands as `importer` issues and takes
-priority when the user reports it.
+Pending work: `scripts/issues` (the old open issues are #9–#26). Next step: `/triage` the issues the first
+install and release found (#36 yt-dlp cache, #38 smoke flakes, #39 unmounted downloads folder,
+#40 Library lag during the first scan), then release 0.2.0 (`private/docs/maintainer.md` §5;
+`BEARS_PORT` needs its manual test first). Real-world feedback from the maintainer's install
+lands as issues and takes priority when the user reports it.
 
 Commit after each working increment. This section is the resume point after a break: keep it a
 snapshot of what's built and the next step; pending work belongs in GitHub issues.
