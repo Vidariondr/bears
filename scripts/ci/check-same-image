@@ -1,0 +1,24 @@
+#!/usr/bin/env bash
+# Refuses a pushed image that isn't the one the boot check ran: CI boot-checks a loaded build,
+# then builds again from the layer cache to push by digest. The two match while the cache holds
+# every layer; a cache miss rebuilds, and the rebuild was never boot-checked. The push is an
+# index (the image's manifest and its attestation's); its image manifest must be the loaded
+# build's. Runs before the digest reaches `publish`, so a mismatch is never tagged.
+#
+#   scripts/ci/check-same-image CHECKED_MANIFEST_DIGEST IMAGE@PUSHED_INDEX_DIGEST
+set -euo pipefail
+
+usage="usage: scripts/ci/check-same-image CHECKED_MANIFEST_DIGEST IMAGE@PUSHED_INDEX_DIGEST"
+checked=${1:?$usage}
+pushed=${2:?$usage}
+
+# The index's manifests other than attestations (those have platform unknown/unknown).
+images=$(docker buildx imagetools inspect --raw "$pushed" \
+  | jq -r '.manifests[] | select(.platform.os != "unknown") | .digest')
+
+if [ "$images" != "$checked" ]; then
+  echo "the pushed image ($pushed: ${images:-no image manifest}) isn't the boot-checked one" >&2
+  echo "($checked): the push rebuilt it (a layer cache miss); run the job again" >&2
+  exit 1
+fi
+echo "the pushed image is the boot-checked one ($checked)"

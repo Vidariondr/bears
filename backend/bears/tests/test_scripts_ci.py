@@ -224,3 +224,39 @@ def test_an_image_that_exits_fails(tmp_path: Path) -> None:
 
     assert result.returncode == 1
     assert "stopped (exited)" in result.stderr
+
+
+# ---- check-same-image ----
+
+# `docker buildx imagetools inspect --raw` of a pushed index: the image's manifest and its
+# attestation's (as the CI run of 31d4ab3 pushed them).
+PUSHED_INDEX = """{
+  "mediaType": "application/vnd.oci.image.index.v1+json",
+  "manifests": [
+    {"digest": "sha256:aaa", "platform": {"architecture": "amd64", "os": "linux"}},
+    {"digest": "sha256:att", "platform": {"architecture": "unknown", "os": "unknown"},
+     "annotations": {"vnd.docker.reference.type": "attestation-manifest"}}
+  ]
+}"""
+
+
+def _same_image(tmp_path: Path, checked: str):
+    bin_dir = tmp_path / "bin"
+    bin_dir.mkdir()
+    (bin_dir / "docker").write_text(f"#!/usr/bin/env bash\ncat <<'JSON'\n{PUSHED_INDEX}\nJSON\n")
+    (bin_dir / "docker").chmod(0o755)
+    env = ENV | {"PATH": f"{bin_dir}:{ENV['PATH']}"}
+    return _run(tmp_path, "check-same-image", checked, "ghcr.io/o/bears@sha256:idx", env=env)
+
+
+def test_the_boot_checked_image_pushed_passes(tmp_path: Path) -> None:
+    result = _same_image(tmp_path, "sha256:aaa")
+
+    assert result.returncode == 0, result.stderr
+
+
+def test_a_rebuilt_image_is_refused(tmp_path: Path) -> None:
+    result = _same_image(tmp_path, "sha256:bbb")
+
+    assert result.returncode == 1
+    assert "isn't the boot-checked one" in result.stderr
