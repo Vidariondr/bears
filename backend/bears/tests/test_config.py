@@ -5,6 +5,7 @@ Every test builds `Settings` against a temporary `.env` and a cleaned environmen
 developer's real `.env`."""
 
 import re
+import subprocess
 from pathlib import Path
 
 import pytest
@@ -161,6 +162,17 @@ def test_the_check_reads_names_from_dotenv_too(tmp_path, clean_env):
 REPO = Path(__file__).resolve().parents[3]
 
 
+def _tracked(folder: str) -> list[str]:
+    listed = subprocess.run(
+        ["git", "ls-files", "-z", "--", folder],
+        cwd=REPO,
+        capture_output=True,
+        text=True,
+        check=True,
+    )
+    return [name for name in listed.stdout.split("\0") if name]
+
+
 def test_no_removed_name_is_left_in_code_compose_or_scripts():
     """Only the removed-names list (and its tests) still say an old name: nothing tells a user
     to set one, nor reads one."""
@@ -169,7 +181,8 @@ def test_no_removed_name_is_left_in_code_compose_or_scripts():
     files = [
         REPO / ".env.example",
         *REPO.glob("docker-compose*.yml"),
-        *(path for path in (REPO / "scripts").rglob("*") if path.is_file()),
+        # Tracked files only: an ignored `__pycache__/*.pyc` isn't text.
+        *(REPO / name for name in _tracked("scripts")),
         *(REPO / "backend" / "bears").rglob("*.py"),
         *(REPO / "frontend" / "src").rglob("*.ts*"),
     ]
@@ -189,9 +202,11 @@ def test_no_removed_name_is_left_in_code_compose_or_scripts():
 def test_the_suite_s_settings_never_come_from_the_developer_s_env_file():
     # The repo's `.env` (BEARS_NAVIDROME_USERNAME, a BEARS_DISCOGS_TOKEN...) is for local runs
     # and live tests only (`-m live`): the app's `settings` in every other test ignore it.
-    # Only the suite's own host is added (tests/conftest.py: its clients call `http://test`).
+    # Only the suite's own host is added (tests/conftest.py: its clients call `http://test`), and
+    # the state folder is the test's own.
     expected = Settings(_env_file=None).model_dump() | {"allowed_hosts": "test"}
-    assert settings.model_dump() == expected
+    assert settings.model_dump() | {"db_path": None} == expected | {"db_path": None}
+    assert not settings.state_dir.is_relative_to("/app")
 
 
 # Disabled modules (launch slice 02) ---------------------------------------------------------

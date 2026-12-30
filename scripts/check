@@ -6,7 +6,7 @@
 #   scripts/check --staged [--dry-run]             the parts what's staged needs (--dry-run: print them)
 #
 #   fast    ruff, scripts/check-*, color tokens, frontend lint/build/Vitest
-#   pytest  the whole pytest suite (not -m live)
+#   pytest  the whole pytest suite (not -m live), in parallel
 #   smoke   frontend build, then the browser smoke check
 #   docs    the checks that read docs: GLOSSARY.md copy, pytest -m docs
 #   all     fast pytest smoke (docs is part of fast and pytest)
@@ -89,7 +89,9 @@ part_fast() {
 
 part_pytest() {
   echo "check: pytest"
-  uv run pytest -q
+  # One worker per CPU (pytest-xdist): about 1.5 min instead of 9 here. A single test file run by
+  # hand needs no -n.
+  uv run pytest -q -n auto
 }
 
 part_smoke() {

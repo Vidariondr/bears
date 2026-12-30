@@ -49,16 +49,12 @@ Production stack: `docs/install.md` (its folders must exist before `docker compo
 
 ## Checks
 
-The checks live in `scripts/check`, in parts: `fast` (ruff, the repo's own `scripts/check-*`,
-color tokens, the frontend's lint/build/Vitest), `pytest`, `smoke` (frontend build, then the smoke
-check), `docs`, or `all`; each runs alone (`scripts/check pytest`). `.githooks/pre-commit` (also
-run on merge commits; enable per clone with `git config core.hooksPath .githooks`) runs
-`git diff --check` and gitleaks on the staged changes, then `scripts/check --staged`: `fast` and
-`pytest`, plus `smoke` when app code under `frontend/` or `backend/` is staged. To check finished
-work, commit it: the hook is the check, and a failing hook leaves nothing committed. A docs-only
-commit (every staged path a `*.md` outside `backend/`/`frontend/`, or under `docs/`) runs only
-the `docs` part (`check-glossary-copy`, `pytest -m docs`), so it doesn't check the app; mark any new test that reads the repo's docs
-`@pytest.mark.docs`. A made-up key in a test that gitleaks flags gets a `gitleaks:allow` comment.
+The checks live in `scripts/check` (its header lists the parts and what `--staged` picks).
+To check finished work, commit it: `.githooks/pre-commit` (enable per clone with
+`git config core.hooksPath .githooks`) runs gitleaks and `scripts/check --staged`, and a failing
+hook leaves nothing committed. A docs-only commit runs only the `docs` part, so mark any new test
+that reads the repo's docs `@pytest.mark.docs`. A made-up key in a test that gitleaks flags gets
+a `gitleaks:allow` comment.
 
 - Vitest is for pure logic only, as `*.test.ts` beside it: no DOM, no components.
 - `uv run pytest -m live` (opt-in, never in the hook) runs real services against
@@ -89,28 +85,16 @@ Built, in `main` and manual-tested (the last run 2026-12-26):
   via yt-dlp; fulfils the Library's and Discovery's Download requests
 - `audio_editor` (`docs/specs/audio-editor.md`): Trim one Library track, with Undo
 
-Still to grill: later Discovery slices (Deezer playlists/m3u, charts).
-
-Also in `main` (merged 2026-12-29), manual-tested 2026-12-29 where a person can see it:
-importer-backlog 51 (AcoustID user key) and launch slices 01–15 (the launch spec, now in
-`private/launch/`):
-settings under `BEARS_*` only, `BEARS_DISABLED_MODULES`, request and data hardening, safe
-upgrades, AGPL licensing, `scripts/check`, GitHub automation (untested until the push),
-Navidrome 0.66, README screenshots, stranger and contributor docs, the private repo
-(`private/`) and the public-tree scrub. Four standing cases weren't run by hand that time
+Still to grill: later Discovery slices (Deezer playlists/m3u, charts). Also built: the launch
+work (launch 01–17, the spec in `private/launch/`), public on GitHub since 2026-12-29 but not
+deployed anywhere; importer-backlog 53 (not yet tried by hand). Four cases weren't run by hand
 (launch 04's and importer 51's Comments): the next run touching covers, AcoustID or slskd tries
-them. Bears isn't deployed anywhere yet; only this dev env runs it.
+them.
 
-Also in `main` (2026-12-29): importer-backlog 53, Accept sets a replaced library file and old
-Folder covers aside (built, not yet tried by hand).
-
-The cut (launch 17, 2026-12-29): the tracker is GitHub Issues; `.scratch/` left the tree (closed
-issues are in git history; the open ones wait in `private/open-issues/` for launch 18 to
-recreate them). Pending work: `scripts/issues`. Next step: launch 18 (GitHub settings, labels,
-the issue migration), 19 (CI green) and 20 (first release), in `private/launch/issues/`; then
-hand-test 53 and build the state-folder guard (library-backlog 09, `ready-for-agent`). Triage the
-`needs-triage` issues alongside. Real-world importer feedback lands as `importer` issues and
-takes priority when the user reports it.
+Pending work: `scripts/issues`. Next step: launch 18 (GitHub settings, labels, recreating the
+issues in `private/open-issues/`), 19 (CI green), 20 (first release), in
+`private/launch/issues/`. Real-world importer feedback lands as `importer` issues and takes
+priority when the user reports it.
 
 Commit after each working increment. This section is the resume point after a break: keep it a
 snapshot of what's built and the next step; pending work belongs in GitHub issues.

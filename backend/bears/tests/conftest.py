@@ -13,7 +13,7 @@ AUDIO_FIXTURES = Path(__file__).parent / "fixtures" / "audio"
 
 
 @pytest.fixture(autouse=True)
-def _no_env_file(request, monkeypatch):
+def _no_env_file(request, monkeypatch, tmp_path):
     """The app's `settings` as if there were no `.env`: the developer's (BEARS_NAVIDROME_URL,
     BEARS_DISCOGS_TOKEN...) would otherwise change what tests see. Live tests (`-m live`) keep it:
     that's where they get the real keys."""
@@ -21,6 +21,10 @@ def _no_env_file(request, monkeypatch):
         return
     for name, value in Settings(_env_file=None):
         monkeypatch.setattr(settings, name, value)
+    # Bears' state folder (the database's folder: set-aside files, Chosen covers, cookies) under
+    # the test's own folder, never the default `/app/state`. Not made here: a test's own
+    # `state_dir` fixture makes the same folder.
+    monkeypatch.setattr(settings, "db_path", tmp_path / "state" / "bears.db")
     # The suite's HTTP clients talk to `http://test`, a name the Host allowlist would refuse.
     monkeypatch.setattr(settings, "allowed_hosts", "test")
     # Nor does a refused AcoustID key carry over from the test before.

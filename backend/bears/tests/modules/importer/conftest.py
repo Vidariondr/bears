@@ -3,7 +3,6 @@ from collections.abc import Sequence
 import pytest
 from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 
-from bears.config import settings
 from bears.core.cover_search import set_cover_search_sources
 from bears.core.library import scan as library_scan
 from bears.modules.importer.candidate_sources import (
@@ -42,14 +41,6 @@ async def _library_db_of_its_own(tmp_path, monkeypatch):
     )
     yield
     await engine.dispose()
-
-
-@pytest.fixture(autouse=True)
-def _state_dir_of_its_own(tmp_path, monkeypatch):
-    """Bears' state folder (the set-aside area Accept keeps a replaced library file in) under
-    the test's own folder, never `/app/state`. Not made here: a test's `state_dir` fixture makes
-    the same folder."""
-    monkeypatch.setattr(settings, "db_path", tmp_path / "state" / "bears.db")
 
 
 @pytest.fixture(autouse=True)
