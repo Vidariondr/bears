@@ -86,13 +86,13 @@ Built, in `main` and manual-tested (the last run 2026-12-26):
 - `audio_editor` (`docs/specs/audio-editor.md`): Trim one Library track, with Undo
 
 Still to grill: later Discovery slices (Deezer playlists/m3u, charts). Also built: the launch
-work (launch 01–18, the spec in `private/launch/`), public on GitHub since 2026-12-29 but not
+work (launch 01–19, the spec in `private/launch/`), public on GitHub since 2026-12-29 but not
 deployed anywhere; #23 (importer-backlog 53, `manual-check-pending`). Four cases weren't run by
 hand (launch 04's and importer 51's Comments): the next run touching covers, AcoustID or slskd
 tries them.
 
-Pending work: `scripts/issues` (the old open issues are #9–#26). Next step: launch 19 (CI
-green), then 20 (first release), in `private/launch/issues/`. Real-world importer feedback lands as `importer` issues and takes
+Pending work: `scripts/issues` (the old open issues are #9–#26). Next step: launch 20 (first
+release, with the maintainer), in `private/launch/issues/`. Real-world importer feedback lands as `importer` issues and takes
 priority when the user reports it.
 
 Commit after each working increment. This section is the resume point after a break: keep it a
