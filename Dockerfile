@@ -68,9 +68,10 @@ ENV PATH="/app/.venv/bin:$PATH" \
 # user-managed.
 VOLUME ["/data/import", "/data/library", "/data/downloads"]
 
-EXPOSE 8000
+# The default BEARS_PORT; the HEALTHCHECK follows the setting.
+EXPOSE 4545
 
 HEALTHCHECK --interval=30s --timeout=5s --start-period=10s --retries=3 \
-  CMD python -c "import urllib.request; urllib.request.urlopen('http://localhost:8000/healthz')" || exit 1
+  CMD python -c "import urllib.request; from bears.config import settings; urllib.request.urlopen(f'http://localhost:{settings.port}/healthz')" || exit 1
 
 ENTRYPOINT ["./docker-entrypoint.sh"]

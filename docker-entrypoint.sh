@@ -15,4 +15,5 @@ python -m bears.startup_check
 # Migrations: refuses a database a newer Bears wrote, and backs up bears.db before migrating it
 # (/app/state/backups, newest 3 kept).
 python -m bears.upgrade
-exec uvicorn bears.main:app --host 0.0.0.0 --port 8000
+# On every interface, at BEARS_PORT (4545 by default).
+exec python -m bears.serve

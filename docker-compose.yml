@@ -18,8 +18,8 @@ services:
     ports:
       # Bears has no login, and this listens on every interface: anyone who reaches the port
       # controls your library and downloads. On a VPS, Docker's published ports bypass
-      # ufw/firewalld; use "127.0.0.1:8000:8000" there (or behind a reverse proxy).
-      - "8000:8000"
+      # ufw/firewalld; use "127.0.0.1:4545:4545" there (or behind a reverse proxy).
+      - "4545:4545"
     # Lets a Navidrome or slskd published on this host's ports be reached as
     # http://host.docker.internal:<port>.
     extra_hosts:

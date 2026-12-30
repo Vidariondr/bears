@@ -7,6 +7,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 from dotenv import dotenv_values
+from pydantic import Field
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 log = logging.getLogger(__name__)
@@ -80,6 +81,11 @@ class Settings(BaseSettings):
     # Seconds between checks of ListenBrainz for new Discovery Playlists (one also runs at
     # startup); 0: none after the startup check, only on Refresh.
     discovery_check_interval: float = 86400
+
+    # The port Bears serves on inside its container (`python -m bears.serve`, the image's
+    # HEALTHCHECK). Not 8000: a VPN container's control server can hold that in its network,
+    # where Bears runs when it shares a VPN container with slskd (#37).
+    port: int = Field(default=4545, ge=1, le=65535)
 
     # Names Bears answers to besides any IP address and `localhost`, comma-separated, e.g. the
     # name a reverse proxy serves it under: exact hostnames, matched ignoring case and port, no

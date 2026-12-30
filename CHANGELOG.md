@@ -7,6 +7,17 @@ part of every version you skip when you upgrade ([Upgrading](docs/install.md#upg
 
 ## [Unreleased]
 
+### Breaking
+
+- Bears serves on port 4545 inside its container, not 8000, which a VPN container's own
+  control server can hold when Bears runs in its network. Change your `ports:` line to
+  `"4545:4545"` (and open `http://<your server>:4545`), or keep 8000 by setting
+  `BEARS_PORT: "8000"`.
+
+### Added
+
+- `BEARS_PORT`: the port Bears serves on inside its container.
+
 ## [0.1.0] - 2026-12-30
 
 First public release.

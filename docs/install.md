@@ -87,6 +87,11 @@ Bears reaches Navidrome and slskd at the URLs you give it, as Bears sees them:
 - **Published on the host's ports**: `http://host.docker.internal:4533`. The reference compose
   file maps that name to the host (`extra_hosts`).
 
+Bears itself serves on port 4545 inside its container (`BEARS_PORT`). Running it inside another
+container's network (`network_mode: container:<your VPN container>`, beside an slskd behind a
+VPN), that port must be free there, and you publish it on the VPN container, not on Bears. If something
+there already uses 4545, set `BEARS_PORT` to another port and publish that one instead.
+
 ## Settings
 
 Every setting is an environment variable named `BEARS_*`, and is read only under that name.
@@ -107,6 +112,7 @@ it means, is a breaking change (see [Upgrading](#upgrading)).
 | `BEARS_ACOUSTID_USER_KEY` | empty | Your free AcoustID user key, from [acoustid.org/api-key](https://acoustid.org/api-key). Optional but strongly recommended: with it Bears matches Incoming tracks by how they sound, and checks each Soulseek download is the right song. Bears ships its own application key; this one is yours. A secret. |
 | `BEARS_DISCOGS_TOKEN` | empty | A Discogs personal access token (Discogs, Settings, Developers). With one, cover search also asks Discogs. A secret. |
 | `BEARS_APP_CONTACT` | empty | Contact details (an email, your site) sent in the User-Agent to MusicBrainz, ListenBrainz and Discogs. Empty: Bears' project page. Add yours if you're a heavy user. |
+| `BEARS_PORT` | `4545` | The port Bears serves on inside its container. Change the container side of `ports:` with it. |
 | `BEARS_ALLOWED_HOSTS` | empty | The names you reach Bears by, besides an IP address or `localhost`, comma-separated. See [Reverse proxies](#reverse-proxies). |
 | `BEARS_DISABLED_MODULES` | empty | Modules to turn off, comma-separated: any of `discovery`, `downloader`, `importer`, `library`, `audio_editor`. See below. |
 | `BEARS_LIBRARY_SCAN_INTERVAL` | `3600` | Seconds between Bears' scans of your library folder (one also runs at start). `0`: only the one at start, and when you ask. |
@@ -197,8 +203,8 @@ elsewhere from reaching Bears through DNS rebinding. So:
 - Bears also refuses changes (anything other than reading) sent from another site's page, by
   the `Origin` and `Sec-Fetch-Site` headers: the proxy should leave them as they are.
 
-Bears doesn't care whether the proxy serves it over https; it serves plain http on port 8000
-itself.
+Bears doesn't care whether the proxy serves it over https; it serves plain http on port 4545
+(`BEARS_PORT`) itself.
 
 ## Services Bears calls
 

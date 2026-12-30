@@ -27,7 +27,7 @@ It runs as one container beside the Navidrome you already have:
 > [!WARNING]
 > Bears has no login: anyone who can reach its port controls your library and your downloads.
 > Keep it on a network you trust, or behind a reverse proxy that does authentication. On a VPS,
-> Docker's published ports bypass ufw and firewalld, so publish it as `"127.0.0.1:8000:8000"`
+> Docker's published ports bypass ufw and firewalld, so publish it as `"127.0.0.1:4545:4545"`
 > there. See [SECURITY.md](SECURITY.md) and
 > [Reverse proxies](docs/install.md#reverse-proxies).
 
@@ -50,8 +50,8 @@ services:
     user: "1000:1000"
     restart: unless-stopped
     ports:
-      # No login, and this listens on every interface. On a VPS: "127.0.0.1:8000:8000".
-      - "8000:8000"
+      # No login, and this listens on every interface. On a VPS: "127.0.0.1:4545:4545".
+      - "4545:4545"
     volumes:
       - ./data/import:/data/import
       # Navidrome's music folder.
@@ -92,7 +92,7 @@ mkdir -p data/import data/library data/bears data/downloads
 docker compose up -d
 ```
 
-Open `http://<your server>:8000`.
+Open `http://<your server>:4545`.
 [docs/install.md](docs/install.md) covers sharing folders with Navidrome and slskd, networks,
 every setting, upgrading and troubleshooting; `docker-compose.yml` and `.env.example` in this
 repo are the full reference files.
