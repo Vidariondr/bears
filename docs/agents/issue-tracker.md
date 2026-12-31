@@ -38,7 +38,9 @@ script file.
   `## Agent Brief` when it's `ready-for-agent`
 - Labels, not body lines, carry its state, category and area: one state label, `bug` or
   `enhancement`, one area label (`triage-labels.md`). A built issue not yet tried by hand stays
-  open with `manual-check-pending` and no state label; `/manual-test` closes it
+  open with `manual-check-pending` and no state label; `/manual-test` closes it. So the commit
+  that builds it says `Refs #<n>` (a `Fixes #<n>` would close it on push) and the label goes on
+  then; `Fixes #<n>` is for an issue with nothing to try by hand (a test-only or tooling fix)
 - `Blocked by: #12, #14` as its own line near the top of the body says what it waits on;
   `scripts/issues` reads that line
 - A spec's build slices are issues that link back to `docs/specs/<feature>.md`, with the
@@ -107,7 +109,9 @@ otherwise.
 
 ## When a skill says "fetch the relevant ticket"
 
-`gh issue view <n> --comments`. The user will normally pass the number (`#42` or `42`).
+`gh issue view <n>`, then `gh issue view <n> --comments`: in a shell without a terminal (an
+agent's), `--comments` prints the comments alone, and nothing on an issue with none. The user
+will normally pass the number (`#42` or `42`).
 
 ## Wayfinding operations
 

@@ -11,7 +11,7 @@ means to a contributor.
 | `ready-for-agent`          | `ready-for-agent`   | Fully specified, ready for an AFK agent  |
 | `ready-for-human`          | `ready-for-human`   | Requires human implementation            |
 | `wontfix`                  | `wontfix`           | Will not be actioned; the issue is closed as not planned |
-| —                          | (closed, completed) | Implemented or answered: the issue is closed, by a `Fixes #<n>` commit or by hand |
+| —                          | (closed, completed) | Implemented or answered: closed by `/manual-test` once tried by hand, by a `Fixes #<n>` commit when there's nothing to try by hand, or by hand |
 | —                          | `manual-check-pending` | Built, not yet tried by hand: open, with no state label, until `/manual-test` closes it |
 
 An open issue carries exactly one state label (or `manual-check-pending`). The category roles
