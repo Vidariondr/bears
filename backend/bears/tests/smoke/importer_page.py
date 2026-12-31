@@ -62,9 +62,16 @@ class ImporterPage:
         return self.rows.filter(has_text=title)
 
     def select(self, track: Track) -> None:
-        """Open the Incoming track and wait until the band shows it."""
+        """Open the Incoming track and wait until the band shows it, and its player has read the
+        file's metadata (or given up, or there is none): an Accept or Reject sent sooner moves
+        the file while the player still asks for it, a 404 in the console (#38)."""
         self.row(track.title).click()
         expect(self.band.locator("h2")).to_have_text(Path(track.filename).name)
+        self.pg.wait_for_function(
+            "band => { const a = band.querySelector('audio');"
+            " return !a || a.readyState >= 1 || a.error !== null }",
+            arg=self.band.element_handle(),
+        )
 
     def tag_value(self, field: str, side: Literal["current", "proposed"]) -> Locator:
         """The `side` ("current" or "proposed") value of `field` ("Title") in the tag comparison."""

@@ -57,7 +57,8 @@ that reads the repo's docs `@pytest.mark.docs`. A made-up key in a test that git
 a `gitleaks:allow` comment.
 
 - Vitest is for pure logic only, as `*.test.ts` beside it: no DOM, no components.
-- A flaky test is hunted under load with `scripts/stress` (`--help`), never hand-written loops.
+- A flaky test is hunted under load with `scripts/stress` (`--help`; `--smoke` for the browser
+  smoke check), never hand-written loops.
 - `uv run pytest -m live` (opt-in, never in the hook) runs real services against
   `tests/fixtures/http/`. Outbound HTTP goes through `bears.core.http`, faked by
   `tests/http_wire.py`.

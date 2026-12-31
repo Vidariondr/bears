@@ -244,7 +244,12 @@ def check_delete(run: SmokeRun, browser: Browser) -> None:
         expect(card(from_card)).to_have_count(0)
 
         run.step("Delete opened deletes the row's opened Playlists and keeps the New ones")
-        card(opened).click()
+        # The page shows before its "opened" mark is stored (#38): back on Discovery too soon,
+        # the card would still be New.
+        with pg.expect_response(
+            lambda r: r.request.method == "POST" and r.url.endswith(f"/playlists/{opened}/opened")
+        ):
+            card(opened).click()
         expect(pg.get_by_role("button", name="Delete playlist")).to_be_visible()
         pg.get_by_role("link", name="← Discovery").click()
         expect(card(opened)).not_to_contain_text("New")

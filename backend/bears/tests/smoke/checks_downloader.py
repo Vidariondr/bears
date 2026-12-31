@@ -23,11 +23,20 @@ UNVERIFIED_FILES = ("01 - Unverified Song.mp3", "Unverified Song (live).mp3", "U
 
 def _seed_unverified(work: Path) -> None:
     """A Ran-out request with `UNVERIFIED_FILES` waiting under Needs you, its files generated
-    tones in the downloads folder."""
+    tones in the downloads folder. Its Download request is seeded too, still `requested` as a
+    ran-out one stays: the downloader's supervisor finishes a request whose Download request
+    is unknown as cancelled (`download_requests.is_cancelled`), with its files, within a round
+    (#38)."""
     folder = work / "downloads" / "bears-smoke-1"
     folder.mkdir(parents=True)
     now = datetime.now(UTC).replace(tzinfo=None).isoformat(sep=" ")  # the tables keep naive UTC
     with sqlite3.connect(work / "bears.db") as db:
+        # A Discovery request whose track is on no Playlist: no page shows it but the Downloader.
+        db.execute(
+            "INSERT INTO download_requests (id, match_key, status, created_at, updated_at)"
+            " VALUES (900001, 'smoke seeded|unverified song', 'requested', ?, ?)",
+            (now, now),
+        )
         row = db.execute(
             "INSERT INTO downloader_requests (download_request_id, artist, title, origin, state,"
             " source_index, created_at, updated_at) VALUES (900001, ?, ?, 'discovery', 'ran-out',"
@@ -55,6 +64,7 @@ def _unseed_unverified(work: Path) -> None:
         db.execute(f"DELETE FROM downloader_unverified WHERE request_id IN ({ids})")
         db.execute(f"DELETE FROM downloader_attempts WHERE request_id IN ({ids})")
         db.execute("DELETE FROM downloader_requests WHERE download_request_id = 900001")
+        db.execute("DELETE FROM download_requests WHERE id = 900001")
     shutil.rmtree(work / "downloads" / "bears-smoke-1", ignore_errors=True)
 
 

@@ -39,7 +39,12 @@ export function AudioPlayer({ src, previewable, autoPlay = false }: Props) {
     const audio = audioRef.current
     if (autoPlay && audio) play(audio)
     return () => {
-      audio?.pause()
+      if (!audio) return
+      audio.pause()
+      // Stop its loading too: a detached element keeps fetching, and a file moved meanwhile (an
+      // Incoming track just accepted or rejected) answers 404 in the console (#38).
+      audio.removeAttribute('src')
+      audio.load()
     }
     // Only on mount: a new track is a new mount.
   }, [])

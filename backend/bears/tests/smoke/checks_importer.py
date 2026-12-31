@@ -61,11 +61,14 @@ def check_states(run: SmokeRun, browser: Browser) -> None:
             importer.rows.filter(has=pg.locator("[data-status=error]")).click()
             retry = importer.action("Retry")
             expect(retry).to_be_visible()
+            # The row isn't really in error, so the server refuses; the request is what counts.
+            # Waits for the refusal's console line, not just the request: one logged after the
+            # block would be an unexpected error (#38).
             with (
                 run.expect_http_errors(409),
+                pg.expect_console_message(lambda m: "status of 409" in m.text),
                 pg.expect_request(lambda r: r.method == "POST" and r.url.endswith("/retry")),
             ):
-                # The row isn't really in error, so the server refuses; the request is what counts.
                 retry.click()
             pg.context.close()
 

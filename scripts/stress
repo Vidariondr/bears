@@ -11,10 +11,14 @@
 #   --cores LIST  pin every run to these CPUs (taskset, e.g. 0-3), as a smaller machine or CI
 #   --keep        keep the logs and temp folders (printed at the end); otherwise only a failing
 #                 run's log is kept
+#   --smoke       run the browser smoke check (scripts/smoke-check, on the current frontend/dist
+#                 build) instead of pytest; it takes no PYTEST_ARGS. Its checks build on each
+#                 other, so a flaky one is hunted with the whole run
 #
 #   scripts/stress backend/bears/tests/modules/downloader
 #   scripts/stress -c 1 -r 40 'backend/bears/tests/x_test.py::test_name'
 #   scripts/stress --cores 0-3 -c 1 -r 2 -- -n 4     the whole suite on 4 cores, twice
+#   scripts/stress --smoke --cores 0-1 -r 5          4 smoke runs at once on 2 cores, 5 times
 set -euo pipefail
 
 usage() { sed -n '2,/^set -euo/p' "$0" | sed '$d; s/^# \{0,1\}//'; }
@@ -24,7 +28,7 @@ if [ -z "${BEARS_DEV_SHELL:-}" ]; then
 fi
 cd "$(git rev-parse --show-toplevel)"
 
-copies=4 rounds=3 cores="" keep=""
+copies=4 rounds=3 cores="" keep="" smoke=""
 while [ $# -gt 0 ]; do
   case "$1" in
     -h | --help) usage; exit 0 ;;
@@ -32,6 +36,7 @@ while [ $# -gt 0 ]; do
     -r) rounds=${2:?}; shift 2 ;;
     --cores) cores=${2:?}; shift 2 ;;
     --keep) keep=1; shift ;;
+    --smoke) smoke=1; shift ;;
     --) shift; break ;;
     *) break ;;
   esac
@@ -42,12 +47,25 @@ work=$(mktemp -d /tmp/bears-stress.XXXXXX)
 pin=()
 [ -n "$cores" ] && pin=(taskset -c "$cores")
 
+if [ -n "$smoke" ] && [ $# -gt 0 ]; then
+  echo "stress: --smoke takes no pytest arguments" >&2
+  exit 2
+fi
+# A failing run's lines: pytest's FAILED/ERROR summary, or the smoke check's "  ✗ group › step".
+if [ -n "$smoke" ]; then failure='^  ✗ '; else failure='^FAILED\|^ERROR'; fi
+
 for round in $(seq 1 "$rounds"); do
   for copy in $(seq 1 "$copies"); do
     run="$round-$copy"
     mkdir -p "$work/$run"
-    "${pin[@]}" uv run pytest -q -p no:cacheprovider --basetemp="$work/$run/tmp" "$@" \
-      > "$work/$run.log" 2>&1 &
+    if [ -n "$smoke" ]; then
+      # Its own temp folders (tempfile, under TMPDIR): one per copy, so copies never share one.
+      TMPDIR="$work/$run" PYTHONPATH=backend "${pin[@]}" uv run --quiet python -m bears.tests.smoke \
+        > "$work/$run.log" 2>&1 &
+    else
+      "${pin[@]}" uv run pytest -q -p no:cacheprovider --basetemp="$work/$run/tmp" "$@" \
+        > "$work/$run.log" 2>&1 &
+    fi
   done
   wait || true
   echo "round $round/$rounds done"
@@ -55,18 +73,19 @@ done
 
 failed_runs=0
 for log in "$work"/*.log; do
-  result=$(tail -n 1 "$log")
+  if [ -n "$smoke" ]; then result=$(grep -m1 '^smoke: \(OK\|FAILED\)' "$log" || tail -n 1 "$log")
+  else result=$(tail -n 1 "$log"); fi
   echo "  $(basename "$log" .log): $result"
-  if grep -q "^FAILED\|^ERROR" "$log"; then failed_runs=$((failed_runs + 1)); fi
+  if grep -q "$failure" "$log"; then failed_runs=$((failed_runs + 1)); fi
 done
 echo "$failed_runs of $((rounds * copies)) runs failed"
-grep -h "^FAILED\|^ERROR" "$work"/*.log | sed 's/ - .*//' | sort | uniq -c | sort -rn || true
+grep -h "$failure" "$work"/*.log | sed 's/ - .*//; s/: stopped: .*\|: console error: .*//' | sort | uniq -c | sort -rn || true
 
 if [ -n "$keep" ]; then
   echo "logs and temp folders: $work"
 else
   for log in "$work"/*.log; do
-    grep -q "^FAILED\|^ERROR" "$log" || rm -f "$log"
+    grep -q "$failure" "$log" || rm -f "$log"
     rm -rf "${log%.log}"
   done
   rmdir "$work" 2>/dev/null || echo "failing runs' logs: $work"
