@@ -56,3 +56,13 @@ computed from the same tags the edit then writes, cleared fields included. A cha
 edit or Accept writes changes what its PID check is given, in the same diff. Issue 01: Accept
 began clearing a Library Candidate's Release ids while the check still assumed the file kept
 them, so the warning described tags that were never written.
+
+## Frontend effects and late results
+
+An effect's cleanup leaves its element usable for a remount: in development `<StrictMode>`
+mounts, cleans up and mounts again on the same DOM node, and React doesn't restore an attribute
+whose prop didn't change. The smoke check runs the production build, so only review sees this.
+An async result that writes page state (a poll's refresh, a background fetch) is dropped when a
+newer local write landed while it was in flight. #38's `AudioPlayer` cleanup removed `src`, so
+every player said "Preview not available" under `scripts/dev`; #40's row refresh could put back a
+proposal the user had just linked. Both were caught only in review.
