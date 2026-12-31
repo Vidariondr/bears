@@ -196,6 +196,17 @@ async def update_attempt(attempt_id: int, **values) -> None:
         await session.commit()
 
 
+async def transfer_watched(transfer_id: str, besides: int) -> bool:
+    """Whether an attempt other than `besides` stores this slskd transfer id."""
+    async with db.async_session() as session:
+        found = await session.scalar(
+            select(DownloaderAttempt.id).where(
+                DownloaderAttempt.transfer_id == transfer_id, DownloaderAttempt.id != besides
+            )
+        )
+    return found is not None
+
+
 async def attempts(row_id: int) -> list[DownloaderAttempt]:
     async with db.async_session() as session:
         return list(

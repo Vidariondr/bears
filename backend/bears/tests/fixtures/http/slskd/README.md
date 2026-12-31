@@ -8,6 +8,11 @@ Recorded 2026-12-22 through Bears' own client (`bears.modules.downloader.slskd`)
 logged in to Soulseek with a throwaway account (ticket 02), searching for a track from the maintainer's own music,
 "a-ha Take On Me".
 
+The issue #31 files were seen at triage on 2026-12-31 against slskd 0.26.2.0 (`slskd/slskd:latest`,
+a throwaway account), each asking one peer for one file twice with the body `enqueue_download`
+sends, and written from the replies quoted in the issue: peer names are `peer`, and the parts of
+ids and timestamps the issue left out are made up.
+
 | File | Request |
 |---|---|
 | `server_logged_out.json` | `get_server_state()`: `GET /api/v0/server` |
@@ -23,6 +28,9 @@ logged in to Soulseek with a throwaway account (ticket 02), searching for a trac
 | `search_responses_hello.json` | ticket 03: for "Hello" (250 responses, 7564 files), trimmed to 3 peers: Adele's "Hello" in two folders, Klaypex's and Eldredge Jackson's |
 | `search_responses_adele_hello.json` | ticket 03: for "Adele Hello": no responses at all (`[]`; twice, `Completed, TimedOut`) |
 | `transfer_completed_rejected.json` | another peer's transfer, turned down by the peer (`exception`: "Transfer rejected: Too many megabytes") |
+| `enqueue_already_in_progress.json` | issue #31: the enqueue `POST` again for a file whose first transfer from that peer is still open (`InProgress`): `200`, no transfers, one `"Skipped: Already in progress"` failure; the first transfer runs on unchanged |
+| `transfer_rejected_finished.json` | issue #31: the enqueue again once the first transfer had finished (`201`, a new transfer): the peer turns it down within a second (`exception`: "Transfer rejected: Finished"), and slskd marks the earlier, successful transfer `removed: true` |
+| `peer_downloads.json` | issue #31: `GET /api/v0/transfers/downloads/{username}`, a peer's downloads, with one open transfer: grouped by the peer's folder, each transfer without a local destination. `404` with an empty body when slskd holds none from that peer |
 
 Seen for real, not saved as files:
 - A missing or wrong key: `401` with an empty body.
