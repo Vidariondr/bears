@@ -7,6 +7,11 @@ part of every version you skip when you upgrade ([Upgrading](docs/install.md#upg
 
 ## [Unreleased]
 
+### Security
+
+- A cover link to an address in the shared carrier-grade NAT range (`100.64.0.0/10`, where
+  Tailscale puts your own machines) is refused like any other private address.
+
 ## [0.2.0] - 2026-12-31
 
 ### Breaking

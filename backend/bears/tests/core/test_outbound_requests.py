@@ -327,6 +327,7 @@ async def test_cover_download_follows_redirects_to_the_image(http_wire):
         "http://[::1]/",
         "http://192.168.1.10/admin",
         "http://169.254.169.254/latest/meta-data/",
+        "http://100.100.1.2:4533/rest/ping",  # shared CGNAT space: a Tailscale address
         "http://host.docker.internal:4533/rest/ping",
         "http://intranet.example/cover.jpg",  # a name resolving to a private address
     ],

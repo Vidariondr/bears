@@ -7,7 +7,7 @@ from typing import Literal
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel
 
-from bears.core.library_edits.engine import ConfirmationNeeded, EditRefused
+from bears.core.library_edits.engine import ConfirmationNeeded, EditFailed, EditRefused
 
 
 class EditPreviewOut(BaseModel):
@@ -17,10 +17,10 @@ class EditPreviewOut(BaseModel):
     confirm: str | None
 
 
-def refused(exc: Exception) -> JSONResponse:
+def refused(exc: EditRefused | EditFailed) -> JSONResponse:
     """409 for an edit the engine refused (code `confirmation_needed` when it only wants the
     preview's `confirm`, else `edit_refused`), 500 for one whose write failed and was put back
-    (code `edit_failed`)."""
+    (code `edit_failed`). Both exceptions' messages are written for the user."""
     if isinstance(exc, ConfirmationNeeded):
         status, code = 409, "confirmation_needed"
     elif isinstance(exc, EditRefused):

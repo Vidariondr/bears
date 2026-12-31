@@ -319,14 +319,9 @@ def _is_public(address: str) -> bool:
     ip = ipaddress.ip_address(address.split("%")[0])  # an IPv6 zone id isn't part of it
     if isinstance(ip, ipaddress.IPv6Address) and ip.ipv4_mapped is not None:
         ip = ip.ipv4_mapped
-    return not (
-        ip.is_loopback
-        or ip.is_private
-        or ip.is_link_local
-        or ip.is_unspecified
-        or ip.is_reserved
-        or ip.is_multicast
-    )
+    # `is_global` rather than a list of ranges: `is_private` misses the shared CGNAT space
+    # (100.64.0.0/10), where Tailscale puts a user's own machines.
+    return ip.is_global and not (ip.is_reserved or ip.is_multicast)
 
 
 async def _refuse_private(request: httpx.Request) -> None:
