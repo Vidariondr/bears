@@ -175,9 +175,10 @@ def setting_names() -> set[str]:
 
 def check_environment(names: Iterable[str], config: Settings) -> EnvironmentCheck:
     """The start check over the variable `names` set in the environment and `.env`
-    (`environment_names()`), and the `config` read from them: a required setting left empty or
-    a removed name refuses start; an unknown BEARS_* name only warns, with the closest real
-    setting when one is near (a typo). An invalid value never gets here: `Settings()` raises."""
+    (`environment_names()`), and the `config` read from them: a required setting left empty, a
+    removed name or a state folder inside a music folder refuses start; an unknown BEARS_* name
+    only warns, with the closest real setting when one is near (a typo). An invalid value never
+    gets here: `Settings()` raises."""
     check = EnvironmentCheck()
     missing = [f"BEARS_{name.upper()}" for name in REQUIRED if not getattr(config, name)]
     if missing:
@@ -188,6 +189,7 @@ def check_environment(names: Iterable[str], config: Settings) -> EnvironmentChec
             f"Bears can't start: BEARS_DISABLED_MODULES names {', '.join(unknown_modules)}, "
             f"which isn't a module; the modules are {', '.join(MODULES)}."
         )
+    check.refusals.extend(_state_folder_refusals(config))
     known = setting_names()
     for name in sorted({name.upper() for name in names}):
         if name in REMOVED_NAMES:
@@ -199,6 +201,33 @@ def check_environment(names: Iterable[str], config: Settings) -> EnvironmentChec
             hint = f"; did you mean {near[0]}?" if near else ""
             check.warnings.append(f"{name} isn't a Bears setting, so it's ignored{hint}")
     return check
+
+
+# The folders Bears' state folder must stay out of (#26): files Bears sets aside live there, so
+# inside the library Navidrome would index them as second copies (and the Library's scan find
+# them), inside the import folder they'd come back as Incoming tracks, and inside the downloads
+# folder they'd be mixed with slskd's downloads. A music folder inside the state folder is
+# harmless.
+_MUSIC_FOLDERS = (
+    ("library_dir", "the music library"),
+    ("import_dir", "the import folder"),
+    ("downloads_dir", "the downloads folder"),
+)
+
+
+def _state_folder_refusals(config: Settings) -> list[str]:
+    state = config.state_dir.resolve()
+    refusals = []
+    for name, what in _MUSIC_FOLDERS:
+        folder = getattr(config, name).resolve()
+        if state.is_relative_to(folder):
+            refusals.append(
+                f"Bears can't start: BEARS_DB_PATH ({config.db_path}) puts Bears' own data "
+                f"folder inside {what}, BEARS_{name.upper()} ({getattr(config, name)}), and the "
+                f"files Bears sets aside would land among your music there. Set BEARS_DB_PATH to "
+                f"a file in a folder of its own outside it, such as /app/state/bears.db."
+            )
+    return refusals
 
 
 def environment_names() -> list[str]:

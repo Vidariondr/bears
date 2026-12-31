@@ -25,7 +25,7 @@ host folders are yours to choose.
 | `/data/library` | Your music library: **Navidrome's music folder**. Bears writes it; Navidrome may mount it read-only. |
 | `/data/import` | The import folder. Drop files or album folders here, and finished downloads land here too; the Importer shows each as Incoming until you accept or reject it. |
 | `/data/downloads` | The Downloader's own folder, which is also **slskd's downloads folder**. Finished downloads wait here until Bears moves them to the import folder. |
-| `/app/state` | Bears' own data: its database, its backups, and files it sets aside. |
+| `/app/state` | Bears' own data: its database, its backups, and files it sets aside. Give it a host folder of its own, outside the host folders of the three above: set-aside files inside Navidrome's music folder would show up there as second copies of your tracks, and inside the import folder they'd come back as Incoming. (A `BEARS_DB_PATH` set inside one of the three makes Bears refuse to start.) |
 
 Create every host folder yourself, as the user Bears runs as, before the first
 `docker compose up`. Docker creates a missing one owned by root, which Bears can't write.

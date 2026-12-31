@@ -257,3 +257,48 @@ def test_the_old_module_flags_refuse_start_naming_bears_disabled_modules(old):
 
     assert len(check.refusals) == 1
     assert "BEARS_DISABLED_MODULES" in check.refusals[0]
+
+
+@pytest.mark.parametrize("folder", ["library_dir", "import_dir", "downloads_dir"])
+@pytest.mark.parametrize("inside", [".", ".bears", ".bears/deeper"])
+def test_a_state_folder_inside_a_music_folder_refuses_start_naming_both_settings(
+    tmp_path, folder, inside
+):
+    # Set-aside files live in the state folder: inside the library Navidrome would index them,
+    # inside the import folder the watcher would bring them back as Incoming tracks.
+    music = tmp_path / "music"
+    folders = {name: tmp_path / name for name in ("library_dir", "import_dir", "downloads_dir")}
+    s = configured(**{**folders, folder: music, "db_path": music / inside / "bears.db"})
+
+    check = check_environment([], s)
+
+    assert len(check.refusals) == 1
+    assert "BEARS_DB_PATH" in check.refusals[0]
+    assert f"BEARS_{folder.upper()}" in check.refusals[0]
+
+
+def test_a_state_folder_reached_through_a_symlink_is_compared_after_resolving(tmp_path):
+    (tmp_path / "library").mkdir()
+    (tmp_path / "link").symlink_to(tmp_path / "library")
+    s = configured(library_dir=tmp_path / "library", db_path=tmp_path / "link/.bears/bears.db")
+
+    check = check_environment([], s)
+
+    assert len(check.refusals) == 1
+    assert "BEARS_LIBRARY_DIR" in check.refusals[0]
+
+
+def test_a_state_folder_beside_or_around_the_music_folders_passes(tmp_path):
+    # scripts/dev's .dev-data/{library,import,downloads,state} layout; a music folder inside the
+    # state folder (harmless for set-aside files); a name that only starts like the library's.
+    dev = configured(
+        library_dir=tmp_path / "library",
+        import_dir=tmp_path / "import",
+        downloads_dir=tmp_path / "downloads",
+        db_path=tmp_path / "state/bears.db",
+    )
+    around = configured(library_dir=tmp_path / "state/library", db_path=tmp_path / "state/bears.db")
+    prefix = configured(library_dir=tmp_path / "lib", db_path=tmp_path / "library/bears.db")
+
+    for s in (dev, around, prefix):
+        assert check_environment([], s).refusals == []
