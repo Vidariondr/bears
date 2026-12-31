@@ -23,7 +23,7 @@ host folders are yours to choose.
 | Inside the container | What it is |
 |---|---|
 | `/data/library` | Your music library: **Navidrome's music folder**. Bears writes it; Navidrome may mount it read-only. |
-| `/data/import` | The import folder. Drop files or album folders here, and finished downloads land here too; the Importer shows each as Incoming until you accept or reject it. |
+| `/data/import` | The import folder. Drop files or album folders here, and finished downloads land here too; the Importer shows each as Incoming until you accept or reject it. Needed only while the Importer or the Downloader is on. |
 | `/data/downloads` | The Downloader's own folder, which is also **slskd's downloads folder**. Finished downloads wait here until Bears moves them to the import folder. |
 | `/app/state` | Bears' own data: its database, its backups, and files it sets aside. |
 
@@ -124,7 +124,9 @@ it means, is a breaking change (see [Upgrading](#upgrading)).
 entry, its API answers 404, and its background jobs and timers don't run. Its data stays, so
 taking it out of the list carries on where it was. With `downloader` off, the Download buttons
 in the Library and Discovery go; with `importer` off, downloads wait in the import folder and
-the Downloader page says so. Any combination works, all five included.
+the Downloader page says so. A folder only a module that's off uses needn't be mounted: with
+`downloader` off, the downloads folder; with both `importer` and `downloader` off, the import
+folder too. The library folder is always needed. Any combination works, all five included.
 
 ## Set in the app
 
