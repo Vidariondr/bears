@@ -47,7 +47,9 @@ Router prefix: `/api/downloader`.
   `ytdlp.py` the real one, yt-dlp as a library (needs deno, which the image and dev shell have).
 - `pasted.py`: the Downloader page's paste box (`POST /paste`, `POST /paste/playlist`). A video
   link is read (`youtube_port.video`) and becomes a core `request_pasted` (origin `pasted`,
-  `video_url` in the job's payload); `admit` stores its video as the current attempt, and the
+  `video_url` in the job's payload); the paste calls `admit` itself before it returns, so the
+  page lists the request at once (its job then finds it admitted; a duplicate row from the two
+  racing counts as admitted), storing its video as the current attempt, and the
   supervisor runs only the YouTube step for it, whatever the source order (no search, no
   Verification). A playlist is read flat (`youtube_port.playlist`) and comes back as counts to
   confirm, then one request per video. `video_names.py`: its artist and title (track + artist

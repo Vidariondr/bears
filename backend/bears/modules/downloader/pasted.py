@@ -2,6 +2,8 @@
 requests with their video already picked (`download_requests.request_pasted`), so they go
 straight to the fetch, whatever the source order.
 
+Each request is admitted before the paste returns (`admit`), so the page lists it at once.
+
 A video is read once before anything is made, for its artist, title and length
 (`video_names.artist_and_title`). A playlist is read list-only and its counts go back to the
 user to confirm (`paste`); then `download_playlist` makes one request per video, in playlist
@@ -12,7 +14,8 @@ from dataclasses import dataclass
 from bears.core import db
 from bears.core.jobs import JobQueue
 from bears.core.library import download_requests
-from bears.modules.downloader import store, supervisor, user_settings
+from bears.modules.downloader import store, user_settings
+from bears.modules.downloader.admit import admit
 from bears.modules.downloader.video_names import artist_and_title
 from bears.modules.downloader.youtube import BadLink, PastedPlaylist, pasted_link, watch_url
 from bears.modules.downloader.youtube_port import VideoDetails, youtube
@@ -94,16 +97,14 @@ async def _read_playlist(link: PastedPlaylist) -> tuple[Confirmation, list[Video
 
 
 async def _request(queue: JobQueue, video: VideoDetails) -> None:
+    """Request the video and admit it straight away, so the Downloader page lists it when the
+    paste returns; the queued `download.request` job then finds it admitted."""
     artist, title = artist_and_title(video)
+    search = {"artist": artist, "title": title, "duration": video.duration}
+    url = watch_url(video.id)
     async with db.async_session() as session:
-        await download_requests.request_pasted(
-            session,
-            queue,
-            artist=artist,
-            title=title,
-            duration=video.duration,
-            video_url=watch_url(video.id),
-        )
+        request = await download_requests.request_pasted(session, queue, video_url=url, **search)
+    await admit({**search, "video_url": url, "request_id": request.id})
 
 
 async def _refuse_on_its_way(url: str) -> None:
@@ -125,7 +126,6 @@ async def paste(text: str, queue: JobQueue) -> Confirmation | None:
     video = await youtube().video(link.url, cookies=user_settings.cookies_file())
     await _refuse_on_its_way(link.url)  # pasted again while it was being read
     await _request(queue, video)
-    supervisor.wake()
     return None
 
 
@@ -138,5 +138,4 @@ async def download_playlist(text: str, queue: JobQueue) -> int:
     _, videos = await _read_playlist(link)
     for video in videos:
         await _request(queue, video)
-    supervisor.wake()
     return len(videos)
