@@ -5,7 +5,7 @@ Every release of Bears, newest first, in the
 only comes in a minor version (0.3 → 0.4), and its section starts with **Breaking**: read that
 part of every version you skip when you upgrade ([Upgrading](docs/install.md#upgrading)).
 
-## [Unreleased]
+## [0.2.0] - 2026-12-31
 
 ### Breaking
 
@@ -59,4 +59,5 @@ First public release.
 - A database backup before every migration, in `/app/state/backups`, and a refusal to start
   on a database a newer Bears wrote.
 
+[0.2.0]: https://github.com/Vidariondr/bears/releases/tag/v0.2.0
 [0.1.0]: https://github.com/Vidariondr/bears/releases/tag/v0.1.0

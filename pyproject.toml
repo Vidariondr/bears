@@ -1,6 +1,6 @@
 [project]
 name = "bears"
-version = "0.1.0"
+version = "0.2.0"
 description = "Self-hosted music discovery, download, and library management tool"
 readme = "README.md"
 license = "AGPL-3.0-or-later"
