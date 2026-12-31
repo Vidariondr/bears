@@ -2,7 +2,9 @@
 # Hunts flaky tests: runs pytest COPIES at a time, ROUNDS times, then prints each run's result
 # line and how often each test failed. Every copy gets its own --basetemp: copies sharing
 # pytest's numbered temp root delete each other's folders (database and downloads included) and
-# fail in ways that look like app bugs.
+# fail in ways that look like app bugs. Every run tests a snapshot of the working tree taken at
+# the start (uncommitted and untracked files too, and frontend/dist for --smoke), so edits made
+# while a hunt runs never reach its later rounds.
 #
 #   scripts/stress [-c COPIES] [-r ROUNDS] [--cores LIST] [--keep] [--] PYTEST_ARGS...
 #
@@ -44,6 +46,19 @@ done
 
 # Not under $TMPDIR: inside the dev shell that is nix develop's own, deleted when it exits.
 work=$(mktemp -d /tmp/bears-stress.XXXXXX)
+repo=$PWD
+
+# The snapshot: a detached worktree of the tracked files as they are now (`git stash create`
+# commits them without touching the index or the stash list), plus the untracked ones and the
+# frontend build. Runs use this checkout's .venv directly: pytest's `pythonpath` (and
+# PYTHONPATH for the smoke check) puts the snapshot's backend ahead of the editable install.
+tree="$work/tree"
+snapshot=$(git stash create)
+git worktree add --quiet --detach "$tree" "${snapshot:-HEAD}"
+trap 'git -C "$repo" worktree remove --force "$tree" 2>/dev/null || true' EXIT
+git ls-files -z --others --exclude-standard | xargs -0 -r cp --parents -t "$tree"
+if [ -n "$smoke" ] && [ -d frontend/dist ]; then cp -r frontend/dist "$tree/frontend/dist"; fi
+python="$repo/.venv/bin/python"
 pin=()
 [ -n "$cores" ] && pin=(taskset -c "$cores")
 
@@ -61,11 +76,11 @@ for round in $(seq 1 "$rounds"); do
     if [ -n "$smoke" ]; then
       # Its own temp folders (tempfile, under TMPDIR): one per copy, so copies never share one.
       # Its exit code too: a run that couldn't start (no frontend build, a traceback) has no ✗.
-      (TMPDIR="$work/$run" PYTHONPATH=backend "${pin[@]}" uv run --quiet python -m bears.tests.smoke \
+      (cd "$tree" && TMPDIR="$work/$run" PYTHONPATH=backend "${pin[@]}" "$python" -m bears.tests.smoke \
         > "$work/$run.log" 2>&1; echo $? > "$work/$run.rc") &
     else
-      "${pin[@]}" uv run pytest -q -p no:cacheprovider --basetemp="$work/$run/tmp" "$@" \
-        > "$work/$run.log" 2>&1 &
+      (cd "$tree" && "${pin[@]}" "$python" -m pytest -q -p no:cacheprovider --basetemp="$work/$run/tmp" "$@" \
+        > "$work/$run.log" 2>&1) &
     fi
   done
   wait || true
@@ -88,6 +103,8 @@ done
 echo "$failed_runs of $((rounds * copies)) runs failed"
 grep -h "$failure" "$work"/*.log | sed 's/ - .*//; s/: stopped: .*\|: console error: .*//' | sort | uniq -c | sort -rn || true
 
+# The snapshot goes either way (a kept worktree would stay registered in the repo).
+git worktree remove --force "$tree"
 if [ -n "$keep" ]; then
   echo "logs and temp folders: $work"
 else
