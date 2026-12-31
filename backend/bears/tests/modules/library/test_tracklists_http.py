@@ -146,6 +146,27 @@ async def test_after_a_scan_a_tags_linked_album_shows_its_missing_tracks_unopene
     assert _looked_up(http_wire) == [TWENTY_ONE]
 
 
+async def test_the_rows_the_page_shows_come_back_alone_with_their_counts(client, album, http_wire):
+    # The page refreshes the rows it shows while Getting tracklists runs, not its whole list.
+    album("21", TWENTY_ONE)
+    album("19", NINETEEN)
+    http_wire.respond(
+        musicbrainz(
+            {TWENTY_ONE: _release(TWENTY_ONE, "21", 11), NINETEEN: _release(NINETEEN, "19", 12)}
+        )
+    )
+    await _scan_and_drain(client)
+    listed = await _albums(client)
+
+    rows = await client.get(
+        "/api/library/albums/rows", params={"id": [listed["21"]["id"], 999_999]}
+    )
+
+    assert rows.status_code == 200, rows.text
+    assert rows.json() == [listed["21"]]  # the same row as the list's; a gone album is left out
+    assert (rows.json()[0]["release_track_count"], rows.json()[0]["missing_count"]) == (11, 9)
+
+
 async def test_an_incoming_missing_track_then_gets_a_library_candidate(
     client, album, http_wire, session_maker, tmp_path, audio_file
 ):

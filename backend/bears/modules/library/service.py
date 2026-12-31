@@ -320,6 +320,17 @@ async def list_albums(
     )
 
 
+async def album_rows(session: AsyncSession, ids: list[int]) -> list[AlbumRow]:
+    """The rows of the albums `ids`, as `list_albums` builds them, in no particular order; an id
+    no album has any more is left out. For a page refreshing the rows it shows (Getting
+    tracklists' counts) without loading its list again."""
+    found = list(await session.scalars(select(LibraryAlbum).where(LibraryAlbum.id.in_(ids))))
+    links = await release_links(session, [a.key for a in found])
+    pending_keys = await _pending_album_keys(session)
+    proposed = await proposals(session, [a.key for a in found])
+    return [_album_row(a, links.get(a.key), pending_keys, proposed.get(a.key)) for a in found]
+
+
 # --- One album --------------------------------------------------------------------------------
 
 

@@ -30,6 +30,9 @@ part of every version you skip when you upgrade ([Upgrading](docs/install.md#upg
   that slskd's downloads folder must be the same host folder as Bears' `/data/downloads`.
 - The docs no longer say slskd must see its downloads folder at `/data/downloads`: only the
   host folder must match, and slskd's default `/app/downloads` is fine.
+- The Library no longer lags during the first scan on a big library: it shows the scan's
+  progress until every file is read, then the whole album list once, and Getting tracklists'
+  counts fill in on the rows shown instead of reloading the list for every album.
 
 ## [0.1.0] - 2026-12-30
 

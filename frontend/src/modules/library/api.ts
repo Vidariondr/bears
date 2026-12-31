@@ -185,6 +185,13 @@ export function listAlbums(query: AlbumQuery, cursor: string | null = null): Pro
   return apiGet<AlbumPage>(`/library/albums?${params}`)
 }
 
+/** The rows of these albums, as the list shows them (an album gone since is left out). */
+export function albumRows(ids: number[]): Promise<LibraryAlbum[]> {
+  const params = new URLSearchParams()
+  for (const id of ids) params.append('id', String(id))
+  return apiGet<LibraryAlbum[]>(`/library/albums/rows?${params}`)
+}
+
 export function getAlbum(id: number): Promise<AlbumDetail> {
   return apiGet<AlbumDetail>(`/library/albums/${id}`)
 }

@@ -67,7 +67,7 @@ Browsing
 7. As a user, I want the track count shown as `12/14` (in the warning color when tracks are missing) for linked albums, so that incomplete albums stand out.
 8. As a user, I want albums whose tracks sit in several folders flagged as Scattered, with the folders listed, so that I can tidy them.
 9. As a user, I want to preview a track in a small floating player with a volume slider, so that I can check a track without leaving the Library.
-10. As a user, I want the first scan of a big library to show progress and let me browse while it runs, so that I'm not staring at an empty page.
+10. As a user, I want the first scan of a big library to show its progress (a bar, and a "please wait" until every file is read) in place of an album list that keeps changing under me, and then the whole list at once; Getting tracklists' counts then fill in on the rows I see, without the page reloading, so that the page stays usable on a big library (#40).
 11. As a user, I want a Rescan button and a summary of what the last scan found (added, removed, changed, unreadable), so that changes I made with other tools show up when I want.
 
 Release links

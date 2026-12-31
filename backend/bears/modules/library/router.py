@@ -247,6 +247,16 @@ async def list_albums(
     )
 
 
+@router.get("/albums/rows")
+async def album_rows(
+    id: Annotated[list[int], Query(max_length=500)],
+    session: AsyncSession = Depends(get_session),
+) -> list[AlbumOut]:
+    """The rows of the albums `id` (repeated), as the list shows them; an album gone since is
+    left out. The page refreshes the rows it shows with it while Getting tracklists runs."""
+    return [AlbumOut(**vars(a)) for a in await service.album_rows(session, id)]
+
+
 @router.get("/albums/{album_id}")
 async def get_album(
     album_id: int, request: Request, session: AsyncSession = Depends(get_session)
