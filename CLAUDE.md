@@ -99,10 +99,12 @@ reloads during a scan; the first scan's progress screen), all tested by hand 202
 and importer 51's Comments): the next run touching covers, AcoustID or slskd tries them.
 
 Pending work: `scripts/issues` (the old open issues are #9–#35, all `needs-triage` but #9, #26 and #31,
-`ready-for-agent`; new, all `needs-triage`: #42 three more smoke flakes, #43 folder checks
-ignore disabled modules, #44 the slskd folder docs (the maintainer reworks them by hand); closed
-wontfix 2026-12-31: #45 (the Surfshark extension's autofill blocked the page) and #41 Library
-pages (`.out-of-scope/library-pages.md`)). Next step: `/triage` #42–#43.
+`ready-for-agent`; new: #42 four smoke flakes, `ready-for-agent`; all `needs-triage`: #43 folder
+checks ignore disabled modules, #44 the slskd folder docs (the maintainer reworks them by hand),
+#46 an offline Soulseek peer shouldn't count toward the 5 tries, #47 choose a track's spot on an
+album, #48 dismiss a Leftover folder (a Syncthing folder); closed wontfix 2026-12-31: #45 (the
+Surfshark extension's autofill blocked the page) and #41 Library pages
+(`.out-of-scope/library-pages.md`)). Next step: `/triage` #43.
 Real-world feedback from the maintainer's install
 lands as issues and takes priority when the user reports it.
 
