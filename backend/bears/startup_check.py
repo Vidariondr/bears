@@ -141,7 +141,8 @@ def mount_problem(config: Settings, mountinfo: str) -> str | None:
         names.append("downloads_dir")
     for name in names:
         folder: Path = getattr(config, name)
-        if not any(folder.is_relative_to(point) for point in points):
+        # A symlink into a mounted folder is mounted too.
+        if not any(f.is_relative_to(p) for f in {folder, folder.resolve()} for p in points):
             return (
                 f"Bears can't start: {folder} isn't mounted from the host, so what Bears writes "
                 f"there would stay inside the container. Fix: mount {_WHAT_TO_MOUNT[name]} "

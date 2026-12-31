@@ -10,6 +10,8 @@ export type ScanListAction = 'reload' | 'patch' | 'none'
 export function scanListAction(prev: ScanState | null, next: ScanState): ScanListAction {
   if (prev == null) return 'none' // the page's first poll: the list loads on its own
   if (next.finished_at !== prev.finished_at) return 'reload'
+  // A scan that failed or was stopped keeps its `finished_at`, but its batches are in.
+  if (prev.running && !next.running) return 'reload'
   if (prev.tracklists != null && next.tracklists == null) return 'reload'
   if (next.tracklists != null && next.tracklists.done !== prev.tracklists?.done) return 'patch'
   return 'none'

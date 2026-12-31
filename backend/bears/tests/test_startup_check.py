@@ -289,3 +289,14 @@ def test_only_the_entrypoints_flag_runs_the_mount_check(folders, monkeypatch, tm
 
     assert exited.value.code == 1
     assert f"{folders.import_dir} isn't mounted from the host" in capsys.readouterr().err
+
+
+def test_a_symlink_into_a_mounted_folder_counts_as_mounted(tmp_path):
+    music = tmp_path / "mnt" / "music"
+    music.mkdir(parents=True)
+    link = tmp_path / "library"
+    link.symlink_to(music)
+    config = _IMAGE.model_copy(update={"library_dir": link})
+    lines = [*_ALL_BOUND[0::2], _bind("/srv/music", str(music))]
+
+    assert mount_problem(config, _mountinfo(*lines)) is None

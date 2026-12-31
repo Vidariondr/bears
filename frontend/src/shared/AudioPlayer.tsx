@@ -37,6 +37,9 @@ export function AudioPlayer({ src, previewable, autoPlay = false }: Props) {
 
   useEffect(() => {
     const audio = audioRef.current
+    // StrictMode (dev) runs the cleanup below once and mounts again on the same element, which
+    // React doesn't give its unchanged `src` back.
+    if (audio && !audio.getAttribute('src')) audio.setAttribute('src', src)
     if (autoPlay && audio) play(audio)
     return () => {
       if (!audio) return

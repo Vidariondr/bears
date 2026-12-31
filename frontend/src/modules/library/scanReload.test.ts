@@ -45,6 +45,11 @@ describe('what a scan-state poll does to the album list', () => {
     expect(scanListAction(later, { ...idle, finished_at: '2026-12-30T21:10:00Z' })).toBe('reload')
   })
 
+  it('reloads after a scan that failed or was stopped: its batches are in', () => {
+    const later = { ...idle, running: true, progress: { done: 10, total: null, text: '' } }
+    expect(scanListAction(later, idle)).toBe('reload')
+  })
+
   it('refreshes the shown rows as tracklists arrive, without reloading', () => {
     expect(scanListAction(tracklists(4), tracklists(5))).toBe('patch')
     expect(scanListAction(idle, tracklists(0))).toBe('patch')

@@ -41,6 +41,8 @@ import { TrackModal } from './TrackModal'
 const SCAN_POLL_RUNNING_MS = 1500
 const SCAN_POLL_IDLE_MS = 15000
 const SEARCH_DELAY_MS = 250
+// The most album ids `GET /api/library/albums/rows` takes at once.
+const ROWS_AT_ONCE = 500
 
 const FILTERS: { key: AlbumFilter; label: string }[] = [
   { key: 'missing', label: 'Has Missing tracks' },
@@ -78,6 +80,9 @@ export default function LibraryPage() {
   // album an edit (or its Undo) gave a new id is closed rather than fetched under its old id.
   const [listLoads, setListLoads] = useState(0)
   const request = useRef(0)
+  // Bumped whenever the page writes rows itself (a list load, an opened album's counts, Link
+  // checked, Unlink): a row refresh sent before one is stale, and dropped.
+  const rowChanges = useRef(0)
   // Reviewing Link all's proposals: the confident ones the user unchecked, the albums linked
   // here (they stay as "Linked · Unlink" until the page is left), and "Link checked" itself.
   const [unchecked, setUnchecked] = useState<Set<number>>(new Set())
@@ -148,6 +153,7 @@ export default function LibraryPage() {
     listAlbums(query)
       .then((loaded) => {
         if (mine !== request.current) return
+        rowChanges.current++
         setPage(loaded)
         setListLoads((n) => n + 1)
         setError(null)
@@ -184,8 +190,13 @@ export default function LibraryPage() {
   const patchRows = useCallback(async () => {
     const ids = shownIds.current
     if (ids.length === 0) return
+    const before = rowChanges.current
     try {
-      const fresh = new Map((await albumRows(ids)).map((a) => [a.id, a]))
+      // The route takes ROWS_AT_ONCE ids a call; Load more can show more rows than that.
+      const chunks = []
+      for (let i = 0; i < ids.length; i += ROWS_AT_ONCE) chunks.push(ids.slice(i, i + ROWS_AT_ONCE))
+      const fresh = new Map((await Promise.all(chunks.map(albumRows))).flat().map((a) => [a.id, a]))
+      if (rowChanges.current !== before) return // the page changed rows meanwhile: theirs win
       const update = (a: LibraryAlbum): LibraryAlbum => {
         const f = fresh.get(a.id)
         return f
@@ -258,6 +269,7 @@ export default function LibraryPage() {
   // source and `have/total` at once.
   const showReleaseCounts = useCallback(
     (albumId: number, counts: ReleaseCounts) => {
+      rowChanges.current++
       const update = (a: LibraryAlbum): LibraryAlbum => ({ ...a, ...counts, proposal: counts.release_source ? null : a.proposal })
       setPage((prev) => {
         if (!prev) return prev
@@ -291,6 +303,7 @@ export default function LibraryPage() {
             }
           : a
       }
+      rowChanges.current++
       setConfirmed((c) => {
         const next = new Map(c)
         for (const a of page?.albums ?? []) if (byId.has(a.id)) next.set(a.id, update(a))
@@ -310,6 +323,7 @@ export default function LibraryPage() {
   async function unlinkConfirmed(albumId: number) {
     try {
       await unlinkRelease(albumId)
+      rowChanges.current++
       const unlinked = { release_source: null, release_track_count: null, missing_count: null }
       setConfirmed((c) => {
         const next = new Map(c)
