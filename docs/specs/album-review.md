@@ -1,6 +1,6 @@
 # Spec: Incoming albums — review and Accept several Incoming tracks as one album
 
-Status: ready-for-agent (grilled and prototyped 2026-12-25; tickets in
+Status: resolved (implemented, merged 2026-12-26, manual-tested 2026-12-26; tickets in
 `.scratch/album-review/issues/`, in git history since the cut)
 
 ## Problem Statement

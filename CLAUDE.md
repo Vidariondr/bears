@@ -98,10 +98,11 @@ reloads during a scan; the first scan's progress screen), all tested by hand 202
 (importer-backlog 53), tested by hand 2026-12-30. Four cases weren't run by hand (launch 04's
 and importer 51's Comments): the next run touching covers, AcoustID or slskd tries them.
 
-Pending work: `scripts/issues` (the old open issues are #9–#26; new, all `needs-triage`: #41
-Library pages, #42 three more smoke flakes, #43 folder checks ignore disabled modules, #44 the
-slskd folder docs (the maintainer reworks them by hand); #45 closed wontfix 2026-12-31: the
-Surfshark extension's autofill blocked the page). Next step: `/triage` the other new issues.
+Pending work: `scripts/issues` (the old open issues are #9–#35, all `needs-triage` but #26,
+`ready-for-agent`; new, all `needs-triage`: #41 Library pages, #42 three more smoke flakes, #43
+folder checks ignore disabled modules, #44 the slskd folder docs (the maintainer reworks them by
+hand); #45 closed wontfix 2026-12-31: the Surfshark extension's autofill blocked the page). Next
+step: `/triage` #41–#43.
 Real-world feedback from the maintainer's install
 lands as issues and takes priority when the user reports it.
 
