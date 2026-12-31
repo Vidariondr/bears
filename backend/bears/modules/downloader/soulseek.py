@@ -13,7 +13,8 @@ search: the request moves on to the next source.
 Each attempt asks slskd to finish the file into a folder of its own inside the downloads folder
 (`delivery.attempt_folder`), since slskd's transfer replies don't say where a finished file
 went; the file is whatever lands in that folder. After a restart, the attempt that was running
-is picked up where slskd has it (or asked for again when slskd forgot it)."""
+is picked up where slskd has it (or asked for again when slskd forgot it). One stopped before
+its transfer id was stored is picked up from what slskd already has (`_resume`)."""
 
 import logging
 from datetime import timedelta
@@ -71,15 +72,57 @@ def _folder(attempt) -> Path:
     return settings.downloads_dir / attempt.folder
 
 
+async def _open_transfer(attempt) -> dict | None:
+    """The open transfer slskd holds from the attempt's peer of the attempt's file that no other
+    attempt watches (the newest asked for, if several); None when there's none. slskd's transfers
+    don't say where they finish, so the peer and the file are all there is to go by."""
+    found = [
+        t
+        for t in await slskd.peer_downloads(attempt.peer)
+        if t.get("filename") == attempt.file
+        and not t.get("removed")
+        and not (t.get("state") or "").startswith("Completed")
+    ]
+    for transfer in sorted(found, key=lambda t: t.get("requestedAt") or "", reverse=True):
+        if not await store.transfer_watched(transfer["id"], besides=attempt.id):
+            return transfer
+    return None
+
+
+async def _watch(attempt, transfer: dict) -> str:
+    await store.update_attempt(attempt.id, transfer_id=transfer["id"])
+    return transfer["id"]
+
+
 async def _enqueue(target: Target, attempt) -> str:
+    """Ask the peer for the file. slskd turning it down as already on its way (a transfer from
+    before, still open) picks that transfer up instead, unless another attempt watches it."""
     try:
         transfer = await slskd.enqueue_download(
             attempt.peer, attempt.file, attempt.size or 0, attempt.folder
         )
+    except slskd.AlreadyInProgress as exc:
+        transfer = await _open_transfer(attempt)
+        if transfer is None:
+            raise _Failed(f"the file is already downloading from {attempt.peer}") from exc
     except slskd.EnqueueFailed as exc:
         raise _Failed(f"{attempt.peer} isn't online") from exc
-    await store.update_attempt(attempt.id, transfer_id=transfer["id"])
-    return transfer["id"]
+    return await _watch(attempt, transfer)
+
+
+async def _resume(target: Target, attempt) -> Path | str:
+    """An attempt picked up after a restart that has no transfer id: a stop came between slskd
+    taking the download and Bears storing its id. What slskd already has comes first (asking
+    the peer again would get a refusal from slskd, or from the peer for a file it already sent):
+    the file already in the attempt's folder (returned), else an open transfer of it from the
+    peer, else the peer is asked again. Returns the file or the transfer id."""
+    path = delivery.finished_file(_folder(attempt))
+    if path is not None:
+        return path
+    transfer = await _open_transfer(attempt)
+    if transfer is not None:
+        return await _watch(attempt, transfer)
+    return await _enqueue(target, attempt)
 
 
 async def _abandon(attempt, transfer_id: str | None) -> None:
@@ -96,18 +139,23 @@ def _minutes(minutes: int) -> str:
     return "a minute" if minutes == 1 else f"{minutes} minutes"
 
 
-async def run_attempt(target: Target, attempt) -> Path:
-    """Download the attempt's file into its folder and return its path there. Raises `_Failed`
-    (the attempt's outcome) or `Cancelled` (the transfer is then stopped). No bytes for the stuck
-    timeout (counted from the attempt's start, or its pick-up after a restart) fails it, and so
-    does slskd not answering about it."""
+async def run_attempt(target: Target, attempt, resumed: bool = False) -> Path:
+    """Download the attempt's file into its folder and return its path there; `resumed` when
+    it's picked up after a restart. Raises `_Failed` (the attempt's outcome) or `Cancelled` (the
+    transfer is then stopped). No bytes for the stuck timeout (counted from the attempt's start,
+    or its pick-up after a restart) fails it, and so does slskd not answering about it."""
     transfer_id = attempt.transfer_id
     asked_again = False
     timeout = await user_settings.stuck_timeout_minutes()
     moved_at = clock.now()
     try:
         try:
-            if transfer_id is None:
+            if transfer_id is None and resumed:
+                resumed_to = await _resume(target, attempt)
+                if isinstance(resumed_to, Path):
+                    return resumed_to
+                transfer_id = resumed_to
+            elif transfer_id is None:
                 transfer_id = await _enqueue(target, attempt)
             bytes_done = -1
             while True:
@@ -175,12 +223,12 @@ async def run_attempt(target: Target, attempt) -> Path:
         raise
 
 
-async def _try(target: Target, attempt) -> Path | None:
+async def _try(target: Target, attempt, resumed: bool = False) -> Path | None:
     """The attempt's file, once Verification confirms it; None when it didn't work out (its
     outcome is then stored). A file Verification doesn't confirm stays where it is, as an
     Unverified download (deleted instead when the request ended meanwhile)."""
     try:
-        path = await run_attempt(target, attempt)
+        path = await run_attempt(target, attempt, resumed)
     except _Failed as failed:
         await store.update_attempt(attempt.id, outcome=str(failed))
         return None
@@ -246,7 +294,7 @@ async def run(target: Target) -> Downloaded | RanOut:
         return RanOut(NOT_SET_UP)
     running = await store.current_attempt(target.id)
     if running is not None and running.source == SOURCE:
-        path = await _try(target, running)
+        path = await _try(target, running, resumed=True)
         if path is not None:
             return Downloaded(path)
     mine = [a for a in await store.attempts(target.id) if a.source == SOURCE]

@@ -159,6 +159,8 @@ class FakeSlskd:
         self.destinations: dict[str, str] = {}
         self.cancelled: list[str] = []
         self.offline: set[str] = set()
+        # How many times Bears asked slskd for a file (enqueue POSTs, turned down or not).
+        self.asks = 0
         # Every transfer finishes as soon as it's asked about.
         self.finish_at_once = False
         self.other = None  # a handler for any other service's requests
@@ -187,7 +189,10 @@ class FakeSlskd:
             text = self.searches[int(match.group(1))]
             return httpx.Response(200, json=self.responses_for.get(text, self.responses))
         if path == "/api/v0/transfers/downloads/batches" and method == "POST":
+            self.asks += 1
             return self._enqueue(request)
+        if match := re.fullmatch(r"/api/v0/transfers/downloads/([^/]+)", path):
+            return self._peer_downloads(match.group(1))
         if match := re.fullmatch(r"/api/v0/transfers/downloads/([^/]+)/([^/]+)", path):
             transfer_id = match.group(2)
             transfer = self.transfers.get(transfer_id)
@@ -209,6 +214,18 @@ class FakeSlskd:
         if username in self.offline:
             return httpx.Response(404, json=f"User {username} appears to be offline")
         (file,) = body["files"]
+        same = [
+            t
+            for t in self.transfers.values()
+            if (t["username"], t["filename"]) == (username, file["filename"]) and not t["removed"]
+        ]
+        if any(not t["state"].startswith("Completed") for t in same):
+            # As slskd 0.26.2 answers it: no new transfer, the open one runs on.
+            skipped = copy.deepcopy(recorded("slskd/enqueue_already_in_progress"))
+            skipped["batch"] |= {"username": username, "options": body["options"]}
+            skipped["failures"][0]["filename"] = file["filename"]
+            return httpx.Response(200, json=skipped)
+        finished = [t for t in same if "Succeeded" in t["state"]]
         transfer_id = f"transfer-{len(self.transfers) + 1}"
         transfer = copy.deepcopy(recorded("slskd/transfer_queued_remotely"))
         transfer |= {
@@ -218,12 +235,47 @@ class FakeSlskd:
             "size": file["size"],
             "bytesRemaining": file["size"],
         }
+        if finished:
+            # The peer turns a file it already sent down, and slskd drops the finished transfer.
+            rejected = recorded("slskd/transfer_rejected_finished")
+            transfer |= {"state": rejected["state"], "exception": rejected["exception"]}
+            for earlier in finished:
+                earlier["removed"] = True
         self.transfers[transfer_id] = transfer
         self.destinations[transfer_id] = body["options"]["destination"]
         reply = copy.deepcopy(recorded("slskd/enqueue_batch"))
         reply["batch"]["username"] = username
         reply["batch"]["transfers"] = [transfer | {"state": "Queued, Locally"}]
         return httpx.Response(201, json=reply)
+
+    def _peer_downloads(self, username: str) -> httpx.Response:
+        """A peer's downloads as slskd lists them (removed ones left out), grouped by the peer's
+        folder; 404 when there are none."""
+        folders: dict[str, list[dict]] = {}
+        for transfer in self.transfers.values():
+            if transfer["username"] == username and not transfer["removed"]:
+                folder = re.split(r"[\\/](?=[^\\/]*$)", transfer["filename"])[0]
+                folders.setdefault(folder, []).append(transfer)
+        if not folders:
+            return httpx.Response(404)
+        listed = copy.deepcopy(recorded("slskd/peer_downloads"))
+        (shape,) = listed["directories"]
+        listed["username"] = username
+        listed["directories"] = [
+            shape | {"directory": folder, "fileCount": len(files), "files": files}
+            for folder, files in folders.items()
+        ]
+        return httpx.Response(200, json=listed)
+
+    def holds(self, username: str, filename: str, destination: str, **values) -> str:
+        """A transfer slskd already holds (left from before), waiting in the peer's queue unless
+        `values` say otherwise; returns its id."""
+        transfer_id = f"transfer-{len(self.transfers) + 1}"
+        transfer = copy.deepcopy(recorded("slskd/transfer_queued_remotely"))
+        transfer |= {"id": transfer_id, "username": username, "filename": filename, **values}
+        self.transfers[transfer_id] = transfer
+        self.destinations[transfer_id] = destination
+        return transfer_id
 
     # --- Moving transfers on ----------------------------------------------------------------
 

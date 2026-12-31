@@ -139,12 +139,19 @@ class EnqueueFailed(Exception):
     """slskd turned the download down (the peer is offline, ...); details are in the log."""
 
 
+class AlreadyInProgress(Exception):
+    """slskd already has an open transfer of this file from this peer and leaves it running: it
+    answers another ask with no transfer and a `"Skipped: Already in progress"` failure
+    (recorded: `enqueue_already_in_progress.json`)."""
+
+
 async def enqueue_download(username: str, filename: str, size: int, destination: str) -> dict:
     """Ask `username` for one file, finished into `<downloads folder>/<destination>/<file name>`:
     `POST /api/v0/transfers/downloads/batches` -> 201 `{"batch": {"transfers": [transfer]},
     "failures": [{"filename", "message"}]}` (recorded: `enqueue_batch.json`). slskd's transfer
     replies don't say where a finished file went, hence a folder of its own per download. Returns
-    the transfer; raises `EnqueueFailed` when slskd turned it down."""
+    the transfer; raises `AlreadyInProgress` when slskd already has the file on its way from that
+    peer, `EnqueueFailed` when slskd turned it down any other way."""
     body = {
         "username": username,
         "files": [{"filename": filename, "size": size}],
@@ -160,15 +167,44 @@ async def enqueue_download(username: str, filename: str, size: int, destination:
     reply = response.json()
     transfers = (reply.get("batch") or {}).get("transfers") or []
     if not transfers:
-        log.info("slskd didn't queue %s from %s: %s", filename, username, reply.get("failures"))
+        failures = reply.get("failures") or []
+        log.info("slskd didn't queue %s from %s: %s", filename, username, failures)
+        if any(
+            f.get("filename") == filename and "Already in progress" in (f.get("message") or "")
+            for f in failures
+        ):
+            raise AlreadyInProgress(username)
         raise EnqueueFailed(username)
     return transfers[0]
 
 
+def _peer_path(username: str) -> str:
+    """A peer's downloads' path, the name quoted: a Soulseek user name is whatever its owner
+    typed, and a `/`, `?` or `#` in it would otherwise point the call at another slskd endpoint."""
+    return f"/api/v0/transfers/downloads/{quote(username, safe='')}"
+
+
 def _transfer_path(username: str, transfer_id: str) -> str:
-    """A transfer's path, its parts quoted: a Soulseek user name is whatever its owner typed, and
-    a `/`, `?` or `#` in it would otherwise point the call at another slskd endpoint."""
-    return f"/api/v0/transfers/downloads/{quote(username, safe='')}/{quote(transfer_id, safe='')}"
+    """A transfer's path, its parts quoted (see `_peer_path`)."""
+    return f"{_peer_path(username)}/{quote(transfer_id, safe='')}"
+
+
+async def peer_downloads(username: str) -> list[dict]:
+    """Every transfer slskd holds from `username`: `GET /api/v0/transfers/downloads/{username}`
+    -> `{"username", "directories": [{"directory", "files": [transfer]}]}`, 404 when there are
+    none (recorded: `peer_downloads.json`). A transfer is `get_transfer`'s reply: `filename` is
+    the peer's path, and nothing says where it finishes locally."""
+    async with http.client("slskd") as client:
+        response = await client.get(_peer_path(username))
+        if response.status_code == 404:
+            return []
+        response.raise_for_status()
+        reply = response.json()
+    return [
+        transfer
+        for directory in reply.get("directories") or []
+        for transfer in directory.get("files") or []
+    ]
 
 
 async def get_transfer(username: str, transfer_id: str) -> dict | None:

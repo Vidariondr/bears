@@ -27,7 +27,11 @@ Router prefix: `/api/downloader`.
 - `soulseek.py`: the transfer loop over those files, moving on when one fails or is stuck, up to
   5 attempts, skipping files an earlier request for the same target tried. Each attempt finishes into its own folder,
   `<downloads>/bears-<request>-<attempt>/`, because slskd's replies don't give a finished file's
-  local path.
+  local path. An attempt stopped after slskd took it but before its transfer id was stored
+  resumes from what slskd has (the file in its folder, else the peer's open transfer of that
+  file, `slskd.peer_downloads`) before asking the peer again: slskd answers a second ask of an
+  open transfer with "Skipped: Already in progress" (`slskd.AlreadyInProgress`), and a peer turns
+  a file it already sent down.
 - `verification.py`: each finished Soulseek file is fingerprinted (fpcalc, swappable with
   `set_fingerprinter`) and looked up on AcoustID; confirmed by the recording MBID or the artist
   + title. A file that isn't stays in its folder as an Unverified download (`downloader_unverified`)

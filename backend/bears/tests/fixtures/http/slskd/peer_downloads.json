@@ -1,0 +1,30 @@
+{
+  "username": "peer",
+  "directories": [
+    {
+      "directory": "music\\Pink Floyd\\The Dark Side of the Moon (2013)",
+      "fileCount": 1,
+      "files": [
+        {
+          "batchId": "4a0e9c31-7b25-4d8e-b1f6-93c2d7e5a018",
+          "id": "e5b3f9d2-1c64-4a7e-8f0b-6d2a91c4e753",
+          "username": "peer",
+          "direction": "Download",
+          "filename": "music\\Pink Floyd\\The Dark Side of the Moon (2013)\\04 - Time.flac",
+          "size": 47013964,
+          "state": "InProgress",
+          "requestedAt": "2026-12-31T10:41:55.2071613",
+          "enqueuedAt": "2026-12-31T10:41:57.9310447",
+          "startedAt": "2026-12-31T10:41:58.3348102Z",
+          "bytesTransferred": 8912896,
+          "averageSpeed": 1204873.5,
+          "attempts": 1,
+          "removed": false,
+          "bytesRemaining": 38101068,
+          "elapsedTime": "00:00:07.3974470",
+          "percentComplete": 18.958
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,20 @@
+{
+  "batchId": "7f1c2a90-3d4e-4b8f-a6c1-e2d9b0f45a17",
+  "id": "2c76581e-9a3b-4f0d-8e27-5b1c6d9f0a34",
+  "username": "peer",
+  "direction": "Download",
+  "filename": "Hits\\1985\\A-Ha - Take On Me.mp3",
+  "size": 5448226,
+  "state": "Completed, Rejected",
+  "requestedAt": "2026-12-31T10:51:02.4418830",
+  "startedAt": "2026-12-31T10:51:03.0127745Z",
+  "endedAt": "2026-12-31T10:51:03.0127745Z",
+  "bytesTransferred": 0,
+  "averageSpeed": 0,
+  "exception": "Transfer rejected: Finished",
+  "attempts": 1,
+  "removed": false,
+  "bytesRemaining": 5448226,
+  "elapsedTime": "00:00:00",
+  "percentComplete": 0
+}
