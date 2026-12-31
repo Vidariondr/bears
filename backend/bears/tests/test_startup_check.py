@@ -300,3 +300,89 @@ def test_a_symlink_into_a_mounted_folder_counts_as_mounted(tmp_path):
     lines = [*_ALL_BOUND[0::2], _bind("/srv/music", str(music))]
 
     assert mount_problem(config, _mountinfo(*lines)) is None
+
+
+# --- Which modules need which folder (#43) --------------------------------------------------------
+
+# The import folder is needed while the Importer or the Downloader (which hands finished files to
+# it) is on; the library folder always, since the Library scan runs whatever modules are on.
+_IMPORT_NEEDED = ["", "importer", "downloader"]
+_EVERY_MODULE = "discovery,downloader,importer,library,audio_editor"
+
+
+def _missing_message(path: Path) -> str:
+    return (
+        f"Bears can't start: {path} doesn't exist. "
+        "Fix: create it, or mount it in docker-compose.yml"
+    )
+
+
+@pytest.mark.parametrize("disabled", _IMPORT_NEEDED)
+def test_a_missing_import_folder_refuses_while_the_importer_or_downloader_is_on(folders, disabled):
+    folders.import_dir.rmdir()
+    folders.disabled_modules = disabled
+
+    assert write_problem(folders) == _missing_message(folders.import_dir)
+
+
+@pytest.mark.parametrize("disabled", _IMPORT_NEEDED)
+def test_an_unwritable_import_folder_refuses_while_the_importer_or_downloader_is_on(
+    folders, disabled
+):
+    folders.import_dir.chmod(0o555)
+    folders.disabled_modules = disabled
+
+    assert f"can't write to {folders.import_dir} " in (write_problem(folders) or "")
+
+
+@pytest.mark.parametrize("disabled", _IMPORT_NEEDED)
+def test_an_unmounted_import_folder_refuses_while_the_importer_or_downloader_is_on(disabled):
+    config = _IMAGE.model_copy(update={"disabled_modules": disabled})
+
+    message = mount_problem(config, _mountinfo(*_ALL_BOUND[1:]))
+
+    assert message is not None
+    assert message.startswith("Bears can't start: /data/import isn't mounted from the host")
+
+
+@pytest.mark.parametrize("state", ["missing", "unwritable"])
+def test_with_the_importer_and_downloader_off_the_import_folder_isnt_written(folders, state):
+    if state == "missing":
+        folders.import_dir.rmdir()
+    else:
+        folders.import_dir.chmod(0o555)
+    folders.disabled_modules = "importer,downloader"
+
+    assert write_problem(folders) is None
+
+
+def test_with_the_importer_and_downloader_off_the_library_and_state_are_still_written(folders):
+    folders.import_dir.rmdir()
+    folders.disabled_modules = "importer,downloader"
+    folders.library_dir.chmod(0o555)
+    assert f"can't write to {folders.library_dir} " in (write_problem(folders) or "")
+
+    folders.library_dir.chmod(0o755)
+    folders.state_dir.chmod(0o555)
+    assert f"can't write to {folders.state_dir} " in (write_problem(folders) or "")
+
+
+def test_with_the_importer_and_downloader_off_an_unmounted_import_folder_passes():
+    config = _IMAGE.model_copy(update={"disabled_modules": "importer,downloader"})
+    library_only = [_bind("/srv/music", "/data/library")]
+
+    assert mount_problem(config, _mountinfo(*library_only)) is None
+    assert "/data/library isn't mounted" in (mount_problem(config, _mountinfo()) or "")
+
+
+def test_with_every_module_off_the_library_folder_is_still_required(folders):
+    folders.disabled_modules = _EVERY_MODULE
+    config = _IMAGE.model_copy(update={"disabled_modules": _EVERY_MODULE})
+    assert "/data/library isn't mounted" in (mount_problem(config, _mountinfo()) or "")
+
+    folders.library_dir.chmod(0o555)
+    assert f"can't write to {folders.library_dir} " in (write_problem(folders) or "")
+
+    folders.library_dir.chmod(0o755)
+    folders.library_dir.rmdir()
+    assert write_problem(folders) == _missing_message(folders.library_dir)
