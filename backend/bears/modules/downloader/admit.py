@@ -1,10 +1,12 @@
 """The `download.request` job handler: it only admits the request, storing a downloader row in
 state `queued` for the supervisor to run. A pasted link's request (`video_url` in the payload)
 is admitted with its video already picked, the way a Pick stores one (`store.pick_attempt`), so
-the supervisor goes straight to the fetch. Safe to run again: a request admitted once isn't
-admitted twice."""
+the supervisor goes straight to the fetch; the paste admits it itself before it returns
+(`pasted`), and its job then finds it admitted. Safe to run again, and at the same time as
+another admission of the same request: a request admitted once isn't admitted twice."""
 
 from sqlalchemy import select
+from sqlalchemy.exc import IntegrityError
 
 from bears.core import db
 from bears.core.jobs import JobQueue
@@ -41,9 +43,14 @@ async def admit(payload: dict) -> None:
             updated_at=now(),
         )
         session.add(row)
+        try:
+            await session.flush()
+        except IntegrityError:
+            # Another admission of the same request stored its row in the meantime: it's admitted.
+            await session.rollback()
+            return
         video_url = payload.get("video_url")
         if video_url:
-            await session.flush()
             attempt = DownloaderAttempt(
                 request_id=row.id, source=youtube.SOURCE, file=video_url, created_at=now()
             )

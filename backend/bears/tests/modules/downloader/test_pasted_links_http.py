@@ -5,9 +5,17 @@ video already picked, fetched straight away whatever the source order, and named
 YouTube is the fake port in `conftest.py` (`youtube`); its `videos` and `playlists` are what
 reading a pasted link finds."""
 
-import pytest
+import asyncio
 
+import pytest
+from sqlalchemy import select
+
+from bears.core.library import download_requests
 from bears.core.library import scan as scan_module
+from bears.core.library.download_requests import DOWNLOAD_JOB
+from bears.core.library.models import DownloadRequest
+from bears.core.models import Job
+from bears.modules.downloader.admit import admit
 from bears.modules.downloader.youtube_port import Playlist
 from bears.tests.modules.discovery.helpers import lb_track, page, run_jobs, store_playlist
 from bears.tests.modules.downloader.conftest import details
@@ -284,3 +292,77 @@ async def test_a_pasted_request_never_shows_in_the_library_or_discovery(
     assert await library_status(client) is None
     videos.release.set()
     await until(lambda: videos.fetched)
+
+
+# --- Listed as soon as the paste returns (#9) ---------------------------------------------------
+
+
+async def test_a_pasted_video_is_listed_as_soon_as_the_paste_returns(
+    client, queue, http_wire, slskd, videos
+):
+    response = await client.post("/api/downloader/paste", json={"url": TAKE_ON_ME})
+
+    assert response.json() == {"made": 1, "confirm": None}
+    (queued,) = (await sections(client))["queued"]  # the job worker hasn't run
+    assert (queued["artist"], queued["title"], queued["origin"]) == (
+        "a-ha",
+        "Take On Me (Official Video)",
+        "pasted",
+    )
+    assert queued["source"] == "youtube"
+    assert queued["attempt"]["file"] == TAKE_ON_ME
+
+
+async def test_every_video_of_a_confirmed_playlist_is_listed_as_soon_as_the_call_returns(
+    client, queue, http_wire, slskd, videos
+):
+    videos.playlists["OLAK5uy_discovery"] = album(
+        details("trackAAAAA1", "a-ha - Take On Me"),
+        details("trackBBBBB2", "Train of Thought", channel="a-ha - Topic"),
+    )
+
+    response = await client.post("/api/downloader/paste/playlist", json={"url": ALBUM})
+
+    assert response.json() == {"made": 2, "confirm": None}
+    queued = (await sections(client))["queued"]
+    assert titles(queued) == ["Take On Me", "Train of Thought"]
+    assert [r["attempt"]["file"] for r in queued] == [
+        "https://www.youtube.com/watch?v=trackAAAAA1",
+        "https://www.youtube.com/watch?v=trackBBBBB2",
+    ]
+
+
+async def core_state(session_maker) -> tuple[list[str], list[str]]:
+    """The `download.request` jobs' and the core Download requests' statuses."""
+    async with session_maker() as session:
+        jobs = await session.scalars(select(Job.status).where(Job.type == DOWNLOAD_JOB))
+        requests = await session.scalars(select(DownloadRequest.status))
+        return list(jobs), list(requests)
+
+
+async def test_the_queued_job_finds_a_pasted_request_already_listed(
+    client, queue, http_wire, slskd, videos, session_maker
+):
+    await client.post("/api/downloader/paste", json={"url": TAKE_ON_ME})
+    (before,) = (await sections(client))["queued"]
+
+    await run_jobs(queue)
+
+    (after,) = (await sections(client))["queued"]
+    assert after["id"] == before["id"]
+    assert await core_state(session_maker) == (["done"], ["requested"])
+
+
+async def test_admitting_a_request_while_its_job_admits_it_makes_one_row(
+    client, queue, http_wire, slskd, videos, session_maker
+):
+    payload = {"artist": "a-ha", "title": "Take On Me", "duration": 244, "video_url": TAKE_ON_ME}
+    async with session_maker() as session:
+        request = await download_requests.request_pasted(session, queue, **payload)
+    payload["request_id"] = request.id
+
+    await asyncio.gather(admit(payload), admit(payload), run_jobs(queue))
+
+    (queued,) = (await sections(client))["queued"]
+    assert queued["attempt"]["file"] == TAKE_ON_ME
+    assert await core_state(session_maker) == (["done"], ["requested"])
