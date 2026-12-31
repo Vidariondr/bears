@@ -1,6 +1,6 @@
 # Bears alone. Navidrome, slskd (and any VPN in front of slskd) are your own containers: Bears
 # reaches them at the URLs below and shares folders with them (see docs/install.md
-# for which folders, and why slskd's downloads folder must be at the same path in both).
+# for which folders, and why slskd's downloads folder must be the same host folder as Bears').
 # Plain settings are written here; secrets come from .env (see .env.example) and are never
 # written in this file. Every setting is a BEARS_* name: Bears refuses to start on one it no
 # longer reads, and logs any BEARS_* name it doesn't know.
@@ -29,9 +29,9 @@ services:
       # Navidrome's music folder: Bears writes it, Navidrome reads it.
       - ./data/library:/data/library
       - ./data/bears:/app/state
-      # The downloader's own folder, which is also your slskd's downloads folder, mounted at
-      # /data/downloads in slskd too: finished downloads wait here until Bears moves them to the
-      # import folder.
+      # The downloader's own folder, which is also your slskd's downloads folder: the same host
+      # folder, at any path inside slskd (its default /app/downloads is fine). Finished downloads
+      # wait here until Bears moves them to the import folder.
       - ./data/downloads:/data/downloads
     environment:
       # Required: your Navidrome's address as Bears sees it. On a Docker network Bears shares:

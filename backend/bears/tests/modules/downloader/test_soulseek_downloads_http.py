@@ -191,6 +191,26 @@ async def test_slskd_going_away_mid_transfer_abandons_that_file_and_tries_the_ne
     assert not (folders["downloads"] / slskd.destinations[first]).exists()
 
 
+async def test_a_finished_file_missing_from_bears_folder_says_where_it_looked(
+    client, queue, http_wire, slskd, supervisor, folders
+):
+    # slskd finished it somewhere else (its downloads folder is another host folder): Bears'
+    # folder for it holds nothing.
+    slskd.responses = many_peers(2)
+    await discovery_request(client, queue, http_wire, slskd)
+    await in_section(client, "active", state="queued-remote")
+    first = slskd.only_transfer()
+    slskd.finish(first).unlink()
+
+    request = await attempts_made(client, slskd, 2)
+
+    looked_in = folders["downloads"] / slskd.destinations[first]
+    assert request["attempts"][0]["outcome"] == (
+        f"slskd finished the file, but it isn't in {looked_in}: slskd's downloads folder must be "
+        f"the same folder on the host as Bears' {settings.downloads_dir}"
+    )
+
+
 async def test_any_other_trouble_fails_the_request_without_blaming_soulseek(
     client, queue, http_wire, slskd, supervisor
 ):

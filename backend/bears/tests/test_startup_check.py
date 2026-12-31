@@ -8,10 +8,11 @@ import pytest
 from fastapi.testclient import TestClient
 
 import bears
+from bears import startup_check
 from bears.config import Settings, SettingsRefused, enforce_environment
 from bears.core.version import VERSION
 from bears.main import app
-from bears.startup_check import write_problem
+from bears.startup_check import mount_points, mount_problem, write_problem
 
 
 @pytest.fixture
@@ -176,3 +177,115 @@ def test_the_app_logs_its_version_first(monkeypatch, caplog):
         pass
 
     assert caplog.records[0].getMessage() == f"Bears {VERSION}"
+
+
+# --- The image's mount check (`--require-mounts`) -------------------------------------------------
+
+# /proc/self/mountinfo lines: field 5 is the mount point. The container's root, then the usual
+# mounts that hold none of Bears' folders.
+_ROOT = "410 300 0:38 / / rw,relatime - overlay overlay rw"
+_OTHERS = [
+    "411 410 0:40 / /proc rw,nosuid - proc proc rw",
+    "412 410 0:41 / /dev rw,nosuid - tmpfs tmpfs rw",
+    "413 410 0:38 /srv/bears/state /app/state rw,noatime - btrfs /dev/sda1 rw",
+]
+
+
+def _bind(host: str, point: str) -> str:
+    return f"420 410 0:38 {host} {point} rw,noatime - btrfs /dev/sda1 rw"
+
+
+def _volume(name: str, point: str) -> str:
+    return _bind(f"/var/lib/docker/volumes/{name}/_data", point)
+
+
+def _mountinfo(*lines: str) -> str:
+    return "\n".join([_ROOT, *_OTHERS, *lines]) + "\n"
+
+
+_IMAGE = Settings(
+    import_dir=Path("/data/import"),
+    library_dir=Path("/data/library"),
+    downloads_dir=Path("/data/downloads"),
+)
+_ALL_BOUND = [
+    _bind("/srv/import", "/data/import"),
+    _bind("/srv/music", "/data/library"),
+    _bind("/srv/slskd", "/data/downloads"),
+]
+
+
+def test_three_bind_mounts_pass():
+    assert mount_problem(_IMAGE, _mountinfo(*_ALL_BOUND)) is None
+
+
+@pytest.mark.parametrize(
+    ("point", "what"),
+    [
+        ("/data/import", "your import folder"),
+        ("/data/library", "Navidrome's music folder"),
+        ("/data/downloads", "slskd's downloads folder"),
+    ],
+)
+def test_a_folder_under_only_the_containers_root_is_refused_naming_the_mount(point, what):
+    others = [line for line in _ALL_BOUND if line.split(" ")[4] != point]
+
+    message = mount_problem(_IMAGE, _mountinfo(*others))
+
+    assert message == (
+        f"Bears can't start: {point} isn't mounted from the host, so what Bears writes there "
+        f"would stay inside the container. Fix: mount {what} there in docker-compose.yml "
+        f"(volumes: - /your/folder:{point})"
+    )
+
+
+def test_named_volumes_pass():
+    lines = [_volume("music", "/data/library"), _volume("bears_import", "/data/import"),
+             _volume("slskd", "/data/downloads")]  # fmt: skip
+    assert mount_problem(_IMAGE, _mountinfo(*lines)) is None
+
+
+def test_one_mount_on_a_parent_folder_holds_all_three():
+    assert mount_problem(_IMAGE, _mountinfo(_bind("/srv/bears", "/data"))) is None
+
+
+def test_a_mount_next_to_a_folder_doesnt_hold_it():
+    # /data/library-old is no parent of /data/library.
+    lines = [*_ALL_BOUND[0::2], _bind("/srv/old", "/data/library-old")]
+    assert "/data/library isn't mounted" in (mount_problem(_IMAGE, _mountinfo(*lines)) or "")
+
+
+def test_an_escaped_space_in_a_mount_point_is_decoded():
+    config = Settings(
+        import_dir=Path("/data/import"),
+        library_dir=Path("/data/my music"),
+        downloads_dir=Path("/data/downloads"),
+    )
+    lines = [*_ALL_BOUND[0::2], _bind("/srv/music", "/data/my\\040music")]
+
+    assert mount_points(_mountinfo(*lines))[-1] == Path("/data/my music")
+    assert mount_problem(config, _mountinfo(*lines)) is None
+
+
+def test_an_unmounted_downloads_folder_passes_with_the_downloader_off():
+    config = _IMAGE.model_copy(update={"disabled_modules": "downloader"})
+    assert mount_problem(config, _mountinfo(*_ALL_BOUND[:2])) is None
+
+
+def test_only_the_entrypoints_flag_runs_the_mount_check(folders, monkeypatch, tmp_path, capsys):
+    folders.navidrome_url = "http://navidrome:4533"
+    folders.navidrome_username = "bob"
+    folders.navidrome_password = "pw"
+    monkeypatch.setattr(startup_check, "settings", folders)
+    only_root = tmp_path / "mountinfo"
+    only_root.write_text(_mountinfo())
+    monkeypatch.setattr(startup_check, "_MOUNTINFO", only_root)
+
+    monkeypatch.setattr(sys, "argv", ["startup_check"])
+    startup_check.main()  # no exit: the mount table isn't read
+    monkeypatch.setattr(sys, "argv", ["startup_check", "--require-mounts"])
+    with pytest.raises(SystemExit) as exited:
+        startup_check.main()
+
+    assert exited.value.code == 1
+    assert f"{folders.import_dir} isn't mounted from the host" in capsys.readouterr().err

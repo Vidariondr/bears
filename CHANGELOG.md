@@ -13,6 +13,10 @@ part of every version you skip when you upgrade ([Upgrading](docs/install.md#upg
   control server can hold when Bears runs in its network. Change your `ports:` line to
   `"4545:4545"` (and open `http://<your server>:4545`), or keep 8000 by setting
   `BEARS_PORT: "8000"`.
+- Bears won't start when `/data/import`, `/data/library` or `/data/downloads` (with the
+  Downloader on) isn't mounted from the host, and says which mount to add. Before, Docker gave
+  an unmounted one an empty volume of its own: an empty Library, or Soulseek downloads that
+  "weren't in the downloads folder".
 
 ### Added
 
@@ -22,6 +26,10 @@ part of every version you skip when you upgrade ([Upgrading](docs/install.md#upg
 
 - YouTube downloads keep yt-dlp's cache (in Bears' state folder, `cache/yt-dlp`), instead of
   solving YouTube's challenge again on every download.
+- A Soulseek download whose finished file isn't in Bears' folder says where Bears looked, and
+  that slskd's downloads folder must be the same host folder as Bears' `/data/downloads`.
+- The docs no longer say slskd must see its downloads folder at `/data/downloads`: only the
+  host folder must match, and slskd's default `/app/downloads` is fine.
 
 ## [0.1.0] - 2026-12-30
 

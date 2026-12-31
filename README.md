@@ -57,7 +57,7 @@ services:
       # Navidrome's music folder.
       - ./data/library:/data/library
       - ./data/bears:/app/state
-      # Also slskd's downloads folder, at /data/downloads in slskd too.
+      # Also slskd's downloads folder: the same host folder, at any path in slskd.
       - ./data/downloads:/data/downloads
     environment:
       BEARS_NAVIDROME_URL: http://navidrome:4533

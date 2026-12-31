@@ -8,10 +8,15 @@ The image never runs as root and never `chown`s anything, so changing Bears' `us
 install leaves old files owned by the previous uid. This check turns that into a clear error
 instead of a confusing crash later.
 
-Run as `python -m bears.startup_check` from the container entrypoint.
+With `--require-mounts` (the container entrypoint passes it) it also refuses a music folder that
+isn't mounted from the host: the image declares no `VOLUME`, so Docker doesn't quietly give an
+unmounted one an anonymous volume, and this check names the mount to add.
+
+Run as `python -m bears.startup_check --require-mounts` from the container entrypoint.
 """
 
 import os
+import re
 import sys
 import tempfile
 from pathlib import Path
@@ -102,6 +107,49 @@ def write_problem(config: Settings) -> str | None:
     return None
 
 
+_MOUNTINFO = Path("/proc/self/mountinfo")
+
+
+def mount_points(mountinfo: str) -> list[Path]:
+    """The mount points in `mountinfo` (`/proc/self/mountinfo`'s text): each line's fifth field,
+    with the kernel's octal escapes (`\\040` for a space) decoded."""
+    points = []
+    for line in mountinfo.splitlines():
+        fields = line.split(" ")
+        if len(fields) > 4:
+            points.append(Path(re.sub(r"\\([0-7]{3})", lambda m: chr(int(m[1], 8)), fields[4])))
+    return points
+
+
+# What the user mounts at each folder, for the fix.
+_WHAT_TO_MOUNT = {
+    "import_dir": "your import folder",
+    "library_dir": "Navidrome's music folder",
+    "downloads_dir": "slskd's downloads folder",
+}
+
+
+def mount_problem(config: Settings, mountinfo: str) -> str | None:
+    """In the image: the one-line failure message for the first music folder that isn't
+    mounted from the host, or None. A folder is mounted when a mount other than the container's
+    own root holds it: a bind mount or a named volume on it, or on a folder above it. One left
+    unmounted is the image's own folder, so what Bears writes there stays in the container (and
+    an empty library folder looks like an empty Library)."""
+    points = [p for p in mount_points(mountinfo) if p != Path("/")]
+    names = ["import_dir", "library_dir"]
+    if config.module_enabled("downloader"):  # only the downloader uses the downloads folder
+        names.append("downloads_dir")
+    for name in names:
+        folder: Path = getattr(config, name)
+        if not any(folder.is_relative_to(point) for point in points):
+            return (
+                f"Bears can't start: {folder} isn't mounted from the host, so what Bears writes "
+                f"there would stay inside the container. Fix: mount {_WHAT_TO_MOUNT[name]} "
+                f"there in docker-compose.yml (volumes: - /your/folder:{folder})"
+            )
+    return None
+
+
 def main() -> None:
     # Settings first: a missing or removed one refuses before migrations run. The app logs the
     # warnings itself when it starts.
@@ -111,6 +159,10 @@ def main() -> None:
         print(refused, file=sys.stderr)
         sys.exit(1)
     message = write_problem(settings)
+    # Only the image's entrypoint asks for the mount check: outside a container a folder on `/`
+    # is normal.
+    if message is None and "--require-mounts" in sys.argv[1:]:
+        message = mount_problem(settings, _MOUNTINFO.read_text())
     if message is not None:
         print(message, file=sys.stderr)
         sys.exit(1)

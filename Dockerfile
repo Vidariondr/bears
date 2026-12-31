@@ -64,9 +64,9 @@ ENV PATH="/app/.venv/bin:$PATH" \
     BEARS_DOWNLOADS_DIR=/data/downloads
 
 # The mounts Bears needs from the host: an import folder, the Navidrome library folder and the
-# downloads folder it shares with slskd. Internal app state (/app/state) is not meant to be
-# user-managed.
-VOLUME ["/data/import", "/data/library", "/data/downloads"]
+# downloads folder it shares with slskd, plus /app/state for its own data. No VOLUME: Docker
+# would give an unmounted folder an anonymous volume, and Bears would start writing the user's
+# music into it. The entrypoint's startup check refuses an unmounted folder instead.
 
 # The default BEARS_PORT; the HEALTHCHECK follows the setting.
 EXPOSE 4545

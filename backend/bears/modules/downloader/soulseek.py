@@ -123,9 +123,15 @@ async def run_attempt(target: Target, attempt) -> Path:
                 state = transfer.get("state") or ""
                 if state.startswith("Completed"):
                     if "Succeeded" in state:
-                        path = delivery.finished_file(_folder(attempt))
+                        folder = _folder(attempt)
+                        path = delivery.finished_file(folder)
                         if path is None:
-                            raise _Failed("the finished file wasn't in the downloads folder")
+                            # The usual cause: slskd's downloads folder is another host folder.
+                            raise _Failed(
+                                f"slskd finished the file, but it isn't in {folder}: slskd's "
+                                "downloads folder must be the same folder on the host as "
+                                f"Bears' {settings.downloads_dir}"
+                            )
                         return path
                     log.info("slskd transfer %s ended %s: %s", transfer_id, state,
                              transfer.get("exception"))  # fmt: skip

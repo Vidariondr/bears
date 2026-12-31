@@ -37,19 +37,20 @@ can mount it read-only (`:ro`); Bears needs to write it.
 
 ### Sharing folders with slskd
 
-slskd's downloads folder must be Bears' downloads folder, mounted **at the same path,
-`/data/downloads`, inside both containers**. In slskd:
+slskd's downloads folder must be **the same host folder** as Bears' downloads folder, which
+Bears sees at `/data/downloads`. Inside slskd's container it can be at any path: slskd's
+default `/app/downloads` is fine. In slskd:
 
 ```yaml
     volumes:
-      - /your/downloads:/data/downloads
-    environment:
-      SLSKD_DOWNLOADS_DIR: /data/downloads
+      - /your/downloads:/app/downloads
 ```
 
-Bears tells slskd which folder under that path to finish each file into. If slskd sees the
-folder at any other path, it writes the file where Bears never looks, and the finished
-download never shows up in Bears.
+Bears tells slskd which folder, under slskd's own downloads folder, to finish each file into
+(`bears-<request>-<attempt>`), and then looks for it under `/data/downloads`. If slskd's
+downloads folder is another host folder, slskd finishes the file where Bears never looks, and the
+download fails with "slskd finished the file, but it isn't in /data/downloads/...". If you set
+`SLSKD_DOWNLOADS_DIR`, mount the host folder at that path in slskd.
 
 Then set `BEARS_SLSKD_URL` in `docker-compose.yml` and `BEARS_SLSKD_API_KEY` in `.env`: a key
 configured in slskd's `web.authentication.api_keys`, 16 to 255 characters (for example from
@@ -249,6 +250,9 @@ Bears' log is where every refusal and failure shows up: `docker compose logs bea
 - **"Bears can't write to ..." or "... doesn't exist"**: a folder is missing, or owned by
   someone other than Bears' `user:`. The message ends with the fix; see
   [User and folder ownership](#user-and-folder-ownership).
+- **"Bears can't start: /data/... isn't mounted from the host"**: that folder has no `volumes:`
+  line in Bears' compose service (or a typo in its path inside the container). Add the mount
+  the message names; what Bears wrote there would otherwise have stayed inside the container.
 - **"This database was written by a newer Bears"**: you went back to an older version. Run the
   newer one again, or restore a backup from `/app/state/backups`.
 - **The page says "Bears doesn't answer to this address"** (400): you reached Bears by a name
@@ -257,8 +261,8 @@ Bears' log is where every refusal and failure shows up: `docker compose logs bea
 - **A change fails with "Bears only takes changes from its own pages."** (403): the request came
   from another site's page, or a proxy rewrote `Origin`. Reach Bears by the name the page is
   served under.
-- **Soulseek downloads finish in slskd but never show up in Bears**: slskd's downloads folder
-  isn't at `/data/downloads` in slskd's container, or isn't the same host folder as Bears'. See
+- **A Soulseek download fails with "slskd finished the file, but it isn't in ..."**: slskd's
+  downloads folder isn't the same host folder as Bears' `/data/downloads`. See
   [Sharing folders with slskd](#sharing-folders-with-slskd).
 - **"AcoustID isn't set up"**: set `BEARS_ACOUSTID_USER_KEY`. Without it, Incoming tracks are
   matched by their tags only, and Soulseek downloads aren't checked. "AcoustID refused your
