@@ -100,9 +100,9 @@ and importer 51's Comments): the next run touching covers, AcoustID or slskd tri
 
 Pending work: `scripts/issues` (the old open issues are #9–#26; new, all `needs-triage`: #41
 Library pages, #42 three more smoke flakes, #43 folder checks ignore disabled modules, #44 the
-slskd folder docs (the maintainer reworks them by hand), #45 opening or closing a Library album
-redraws the page, waiting on the maintainer's browser details). Next step: `/triage` #45 once
-the maintainer has answered, then the other new issues. Real-world feedback from the maintainer's install
+slskd folder docs (the maintainer reworks them by hand); #45 closed wontfix 2026-12-31: the
+Surfshark extension's autofill blocked the page). Next step: `/triage` the other new issues.
+Real-world feedback from the maintainer's install
 lands as issues and takes priority when the user reports it.
 
 Commit after each working increment. This section is the resume point after a break: keep it a
