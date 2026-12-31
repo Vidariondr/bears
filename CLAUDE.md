@@ -89,19 +89,20 @@ Built, in `main` and manual-tested (the last run 2026-12-26):
 
 Still to grill: later Discovery slices (Deezer playlists/m3u, charts). Also built: the launch
 work (launch 01–19, the spec in `private/launch/`), public on GitHub since 2026-12-29;
-**v0.1.0 released 2026-12-30** (ghcr `:0.1.0`/`:0.1`/`:latest`, public), and running on the
-maintainer's server from `:edge` (launch 20 done); `main` also has `BEARS_PORT` (#37, default
-4545, Breaking: unreleased, for 0.2.0; tested by hand 2026-12-31); #23 (importer-backlog 53), tested by hand 2026-12-30;
-the first install's findings, built and tested by hand 2026-12-31: #36 (yt-dlp cache in
-the state folder), #38 (smoke flakes; `scripts/stress --smoke`), #39 (an unmounted `/data`
-folder refuses start, Breaking for 0.2.0), #40 (no Library list reloads during a scan; the
-first scan's progress screen). Four cases weren't run by hand (launch 04's and importer 51's Comments): the next run touching covers, AcoustID or slskd
-tries them.
+**v0.1.0 released 2026-12-30** and **v0.2.0 released 2026-12-31** (ghcr `:0.2.0`/`:0.2`/
+`:latest`, public; the GitHub Release is published), running on the maintainer's server from
+`:edge` (launch 20 done). 0.2.0 holds `BEARS_PORT` (#37, default 4545, Breaking) and the first
+install's findings: #36 (yt-dlp cache in the state folder), #38 (smoke flakes; `scripts/stress
+--smoke`), #39 (an unmounted `/data` folder refuses start, Breaking), #40 (no Library list
+reloads during a scan; the first scan's progress screen), all tested by hand 2026-12-31; #23
+(importer-backlog 53), tested by hand 2026-12-30. Four cases weren't run by hand (launch 04's
+and importer 51's Comments): the next run touching covers, AcoustID or slskd tries them.
 
-Pending work: `scripts/issues` (the old open issues are #9–#26; new: #41 Library pages,
-#42 three more smoke flakes, #43 folder checks ignore disabled modules, #44 the slskd folder
-docs (the maintainer reworks them by hand), all `needs-triage`). Next step:
-release 0.2.0 (`private/docs/maintainer.md` §5). Real-world feedback from the maintainer's install
+Pending work: `scripts/issues` (the old open issues are #9–#26; new, all `needs-triage`: #41
+Library pages, #42 three more smoke flakes, #43 folder checks ignore disabled modules, #44 the
+slskd folder docs (the maintainer reworks them by hand), #45 opening or closing a Library album
+redraws the page, waiting on the maintainer's browser details). Next step: `/triage` #45 once
+the maintainer has answered, then the other new issues. Real-world feedback from the maintainer's install
 lands as issues and takes priority when the user reports it.
 
 Commit after each working increment. This section is the resume point after a break: keep it a

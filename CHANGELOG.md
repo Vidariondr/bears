@@ -5,6 +5,8 @@ Every release of Bears, newest first, in the
 only comes in a minor version (0.3 → 0.4), and its section starts with **Breaking**: read that
 part of every version you skip when you upgrade ([Upgrading](docs/install.md#upgrading)).
 
+## [Unreleased]
+
 ## [0.2.0] - 2026-12-31
 
 ### Breaking
