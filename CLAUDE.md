@@ -100,7 +100,7 @@ tries them.
 
 Pending work: `scripts/issues` (the old open issues are #9–#26; new: #41 Library pages,
 #42 three more smoke flakes, #43 folder checks ignore disabled modules, #44 the slskd folder
-docs (the maintainer reworks them by hand), all `needs-triage`). Next step: push `main`, then
+docs (the maintainer reworks them by hand), all `needs-triage`). Next step:
 release 0.2.0 (`private/docs/maintainer.md` §5). Real-world feedback from the maintainer's install
 lands as issues and takes priority when the user reports it.
 
