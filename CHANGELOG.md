@@ -18,6 +18,11 @@ part of every version you skip when you upgrade ([Upgrading](docs/install.md#upg
 
 - `BEARS_PORT`: the port Bears serves on inside its container.
 
+### Fixed
+
+- YouTube downloads keep yt-dlp's cache (in Bears' state folder, `cache/yt-dlp`), instead of
+  solving YouTube's challenge again on every download.
+
 ## [0.1.0] - 2026-12-30
 
 First public release.

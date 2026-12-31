@@ -11,7 +11,9 @@ yt-dlp-ejs and a JavaScript runtime (deno), which the image and the dev shell pr
   request: each entry's id, title and channel).
 - Fetch: the best audio-only stream as it comes; Opus arrives in WebM and is remuxed into
   `.opus` (a copy, never a re-encode), AAC stays `.m4a`. No tags or covers are written: the
-  importer does that."""
+  importer does that.
+- Cache: yt-dlp keeps YouTube's solved JS challenges in `<state folder>/cache/yt-dlp`. Its default
+  (`~/.cache`) isn't writable in the image, where `HOME=/`, so it would solve them every call."""
 
 import asyncio
 import contextlib
@@ -26,6 +28,7 @@ from urllib.parse import quote_plus
 from yt_dlp import YoutubeDL
 from yt_dlp.utils import DownloadCancelled, DownloadError
 
+from bears.config import settings
 from bears.modules.downloader.youtube_port import (
     Fetched,
     Playlist,
@@ -96,7 +99,9 @@ def _option(entry: dict, music: bool) -> YouTubeOption | None:
 def _youtube_dl(options: dict, cookies: Path | None) -> Iterator[YoutubeDL]:
     """yt-dlp with `options`, signed in with a copy of the cookies file when there is one: yt-dlp
     writes its cookie jar back to the file it was given, in place, which could leave the user's
-    file half-written for a call running beside it."""
+    file half-written for a call running beside it. Every call caches in the state folder (read
+    when called, not at import: tests move it)."""
+    options = {**options, "cachedir": str(settings.state_dir / "cache" / "yt-dlp")}
     with tempfile.TemporaryDirectory(prefix="bears-cookies-") as folder:
         if cookies is not None:
             copy = Path(folder) / "cookies.txt"
