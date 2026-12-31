@@ -99,10 +99,10 @@ reloads during a scan; the first scan's progress screen), all tested by hand 202
 and importer 51's Comments): the next run touching covers, AcoustID or slskd tries them.
 
 Pending work: `scripts/issues` (the old open issues are #9–#35, all `needs-triage` but #9, #26 and #31,
-`ready-for-agent`; new, all `needs-triage`: #41 Library pages, #42 three more smoke flakes, #43
-folder checks ignore disabled modules, #44 the slskd folder docs (the maintainer reworks them by
-hand); #45 closed wontfix 2026-12-31: the Surfshark extension's autofill blocked the page). Next
-step: `/triage` #41–#43.
+`ready-for-agent`; new, all `needs-triage`: #42 three more smoke flakes, #43 folder checks
+ignore disabled modules, #44 the slskd folder docs (the maintainer reworks them by hand); closed
+wontfix 2026-12-31: #45 (the Surfshark extension's autofill blocked the page) and #41 Library
+pages (`.out-of-scope/library-pages.md`)). Next step: `/triage` #42–#43.
 Real-world feedback from the maintainer's install
 lands as issues and takes priority when the user reports it.
 
