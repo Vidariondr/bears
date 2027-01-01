@@ -7,7 +7,7 @@ import re
 import tempfile
 from pathlib import Path
 
-from playwright.sync_api import Browser, Page, Route, expect
+from playwright.sync_api import Browser, Locator, Page, Route, expect
 
 from bears.core.covers import read_front_cover
 from bears.tests.core.replaygain_helpers import replaygain_tags
@@ -495,8 +495,17 @@ def check_flows(run: SmokeRun, browser: Browser, library_dir: Path) -> None:
         coverless.click()
         # Buttons hide their children from the accessibility tree, so find the placeholder by label.
         placeholder = '[aria-label="No cover art"]'
-        for where in (coverless, importer.band, importer.selected_row):
-            expect(where.locator(placeholder)).to_be_visible()
+        for name, where in (
+            ("the Coverless Song Candidate", coverless),
+            ("the band", importer.band),
+            ("the selected row", importer.selected_row),
+        ):
+            try:
+                expect(where.locator(placeholder)).to_be_visible()
+            except AssertionError:
+                raise AssertionError(
+                    f"{name} has no cover placeholder: {_cover_shown(where)}"
+                ) from None
         importer.candidates.nth(0).click()
 
         run.step("Change cover: a bad image fails in the modal, not at Accept")
@@ -668,6 +677,21 @@ def check_flows(run: SmokeRun, browser: Browser, library_dir: Path) -> None:
         expect(rescan).to_be_enabled()
         expect(importer.rows).to_have_count(len(scenario.INCOMING) - 4)
         pg.context.close()
+
+
+def _cover_shown(where: Locator) -> str:
+    """What a place shows instead of the no-cover placeholder, for a failure message."""
+    if where.count() == 0:
+        return "it isn't on the page"
+    return where.first.evaluate(
+        """el => {
+          const img = el.querySelector('img')
+          const text = (el.textContent || '').trim().slice(0, 80)
+          if (!img) return `no image, text "${text}"`
+          const state = !img.complete ? 'still loading' : img.naturalWidth ? 'loaded' : 'broken'
+          return `an image (${img.src.slice(0, 40)}…, ${state}), text "${text}"`
+        }"""
+    )
 
 
 def _set_cover_art_mode(run: SmokeRun, pg: Page, mode: str) -> None:

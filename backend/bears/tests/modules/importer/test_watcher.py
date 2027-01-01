@@ -1,3 +1,4 @@
+import sqlite3
 from pathlib import Path
 
 import pytest
@@ -87,6 +88,44 @@ async def test_poll_does_not_touch_terminal_status_rows(
     async with session_maker() as session:
         row = await session.get(PendingImport, "p3")
         assert row.status == "rejected"
+
+
+@pytest.mark.parametrize("handled", ["accepted", "rejected"])
+async def test_poll_keeps_an_accept_or_reject_made_while_it_checks_the_file(
+    monkeypatch, tmp_path, handled
+) -> None:
+    """Accept and Reject move the file away, then commit. A poll that read the row as awaiting
+    review just before, and finds the file gone, mustn't turn the handled track into "missing":
+    it would drop out of Recently handled, and a rejected one could no longer be undone (#42)."""
+    db = tmp_path / "bears.db"
+    engine = make_engine(f"sqlite+aiosqlite:///{db}")
+    async with engine.begin() as conn:
+        await conn.run_sync(Base.metadata.create_all)
+    maker = async_sessionmaker(engine, expire_on_commit=False)
+    monkeypatch.setattr(watcher_module, "async_session", maker)
+    monkeypatch.setattr(watcher_module.settings, "import_dir", tmp_path / "import")
+    source = tmp_path / "import" / "song.flac"
+    source.parent.mkdir()
+    await _seed(maker, PendingImport(id="p", source_path=str(source), status="needs_review"))
+
+    # The file is already gone (moved by the Accept or Reject); its commit lands while the poll
+    # looks at the file.
+    real_exists = Path.exists
+
+    def exists(path: Path) -> bool:
+        if path == source:
+            with sqlite3.connect(db) as handling:
+                handling.execute("UPDATE pending_imports SET status = ? WHERE id = 'p'", (handled,))
+            return False
+        return real_exists(path)
+
+    monkeypatch.setattr(Path, "exists", exists)
+    await ImportWatcher(JobQueue()).poll_once()
+    monkeypatch.setattr(Path, "exists", real_exists)
+
+    async with maker() as session:
+        assert (await session.get(PendingImport, "p")).status == handled
+    await engine.dispose()
 
 
 async def _rows(session_maker) -> list[PendingImport]:

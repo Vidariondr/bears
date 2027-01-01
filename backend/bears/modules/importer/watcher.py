@@ -8,7 +8,7 @@ import logging
 import uuid
 from pathlib import Path
 
-from sqlalchemy import select
+from sqlalchemy import select, update
 
 from bears.config import settings
 from bears.core.db import async_session
@@ -212,18 +212,21 @@ class ImportWatcher:
         deleted it by hand) must stop showing up as awaiting review."""
         async with async_session() as session:
             result = await session.execute(
-                select(PendingImport).where(PendingImport.status.notin_(TERMINAL_STATUSES))
+                select(PendingImport.id, PendingImport.source_path).where(
+                    PendingImport.status.notin_(TERMINAL_STATUSES)
+                )
             )
-            rows = list(result.scalars())
-            if not rows:
+            gone = [pending_id for pending_id, path in result if not Path(path).exists()]
+            if not gone:
                 return
-            changed = False
-            for pending in rows:
-                if not Path(pending.source_path).exists():
-                    pending.status = IncomingStatus.MISSING
-                    changed = True
-            if changed:
-                await session.commit()
+            # Accept and Reject move the file before they commit: one that committed since the
+            # read above is kept, not overwritten with "missing" (#42).
+            await session.execute(
+                update(PendingImport)
+                .where(PendingImport.id.in_(gone), PendingImport.status.notin_(TERMINAL_STATUSES))
+                .values(status=IncomingStatus.MISSING)
+            )
+            await session.commit()
 
     async def _create_pending_import(self, path: Path) -> None:
         pending_id = str(uuid.uuid4())

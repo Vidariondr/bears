@@ -133,9 +133,18 @@ def check_theme(run: SmokeRun, browser: Browser) -> None:
         held: list[Route] = []  # the app's JS, held back so the first paint is the HTML alone
         pg.route("**/assets/*.js", lambda route: held.append(route))
         pg.reload(wait_until="commit")
-        pg.wait_for_function("document.body !== null")
+        # The browser paints nothing before the page's stylesheet is in (render-blocking), so the
+        # first paint is read once it is: before that the background is no colour at all (#42).
+        pg.wait_for_function(
+            "document.body !== null && document.querySelector('link[rel=stylesheet]')?.sheet"
+        )
         run.check(pg.locator("#root").inner_html() == "", "app not rendered yet at first paint", pg)
-        run.check(_background(pg) == dark, "first paint after reload is the stored Dark", pg)
+        first_paint = _background(pg)
+        run.check(
+            first_paint == dark,
+            f"first paint after reload is the stored Dark ({dark}), not {first_paint}",
+            pg,
+        )
         pg.unroute("**/assets/*.js")
         for route in held:
             route.fallback()
