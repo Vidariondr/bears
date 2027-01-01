@@ -46,6 +46,12 @@ A folder in the music folder with no audio in it, only files left behind, such a
 an album whose tracks have since moved elsewhere.
 _Avoid_: orphan folder, empty folder, stale folder
 
+**Dismissed folder**:
+A Leftover folder the user took off the Library's list, with everything under it, so it's never
+offered for Delete. It can be brought back, and it's forgotten once the folder is gone.
+_Avoid_: kept folder, ignored folder, excluded folder
+_UI label_: yes
+
 **Pending move**:
 A Library track that has been retagged and is waiting for Navidrome to rescan before Bears moves
 its file to the path the new tags call for. Retagging and moving before a rescan would lose the
