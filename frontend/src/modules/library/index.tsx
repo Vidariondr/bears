@@ -71,7 +71,9 @@ export default function LibraryPage() {
   // The track open in the track modal.
   const [editing, setEditing] = useState<number | null>(null)
   // The album open in Edit album.
-  const [editingAlbum, setEditingAlbum] = useState<{ id: number; name: string | null } | null>(null)
+  const [editingAlbum, setEditingAlbum] = useState<{ id: number; name: string | null; comment: string | null } | null>(
+    null,
+  )
   // The artist open in Rename artist: `also` and `newName` when Use this spelling opened it.
   const [renaming, setRenaming] = useState<{ name: string; also?: string[]; newName?: string } | null>(null)
   // Bumped when an edit, an Undo or a Pending move changed the library: the open album and
@@ -613,7 +615,7 @@ export default function LibraryPage() {
                                 playingId={preview?.id ?? null}
                                 onPlay={setPreview}
                                 onOpen={setEditing}
-                                onEditAlbum={(id, name) => setEditingAlbum({ id, name })}
+                                onEditAlbum={(id, name) => setEditingAlbum({ id, name, comment: album.album_comment ?? null })}
                                 onAlbumEdited={(done) => {
                                   // Written ids give the album a new id: keep it open under that one.
                                   if (done.album_id !== null) setExpanded(done.album_id)
@@ -674,6 +676,7 @@ export default function LibraryPage() {
           key={editingAlbum.id}
           albumId={editingAlbum.id}
           name={editingAlbum.name}
+          comment={editingAlbum.comment}
           onClose={() => setEditingAlbum(null)}
           onSaved={(done) => {
             // A renamed album has a new id: keep it open under that one.

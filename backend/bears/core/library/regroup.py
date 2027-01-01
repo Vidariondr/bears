@@ -30,9 +30,9 @@ from bears.core.library.models import (
     LibraryScanState,
     LibraryTrack,
 )
-from bears.core.library.proposals import _album_tracks, fingerprint
-from bears.core.library.releases import _renamed_to, settle_links
-from bears.core.library.scan import _refresh_albums, _tags_of_row
+from bears.core.library.proposals import album_tracks, fingerprint
+from bears.core.library.releases import renamed_to, settle_links
+from bears.core.library.scan import refresh_albums, tags_of_row
 
 logger = logging.getLogger(__name__)
 
@@ -55,7 +55,7 @@ async def _regroup(session: AsyncSession) -> int:
     went: dict[str, set[str]] = defaultdict(set)  # old key -> the keys its tracks have now
     left: dict[str, set[int]] = defaultdict(set)  # old key -> the tracks that left it
     for row in await session.scalars(select(LibraryTrack)):
-        key = album_key_of(_tags_of_row(row))
+        key = album_key_of(tags_of_row(row))
         went[row.album_key].add(key)
         if key != row.album_key:
             left[row.album_key].add(row.id)
@@ -64,7 +64,7 @@ async def _regroup(session: AsyncSession) -> int:
     await _carry_proposals(session, left)
     # Every album, not only the regrouped ones: each gains the comment it shows.
     keys = set(await session.scalars(select(LibraryAlbum.key)))
-    await _refresh_albums(session, keys | {k for new in went.values() for k in new})
+    await refresh_albums(session, keys | {k for new in went.values() for k in new})
     await settle_links(session, left)
     return sum(1 for new in went.values() if len(new) > 1)
 
@@ -79,13 +79,13 @@ async def _carry_proposals(session: AsyncSession, left: Mapping[str, set[int]]) 
         )
         if row is None:
             continue
-        kept = await _album_tracks(session, old)
+        kept = await album_tracks(session, old)
         if kept:
             row.fingerprint = fingerprint(kept)
             if row.missing_count is not None and row.tracklist is not None:
                 row.missing_count += len(track_ids)
             continue
-        target = await _renamed_to(session, track_ids)
+        target = await renamed_to(session, track_ids)
         if target is None:
             continue
         await session.execute(

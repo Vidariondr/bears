@@ -58,7 +58,7 @@ def album_key(
     musicbrainz_albumid: str | None,
     album_artist: str | None,
     album: str | None,
-    album_comment: str | None = None,
+    album_comment: str | None,
 ) -> str:
     """Which album a track belongs to, grouped like Navidrome's default album PID
     (`musicbrainz_albumid|albumartistid,album,albumversion`): the release id when the file has

@@ -68,6 +68,7 @@ class AlbumCredits:
     album_id: int | None
     album: str | None
     album_artist: str | None
+    album_comment: str | None  # the release comment, shown after the album's name
     changes: list[CreditChange]  # every distinct string changed on the album's tracks
 
 
@@ -178,6 +179,7 @@ async def plan_rename(
             album_id=albums[key].id if key in albums else None,
             album=albums[key].album if key in albums else None,
             album_artist=albums[key].album_artist if key in albums else None,
+            album_comment=albums[key].album_comment if key in albums else None,
             changes=credit_changes,
         )
         for key, credit_changes in by_album.items()

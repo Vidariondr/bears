@@ -315,6 +315,7 @@ async def test_two_ticked_folders_are_dismissed_at_once(client, music):
 async def test_a_delete_naming_a_dismissed_folder_or_one_under_it_is_refused(
     client, music, asked, detail
 ):
+    _write(music / SYNC / "notes.txt")
     _write(music / SYNC / "Camera/photo.jpg")
     _write(music / "Bajm/Plomien Z Nieba/cover.jpg")
     await _dismiss(client, SYNC)
@@ -378,6 +379,30 @@ async def test_a_dismissed_folder_that_gains_audio_and_loses_it_isnt_listed(
     song = audio_file("flac", dest=music / SYNC / "01 - Song.flac")
     assert await _listed(client) == ([], [SYNC])
     song.unlink()
+
+    assert await _listed(client) == ([], [SYNC])
+
+
+async def test_only_a_leftover_folder_can_be_dismissed(client, music, audio_file):
+    _write(music / SYNC / "notes.txt")
+    audio_file("flac", dest=music / "Bajm/Plomien Z Nieba/01 - Song.flac")
+
+    refused = await client.post(
+        "/api/library/leftover-folders/dismiss", json={"paths": [SYNC, "Bajm/Plomien Z Nieba"]}
+    )
+
+    assert refused.status_code == 409
+    assert refused.json()["detail"] == (
+        "“Bajm/Plomien Z Nieba” has audio in it, so nothing was dismissed."
+    )
+    assert await _listed(client) == ([SYNC], [])
+
+
+async def test_dismissing_an_already_dismissed_folder_again_changes_nothing(client, music):
+    _write(music / SYNC / "notes.txt")
+    await _dismiss(client, SYNC)
+
+    await _dismiss(client, SYNC)  # from a list gone stale in another tab
 
     assert await _listed(client) == ([], [SYNC])
 

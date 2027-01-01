@@ -562,6 +562,8 @@ export type RenameArtistPreview = {
     album_id: number | null
     album: string | null
     album_artist: string | null
+    /** The album's release comment, shown after its name. */
+    album_comment: string | null
     changes: { old: string; new: string }[]
   }[]
   /** The new name is already in the library: the two merge. */

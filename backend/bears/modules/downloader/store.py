@@ -103,12 +103,12 @@ async def _delete_leftovers(row_id: int) -> None:
 
 
 async def add_unverified(
-    row_id: int, attempt_id: int, outcome: str, outcome_kind: str | None = None, **values
+    row_id: int, attempt_id: int, outcome: str, outcome_kind: str, **values
 ) -> bool:
     """Keep an attempt's file as an Unverified download and store the attempt's `outcome` (and
-    what it counts as), in one
-    go (a stop between the two would leave the attempt running, to be tried again after a
-    restart, with a second row for the same file). One row per attempt. False when the request
+    what it counts as, `outcome_kind`), in one go (a stop between the two would leave the
+    attempt running, to be tried again after a restart, with a second row for the same file).
+    One row per attempt. False when the request
     has ended meanwhile (Let through or Cancel while it was being checked): nothing is stored and
     the file is the caller's to delete. The row is only added while the request is unfinished,
     checked in the same statement, so an ending's clean-up (`finish`) never misses it."""

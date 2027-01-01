@@ -43,7 +43,7 @@ def test_album_key_takes_the_comment_after_the_album():
     assert album_key(None, "Pearl Jam", "Black", "Streaming release") == _key(
         album_comment="Streaming release"
     )
-    assert album_key(None, "Pearl Jam", "Black") == _key()
+    assert album_key(None, "Pearl Jam", "Black", None) == _key()
 
 
 def test_an_album_shows_its_most_common_comment():

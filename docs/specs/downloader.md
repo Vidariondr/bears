@@ -248,8 +248,8 @@ type State =
   stuck timeout, the free asks by 20 × slskd's enqueue wait (about 5 s each). YouTube never runs
   out on its own: it waits for the user.
 - The ran-out message counts the tries: "None of 3 Soulseek downloads worked out; the last,
-  from X: … (and 9 peers that didn't answer)." With no tries, only asks: "None of the 12
-  Soulseek peers asked answered; the last, from X: X didn't answer in time." A file asked for
+  from X: … (and 9 other files asked for)." With no tries, only asks: "None of the 12 files
+  asked for on Soulseek came through; the last, X: didn't answer in time." A file asked for
   twice counts once. With one file asked (or no file), the message is as before.
 - slskd trouble (#51) is waited out, wherever it shows up in the Soulseek step: searching
   (slskd refuses or fails the search, answers none of the status polls, fails the responses
@@ -314,7 +314,8 @@ type State =
   |---|---|---|
   | 404 (slskd: the peer appears to be offline) | no | `<peer> isn't online` |
   | 500 "The wait timed out after … milliseconds" | no | `<peer> didn't answer in time` |
-  | any other error reply | no | `slskd couldn't reach <peer>` |
+  | any other 5xx | no | `<peer> couldn't be reached` |
+  | any other 4xx | no | `<peer> isn't online` |
   | 200/201 with no transfer, or already downloading for another attempt | no | as before |
   | rejected by the peer; the transfer broke off, errored, timed out, went missing or was cancelled outside Bears | no | as before |
   | stuck, or waiting in the peer's queue, for the stuck timeout | **yes** | as before |

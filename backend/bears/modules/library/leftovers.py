@@ -28,6 +28,10 @@ GONE = "“{name}” is no longer in your music folder. Reload the list and try 
 GAINED_AUDIO = "“{name}” has audio in it now, so nothing was deleted."
 NONE_PICKED = "Pick at least one folder to delete."
 NONE_PICKED_DISMISS = "Pick at least one folder to dismiss."
+HAS_AUDIO = "“{name}” has audio in it, so nothing was dismissed."
+NOT_LISTED = (
+    "“{name}” isn't on the list now, so nothing was dismissed. Reload the list and try again."
+)
 IS_DISMISSED = "“{name}” is a Dismissed folder, so nothing was deleted."
 IN_DISMISSED = "“{name}” is in the Dismissed folder “{dismissed}”, so nothing was deleted."
 HOLDS_DISMISSED = "“{name}” holds the Dismissed folder “{dismissed}”, so nothing was deleted."
@@ -37,9 +41,22 @@ def label(count: int) -> str:
     return f"Delete {count} Leftover folder{'' if count == 1 else 's'}"
 
 
-def _folder(root: Path, relative: str) -> Path:
+class DismissRefused(Exception):
+    """A Dismiss that was turned down, nothing dismissed; the message is for the user."""
+
+
+def _found(root: Path, relative: str) -> Path | None:
+    """The folder at `relative` in the music folder `root`; None when it's no longer a folder
+    there (or is `root` itself, or outside it)."""
     folder = (root / relative).resolve()
     if folder == root or not folder.is_relative_to(root) or not folder.is_dir():
+        return None
+    return folder
+
+
+def _folder(root: Path, relative: str) -> Path:
+    folder = _found(root, relative)
+    if folder is None:
         raise EditRefused(GONE.format(name=relative))
     return folder
 
@@ -111,15 +128,34 @@ async def listed(session: AsyncSession) -> tuple[list[LeftoverFolder], list[str]
     return found, dismissed
 
 
+def _dismissable(root: Path, relatives: list[str], dismissed: set[str]) -> set[str]:
+    """The picked folders' paths, each a Leftover folder as listed now (or already a Dismissed
+    one, from a list gone stale in another tab); raises DismissRefused for any other."""
+    if not relatives:
+        raise DismissRefused(NONE_PICKED_DISMISS)
+    listed = {
+        str(f.path.relative_to(root)) for f in leftover_folders(root, [root / d for d in dismissed])
+    }
+    paths = set()
+    for relative in relatives:
+        folder = _found(root, relative)
+        if folder is None:
+            raise DismissRefused(GONE.format(name=relative))
+        path = str(folder.relative_to(root))
+        if path not in listed and path not in dismissed:
+            message = HAS_AUDIO if holds_audio(folder) else NOT_LISTED
+            raise DismissRefused(message.format(name=path))
+        paths.add(path)
+    return paths
+
+
 async def dismiss(session: AsyncSession, relatives: list[str]) -> None:
-    """Dismiss these folders (as listed: relative to the music folder). Raises EditRefused when
-    one is no longer a folder there (nothing is dismissed then)."""
+    """Dismiss these Leftover folders (as listed: relative to the music folder). Raises
+    DismissRefused when one is no longer a folder there, or isn't a Leftover folder as listed
+    now (nothing is dismissed then)."""
     root = settings.library_dir.resolve()
-    folders = [await asyncio.to_thread(_folder, root, r) for r in relatives]
-    if not folders:
-        raise EditRefused(NONE_PICKED_DISMISS)
-    paths = {str(f.relative_to(root)) for f in folders}
     known = set(await session.scalars(select(DismissedFolder.path)))
+    paths = await asyncio.to_thread(_dismissable, root, relatives, known)
     now = datetime.now(UTC).replace(tzinfo=None)
     session.add_all(DismissedFolder(path=p, created_at=now) for p in sorted(paths - known))
     await session.commit()

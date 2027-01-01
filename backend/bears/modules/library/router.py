@@ -799,12 +799,15 @@ async def dismiss_leftover_folders(
     body: DismissLeftoversRequest, session: AsyncSession = Depends(get_session)
 ) -> Response:
     """Dismiss the picked folders: off the list, with everything under them, and never deleted,
-    until brought back. Changes no files (not a Library edit). 409 (`edit_refused`) when one is
-    no longer in the music folder: nothing is dismissed then."""
+    until brought back. Changes no files (not a Library edit). 409 (`dismiss_refused`) when one
+    is no longer in the music folder or isn't a Leftover folder as listed now (one already
+    dismissed is fine): nothing is dismissed then."""
     try:
         await leftovers.dismiss(session, body.paths)
-    except EditRefused as exc:
-        return library_edits.refused(exc)
+    except leftovers.DismissRefused as exc:
+        return JSONResponse(
+            {"detail": str(exc)}, status_code=409, headers={"X-Error-Code": "dismiss_refused"}
+        )
     return Response(status_code=204)
 
 
@@ -1238,6 +1241,7 @@ class AlbumCreditsOut(BaseModel):
     album_id: int | None
     album: str | None
     album_artist: str | None
+    album_comment: str | None  # the release comment, shown after the album's name
     changes: list[CreditChangeOut]  # every distinct string changed on the album, old → new
 
 
@@ -1290,6 +1294,7 @@ async def rename_artist(
                     album_id=a.album_id,
                     album=a.album,
                     album_artist=a.album_artist,
+                    album_comment=a.album_comment,
                     changes=[CreditChangeOut(old=c.old, new=c.new) for c in a.changes],
                 )
                 for a in plan.albums

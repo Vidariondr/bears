@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
+import { AlbumComment } from '../../shared/AlbumComment'
 import { ApiError } from '../../shared/api'
 import { BUTTON_PRIMARY, BUTTON_SECONDARY, INPUT } from '../../shared/controls'
 import { DIALOG_CLASS, useBackdropClose } from '../../shared/dialog'
@@ -19,6 +20,8 @@ type Props = {
   albumId: number
   /** The album's name, for the heading while its fields load. */
   name: string | null
+  /** The album's release comment, shown after its name. */
+  comment: string | null
   onClose: () => void
   /** A save went through (the album may have a new id): the table and Recent edits reload. */
   onSaved: (done: AlbumEdited) => void
@@ -30,7 +33,7 @@ type Props = {
  * Library edit engine like the track modal: one prompt when Navidrome's ids change, one Undo
  * entry, every file that changes path moved after Navidrome's rescan.
  */
-export function AlbumModal({ albumId, name, onClose, onSaved }: Props) {
+export function AlbumModal({ albumId, name, comment, onClose, onSaved }: Props) {
   const dialogRef = useRef<HTMLDialogElement>(null)
   const [fields, setFields] = useState<AlbumFields | null>(null)
   const [form, setForm] = useState<AlbumForm | null>(null)
@@ -157,6 +160,7 @@ export function AlbumModal({ albumId, name, onClose, onSaved }: Props) {
       >
         <h2 id="album-modal-title" className="min-w-0 font-semibold break-words">
           Edit album{name ? ` “${name}”` : ''}
+          {name && <AlbumComment comment={comment} />}
         </h2>
 
         {!fields || !form ? (

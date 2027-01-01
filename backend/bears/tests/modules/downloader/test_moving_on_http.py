@@ -213,8 +213,8 @@ async def test_running_out_of_files_before_five_fails_the_request(
 
     # Turned down by the peer: quick, so no try used.
     assert failed["error"] == (
-        "None of the 2 Soulseek peers asked answered; the last, from peer2: turned down by the "
-        "peer. YouTube is turned off."
+        "None of the 2 files asked for on Soulseek came through; the last, peer2: turned down "
+        "by the peer. YouTube is turned off."
     )
 
 

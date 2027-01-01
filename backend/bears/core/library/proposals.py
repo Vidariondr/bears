@@ -7,7 +7,7 @@ A proposal is "confident" (one Release, maybe standing for several identical edi
 skips it unless retried.
 
 Each proposal carries the fingerprint of the album's tracks when it was made. Whenever albums
-are rebuilt (`scan._refresh_albums`: a scan, a Bears edit, an Accept) the proposals of those
+are rebuilt (`scan.refresh_albums`: a scan, a Bears edit, an Accept) the proposals of those
 albums whose tracks no longer have that fingerprint, or which no longer exist, are dropped;
 linking an album drops its proposal too (`releases.set_hand_link`)."""
 
@@ -55,7 +55,7 @@ def fingerprint(tracks: Sequence[LibraryTrack]) -> str:
     return hashlib.sha256(json.dumps(rows, default=str).encode()).hexdigest()
 
 
-async def _album_tracks(session: AsyncSession, key: str) -> list[LibraryTrack]:
+async def album_tracks(session: AsyncSession, key: str) -> list[LibraryTrack]:
     return list(await session.scalars(select(LibraryTrack).where(LibraryTrack.album_key == key)))
 
 
@@ -107,7 +107,7 @@ async def save_proposal(
     )
     if album is None or linked is not None:
         return False
-    if fingerprint(await _album_tracks(session, key)) != proposed_from:
+    if fingerprint(await album_tracks(session, key)) != proposed_from:
         return False
     await session.execute(
         delete(LibraryProposedRelease).where(LibraryProposedRelease.album_key == key)
@@ -163,7 +163,7 @@ async def drop_stale_proposals(session: AsyncSession, keys: Iterable[str]) -> No
             )
         )
         for row in rows:
-            tracks = await _album_tracks(session, row.album_key)
+            tracks = await album_tracks(session, row.album_key)
             if not tracks or fingerprint(tracks) != row.fingerprint:
                 await session.delete(row)
     await session.flush()

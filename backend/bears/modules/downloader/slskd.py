@@ -112,10 +112,9 @@ class TroubleWait:
         self._began: datetime | None = None
         self._waited = 0.0  # the checks' pauses, in seconds
 
-    def _spent(self) -> float:
+    def _elapsed(self) -> float:
         assert self._began is not None
-        # The pauses, or the time gone by when the failed calls and checks took longer.
-        return max(self._waited, (clock.now() - self._began).total_seconds())
+        return clock.elapsed(self._began, self._waited)
 
     async def wait(self) -> None:
         """Check slskd's server state every `_TROUBLE_CHECK_S` until it's reachable and logged
@@ -123,7 +122,7 @@ class TroubleWait:
         if self._began is None:
             self._began = clock.now()
             log.info("slskd trouble: waiting up to %d s for slskd", _TROUBLE_WAIT_S)
-        while self._spent() < _TROUBLE_WAIT_S:
+        while self._elapsed() < _TROUBLE_WAIT_S:
             await clock.sleep(_TROUBLE_CHECK_S)
             self._waited += _TROUBLE_CHECK_S
             if self._on_check is not None:
@@ -209,8 +208,8 @@ async def delete_search(search_id: str) -> None:
 
 class EnqueueFailed(Exception):
     """slskd turned the download down: the peer is offline (404 "User X appears to be
-    offline"), or slskd answered with no transfer; details are in the log. The subclasses are
-    the other ways a peer can't be asked."""
+    offline", or another 4xx), or slskd answered with no transfer; details are in the log. The
+    subclasses are the other ways a peer can't be asked."""
 
 
 class PeerDidntAnswer(EnqueueFailed):
@@ -219,8 +218,8 @@ class PeerDidntAnswer(EnqueueFailed):
 
 
 class PeerUnreachable(EnqueueFailed):
-    """slskd answered with any other error while it's logged in: something between slskd and
-    the peer."""
+    """slskd answered with any other 5xx while it's logged in: something between slskd and the
+    peer. A 4xx other than 404 stays `EnqueueFailed`."""
 
 
 # slskd's 500 reply when the peer didn't answer it in time.
@@ -240,7 +239,7 @@ async def enqueue_download(username: str, filename: str, size: int, destination:
     replies don't say where a finished file went, hence a folder of its own per download. Returns
     the transfer; raises `AlreadyInProgress` when slskd already has the file on its way from that
     peer, `PeerDidntAnswer` when slskd couldn't reach the peer in time, `PeerUnreachable` for
-    any other error reply, `EnqueueFailed` when slskd turned it down any other way (the peer is
+    any other 5xx, `EnqueueFailed` when slskd turned it down any other way (the peer is
     offline, or no transfer), and `SlskdTrouble` instead of any of those three
     when slskd's server state then says it can't be reached or isn't logged in (slskd 0.26.2
     answers 500 "The server connection must be connected and logged in to fetch user endpoint
@@ -261,12 +260,12 @@ async def enqueue_download(username: str, filename: str, size: int, destination:
         # offline"); other troubles reaching the peer, or slskd's own: 500.
         log.info("slskd didn't queue %s from %s: %s %s", filename, username,
                  response.status_code, response.text[:200])  # fmt: skip
-        if response.status_code == 404:
-            failed = EnqueueFailed
-        elif response.status_code == 500 and _PEER_TIMED_OUT in response.text:
+        if response.status_code == 500 and _PEER_TIMED_OUT in response.text:
             failed = PeerDidntAnswer
-        else:
+        elif response.status_code >= 500:
             failed = PeerUnreachable
+        else:
+            failed = EnqueueFailed
         raise await _refused(username, failed)
     reply = response.json()
     transfers = (reply.get("batch") or {}).get("transfers") or []

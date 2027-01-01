@@ -207,8 +207,26 @@ async def test_an_enqueue_refused_with_500_while_slskd_is_logged_in_is_the_peers
 
     request = await attempts_made(client, slskd, 2, transfers=1)
 
-    assert request["attempts"][0]["outcome"] == "slskd couldn't reach peer1"
+    assert request["attempts"][0]["outcome"] == "peer1 couldn't be reached"
     assert slskd.server_checks == 1
+
+
+async def test_an_enqueue_refused_with_another_4xx_while_slskd_is_logged_in_is_offline(
+    client, queue, http_wire, slskd, supervisor
+):
+    slskd.responses = many_peers(2)
+
+    def refused_peer(request: httpx.Request):
+        if request.url.path.endswith("/batches") and b'"peer1"' in request.content:
+            return httpx.Response(400, json="Bad request")
+        return None
+
+    slskd.intercept = refused_peer
+    await discovery_request(client, queue, http_wire, slskd)
+
+    request = await attempts_made(client, slskd, 2, transfers=1)
+
+    assert request["attempts"][0]["outcome"] == "peer1 isn't online"
 
 
 # --- Following a transfer -----------------------------------------------------------------------

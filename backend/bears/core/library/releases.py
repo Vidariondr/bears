@@ -381,7 +381,7 @@ async def settle_links(session: AsyncSession, left: Mapping[str, set[int]]) -> N
     from bears.core.library.download_requests import move_album, settle_missing
 
     for link in orphans:
-        target = await _renamed_to(session, left.get(link.album_key, set()))
+        target = await renamed_to(session, left.get(link.album_key, set()))
         there = await _link_row(session, target) if target is not None else None
         if (
             target is not None
@@ -420,7 +420,7 @@ async def _keep_tracklist(
     await recount(session, [new.album_key])
 
 
-async def _renamed_to(session: AsyncSession, track_ids: set[int]) -> str | None:
+async def renamed_to(session: AsyncSession, track_ids: set[int]) -> str | None:
     """The album key these tracks now all share, when that album has exactly these tracks."""
     if not track_ids:
         return None

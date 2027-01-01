@@ -47,7 +47,7 @@ EDITS = {
 @pytest.mark.parametrize("name", TAG_SETS)
 def test_grouping_and_layout_name_the_same_album_artist(name):
     tags, expected = TAG_SETS[name]
-    assert album_key_of(tags) == album_key(None, expected, "Souvlaki")
+    assert album_key_of(tags) == album_key(None, expected, "Souvlaki", None)
     assert layout_tags(tags.as_dict(), Path("x.flac"))["album_artist"] == (
         expected or "Unknown Artist"
     )

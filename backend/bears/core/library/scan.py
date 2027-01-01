@@ -124,7 +124,7 @@ def _listed(value: str | None) -> tuple[str, ...] | None:
     return tuple(json.loads(value)) if value is not None else None
 
 
-def _tags_of_row(row: LibraryTrack) -> TrackTags:
+def tags_of_row(row: LibraryTrack) -> TrackTags:
     values = {name: getattr(row, name) for name in _TAG_FIELDS}
     for name in _LIST_FIELDS:
         values[name] = _listed(values[name])
@@ -132,7 +132,7 @@ def _tags_of_row(row: LibraryTrack) -> TrackTags:
 
 
 def _content_of_row(row: LibraryTrack) -> tuple:
-    return (_tags_of_row(row), row.format, row.bitrate, row.length)
+    return (tags_of_row(row), row.format, row.bitrate, row.length)
 
 
 def _apply(row: LibraryTrack, path: Path, read: _FileRead) -> None:
@@ -151,7 +151,7 @@ def _apply(row: LibraryTrack, path: Path, read: _FileRead) -> None:
 # --- Albums -----------------------------------------------------------------------------------
 
 
-async def _refresh_albums(session: AsyncSession, keys: Iterable[str]) -> None:
+async def refresh_albums(session: AsyncSession, keys: Iterable[str]) -> None:
     """Rebuild the album rows of these keys from their tracks; an album with none is deleted."""
     keys = sorted(set(keys))
     for start in range(0, len(keys), 500):
@@ -248,7 +248,7 @@ async def register_files(files: Sequence[tuple[Path, Path | None]]) -> list[int 
                     left.setdefault(row.album_key, set()).add(row.id)
                     await _delete_track(session, row)
                     await session.flush()
-                    await _refresh_albums(session, [row.album_key])
+                    await refresh_albums(session, [row.album_key])
                 ids.append(None)
                 continue
             old_key = row.album_key if row is not None else None
@@ -257,7 +257,7 @@ async def register_files(files: Sequence[tuple[Path, Path | None]]) -> list[int 
                 session.add(row)
             _apply(row, path, read)
             await session.flush()
-            await _refresh_albums(session, {row.album_key, old_key} - {None})
+            await refresh_albums(session, {row.album_key, old_key} - {None})
             if old_key is not None and old_key != row.album_key:
                 left.setdefault(old_key, set()).add(row.id)
             ids.append(row.id)
@@ -276,7 +276,7 @@ async def forget_file(path: Path) -> None:
         key = row.album_key
         await _delete_track(session, row)
         await session.flush()
-        await _refresh_albums(session, [key])
+        await refresh_albums(session, [key])
         await settle_links(session, {key: {row.id}})
         await session.commit()
 
@@ -412,7 +412,7 @@ async def scan_library(full: bool = False) -> ScanSummary:
                 if old_key and old_key != row.album_key:
                     left[old_key].add(row.id)
             await session.flush()
-            await _refresh_albums(session, touched)
+            await refresh_albums(session, touched)
             await session.commit()
         done += len(batch)
         job.report(done, total, f"{done:,} / {total:,} files")
@@ -435,7 +435,7 @@ async def scan_library(full: bool = False) -> ScanSummary:
                 await _delete_track(session, row)
                 removed += 1
         await session.flush()
-        await _refresh_albums(session, touched)
+        await refresh_albums(session, touched)
         await settle_links(session, left)
 
         state = await _scan_state(session)
@@ -461,7 +461,7 @@ async def _moved_track(
         )
     ).scalars()
     for row in candidates:
-        if _tags_of_row(row) == read.tags:
+        if tags_of_row(row) == read.tags:
             return row
     return None
 

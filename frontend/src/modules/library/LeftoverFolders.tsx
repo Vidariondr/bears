@@ -58,13 +58,11 @@ export function LeftoverFolders({ folders, dismissed, open, onOpenChange, onChan
     }
   }
 
-  async function dismiss(paths: string[]) {
+  /** Dismiss or Bring back: no Library edit, so only the list loads again afterwards. */
+  async function changeList(change: () => Promise<void>) {
     setBusy(true)
-    setConfirming(false)
     try {
-      await dismissLeftoverFolders(paths)
-      setMessage({ text: dismissedText(paths.length), error: false })
-      setTicked((prev) => new Set([...prev].filter((p) => !paths.includes(p))))
+      await change()
     } catch (err) {
       setMessage({ text: errorDetail(err), error: true })
     } finally {
@@ -73,17 +71,20 @@ export function LeftoverFolders({ folders, dismissed, open, onOpenChange, onChan
     }
   }
 
-  async function bringBack(path: string) {
-    setBusy(true)
-    try {
+  function dismiss(paths: string[]) {
+    setConfirming(false)
+    return changeList(async () => {
+      await dismissLeftoverFolders(paths)
+      setMessage({ text: dismissedText(paths.length), error: false })
+      setTicked((prev) => new Set([...prev].filter((p) => !paths.includes(p))))
+    })
+  }
+
+  function bringBack(path: string) {
+    return changeList(async () => {
       await bringBackLeftoverFolder(path)
       setMessage(null)
-    } catch (err) {
-      setMessage({ text: errorDetail(err), error: true })
-    } finally {
-      setBusy(false)
-      onListChanged()
-    }
+    })
   }
 
   return (

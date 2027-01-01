@@ -55,7 +55,7 @@ async def test_twenty_quick_failures_end_soulseek_without_a_try_used(
     assert slskd.asks == 20
     assert len(failed["attempts"]) == 20
     assert failed["error"] == (
-        "None of the 20 Soulseek peers asked answered; the last, from peer20: peer20 isn't "
+        "None of the 20 files asked for on Soulseek came through; the last, peer20: isn't "
         "online. YouTube is turned off."
     )
 
@@ -83,7 +83,7 @@ async def test_a_peer_that_didnt_answer_in_time_is_asked_again_after_every_other
     assert (folders["import"] / "01 - Take On Me.mp3").is_file()
 
 
-async def test_the_ran_out_message_counts_the_tries_and_the_peers_that_didnt_answer(
+async def test_the_ran_out_message_counts_the_tries_and_the_other_files_asked(
     client, queue, http_wire, slskd, supervisor, soulseek_only, fake_clock
 ):
     slskd.responses = many_peers(3)
@@ -97,7 +97,23 @@ async def test_the_ran_out_message_counts_the_tries_and_the_peers_that_didnt_ans
     assert [a["peer"] for a in failed["attempts"]] == ["peer1", "peer2", "peer3", "peer1"]
     assert failed["error"] == (
         "The Soulseek download from peer3 didn't work out: waiting in the peer's queue for 10 "
-        "minutes (and 2 peers that didn't answer). YouTube is turned off."
+        "minutes (and 2 other files asked for). YouTube is turned off."
+    )
+
+
+async def test_the_ran_out_message_with_no_tries_names_the_last_peer_once(
+    client, queue, http_wire, slskd, supervisor, soulseek_only
+):
+    slskd.responses = many_peers(2)
+    slskd.not_answering = {"peer1": 2, "peer2": 2}
+    await discovery_request(client, queue, http_wire, slskd)
+
+    (failed,) = await in_section(client, "finished")
+
+    assert [a["peer"] for a in failed["attempts"]] == ["peer1", "peer2", "peer1", "peer2"]
+    assert failed["error"] == (
+        "None of the 2 files asked for on Soulseek came through; the last, peer2: didn't answer "
+        "in time. YouTube is turned off."
     )
 
 
@@ -127,7 +143,7 @@ async def test_a_restart_keeps_the_tries_used(
     assert len(slskd.transfers) == 5
     assert failed["error"] == (
         "None of 5 Soulseek downloads worked out; the last, from peer6: waiting in the peer's "
-        "queue for 10 minutes (and 1 peer that didn't answer). YouTube is turned off."
+        "queue for 10 minutes (and 1 other file asked for). YouTube is turned off."
     )
 
 
@@ -160,8 +176,8 @@ async def test_a_restart_keeps_the_files_asked(
 
     assert slskd.asks == 20  # peer21 never asked
     assert failed["error"] == (
-        "None of the 20 Soulseek peers asked answered; the last, from peer20: turned down by the "
-        "peer. YouTube is turned off."
+        "None of the 20 files asked for on Soulseek came through; the last, peer20: turned down "
+        "by the peer. YouTube is turned off."
     )
 
 
@@ -183,6 +199,6 @@ async def test_try_again_asks_only_new_files_with_fresh_limits(
     assert again["id"] != failed["id"]
     assert [a["peer"] for a in again["attempts"]] == ["peer21", "peer22"]
     assert again["error"] == (
-        "None of the 2 Soulseek peers asked answered; the last, from peer22: peer22 isn't "
+        "None of the 2 files asked for on Soulseek came through; the last, peer22: isn't "
         "online. YouTube is turned off."
     )

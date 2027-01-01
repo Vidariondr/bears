@@ -38,3 +38,9 @@ def now() -> datetime:
 
 async def sleep(seconds: float) -> None:
     await _clock.sleep(seconds)
+
+
+def elapsed(began: datetime, paused: float) -> float:
+    """Seconds a wait that began at `began` and has paused `paused` seconds in all has taken: the
+    pauses, or the time gone by when the calls between them took longer (timing out)."""
+    return max(paused, (now() - began).total_seconds())

@@ -45,8 +45,14 @@ Leftover folders (`leftovers.py`; the listing is `bears.core.library.leftovers`)
 `GET /api/library/leftover-folders` lists the folders with no audio under them (each with its
 files, sizes and empty sub-folders, at album-folder level), and `POST .../delete`
 (`{"paths"}`) moves everything in the picked ones to the set-aside area as one Library edit
-("Delete 2 Leftover folders"; Undo puts them back). 409 when one is gone or has gained audio
-since it was listed. No track is touched, so no PID check.
+("Delete 2 Leftover folders"; Undo puts them back). 409 when one is gone, has gained audio
+since it was listed, or is, is in or holds a Dismissed folder. No track is touched, so no PID
+check. Dismissed folders (#48, the library module's own `library_dismissed_folders` table): the
+list's `dismissed` field names them (`[{path}]`, only ones still there: a gone one is forgotten
+on that read), and neither they nor anything under them is listed or deleted. `POST
+.../dismiss` (`{"paths"}`) dismisses listed Leftover folders (204; 409 `dismiss_refused` when
+one is gone, has audio, or isn't on the list now: nothing is dismissed), `POST .../bring-back`
+(`{"path"}`) brings one back (204). Neither changes a file, so neither is a Library edit.
 
 Find Release (`bears.core.library.release_search`, Library ticket 18; the importer's album Candidates search with it too) links an album by hand, in Bears' database
 only (no file is written, so no PID check): `POST .../release-search` (`{artist, album}`, each

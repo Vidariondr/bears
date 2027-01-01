@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
+import { AlbumComment } from '../../shared/AlbumComment'
 import { BUTTON_PRIMARY, BUTTON_SECONDARY, INPUT } from '../../shared/controls'
 import { DIALOG_CLASS, useBackdropClose } from '../../shared/dialog'
 import { errorDetail } from '../../shared/errorDetail'
@@ -179,6 +180,7 @@ function RenamePreview({ preview }: { preview: RenameArtistPreview }) {
           <li key={a.album_id ?? `${a.album_artist}|${a.album}`}>
             <p className="font-semibold break-words">
               {a.album ?? 'Unknown album'}
+              <AlbumComment comment={a.album_comment} />
               {a.album_artist && <span className="font-normal text-muted"> · {a.album_artist}</span>}
             </p>
             <ul className="text-xs">

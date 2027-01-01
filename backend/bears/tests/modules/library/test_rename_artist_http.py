@@ -103,6 +103,22 @@ async def test_separate_artists_entries_are_renamed(client, library):
     ]
 
 
+async def test_the_preview_names_each_album_with_its_release_comment(client, library):
+    await library(
+        {
+            "Pearl Jam/Black/01 - Black.mp3": _tags("Pearl Jam", "Black", "Black"),
+            "Pearl Jam/Black (Streaming)/01 - Black.mp3": _tags(
+                "Pearl Jam", "Black", "Black", album_comment="Streaming release"
+            ),
+        }
+    )
+
+    shown = await client.post(RENAME, json={"name": "Pearl Jam", "new_name": "PJ", "dry_run": True})
+
+    named = {(a["album"], a["album_comment"]) for a in shown.json()["albums"]}
+    assert named == {("Black", None), ("Black", "Streaming release")}
+
+
 async def test_renaming_onto_an_existing_name_reports_the_merge_and_the_prompt(
     client, library, music
 ):

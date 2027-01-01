@@ -243,8 +243,7 @@ async def search(text: str, on_poll: Poll | None = None) -> list[Candidate]:
             except httpx.HTTPError as exc:
                 log.info("slskd didn't say how the search goes: %s", http.describe_error(exc))
                 done = False
-            # The polls' pauses, or the time gone by when polls took longer (timing out).
-            longest = max(waited, (clock.now() - began).total_seconds()) >= _LONGEST_S
+            longest = clock.elapsed(began, waited) >= _LONGEST_S
             if done or longest:
                 break
             await clock.sleep(_POLL_S)
