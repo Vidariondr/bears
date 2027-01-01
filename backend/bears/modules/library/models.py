@@ -19,3 +19,14 @@ class SpellingDismissal(Base):
     key: Mapped[str] = mapped_column(String)  # `spellings.spelling_key` of each spelling
     spellings: Mapped[str] = mapped_column(Text)  # JSON array of the names, sorted
     created_at: Mapped[datetime] = mapped_column(DateTime)
+
+
+class DismissedFolder(Base):
+    """A Dismissed folder: a Leftover folder the user took off the list, with everything under
+    it, so it's never offered for Delete. Forgotten once the folder is gone."""
+
+    __tablename__ = "library_dismissed_folders"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    path: Mapped[str] = mapped_column(String, unique=True)  # relative to the music folder
+    created_at: Mapped[datetime] = mapped_column(DateTime)

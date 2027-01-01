@@ -501,7 +501,8 @@ def check_gather(run: SmokeRun, browser: Browser) -> None:
 
 def check_leftover_folders(run: SmokeRun, browser: Browser) -> None:
     """The seeded Leftover folder is linked from the Library page with what's in it; Delete
-    removes it (one Recent edit) and Undo brings it back."""
+    removes it (one Recent edit) and Undo brings it back; Dismiss takes it off the list (no
+    Recent edit) and Bring back lists it again, as the fakes were."""
     with run.group("library leftover folders"):
         pg = run.new_page(browser, 1440, 900, "light")
         chip = pg.get_by_role("button", name="Leftover folders · 1")
@@ -528,4 +529,18 @@ def check_leftover_folders(run: SmokeRun, browser: Browser) -> None:
         line.get_by_role("button", name="Undo").click()
         expect(line).to_contain_text("Undone")
         expect(chip).to_be_visible()
+        edits_before = recent.get_by_role("listitem").count()
+
+        run.step("Dismiss takes it off the list, not as a Recent edit; Bring back lists it again")
+        listed.get_by_role("button", name=f"Dismiss {scenario.LEFTOVER_FOLDER}").click()
+        expect(chip).to_be_hidden()
+        expect(listed).to_be_hidden()
+        pg.get_by_role("button", name="Dismissed folders (1)").click()
+        dismissed = pg.get_by_role("list", name="Dismissed folders")
+        expect(dismissed).to_contain_text(scenario.LEFTOVER_FOLDER)
+        expect(recent.get_by_role("listitem")).to_have_count(edits_before)
+        dismissed.get_by_role("button", name=f"Bring back {scenario.LEFTOVER_FOLDER}").click()
+        expect(chip).to_be_visible()  # the fakes are as they were
+        expect(listed).to_contain_text(scenario.LEFTOVER_FOLDER)
+        expect(pg.get_by_role("button", name="Dismissed folders (1)")).to_be_hidden()
         pg.context.close()

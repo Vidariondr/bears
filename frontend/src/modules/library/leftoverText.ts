@@ -23,3 +23,9 @@ export function deleteQuestion(folders: LeftoverFolder[]): string {
   const what = files ? `${plural(folders.length, 'folder')} and ${plural(files, 'file')}` : plural(folders.length, 'folder')
   return `Delete ${what}?`
 }
+
+/** What a Dismiss says it did. */
+export function dismissedText(count: number): string {
+  const [they, them] = count === 1 ? ['it stays', 'it'] : ['they stay', 'them']
+  return `Dismissed ${plural(count, 'folder')}: ${they} off the list until you bring ${them} back.`
+}

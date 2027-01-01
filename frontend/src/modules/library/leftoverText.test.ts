@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { deleteQuestion, fileSize } from './leftoverText'
+import { deleteQuestion, dismissedText, fileSize } from './leftoverText'
 
 const folder = (path: string, files: string[], empty: string[] = []) => ({
   path,
@@ -29,5 +29,12 @@ describe('deleteQuestion', () => {
 
   it('says one file in the singular', () => {
     expect(deleteQuestion([folder('A', ['cover.jpg'])])).toBe('Delete 1 folder and 1 file?')
+  })
+})
+
+describe('dismissedText', () => {
+  it('says the folders stay off the list until brought back', () => {
+    expect(dismissedText(1)).toBe('Dismissed 1 folder: it stays off the list until you bring it back.')
+    expect(dismissedText(2)).toBe('Dismissed 2 folders: they stay off the list until you bring them back.')
   })
 })

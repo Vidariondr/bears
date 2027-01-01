@@ -92,8 +92,11 @@ export default function LibraryPage() {
   // The ambiguous album whose "Choose…" opens Link Release as its row expands.
   const [choosing, setChoosing] = useState<number | null>(null)
   // Leftover folders: loaded with the page and after every edit (a move can leave or take one).
+  // Dismiss and Bring back load them again too, without touching Recent edits.
   const [leftovers, setLeftovers] = useState<LeftoverFolder[]>([])
+  const [dismissedFolders, setDismissedFolders] = useState<string[]>([])
   const [leftoversOpen, setLeftoversOpen] = useState(false)
+  const [leftoversReload, setLeftoversReload] = useState(0)
 
   const reloadList = useCallback(() => setReload((n) => n + 1), [])
 
@@ -123,12 +126,20 @@ export default function LibraryPage() {
   }, [])
 
   useEffect(() => {
+    let stale = false // a newer load started: its answer is the one to show
     listLeftoverFolders()
-      .then((loaded) => setLeftovers(loaded.folders))
+      .then((loaded) => {
+        if (stale) return
+        setLeftovers(loaded.folders)
+        setDismissedFolders(loaded.dismissed.map((d) => d.path))
+      })
       .catch(() => {
         // The next edit loads them again; the page works without them.
       })
-  }, [edits])
+    return () => {
+      stale = true
+    }
+  }, [edits, leftoversReload])
 
   function showLeftovers() {
     setLeftoversOpen(true)
@@ -639,9 +650,11 @@ export default function LibraryPage() {
       )}
       <LeftoverFolders
         folders={leftovers}
+        dismissed={dismissedFolders}
         open={leftoversOpen}
         onOpenChange={setLeftoversOpen}
         onChanged={() => setEdits((n) => n + 1)}
+        onListChanged={() => setLeftoversReload((n) => n + 1)}
       />
       <RecentEdits version={edits} onChanged={changed} />
       {editing !== null && (

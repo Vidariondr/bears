@@ -1,4 +1,3 @@
-import asyncio
 import logging
 from datetime import UTC, datetime
 from typing import Annotated, Literal
@@ -24,7 +23,6 @@ from bears.core.library import (
 )
 from bears.core.library.audio import track_file
 from bears.core.library.download_requests import RequestState
-from bears.core.library.leftovers import leftover_folders
 from bears.core.library_edits import EditFailed, EditRefused
 from bears.core.tags import audio_media_type
 from bears.modules.library import (
@@ -733,8 +731,13 @@ class LeftoverFolderOut(BaseModel):
     empty_folders: list[str]  # relative to the folder
 
 
+class DismissedFolderOut(BaseModel):
+    path: str  # relative to the music folder; only ones still there are listed
+
+
 class LeftoverFoldersOut(BaseModel):
-    folders: list[LeftoverFolderOut]
+    folders: list[LeftoverFolderOut]  # never a Dismissed folder, nor one under or holding one
+    dismissed: list[DismissedFolderOut]
 
 
 class DeleteLeftoversRequest(BaseModel):
@@ -746,13 +749,23 @@ class DeleteLeftoversOut(BaseModel):
     deleted: int  # folders
 
 
+class DismissLeftoversRequest(BaseModel):
+    paths: list[str]  # as listed: relative to the music folder
+
+
+class BringBackRequest(BaseModel):
+    path: str  # as listed among the Dismissed folders
+
+
 @router.get("/leftover-folders")
-async def list_leftover_folders() -> LeftoverFoldersOut:
+async def list_leftover_folders(session: AsyncSession = Depends(get_session)) -> LeftoverFoldersOut:
     """Every Leftover folder in the music folder (no audio under it), outermost only, with the
-    files in it and its empty sub-folders."""
+    files in it and its empty sub-folders; and the Dismissed folders, which are left out of it
+    with everything under them. A Dismissed folder that's gone is forgotten here."""
     root = settings.library_dir.resolve()
-    found = await asyncio.to_thread(leftover_folders, root)
+    found, dismissed = await leftovers.listed(session)
     return LeftoverFoldersOut(
+        dismissed=[DismissedFolderOut(path=d) for d in dismissed],
         folders=[
             LeftoverFolderOut(
                 path=str(f.path.relative_to(root)),
@@ -760,22 +773,46 @@ async def list_leftover_folders() -> LeftoverFoldersOut:
                 empty_folders=f.empty_folders,
             )
             for f in found
-        ]
+        ],
     )
 
 
 @router.post("/leftover-folders/delete", response_model=None)
 async def delete_leftover_folders(
-    body: DeleteLeftoversRequest,
+    body: DeleteLeftoversRequest, session: AsyncSession = Depends(get_session)
 ) -> DeleteLeftoversOut | JSONResponse:
     """Delete the picked Leftover folders and everything in them, as one Library edit (Undo puts
-    them back). 409 (`edit_refused`) when one is gone or has gained audio since it was listed:
-    nothing is deleted then."""
+    them back). 409 (`edit_refused`) when one is gone, has gained audio since it was listed, or
+    is, is in or holds a Dismissed folder (the list may be stale in another tab): nothing is
+    deleted then."""
     try:
-        result = await leftovers.delete_leftover_folders(body.paths)
+        result = await leftovers.delete_leftover_folders(session, body.paths)
     except _EDIT_ERRORS as exc:
         return library_edits.refused(exc)
     return DeleteLeftoversOut(entry_id=result.entry_id, deleted=len(set(body.paths)))
+
+
+@router.post("/leftover-folders/dismiss", status_code=204, response_model=None)
+async def dismiss_leftover_folders(
+    body: DismissLeftoversRequest, session: AsyncSession = Depends(get_session)
+) -> Response:
+    """Dismiss the picked folders: off the list, with everything under them, and never deleted,
+    until brought back. Changes no files (not a Library edit). 409 (`edit_refused`) when one is
+    no longer in the music folder: nothing is dismissed then."""
+    try:
+        await leftovers.dismiss(session, body.paths)
+    except EditRefused as exc:
+        return library_edits.refused(exc)
+    return Response(status_code=204)
+
+
+@router.post("/leftover-folders/bring-back", status_code=204)
+async def bring_back_leftover_folder(
+    body: BringBackRequest, session: AsyncSession = Depends(get_session)
+) -> Response:
+    """Bring back a Dismissed folder: listed again if it's still a Leftover folder."""
+    await leftovers.bring_back(session, body.path)
+    return Response(status_code=204)
 
 
 @router.get("/tracks/{track_id}/audio")

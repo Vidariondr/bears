@@ -429,8 +429,20 @@ export type LeftoverFolder = {
   empty_folders: string[]
 }
 
-export function listLeftoverFolders(): Promise<{ folders: LeftoverFolder[] }> {
+/** The Leftover folders, leaving out the Dismissed folders (and everything under them), which come
+ * as `dismissed`: only the ones still there. */
+export function listLeftoverFolders(): Promise<{ folders: LeftoverFolder[]; dismissed: { path: string }[] }> {
   return apiGet('/library/leftover-folders')
+}
+
+/** Dismissed folders leave the list and are never deleted, until brought back. Not a Library edit;
+ * a 409 says which folder is no longer there (nothing is dismissed then). */
+export function dismissLeftoverFolders(paths: string[]): Promise<void> {
+  return apiPost('/library/leftover-folders/dismiss', { paths })
+}
+
+export function bringBackLeftoverFolder(path: string): Promise<void> {
+  return apiPost('/library/leftover-folders/bring-back', { path })
 }
 
 /** Deletes them as one Library edit (Undo in Recent edits puts them back); a 409 says which

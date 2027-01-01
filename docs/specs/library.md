@@ -105,6 +105,14 @@ Importer
 33. As a user, I want such a Candidate to say whether it fills a Missing track or duplicates a track I already have, so that I don't import the same song twice by accident.
 34. As a user, I want the importer's Existing album badge to follow the Library's album grouping, so that it agrees with the Library screen.
 
+Leftover folders
+
+35. As a user, I want the Library's **Leftover folders** section to list the folders in my music folder with no audio left in them (what's in each), and to Delete the ones I tick as one Library edit that Undo in Recent edits puts back, so that moved albums don't leave clutter behind.
+36. As a user with a folder that must never be deleted (a sync tool's folder), I want to **Dismiss** it, from its row or for every ticked folder at once, so that it leaves the list with everything under it and is never offered for Delete (#48). The server refuses a Delete naming a Dismissed folder, a folder under one, or a folder holding one, since the list may be stale in another tab. A folder holding a Dismissed one is never listed whole: its other Leftover folders are listed on their own.
+37. As a user, I want a "Dismissed folders (N)" line at the end of the section that opens the list of Dismissed folders, each with **Bring back**, so that I can undo a Dismiss: a folder brought back is listed again if it's still a Leftover folder. The section shows while there are Leftover folders or Dismissed folders (#48).
+
+Dismiss and Bring back change no files, so they aren't Library edits and have no Undo in Recent edits. Dismissed folders are stored by path, relative to the music folder, in the library module's own table (`library_dismissed_folders`), and survive a restart and a scan; files or empty folders arriving in one don't bring it back, and neither does audio arriving and leaving. One that is gone (deleted or renamed outside Bears, or tidied away by a Library edit, which deletes the folders it empties, Dismissed or not) is forgotten the next time the list is read: a folder made later at that path isn't dismissed.
+
 ## Implementation Decisions
 
 Settled while charting (map Notes):

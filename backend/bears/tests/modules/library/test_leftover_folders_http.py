@@ -19,6 +19,8 @@ from bears.core.models import Base
 from bears.core.tags import TrackTags, write_tags
 from bears.main import app
 
+NOTHING_LISTED = {"folders": [], "dismissed": []}
+
 
 @pytest.fixture
 async def session_maker(monkeypatch, tmp_path):
@@ -101,7 +103,8 @@ async def test_a_folder_with_only_a_cover_and_an_empty_disc_folder_is_listed(cli
                 "files": [{"name": "cover.jpg", "size": 5}],
                 "empty_folders": ["Disc 2"],
             }
-        ]
+        ],
+        "dismissed": [],
     }
 
 
@@ -115,7 +118,7 @@ async def test_a_folder_with_an_audio_file_isnt_listed_nor_is_the_music_folder(
 
     response = await client.get("/api/library/leftover-folders")
 
-    assert response.json() == {"folders": []}
+    assert response.json() == NOTHING_LISTED
 
 
 async def test_a_folder_holding_audio_navidrome_plays_but_bears_doesnt_read_isnt_listed(
@@ -128,7 +131,7 @@ async def test_a_folder_holding_audio_navidrome_plays_but_bears_doesnt_read_isnt
 
     response = await client.get("/api/library/leftover-folders")
 
-    assert response.json() == {"folders": []}
+    assert response.json() == NOTHING_LISTED
 
 
 # --- Delete and Undo ----------------------------------------------------------------------------
@@ -153,7 +156,7 @@ async def test_deleting_two_leftover_folders_is_one_edit_that_undo_puts_back(cli
     assert not (music / "Bajm/Plomien Z Nieba").exists()
     assert not (music / "AC_DC").exists()  # left empty, so it went too
     assert (music / "Bajm/Płomień z nieba/01 - Song.mp3").exists()
-    assert (await client.get("/api/library/leftover-folders")).json() == {"folders": []}
+    assert (await client.get("/api/library/leftover-folders")).json() == NOTHING_LISTED
     edits = (await client.get("/api/library/edits")).json()
     assert [e["label"] for e in edits] == ["Delete 2 Leftover folders"]
     assert edits[0]["id"] == deleted.json()["entry_id"]
@@ -234,10 +237,158 @@ async def test_moving_a_folders_only_track_takes_its_cover_or_sets_it_aside(
         assert (music / a_cover_ends_in).read_bytes() == b"A's cover"
     else:
         assert (music / f"Pixies/{into}/cover.jpg").read_bytes() == into_cover
-    assert (await client.get("/api/library/leftover-folders")).json() == {"folders": []}
+    assert (await client.get("/api/library/leftover-folders")).json() == NOTHING_LISTED
 
     await _undo_last(client)
 
     assert _tree(music / "Pixies/A") == a_before
     assert (music / "Pixies/A/cover.jpg").read_bytes() == b"A's cover"
     assert _tree(music / f"Pixies/{into}") == into_before
+
+
+# --- Dismissed folders --------------------------------------------------------------------------
+# A Dismissed folder is off the list, with everything under it, and never deleted, until the
+# user brings it back. Dismissing changes no files, so it isn't a Library edit.
+
+SYNC = "Phone Sync"  # a folder another tool keeps in the music folder, with no audio in it
+
+
+async def _listed(client) -> tuple[list[str], list[str]]:
+    shown = (await client.get("/api/library/leftover-folders")).json()
+    return [f["path"] for f in shown["folders"]], [d["path"] for d in shown["dismissed"]]
+
+
+async def _dismiss(client, *paths: str) -> None:
+    response = await client.post("/api/library/leftover-folders/dismiss", json={"paths": paths})
+    assert response.status_code == 204, response.text
+
+
+async def test_a_dismissed_folder_stays_off_the_list_after_a_scan_and_isnt_a_library_edit(
+    client, music
+):
+    _write(music / SYNC / ".stfolder/marker", b"")
+    _write(music / SYNC / "notes.txt")
+    _write(music / "Bajm/Plomien Z Nieba/cover.jpg")
+    await scan_library()
+    assert await _listed(client) == (["Bajm/Plomien Z Nieba", SYNC], [])
+
+    await _dismiss(client, SYNC)
+    await scan_library()
+
+    assert await _listed(client) == (["Bajm/Plomien Z Nieba"], [SYNC])
+    assert (music / SYNC / "notes.txt").exists()
+    assert (await client.get("/api/library/edits")).json() == []
+
+
+async def test_a_new_file_or_empty_sub_folder_in_a_dismissed_folder_doesnt_bring_it_back(
+    client, music
+):
+    _write(music / SYNC / "notes.txt")
+    await _dismiss(client, SYNC)
+
+    _write(music / SYNC / "Camera/photo.jpg")
+    (music / SYNC / "Empty").mkdir()
+
+    assert await _listed(client) == ([], [SYNC])
+
+
+async def test_two_ticked_folders_are_dismissed_at_once(client, music):
+    _write(music / SYNC / "notes.txt")
+    _write(music / "Bajm/Plomien Z Nieba/cover.jpg")
+    _write(music / "AC_DC/AC_DC/cover.jpg")
+
+    await _dismiss(client, SYNC, "Bajm/Plomien Z Nieba")
+
+    assert await _listed(client) == (["AC_DC/AC_DC"], ["Bajm/Plomien Z Nieba", SYNC])
+
+
+@pytest.mark.parametrize(
+    ("asked", "detail"),
+    [
+        (SYNC, "“Phone Sync” is a Dismissed folder, so nothing was deleted."),
+        (
+            f"{SYNC}/Camera",
+            "“Phone Sync/Camera” is in the Dismissed folder “Phone Sync”, so nothing was deleted.",
+        ),  # fmt: skip
+    ],
+)
+async def test_a_delete_naming_a_dismissed_folder_or_one_under_it_is_refused(
+    client, music, asked, detail
+):
+    _write(music / SYNC / "Camera/photo.jpg")
+    _write(music / "Bajm/Plomien Z Nieba/cover.jpg")
+    await _dismiss(client, SYNC)
+    before = _tree(music)
+
+    refused = await client.post(
+        "/api/library/leftover-folders/delete", json={"paths": ["Bajm/Plomien Z Nieba", asked]}
+    )
+
+    assert refused.status_code == 409
+    assert refused.json()["detail"] == detail
+    assert _tree(music) == before
+    assert (await client.get("/api/library/edits")).json() == []
+
+
+async def test_a_folder_holding_a_dismissed_one_is_never_listed_whole_nor_deleted(client, music):
+    # "Old" has no audio, but one of its folders is dismissed: its other folder is listed alone.
+    _write(music / "Old/Sync/notes.txt")
+    _write(music / "Old/Album/cover.jpg")
+    await _dismiss(client, "Old/Sync")
+
+    assert await _listed(client) == (["Old/Album"], ["Old/Sync"])
+    refused = await client.post("/api/library/leftover-folders/delete", json={"paths": ["Old"]})
+    assert refused.status_code == 409
+    assert refused.json()["detail"] == (
+        "“Old” holds the Dismissed folder “Old/Sync”, so nothing was deleted."
+    )
+    assert (music / "Old/Sync/notes.txt").exists()
+
+
+async def test_bring_back_lists_the_folder_again(client, music):
+    _write(music / SYNC / "notes.txt")
+    await _dismiss(client, SYNC)
+    assert await _listed(client) == ([], [SYNC])
+
+    brought = await client.post("/api/library/leftover-folders/bring-back", json={"path": SYNC})
+
+    assert brought.status_code == 204
+    assert await _listed(client) == ([SYNC], [])
+    assert (await client.get("/api/library/edits")).json() == []
+
+
+async def test_a_dismissed_folder_deleted_outside_bears_is_forgotten(client, music):
+    _write(music / SYNC / "notes.txt")
+    await _dismiss(client, SYNC)
+
+    (music / SYNC / "notes.txt").unlink()
+    (music / SYNC).rmdir()
+
+    assert await _listed(client) == ([], [])
+    (music / SYNC).mkdir()  # a new folder by that name later isn't dismissed
+    assert await _listed(client) == ([SYNC], [])
+
+
+async def test_a_dismissed_folder_that_gains_audio_and_loses_it_isnt_listed(
+    client, music, audio_file
+):
+    _write(music / SYNC / "notes.txt")
+    await _dismiss(client, SYNC)
+
+    song = audio_file("flac", dest=music / SYNC / "01 - Song.flac")
+    assert await _listed(client) == ([], [SYNC])
+    song.unlink()
+
+    assert await _listed(client) == ([], [SYNC])
+
+
+async def test_dismissing_a_folder_thats_gone_is_refused(client, music):
+    refused = await client.post(
+        "/api/library/leftover-folders/dismiss", json={"paths": ["Gone Away"]}
+    )
+
+    assert refused.status_code == 409
+    assert refused.json()["detail"] == (
+        "“Gone Away” is no longer in your music folder. Reload the list and try again."
+    )
+    assert await _listed(client) == ([], [])

@@ -1,8 +1,11 @@
 """Leftover folders: folders in the music folder with no audio under them, only files left
 behind (a `cover.jpg` from an album whose tracks have since moved, an empty `Disc 2/`). The
-Library lists them so the user can delete them; Navidrome ignores them."""
+Library lists them so the user can delete them; Navidrome ignores them. A Dismissed folder (the
+user took it off the list) is passed in as `dismissed`: it, everything under it and every folder
+holding it are never listed, and `dismissed_overlap` says why one may not be deleted."""
 
 import os
+from collections.abc import Iterable
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -82,13 +85,24 @@ def entries(folder: Path) -> list[Path]:
     return sorted(found)
 
 
-def leftover_folders(root: Path) -> list[LeftoverFolder]:
+def dismissed_overlap(folder: Path, dismissed: Iterable[Path]) -> Path | None:
+    """The Dismissed folder that `folder` is, is under, or holds (all resolved paths), or None:
+    such a folder is never listed by `leftover_folders`, so never deleted."""
+    return next(
+        (d for d in dismissed if folder.is_relative_to(d) or d.is_relative_to(folder)), None
+    )
+
+
+def leftover_folders(root: Path, dismissed: Iterable[Path] = ()) -> list[LeftoverFolder]:
     """Every Leftover folder under the music folder `root`, by path, never `root` itself or a
     hidden folder. Listed at the level the user knows it: a folder with no audio is listed when
     it holds files itself or nothing at all (an album folder with its old `cover.jpg`); one that
     only holds sub-folders with files (an artist folder whose albums are all Leftover folders)
-    lists those instead. A listed folder's sub-folders aren't listed again."""
+    lists those instead. A listed folder's sub-folders aren't listed again. No listed folder
+    overlaps a `dismissed` one (resolved paths; see `dismissed_overlap`): a Dismissed folder
+    counts as audio for the folders holding it, and nothing under it is looked at."""
     root = root.resolve()
+    shut = set(dismissed)
     audio: dict[Path, bool] = {}
     files: dict[Path, bool] = {}  # any file under it
     direct: dict[Path, bool] = {}  # a file in it
@@ -101,6 +115,7 @@ def leftover_folders(root: Path) -> list[LeftoverFolder]:
             any(_is_audio(n) for n in filenames)
             or any(os.path.islink(here / n) for n in dirnames + filenames)
             or any(audio.get(d, True) for d in subs)
+            or here in shut
         )
         direct[here] = bool(filenames)
         files[here] = bool(filenames) or any(files.get(d, True) for d in subs)
@@ -108,7 +123,7 @@ def leftover_folders(root: Path) -> list[LeftoverFolder]:
     found: list[LeftoverFolder] = []
 
     def visit(folder: Path) -> None:
-        if folder != root and folder.name.startswith("."):
+        if folder != root and (folder.name.startswith(".") or folder in shut):
             return
         if folder != root and not audio[folder] and (direct[folder] or not files[folder]):
             found.append(contents(folder))
