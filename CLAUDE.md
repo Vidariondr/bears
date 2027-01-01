@@ -99,8 +99,9 @@ reloads during a scan; the first scan's progress screen), all tested by hand 202
 and importer 51's Comments): the next run touching covers, AcoustID or slskd tries them.
 
 Pending work: `scripts/issues` (each open issue with its state label; the tracker is the
-only list). Last run: #9, #26, #31, #42, #43 built, tested and pushed 2027-01-01. Next step:
-`/triage` the `needs-triage` issues, newest first (#46–#50).
+only list). Last run: #24, #25, #46, #48, #51 built and pushed 2027-01-01 (`manual-check-pending`;
+migrations #48 → #24 → #46). Next step: `/manual-test` them, then `/triage` the `needs-triage`
+issues, newest first.
 Real-world feedback from the maintainer's install
 lands as issues and takes priority when the user reports it.
 
