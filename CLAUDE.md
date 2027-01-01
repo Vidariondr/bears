@@ -98,17 +98,17 @@ reloads during a scan; the first scan's progress screen), all tested by hand 202
 (importer-backlog 53), tested by hand 2026-12-30. Four cases weren't run by hand (launch 04's
 and importer 51's Comments): the next run touching covers, AcoustID or slskd tries them.
 
-Pending work: `scripts/issues`. Built 2027-01-01 (in `main`, not yet tried by hand, all
-`manual-check-pending`): #9 (a pasted link listed at once), #26 (state folder inside a music folder
-refuses start), #31 (a restarted Soulseek attempt picks up slskd's transfer), #43 (import folder
-required only while the Importer or Downloader is on); #42 (four smoke flakes, plus an Importer
-watcher race that lost Accept/Reject) is fixed, nothing to try by hand. Open: the old issues
+Pending work: `scripts/issues`. Built and tested by hand 2027-01-01: #9 (a pasted link listed
+at once), #26 (state folder inside a music folder refuses start), #31 (a restarted Soulseek
+attempt picks up slskd's transfer; the agent ran it, every peer timed out for the maintainer,
+evidence on #46), #43 (import folder required only while the Importer or Downloader is on); #42
+(four smoke flakes, plus an Importer watcher race that lost Accept/Reject) closes on push. Open: the old issues
 #10–#35 but #26 and #31, all `needs-triage`; all `needs-triage`: #44 the slskd folder docs (the maintainer reworks
 them by hand), #46 an offline Soulseek peer shouldn't count toward the 5 tries, #47 choose a
 track's spot on an album, #48 dismiss a Leftover folder (a Syncthing folder), #49 three more smoke
 flakes (#42's stress runs); closed wontfix 2026-12-31: #45 (the Surfshark extension's autofill
 blocked the page) and #41 Library pages (`.out-of-scope/library-pages.md`)). Next step:
-`/manual-test` #9 #26 #31 #43, then `/triage` #46–#49.
+push `main` (not yet pushed), then `/triage` #46–#49.
 Real-world feedback from the maintainer's install
 lands as issues and takes priority when the user reports it.
 
