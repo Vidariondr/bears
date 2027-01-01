@@ -57,7 +57,7 @@ export function CoverSearch({ initialQuery, search, chosenUrl, busyKey, onPick }
           type="search"
           value={query}
           onChange={(e) => setQuery(e.target.value)}
-          placeholder="Search iTunes/Deezer/Cover Art Archive for album covers…"
+          placeholder="Search for album covers…"
           aria-label="Cover search"
           className={`min-w-0 flex-1 ${INPUT}`}
         />
