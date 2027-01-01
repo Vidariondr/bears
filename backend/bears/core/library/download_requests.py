@@ -21,6 +21,7 @@ gone). A job not yet arrived is then asked to stop.
 Functions taking a session use the caller's (the scan, the Library's requests); the ones the
 downloader and importer call open their own."""
 
+import json
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path
@@ -246,6 +247,15 @@ async def request_pasted(
         "video_url": video_url,
     }
     return await _create(session, queue, search, video_url=video_url)
+
+
+async def queued_payload(session: AsyncSession, request: DownloadRequest) -> dict | None:
+    """The payload of the `download.request` job the request was queued with (None while it
+    isn't queued yet): what the downloader admits it from, for one that admits it early."""
+    if request.job_id is None:
+        return None
+    payload = await session.scalar(select(Job.payload).where(Job.id == request.job_id))
+    return json.loads(payload) if payload else None
 
 
 async def pasted_on_its_way(session: AsyncSession, video_urls: list[str]) -> dict[str, int]:

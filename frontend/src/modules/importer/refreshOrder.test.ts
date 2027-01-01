@@ -36,6 +36,17 @@ describe('refreshOrder', () => {
     expect(order.lands(afterWrite)).toBe(true)
   })
 
+  it('drops a reply asked before a write through a setter it wraps, which still sets', () => {
+    const order = refreshOrder()
+    const set: string[] = []
+    const setList = order.writes((value: string) => set.push(value))
+    const poll = order.ask()
+    setList('accepted locally')
+
+    expect(set).toEqual(['accepted locally'])
+    expect(order.lands(poll)).toBe(false)
+  })
+
   it('never starves: a reply still lands while newer ones are only asked, not landed', () => {
     const order = refreshOrder()
     const slow = order.ask()

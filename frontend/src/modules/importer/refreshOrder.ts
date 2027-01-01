@@ -8,6 +8,10 @@
 export function refreshOrder() {
   let asked = 0
   let current = 0
+  /** The page changed the same state itself: replies asked before now are out of date. */
+  function wrote(): void {
+    current = ++asked
+  }
   return {
     /** A refresh starts; pass the ticket to `lands` when its reply arrives. */
     ask(): number {
@@ -19,9 +23,13 @@ export function refreshOrder() {
       current = ticket
       return true
     },
-    /** The page changed the same state itself: replies asked before now are out of date. */
-    wrote(): void {
-      current = ++asked
+    wrote,
+    /** `set` for the page's own writes of the refreshed state: each call is a `wrote`. */
+    writes<A extends unknown[]>(set: (...args: A) => void): (...args: A) => void {
+      return (...args) => {
+        wrote()
+        set(...args)
+      }
     },
   }
 }

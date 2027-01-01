@@ -100,11 +100,18 @@ async def _request(queue: JobQueue, video: VideoDetails) -> None:
     """Request the video and admit it straight away, so the Downloader page lists it when the
     paste returns; the queued `download.request` job then finds it admitted."""
     artist, title = artist_and_title(video)
-    search = {"artist": artist, "title": title, "duration": video.duration}
-    url = watch_url(video.id)
     async with db.async_session() as session:
-        request = await download_requests.request_pasted(session, queue, video_url=url, **search)
-    await admit({**search, "video_url": url, "request_id": request.id})
+        request = await download_requests.request_pasted(
+            session,
+            queue,
+            artist=artist,
+            title=title,
+            duration=video.duration,
+            video_url=watch_url(video.id),
+        )
+        payload = await download_requests.queued_payload(session, request)
+    if payload is not None:
+        await admit(payload)
 
 
 async def _refuse_on_its_way(url: str) -> None:

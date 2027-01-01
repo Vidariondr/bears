@@ -29,10 +29,12 @@ import { droppedFiles, UploadButton, UploadPanel, useFileDrop, useUpload } from 
 const POLL_INTERVAL_MS = 5000
 
 export default function ImporterPage() {
-  const [pending, setPending] = useState<PendingImport[] | null>(null)
+  // Only the refresh sets these two directly; the page's own writes go through setPending and
+  // setAlbums below.
+  const [pending, landPending] = useState<PendingImport[] | null>(null)
   const [handled, setHandled] = useState<PendingImport[]>([])
   const [handledAlbums, setHandledAlbums] = useState<HandledAlbum[]>([])
-  const [albums, setAlbums] = useState<IncomingAlbum[]>([])
+  const [albums, landAlbums] = useState<IncomingAlbum[]>([])
   const [selectedId, setSelectedId] = useState<string | null>(null)
   // The Incoming album whose panel is open, instead of one Incoming track's.
   const [selectedAlbumId, setSelectedAlbumId] = useState<string | null>(null)
@@ -56,6 +58,8 @@ export default function ImporterPage() {
   // The 5 s poll and the refresh after each change share these lists: a reply asked for before a
   // newer one landed, or before the page changed them itself, is dropped.
   const [order] = useState(refreshOrder)
+  const setPending = order.writes(landPending)
+  const setAlbums = order.writes(landAlbums)
   const refresh = useCallback(async () => {
     const ticket = order.ask()
     try {
@@ -66,8 +70,8 @@ export default function ImporterPage() {
         listHandledAlbums(),
       ])
       if (!order.lands(ticket)) return
-      setPending(pendingList)
-      setAlbums(albumList)
+      landPending(pendingList)
+      landAlbums(albumList)
       setHandled(handledList)
       setHandledAlbums(handledAlbumList)
     } catch (err) {
@@ -153,7 +157,6 @@ export default function ImporterPage() {
     try {
       const album = await groupByHand(pickedIds)
       setTicked([])
-      order.wrote()
       setAlbums((prev) => [...prev, album])
       selectAlbum(album.id)
       await refresh()
@@ -165,7 +168,6 @@ export default function ImporterPage() {
   }
 
   function handleTrackUpdated(updated: PendingImport) {
-    order.wrote()
     setPending((prev) => prev?.map((t) => (t.id === updated.id ? updated : t)) ?? prev)
   }
 
@@ -173,7 +175,6 @@ export default function ImporterPage() {
     setAcceptWarning(warning ?? null)
     setSelectedId(nextAwaitingReview(incoming, handledId))
     // Drop it locally right away so the list doesn't show it until the refresh lands.
-    order.wrote()
     setPending((prev) => prev?.filter((t) => t.id !== handledId) ?? prev)
     void refresh()
   }

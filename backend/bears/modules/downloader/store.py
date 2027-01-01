@@ -6,6 +6,7 @@ from datetime import datetime
 from pathlib import Path
 
 from sqlalchemy import and_, delete, exists, false, func, insert, literal, or_, select, update
+from sqlalchemy.orm import aliased
 
 from bears.core import db
 from bears.core.library.models import DownloadRequest
@@ -196,15 +197,21 @@ async def update_attempt(attempt_id: int, **values) -> None:
         await session.commit()
 
 
-async def transfer_watched(transfer_id: str, besides: int) -> bool:
-    """Whether an attempt other than `besides` stores this slskd transfer id."""
+async def watch_transfer(attempt_id: int, transfer_id: str) -> bool:
+    """Store the slskd transfer id on the attempt unless another attempt stores it already;
+    whether it was stored. One statement, so two attempts taking the same transfer at once can't
+    both get it."""
+    other = aliased(DownloaderAttempt)
+    taken = exists().where(other.transfer_id == transfer_id, other.id != attempt_id)
     async with db.async_session() as session:
-        found = await session.scalar(
-            select(DownloaderAttempt.id).where(
-                DownloaderAttempt.transfer_id == transfer_id, DownloaderAttempt.id != besides
-            )
+        result = await session.execute(
+            update(DownloaderAttempt)
+            .where(DownloaderAttempt.id == attempt_id, ~taken)
+            .values(transfer_id=transfer_id)
+            .execution_options(synchronize_session=False)
         )
-    return found is not None
+        await session.commit()
+    return result.rowcount > 0
 
 
 async def attempts(row_id: int) -> list[DownloaderAttempt]:

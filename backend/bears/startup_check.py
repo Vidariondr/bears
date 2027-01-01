@@ -21,7 +21,14 @@ import sys
 import tempfile
 from pathlib import Path
 
-from bears.config import Settings, SettingsRefused, enforce_environment, settings
+from bears.config import (
+    MUSIC_FOLDERS,
+    MusicFolder,
+    Settings,
+    SettingsRefused,
+    enforce_environment,
+    settings,
+)
 
 # SQLite's side files next to bears.db; one left behind by a previous uid blocks the database
 # just as much as bears.db itself.
@@ -89,18 +96,9 @@ def _music_folder_problem(folder: Path) -> str:
     return f"Bears can't write to {folder} ({_ownership(folder)}). Fix: {fix}"
 
 
-def _music_folders(config: Settings) -> list[str]:
-    """The `Settings` fields of the music folders the modules that are on need, in the order
-    both checks report them. The import folder: the Importer, and the Downloader, which hands
-    finished files to it even while the Importer is off. The library folder always: the Library
-    scan runs whatever modules are on. The downloads folder: only the Downloader."""
-    names = []
-    if config.module_enabled("importer") or config.module_enabled("downloader"):
-        names.append("import_dir")
-    names.append("library_dir")
-    if config.module_enabled("downloader"):
-        names.append("downloads_dir")
-    return names
+def _music_folders(config: Settings) -> list[MusicFolder]:
+    """The music folders the modules that are on need."""
+    return [music for music in MUSIC_FOLDERS if music.needed(config)]
 
 
 def write_problem(config: Settings) -> str | None:
@@ -112,8 +110,8 @@ def write_problem(config: Settings) -> str | None:
         db_file = config.db_path.with_name(config.db_path.name + suffix)
         if db_file.exists() and not _can_write_file(db_file):
             return _state_problem(db_file, config.state_dir)
-    for name in _music_folders(config):
-        folder: Path = getattr(config, name)
+    for music in _music_folders(config):
+        folder = music.path(config)
         if not _can_write_folder(folder):
             return _music_folder_problem(folder)
     return None
@@ -133,14 +131,6 @@ def mount_points(mountinfo: str) -> list[Path]:
     return points
 
 
-# What the user mounts at each folder, for the fix.
-_WHAT_TO_MOUNT = {
-    "import_dir": "your import folder",
-    "library_dir": "Navidrome's music folder",
-    "downloads_dir": "slskd's downloads folder",
-}
-
-
 def mount_problem(config: Settings, mountinfo: str) -> str | None:
     """In the image: the one-line failure message for the first music folder that isn't
     mounted from the host, or None. A folder is mounted when a mount other than the container's
@@ -148,13 +138,13 @@ def mount_problem(config: Settings, mountinfo: str) -> str | None:
     unmounted is the image's own folder, so what Bears writes there stays in the container (and
     an empty library folder looks like an empty Library)."""
     points = [p for p in mount_points(mountinfo) if p != Path("/")]
-    for name in _music_folders(config):
-        folder: Path = getattr(config, name)
+    for music in _music_folders(config):
+        folder = music.path(config)
         # A symlink into a mounted folder is mounted too.
         if not any(f.is_relative_to(p) for f in {folder, folder.resolve()} for p in points):
             return (
                 f"Bears can't start: {folder} isn't mounted from the host, so what Bears writes "
-                f"there would stay inside the container. Fix: mount {_WHAT_TO_MOUNT[name]} "
+                f"there would stay inside the container. Fix: mount {music.mounted_from} "
                 f"there in docker-compose.yml (volumes: - /your/folder:{folder})"
             )
     return None

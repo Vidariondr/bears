@@ -9,7 +9,9 @@ import asyncio
 
 import pytest
 from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
+from bears.core import db
 from bears.core.library import download_requests
 from bears.core.library import scan as scan_module
 from bears.core.library.download_requests import DOWNLOAD_JOB
@@ -353,15 +355,38 @@ async def test_the_queued_job_finds_a_pasted_request_already_listed(
     assert await core_state(session_maker) == (["done"], ["requested"])
 
 
-async def test_admitting_a_request_while_its_job_admits_it_makes_one_row(
-    client, queue, http_wire, slskd, videos, session_maker
+async def test_two_admissions_of_one_request_at_once_make_one_row(
+    client, queue, http_wire, slskd, videos, session_maker, monkeypatch
 ):
     payload = {"artist": "a-ha", "title": "Take On Me", "duration": 244, "video_url": TAKE_ON_ME}
     async with session_maker() as session:
         request = await download_requests.request_pasted(session, queue, **payload)
     payload["request_id"] = request.id
+    both_checked = asyncio.Barrier(2)
 
-    await asyncio.gather(admit(payload), admit(payload), run_jobs(queue))
+    class CheckedTogether(AsyncSession):
+        """Each admission's first store waits for the other's check: neither sees the other's
+        row, so one of them runs into the stored duplicate."""
+
+        waited = False
+
+        async def flush(self, objects=None):
+            if not self.waited:
+                self.waited = True
+                await asyncio.wait_for(both_checked.wait(), timeout=5)
+            await super().flush(objects)
+
+    monkeypatch.setattr(
+        db,
+        "async_session",
+        async_sessionmaker(
+            session_maker.kw["bind"], class_=CheckedTogether, expire_on_commit=False
+        ),
+    )
+
+    await asyncio.gather(admit(payload), admit(payload))
+    monkeypatch.setattr(db, "async_session", session_maker)
+    await run_jobs(queue)
 
     (queued,) = (await sections(client))["queued"]
     assert queued["attempt"]["file"] == TAKE_ON_ME

@@ -203,27 +203,53 @@ def check_environment(names: Iterable[str], config: Settings) -> EnvironmentChec
     return check
 
 
-# The folders Bears' state folder must stay out of (#26): files Bears sets aside live there, so
-# inside the library Navidrome would index them as second copies (and the Library's scan find
-# them), inside the import folder they'd come back as Incoming tracks, and inside the downloads
-# folder they'd be mixed with slskd's downloads. A music folder inside the state folder is
-# harmless.
-_MUSIC_FOLDERS = (
-    ("library_dir", "the music library"),
-    ("import_dir", "the import folder"),
-    ("downloads_dir", "the downloads folder"),
+@dataclass(frozen=True)
+class MusicFolder:
+    """One of the music folders Bears works in: its `Settings` field, what messages call it,
+    what the user mounts there (in the image), and the modules that need it (none: needed
+    whatever is on)."""
+
+    field: str
+    label: str
+    mounted_from: str
+    needed_by: tuple[str, ...] = ()
+
+    def path(self, config: Settings) -> Path:
+        return getattr(config, self.field)
+
+    def needed(self, config: Settings) -> bool:
+        return not self.needed_by or any(config.module_enabled(m) for m in self.needed_by)
+
+
+# In the order the startup checks report them. The import folder: the Importer, and the
+# Downloader, which hands finished files to it even while the Importer is off. The library
+# folder always: the Library scan runs whatever modules are on. The downloads folder: only the
+# Downloader.
+MUSIC_FOLDERS = (
+    MusicFolder(
+        "import_dir", "the import folder", "your import folder", ("importer", "downloader")
+    ),
+    MusicFolder("library_dir", "the music library", "Navidrome's music folder"),
+    MusicFolder(
+        "downloads_dir", "the downloads folder", "slskd's downloads folder", ("downloader",)
+    ),
 )
 
 
 def _state_folder_refusals(config: Settings) -> list[str]:
+    """One refusal per music folder the state folder is in (#26), whatever modules are on:
+    files Bears sets aside live there, so inside the library Navidrome would index them as
+    second copies (and the Library's scan find them), inside the import folder they'd come back
+    as Incoming tracks, and inside the downloads folder they'd be mixed with slskd's downloads.
+    A music folder inside the state folder is harmless."""
     state = config.state_dir.resolve()
     refusals = []
-    for name, what in _MUSIC_FOLDERS:
-        folder = getattr(config, name).resolve()
-        if state.is_relative_to(folder):
+    for music in MUSIC_FOLDERS:
+        if state.is_relative_to(music.path(config).resolve()):
             refusals.append(
                 f"Bears can't start: BEARS_DB_PATH ({config.db_path}) puts Bears' own data "
-                f"folder inside {what}, BEARS_{name.upper()} ({getattr(config, name)}), and the "
+                f"folder inside {music.label}, BEARS_{music.field.upper()} "
+                f"({music.path(config)}), and the "
                 f"files Bears sets aside would land among your music there. Set BEARS_DB_PATH to "
                 f"a file in a folder of its own outside it, such as /app/state/bears.db."
             )

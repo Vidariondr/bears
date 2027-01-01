@@ -11,6 +11,7 @@ import asyncio
 import pytest
 
 from bears.modules.downloader import store
+from bears.modules.downloader.models import QUEUED, SENT, DownloaderAttempt, DownloaderRequest
 from bears.modules.downloader.supervisor import Supervisor
 from bears.tests.http_wire import recorded
 from bears.tests.modules.discovery.helpers import run_jobs
@@ -106,6 +107,60 @@ async def test_an_open_transfer_is_picked_up_and_its_id_kept(
     assert list(slskd.transfers) == [first]
     assert slskd.cancelled == []
     assert peer_lists(http_wire) == 1
+
+
+async def test_of_two_open_transfers_the_newest_asked_for_is_picked_up(
+    client, queue, http_wire, slskd, restart, folders
+):
+    await discovery_request(client, queue, http_wire, slskd)
+
+    def asked_twice():
+        first = slskd.transfers[slskd.only_transfer()]
+        # A whole second has no fraction, so as text it sorts after a later time in that second.
+        first["requestedAt"] = "2026-12-31T10:00:00Z"
+        slskd.holds(first["username"], first["filename"], "bears-1-1",
+                    requestedAt="2026-12-31T10:00:00.5Z")  # fmt: skip
+
+    await restart(asked_twice)
+    slskd.start("transfer-2", done=1000)
+    await in_section(client, "active", state="downloading")
+    slskd.finish("transfer-2")
+    (done,) = await in_section(client, "finished")
+
+    assert done["state"] == "sent"
+    assert slskd.asks == 1
+
+
+async def test_a_transfer_another_attempt_watches_isnt_picked_up_and_the_attempt_fails(
+    client, queue, http_wire, slskd, restart, session_maker
+):
+    """The peer asked again, slskd turns it down as already on its way (that same transfer), so
+    the attempt fails saying so and the request moves on, leaving the transfer running."""
+    slskd.responses = many_peers(2)
+    await discovery_request(client, queue, http_wire, slskd)
+    await until(lambda: slskd.transfers)
+    async with session_maker() as session:
+        other = DownloaderRequest(
+            download_request_id=99, artist="a-ha", title="Take On Me", origin="discovery",
+            state=SENT, created_at=store.now(), updated_at=store.now(),
+        )  # fmt: skip
+        session.add(other)
+        await session.flush()
+        session.add(
+            DownloaderAttempt(
+                request_id=other.id, source="soulseek", peer="peer1", file="x",
+                transfer_id=slskd.only_transfer(), created_at=store.now(),
+            )
+        )  # fmt: skip
+        await session.commit()
+
+    await restart()
+    request = await attempts_made(client, slskd, 2)
+
+    assert request["attempts"][0]["outcome"] == "the file is already downloading from peer1"
+    assert slskd.cancelled == []
+    assert slskd.transfers["transfer-1"]["state"] == "Queued, Remotely"
+    assert slskd.asks == 3
 
 
 def other_peer(slskd):
@@ -256,3 +311,27 @@ async def test_slskd_forgetting_a_stored_transfer_asks_the_peer_again_once(
     assert done["state"] == "sent"
     assert slskd.asks == 2
     assert peer_lists(http_wire) == 0
+
+
+# --- One transfer, one attempt ------------------------------------------------------------------
+
+
+async def test_two_attempts_taking_one_transfer_at_once_only_one_gets_it(session_maker):
+    async with session_maker() as session:
+        row = DownloaderRequest(
+            download_request_id=1, artist="a-ha", title="Take On Me", origin="discovery",
+            state=QUEUED, created_at=store.now(), updated_at=store.now(),
+        )  # fmt: skip
+        session.add(row)
+        await session.commit()
+    first, second = [
+        await store.add_attempt(row.id, source="soulseek", peer=FIRST_PEER, file=FIRST_FILE_PATH)
+        for _ in range(2)
+    ]
+
+    won = await asyncio.gather(
+        store.watch_transfer(first.id, "transfer-1"), store.watch_transfer(second.id, "transfer-1")
+    )
+
+    assert sorted(won) == [False, True]
+    assert [a.transfer_id for a in await store.attempts(row.id)].count("transfer-1") == 1
