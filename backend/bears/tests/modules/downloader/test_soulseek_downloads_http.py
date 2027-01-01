@@ -173,24 +173,6 @@ async def test_without_a_slskd_address_soulseek_is_skipped(
     assert slskd.searches == []
 
 
-async def test_slskd_going_away_mid_transfer_abandons_that_file_and_tries_the_next(
-    client, queue, http_wire, slskd, supervisor, folders
-):
-    slskd.responses = many_peers(2)
-    await discovery_request(client, queue, http_wire, slskd)
-    await in_section(client, "active", state="queued-remote")
-    first = slskd.only_transfer()
-    (folders["downloads"] / slskd.destinations[first]).mkdir()  # slskd had started on it
-
-    # Asking about the first transfer fails; the rest of slskd still answers.
-    slskd.unreachable = lambda r: r.method == "GET" and r.url.path.endswith(f"/{first}")
-    request = await attempts_made(client, slskd, 2)
-
-    assert request["attempts"][0]["outcome"] == "couldn't reach Soulseek"
-    assert slskd.cancelled == [first]
-    assert not (folders["downloads"] / slskd.destinations[first]).exists()
-
-
 async def test_a_finished_file_missing_from_bears_folder_says_where_it_looked(
     client, queue, http_wire, slskd, supervisor, folders
 ):
@@ -233,8 +215,10 @@ async def test_a_search_is_deleted_from_slskd_even_when_reading_it_fails(
 
     await in_section(client, "needs_you", state="waiting-for-pick")
 
-    assert slskd.searches == ["a-ha Take On Me"]
-    assert slskd.deleted_searches == 1
+    # Searched again after each wait for slskd (it answers its server state), until the wait
+    # ran out; every one deleted.
+    assert set(slskd.searches) == {"a-ha Take On Me"}
+    assert slskd.deleted_searches == len(slskd.searches)
 
 
 # --- Cancelled ----------------------------------------------------------------------------------

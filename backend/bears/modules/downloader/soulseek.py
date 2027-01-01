@@ -2,13 +2,19 @@
 until one finishes and Verification confirms it (`verification`).
 
 An attempt that doesn't work out (the peer turns it down or isn't online, the transfer breaks
-off, no bytes arrive for the stuck timeout, whether queued at the peer or mid-transfer, slskd
-can't be reached about it, or the finished file isn't confirmed and waits as an Unverified
-download) is recorded with its outcome ("What was tried") and the next file is tried, up to
-`ATTEMPT_LIMIT` attempts per request; then Soulseek has run out. Each attempt gets the full stuck
-timeout. Files tried by an earlier request for the same target (Try again) are skipped. Soulseek
-also runs out at once when slskd isn't set up (no `BEARS_SLSKD_URL`) or can't be reached to
-search: the request moves on to the next source.
+off, no bytes arrive for the stuck timeout, whether queued at the peer or mid-transfer, or the
+finished file isn't confirmed and waits as an Unverified download) is recorded with its outcome
+("What was tried") and the next file is tried, up to `ATTEMPT_LIMIT` attempts per request; then
+Soulseek has run out. Each attempt gets the full stuck timeout. Files tried by an earlier request
+for the same target (Try again) are skipped. Soulseek also runs out at once when slskd isn't set
+up (no `BEARS_SLSKD_URL`): the request moves on to the next source.
+
+slskd trouble (slskd can't be reached, doesn't answer in time, or isn't logged in to Soulseek),
+while searching, asking for a file or following a transfer, is waited out
+(`slskd.TroubleWait`: its server state checked every 5 s, for up to a minute), and the step then
+carries on where it was, nothing counted against the peer. When slskd doesn't come back,
+Soulseek is out of reach (`OUT_OF_REACH`): a transfer being followed is cancelled, its attempt
+dropped (it isn't a try), and the request moves on to the next source.
 
 Each attempt asks slskd to finish the file into a folder of its own inside the downloads folder
 (`delivery.attempt_folder`), since slskd's transfer replies don't say where a finished file
@@ -100,31 +106,42 @@ async def _take_open_transfer(attempt) -> str | None:
     return None
 
 
-async def _enqueue(attempt) -> str:
+async def _enqueue(attempt, trouble: slskd.TroubleWait) -> str:
     """Ask the peer for the file; the transfer id, stored on the attempt. slskd turning it down
     as already on its way (a transfer from before, still open) picks that transfer up instead,
-    unless another attempt watches it."""
-    try:
-        transfer = await slskd.enqueue_download(
-            attempt.peer, attempt.file, attempt.size or 0, attempt.folder
-        )
-    except slskd.AlreadyInProgress as exc:
-        taken = await _take_open_transfer(attempt)
-        if taken is None:
-            raise _Failed(f"the file is already downloading from {attempt.peer}") from exc
-        return taken
-    except slskd.EnqueueFailed as exc:
-        raise _Failed(f"{attempt.peer} isn't online") from exc
-    await store.update_attempt(attempt.id, transfer_id=transfer["id"])
-    return transfer["id"]
+    unless another attempt watches it. slskd trouble is waited out and the file asked for again
+    (raises `slskd.OutOfReach` when slskd doesn't come back); turned down that way a second time
+    right after slskd came back, it's the peer's failure, so the same file can't loop."""
+    came_back = False
+    while True:
+        try:
+            transfer = await slskd.enqueue_download(
+                attempt.peer, attempt.file, attempt.size or 0, attempt.folder
+            )
+        except slskd.AlreadyInProgress as exc:
+            taken = await _take_open_transfer(attempt)
+            if taken is None:
+                raise _Failed(f"the file is already downloading from {attempt.peer}") from exc
+            return taken
+        except slskd.SlskdTrouble as exc:
+            if came_back:
+                raise _Failed(f"{attempt.peer} isn't online") from exc
+            await trouble.wait()
+            came_back = True
+            continue
+        except slskd.EnqueueFailed as exc:
+            raise _Failed(f"{attempt.peer} isn't online") from exc
+        trouble.over()
+        await store.update_attempt(attempt.id, transfer_id=transfer["id"])
+        return transfer["id"]
 
 
-async def _take_or_enqueue(attempt) -> str:
+async def _take_or_enqueue(attempt, trouble: slskd.TroubleWait) -> str:
     """For an attempt picked up after a restart with no transfer id (a stop came between slskd
     taking the download and Bears storing its id): an open transfer of its file from the peer,
     else the peer asked again (which slskd, or the peer for a file it already sent, may turn
     down)."""
-    return await _take_open_transfer(attempt) or await _enqueue(attempt)
+    return await _take_open_transfer(attempt) or await _enqueue(attempt, trouble)
 
 
 async def _abandon(attempt, transfer_id: str | None) -> None:
@@ -161,76 +178,81 @@ async def resume_attempt(target: Target, attempt) -> Path:
 async def _download(target: Target, attempt, start) -> Path:
     """Follow the attempt's transfer (`start(attempt)` gets one when none is stored) until its
     file is in the attempt's folder; its path there. Raises `_Failed` (the attempt's outcome) or
-    `Cancelled` (the transfer is then stopped). No bytes for the stuck timeout (counted from the
-    attempt's start, or its pick-up after a restart) fails it, and so does slskd not answering
-    about it."""
+    `Cancelled` or `slskd.OutOfReach` (the transfer is then stopped). No bytes for the stuck
+    timeout (counted from the attempt's start, or its pick-up after a restart) fails it. slskd
+    trouble is waited out, and the transfer followed on once slskd is back; the stuck timeout
+    doesn't run meanwhile."""
     transfer_id = attempt.transfer_id
     asked_again = False
     timeout = await user_settings.stuck_timeout_minutes()
     moved_at = clock.now()
+    trouble = slskd.TroubleWait(lambda: check_cancelled(target))
     try:
-        try:
-            if transfer_id is None:
-                transfer_id = await start(attempt)
-            bytes_done = -1
-            while True:
-                await check_cancelled(target)
+        bytes_done = -1
+        while True:
+            await check_cancelled(target)
+            try:
+                if transfer_id is None:
+                    transfer_id = await start(attempt, trouble)
+                    moved_at = clock.now()
                 transfer = await slskd.get_transfer(attempt.peer, transfer_id)
-                if transfer is None:
-                    # slskd forgot it (restarted): ask for the file again, once.
-                    if asked_again:
-                        raise _Failed("the download went missing")
-                    asked_again = True
-                    transfer_id = await _enqueue(attempt)
-                    continue
-                state = transfer.get("state") or ""
-                if state.startswith("Completed"):
-                    if "Succeeded" in state:
-                        folder = _folder(attempt)
-                        path = delivery.finished_file(folder)
-                        if path is None:
-                            # The usual cause: slskd's downloads folder is another host folder.
-                            raise _Failed(
-                                f"slskd finished the file, but it isn't in {folder}: slskd's "
-                                "downloads folder must be the same folder on the host as "
-                                f"Bears' {settings.downloads_dir}"
-                            )
-                        return path
-                    log.info("slskd transfer %s ended %s: %s", transfer_id, state,
-                             transfer.get("exception"))  # fmt: skip
-                    why = next(
-                        (t for k, t in _FAILURES.items() if k in state), "the transfer failed"
-                    )
-                    raise _Failed(why)
-                queued = "Queued" in state or state == "Requested"
-                if queued:
-                    await store.update_request(target.id, state=QUEUED_REMOTE)
-                else:
-                    done = int(transfer.get("bytesTransferred") or 0)
-                    size = int(transfer.get("size") or attempt.size or 0)
-                    values: dict = {
-                        "state": DOWNLOADING,
-                        "bytes_done": done,
-                        "progress": done / size if size else None,
-                        "speed": transfer.get("averageSpeed") or None,
-                    }
-                    if done != bytes_done:
-                        values["progressed_at"] = store.now()
-                        if done > 0:
-                            moved_at = clock.now()
-                        bytes_done = done
-                    await store.update_request(target.id, **values)
-                if clock.now() - moved_at >= timedelta(minutes=timeout):
-                    where = "waiting in the peer's queue" if queued else "no data arrived"
-                    raise _Abandoned(f"{where} for {_minutes(timeout)}")
-                await clock.sleep(_POLL_S)
-        except httpx.HTTPError as exc:
-            log.warning(
-                "Download %s: slskd failed about %s: %s",
-                target.id, attempt.file, http.describe_error(exc),
-            )  # fmt: skip
-            raise _Abandoned("couldn't reach Soulseek") from exc
-    except (Cancelled, _Abandoned):
+            except httpx.HTTPError as exc:
+                log.warning(
+                    "Download %s: slskd failed about %s: %s",
+                    target.id, attempt.file, http.describe_error(exc),
+                )  # fmt: skip
+                paused = clock.now()
+                await trouble.wait()
+                moved_at += clock.now() - paused
+                continue
+            trouble.over()
+            if transfer is None:
+                # slskd forgot it (restarted): ask for the file again, once.
+                if asked_again:
+                    raise _Failed("the download went missing")
+                asked_again = True
+                transfer_id = await _enqueue(attempt, trouble)
+                continue
+            state = transfer.get("state") or ""
+            if state.startswith("Completed"):
+                if "Succeeded" in state:
+                    folder = _folder(attempt)
+                    path = delivery.finished_file(folder)
+                    if path is None:
+                        # The usual cause: slskd's downloads folder is another host folder.
+                        raise _Failed(
+                            f"slskd finished the file, but it isn't in {folder}: slskd's "
+                            "downloads folder must be the same folder on the host as "
+                            f"Bears' {settings.downloads_dir}"
+                        )
+                    return path
+                log.info("slskd transfer %s ended %s: %s", transfer_id, state,
+                         transfer.get("exception"))  # fmt: skip
+                why = next((t for k, t in _FAILURES.items() if k in state), "the transfer failed")
+                raise _Failed(why)
+            queued = "Queued" in state or state == "Requested"
+            if queued:
+                await store.update_request(target.id, state=QUEUED_REMOTE)
+            else:
+                done = int(transfer.get("bytesTransferred") or 0)
+                size = int(transfer.get("size") or attempt.size or 0)
+                values: dict = {
+                    "state": DOWNLOADING,
+                    "bytes_done": done,
+                    "progress": done / size if size else None,
+                    "speed": transfer.get("averageSpeed") or None,
+                }
+                if done != bytes_done:
+                    values["progressed_at"] = store.now()
+                    if done > 0:
+                        moved_at = clock.now()
+                    bytes_done = done
+                await store.update_request(target.id, **values)
+            if clock.now() - moved_at >= timedelta(minutes=timeout):
+                where = "waiting in the peer's queue" if queued else "no data arrived"
+                raise _Abandoned(f"{where} for {_minutes(timeout)}")
+            await clock.sleep(_POLL_S)
+    except (Cancelled, _Abandoned, slskd.OutOfReach):
         await _abandon(attempt, transfer_id)
         raise
     except _Failed:
@@ -241,12 +263,17 @@ async def _download(target: Target, attempt, start) -> Path:
 async def _try(target: Target, attempt, download=run_attempt) -> Path | None:
     """The attempt's file (`download`ed), once Verification confirms it; None when it didn't
     work out (its outcome is then stored). A file Verification doesn't confirm stays where it
-    is, as an Unverified download (deleted instead when the request ended meanwhile)."""
+    is, as an Unverified download (deleted instead when the request ended meanwhile). slskd out
+    of reach (`slskd.OutOfReach`) says nothing about the file: the attempt is dropped, as if it
+    was never made, and the error goes on."""
     try:
         path = await download(target, attempt)
     except _Failed as failed:
         await store.update_attempt(attempt.id, outcome=str(failed))
         return None
+    except slskd.OutOfReach:
+        await store.drop_attempt(target.id, attempt.id)
+        raise
     await store.update_request(target.id, state=VERIFYING)
     verdict = await verification.verify(target, path)
     if verdict.confirmed:
@@ -304,9 +331,18 @@ async def try_candidates(
 
 
 async def run(target: Target) -> Downloaded | RanOut:
-    """The Soulseek step for a request, from wherever it was (a running attempt is picked up)."""
+    """The Soulseek step for a request, from wherever it was (a running attempt is picked up).
+    slskd trouble that outlasts its wait, anywhere in the step, ends it as out of reach."""
     if not settings.slskd_url:
         return RanOut(NOT_SET_UP)
+    try:
+        return await _run(target)
+    except slskd.OutOfReach:
+        log.warning("Download %s: Soulseek is out of reach, moving on", target.id)
+        return RanOut(OUT_OF_REACH)
+
+
+async def _run(target: Target) -> Downloaded | RanOut:
     running = await store.current_attempt(target.id)
     if running is not None and running.source == SOURCE:
         path = await _try(target, running, resume_attempt)
@@ -318,13 +354,9 @@ async def run(target: Target) -> Downloaded | RanOut:
     before = await store.tried_before(target.download_request_id, SOURCE)
     tried = {(a.peer or "", a.file) for a in [*mine, *before]}
     await store.update_request(target.id, state=SEARCHING)
-    try:
-        found = await soulseek_search.find_candidates(
-            target, tried, on_poll=lambda: check_cancelled(target)
-        )
-    except httpx.HTTPError as exc:
-        log.warning("Download %s: slskd couldn't search: %s", target.id, http.describe_error(exc))
-        return RanOut(OUT_OF_REACH)
+    found = await soulseek_search.find_candidates(
+        target, tried, on_poll=lambda: check_cancelled(target)
+    )
     # Never the same file twice for a target, whatever the search hands back.
     candidates = [c for c in found if (c.peer, c.filename) not in tried]
     downloaded = await try_candidates(target, candidates, ATTEMPT_LIMIT - len(mine))

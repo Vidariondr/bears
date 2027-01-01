@@ -435,3 +435,26 @@ async def test_a_failed_navidrome_call_logs_no_credentials(http_wire, status):
     assert "navidrome.test:4533/rest/startScan" in logged
     for secret in ("admin-name", sent["t"][0], sent["s"][0]):
         assert secret not in logged
+
+
+# --- Describing a failed call for the log -------------------------------------------------------
+
+_CALL = httpx.Request("GET", "http://slskd:5030/api/v0/searches/7/responses?key=secret")
+_PATH = "slskd/api/v0/searches/7/responses"
+
+
+@pytest.mark.parametrize(
+    ("error", "described"),
+    [
+        (httpx.ReadTimeout("", request=_CALL), f"ReadTimeout from {_PATH}"),
+        (httpx.ConnectError("refused", request=_CALL), f"ConnectError from {_PATH}: refused"),
+        (
+            httpx.HTTPStatusError("", request=_CALL, response=httpx.Response(503, request=_CALL)),
+            f"HTTPStatusError 503 from {_PATH}",
+        ),
+        (httpx.ReadTimeout(""), "ReadTimeout"),  # no request to name
+        (ValueError("not JSON"), "ValueError: not JSON"),
+    ],
+)
+def test_a_failed_call_is_described_with_its_host_and_path_but_no_query(error, described):
+    assert http.describe_error(error) == described

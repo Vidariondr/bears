@@ -4,7 +4,9 @@ The address and API key come from `BEARS_SLSKD_URL` / `BEARS_SLSKD_API_KEY`; `be
 
 import asyncio
 import logging
+from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
+from datetime import datetime
 from typing import Literal
 from urllib.parse import quote
 
@@ -73,6 +75,70 @@ async def slskd_status() -> SlskdStatus:
     )
 
 
+async def logged_in() -> bool:
+    """Whether slskd answers and is logged in to Soulseek (`slskd_status`)."""
+    return (await slskd_status()).state == "connected"
+
+
+# --- slskd trouble ----------------------------------------------------------------------------
+# slskd can't be reached, doesn't answer in time, or isn't logged in to Soulseek (GLOSSARY.md):
+# nothing to do with any peer or file, so it's never counted against one. The Soulseek step
+# waits it out briefly (`TroubleWait`), then carries on where it was or gives Soulseek up.
+
+# How often slskd's server state is checked during a wait, and how long slskd trouble is waited
+# out at most (from the first failed call until a call answers again).
+_TROUBLE_CHECK_S = 5.0
+_TROUBLE_WAIT_S = 60.0
+
+
+class SlskdTrouble(Exception):
+    """A call failed because of slskd itself (it can't be reached, didn't answer in time, or
+    isn't logged in to Soulseek), not because of a peer; details are in the log."""
+
+
+class OutOfReach(Exception):
+    """slskd was still in trouble at the end of the wait (`TroubleWait`): Soulseek is out of
+    reach for now."""
+
+
+class TroubleWait:
+    """Waiting out one stretch of slskd trouble: `wait()` after each failed call, `over()` once
+    a call answers. The stretch gets `_TROUBLE_WAIT_S` in all, however many calls fail in it, so
+    a slskd that answers the state check but keeps failing the call can't hold the step for
+    good. `on_check` runs before each check and may raise (the request's cancellation check)."""
+
+    def __init__(self, on_check: Callable[[], Awaitable[None]] | None = None) -> None:
+        self._on_check = on_check
+        self._began: datetime | None = None
+        self._waited = 0.0  # the checks' pauses, in seconds
+
+    def _spent(self) -> float:
+        assert self._began is not None
+        # The pauses, or the time gone by when the failed calls and checks took longer.
+        return max(self._waited, (clock.now() - self._began).total_seconds())
+
+    async def wait(self) -> None:
+        """Check slskd's server state every `_TROUBLE_CHECK_S` until it's reachable and logged
+        in; raises `OutOfReach` when it still isn't once the stretch has had `_TROUBLE_WAIT_S`."""
+        if self._began is None:
+            self._began = clock.now()
+            log.info("slskd trouble: waiting up to %d s for slskd", _TROUBLE_WAIT_S)
+        while self._spent() < _TROUBLE_WAIT_S:
+            await clock.sleep(_TROUBLE_CHECK_S)
+            self._waited += _TROUBLE_CHECK_S
+            if self._on_check is not None:
+                await self._on_check()
+            if await logged_in():
+                return
+        log.warning("slskd trouble: slskd still isn't there after %d s", _TROUBLE_WAIT_S)
+        raise OutOfReach
+
+    def over(self) -> None:
+        """A call answered: the next trouble is a new stretch, with the whole wait again."""
+        self._began = None
+        self._waited = 0.0
+
+
 # --- Searching and transferring ---------------------------------------------------------------
 # slskd runs one search POST and one enqueue POST at a time and answers 429 ("Only one concurrent
 # operation is permitted") to another one meanwhile, so Bears' own calls take turns here, and a
@@ -120,9 +186,15 @@ async def search_responses(search_id: str) -> list[dict]:
     hasFreeUploadSlot, uploadSpeed, queueLength, ...}`, each file `{filename (the peer's full
     path, backslashes), size, extension (may be empty), length?, bitRate?, bitDepth?,
     sampleRate?, isVariableBitRate?}`; missing fields are left out (recorded:
-    `search_responses.json`)."""
+    `search_responses.json`). About 250 peers' file lists can take slskd a while: the slow
+    timeout, and one more go after a timeout."""
+    path = f"/api/v0/searches/{search_id}/responses"
     async with http.client("slskd") as client:
-        response = await client.get(f"/api/v0/searches/{search_id}/responses")
+        try:
+            response = await client.get(path, timeout=_SLOW_TIMEOUT_S)
+        except httpx.TimeoutException as exc:
+            log.warning("slskd's search responses again: %s", http.describe_error(exc))
+            response = await client.get(path, timeout=_SLOW_TIMEOUT_S)
         response.raise_for_status()
         return response.json()
 
@@ -151,19 +223,27 @@ async def enqueue_download(username: str, filename: str, size: int, destination:
     "failures": [{"filename", "message"}]}` (recorded: `enqueue_batch.json`). slskd's transfer
     replies don't say where a finished file went, hence a folder of its own per download. Returns
     the transfer; raises `AlreadyInProgress` when slskd already has the file on its way from that
-    peer, `EnqueueFailed` when slskd turned it down any other way."""
+    peer, `EnqueueFailed` when slskd turned it down any other way, and `SlskdTrouble` instead
+    when slskd's server state then says it can't be reached or isn't logged in (slskd 0.26.2
+    answers 500 "The server connection must be connected and logged in to fetch user endpoint
+    (currently: Disconnected)", recorded: `enqueue_refused_logged_out.json`)."""
     body = {
         "username": username,
         "files": [{"filename": filename, "size": size}],
         "options": {"destination": destination},
     }
-    response = await _post_in_turn(_enqueue_turn, "/api/v0/transfers/downloads/batches", body)
-    if response.status_code == 404 or response.status_code >= 500:
+    try:
+        response = await _post_in_turn(_enqueue_turn, "/api/v0/transfers/downloads/batches", body)
+    except httpx.HTTPError as exc:
+        log.warning("slskd didn't queue %s from %s: %s", filename, username,
+                    http.describe_error(exc))  # fmt: skip
+        raise await _refused(username) from exc
+    if response.is_error:
         # A peer that's offline: 404 with slskd's message as the body ("User X appears to be
-        # offline"); other troubles reaching the peer: 500.
-        log.info("slskd didn't queue %s from %s: %s", filename, username, response.text[:200])
-        raise EnqueueFailed(username)
-    response.raise_for_status()
+        # offline"); other troubles reaching the peer, or slskd's own: 500.
+        log.info("slskd didn't queue %s from %s: %s %s", filename, username,
+                 response.status_code, response.text[:200])  # fmt: skip
+        raise await _refused(username)
     reply = response.json()
     transfers = (reply.get("batch") or {}).get("transfers") or []
     if not transfers:
@@ -174,8 +254,16 @@ async def enqueue_download(username: str, filename: str, size: int, destination:
             for f in failures
         ):
             raise AlreadyInProgress(username)
-        raise EnqueueFailed(username)
+        raise await _refused(username)
     return transfers[0]
+
+
+async def _refused(username: str) -> Exception:
+    """What a turned-down enqueue raises: slskd trouble when slskd isn't logged in or can't be
+    reached now, else the peer's failure."""
+    if await logged_in():
+        return EnqueueFailed(username)
+    return SlskdTrouble(username)
 
 
 def _peer_path(username: str) -> str:
