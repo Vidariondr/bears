@@ -24,6 +24,8 @@ class AlbumInLibrary:
     tracks: list[LibraryTrack]
     # The album's name (the most common of its tracks').
     album: str | None = None
+    # The release comment it shows after its name; None: none.
+    album_comment: str | None = None
 
 
 def _album_folder(album: LibraryAlbum, tracks: list[LibraryTrack]) -> Path:
@@ -52,7 +54,9 @@ async def albums_by_key(session: AsyncSession, keys: Iterable[str]) -> dict[str,
     for track in rows.scalars():
         tracks[track.album_key].append(track)
     return {
-        key: AlbumInLibrary(key, _album_folder(album, tracks[key]), tracks[key], album.album)
+        key: AlbumInLibrary(
+            key, _album_folder(album, tracks[key]), tracks[key], album.album, album.album_comment
+        )
         for key, album in albums.items()
         if tracks[key]
     }

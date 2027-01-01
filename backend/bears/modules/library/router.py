@@ -127,6 +127,8 @@ class ProposalOut(BaseModel):
 class AlbumOut(BaseModel):
     id: int
     album: str | None
+    # The release comment ("Streaming release") shown after the name; None: none.
+    album_comment: str | None
     album_artist: str | None
     album_artist_names: list[str]  # the artists Navidrome makes of the album artist
     year: int | None

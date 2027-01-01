@@ -1,4 +1,5 @@
 import { Fragment, useCallback, useEffect, useRef, useState } from 'react'
+import { AlbumComment } from '../../shared/AlbumComment'
 import { BUTTON_PRIMARY, BUTTON_SECONDARY, INPUT } from '../../shared/controls'
 import { errorDetail } from '../../shared/errorDetail'
 import { CoverArt } from '../../shared/CoverArt'
@@ -547,6 +548,7 @@ export default function LibraryPage() {
                                 {open ? '▾ ' : '▸ '}
                               </span>
                               {album.album ?? <span className="font-normal text-muted italic">no album name</span>}
+                              <AlbumComment comment={album.album_comment} />
                             </button>
                             <span className="block text-xs break-words text-muted md:hidden">{artist}</span>
                             {album.scattered && (

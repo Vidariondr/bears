@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { ApiError } from '../../shared/api'
+import { AlbumComment } from '../../shared/AlbumComment'
 import { CoverArt } from '../../shared/CoverArt'
 import { BUTTON_PRIMARY, BUTTON_SECONDARY, INPUT } from '../../shared/controls'
 import { errorDetail } from '../../shared/errorDetail'
@@ -181,7 +182,10 @@ function AlbumLine({ album }: { album: LibraryAlbum }) {
     <span className="flex min-w-0 items-center gap-2">
       <CoverArt url={albumCoverUrl(album.id)} size="sm" />
       <span className="min-w-0">
-        <span className="block truncate font-medium">{album.album ?? 'Unknown album'}</span>
+        <span className="block truncate font-medium">
+          {album.album ?? 'Unknown album'}
+          <AlbumComment comment={album.album_comment} />
+        </span>
         <span className="block truncate text-xs text-muted">
           {album.album_artist ?? 'Unknown artist'}
           {album.year != null && ` · ${album.year}`}

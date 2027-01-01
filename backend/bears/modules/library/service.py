@@ -103,6 +103,7 @@ def _summary(found: ProposedRelease | None) -> ProposalSummary | None:
 class AlbumRow:
     id: int
     album: str | None
+    album_comment: str | None  # the release comment shown after its name; None: none
     album_artist: str | None
     album_artist_names: list[str]
     year: int | None
@@ -160,6 +161,7 @@ def _album_row(
     return AlbumRow(
         id=album.id,
         album=album.album,
+        album_comment=album.album_comment,
         album_artist=album.album_artist,
         album_artist_names=_names(album.album_artist, None),
         year=album.year,

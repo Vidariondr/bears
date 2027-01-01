@@ -36,6 +36,14 @@ Fields Bears doesn't model (`musicbrainz_recordingid`) never count as present or
 writing, changing or clearing the album comment on an album without a `musicbrainz_albumid`
 changes its album PID, like an album rename.
 
+Bears groups its own Library albums the same way (`bears.core.library.album_key`, #24): the
+`musicbrainz_albumid` when present, else album artist + album + release comment
+(`albumversion`), each normalised for case and spacing. A track without a comment keeps the key
+it had before the comment counted, so two editions that differ only by comment are two albums in
+Bears as in Navidrome, and writing or clearing a comment moves tracks to another album key as a
+rename does. A Library from before that was regrouped once at start, from the stored tags
+(`bears.core.library.regroup`).
+
 Expression syntax: `priority_field|fallback_field1,fallback_field2,...`. The priority field
 wins when present; otherwise the PID is derived from concatenating the fallback fields.
 

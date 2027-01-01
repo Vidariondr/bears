@@ -35,6 +35,8 @@ export type TrackCandidate = {
   fits_existing_album: boolean
   existing_album_track_count?: number | null
   existing_album_tracks?: ExistingAlbumTrack[] | null
+  /** The Existing album's release comment, shown after its name; null when it has none. */
+  existing_album_comment?: string | null
   track_number_taken?: boolean
   /** Joining a Library album whose disc no Release track gave, `disc` is the one it takes there
    * (Move to album's rule); `disc_cleared` when that is none, so Accept removes the file's own;

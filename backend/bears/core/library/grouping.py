@@ -32,6 +32,7 @@ class _ArtistTags(Protocol):
 class _AlbumTags(_ArtistTags, Protocol):
     musicbrainz_albumid: str | None
     album: str | None
+    album_comment: str | None
 
 
 def album_artist_name(tags: _ArtistTags, rules: Iterable[str] | None = None) -> str | None:
@@ -53,19 +54,30 @@ def album_artist_name(tags: _ArtistTags, rules: Iterable[str] | None = None) -> 
     return names[0] if names else None
 
 
-def album_key(musicbrainz_albumid: str | None, album_artist: str | None, album: str | None) -> str:
+def album_key(
+    musicbrainz_albumid: str | None,
+    album_artist: str | None,
+    album: str | None,
+    album_comment: str | None = None,
+) -> str:
     """Which album a track belongs to, grouped like Navidrome's default album PID
     (`musicbrainz_albumid|albumartistid,album,albumversion`): the release id when the file has
-    one, else the album artist (`album_artist_name`'s) and album, normalised so case and spacing
-    don't split an album."""
+    one, else the album artist (`album_artist_name`'s), album and release comment
+    (`albumversion`, `TrackTags.album_comment`), normalised so case and spacing don't split an
+    album. A track with no comment (or only whitespace) keeps the key it had before the comment
+    counted (#24), so of two editions the plain one stays the album it was."""
     if musicbrainz_albumid and musicbrainz_albumid.strip():
         return f"mbid:{musicbrainz_albumid.strip().lower()}"
-    return f"tags:{normalised(album_artist)}\x1f{normalised(album)}"
+    key = f"tags:{normalised(album_artist)}\x1f{normalised(album)}"
+    comment = normalised(album_comment)
+    return f"{key}\x1f{comment}" if comment else key
 
 
 def album_key_of(tags: _AlbumTags) -> str:
     """`album_key` for a file tagged `tags`."""
-    return album_key(tags.musicbrainz_albumid, album_artist_name(tags), tags.album)
+    return album_key(
+        tags.musicbrainz_albumid, album_artist_name(tags), tags.album, tags.album_comment
+    )
 
 
 @dataclass(frozen=True)
@@ -77,6 +89,7 @@ class AlbumTrack:
     album: str | None
     album_artist: str | None
     year: int | None
+    album_comment: str | None = None
 
 
 @dataclass(frozen=True)
@@ -86,6 +99,8 @@ class AlbumSummary:
     year: int | None
     track_count: int
     scattered_folders: list[str] | None  # None: not Scattered
+    # The release comment ("Streaming release") shown after the album's name; None: none.
+    album_comment: str | None = None
 
 
 def scattered_folders(tracks: Iterable[AlbumTrack]) -> list[str] | None:
@@ -114,6 +129,7 @@ def summarise_album(tracks: list[AlbumTrack]) -> AlbumSummary:
         year=most_common(t.year for t in tracks),
         track_count=len(tracks),
         scattered_folders=scattered_folders(tracks),
+        album_comment=most_common((t.album_comment or "").strip() or None for t in tracks),
     )
 
 

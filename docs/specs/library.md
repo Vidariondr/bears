@@ -31,7 +31,8 @@ A **Library** module (the renamed `tag_editor`) on top of a Library that lives i
 
 - **Bears scans the music folder itself** into its own SQLite tables, incrementally (stat every
   file, re-read tags only on mtime/size change), at startup, hourly and on a Rescan button.
-  Albums are grouped like Navidrome's album PID (release id, else album artist + album). It
+  Albums are grouped like Navidrome's album PID (release id, else album artist + album +
+  release comment). It
   never depends on Navidrome for what is in the library.
 - **One album table** is the Library screen: search, filter chips with counts, an artist strip,
   albums expanding in place to their tracklist with **Missing tracks** as greyed rows, and a
@@ -124,7 +125,9 @@ Settled while charting (map Notes):
   screen and the edit actions are the `library` module. The module boundary rule is unchanged:
   the importer reads the core tables, never the library module.
 - Albums are grouped like Navidrome's album PID: `musicbrainz_albumid` when present, else album
-  artist + album. Folders never define an album; a Scattered album is a flag.
+  artist + album + release comment (`albumversion`; a track without a comment keeps the plain
+  key, #24). An album's comment shows, muted and in brackets, after its name: **Black**
+  (Streaming release). Folders never define an album; a Scattered album is a flag.
 - Scale: tens of thousands of tracks. Scans are incremental; nothing loads the whole library
   into memory per request; the album table pages or virtualises.
 - Every tag write or move goes through `bears.core.tags.pid_impact` /

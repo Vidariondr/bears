@@ -61,7 +61,7 @@ steps, endpoints, the 409 / `force` collision rule, the Reject area and its 7-da
   failed show an error panel. Both offer **Retry**.
 - **Existing album**: a Candidate gets a badge when the Library already has its album, grouped
   like Navidrome's album PID (`bears.core.library.album_key`: the MusicBrainz Album Id, else
-  album artist + album), wherever that album's folder is. The detail panel lists the album's
+  album artist + album + release comment), wherever that album's folder is. The detail panel lists the album's
   Library tracks as a numbered tracklist with the slot this track would fill marked ("5.
   Levitating would go here"), and when the Candidate's disc + track number is already taken it
   warns and flags the track holding it instead; its

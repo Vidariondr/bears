@@ -1,3 +1,4 @@
+import { AlbumComment } from '../../shared/AlbumComment'
 import type { TrackCandidate } from './api'
 import { existingAlbumRows } from './existingAlbum'
 
@@ -13,7 +14,8 @@ export function ExistingAlbumDetails({ candidate }: { candidate: TrackCandidate 
   return (
     <section aria-label="Existing album" className="rounded border border-line p-2 text-xs">
       <h3 className="mb-1 font-semibold">
-        Already in <em>{candidate.album}</em> ({tracks.length} {tracks.length === 1 ? 'track' : 'tracks'})
+        Already in <em>{candidate.album}</em>
+        <AlbumComment comment={candidate.existing_album_comment} /> ({tracks.length} {tracks.length === 1 ? 'track' : 'tracks'})
       </h3>
 
       {candidate.track_number_taken && (

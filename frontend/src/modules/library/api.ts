@@ -5,6 +5,8 @@ import type { DownloadState } from '../../shared/downloadState'
 export type LibraryAlbum = {
   id: number
   album: string | null
+  /** The release comment ("Streaming release") shown after the name; null when it has none. */
+  album_comment: string | null
   album_artist: string | null
   /** The artists Navidrome makes of the album artist ("A feat. B" → A, B): each one filters. */
   album_artist_names: string[]

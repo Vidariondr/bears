@@ -168,16 +168,26 @@ async def _refresh_albums(session: AsyncSession, keys: Iterable[str]) -> None:
                 LibraryTrack.artist,
                 LibraryTrack.artists,
                 LibraryTrack.year,
+                LibraryTrack.album_comment,
             ).where(LibraryTrack.album_key.in_(chunk))
         )
-        for key, path, disc, album, album_artist, album_artists, artist, artists, year in rows:
+        for row in rows:
             names = TrackTags(
-                album_artist=album_artist,
-                album_artists=_listed(album_artists),
-                artist=artist,
-                artists=_listed(artists),
+                album_artist=row.album_artist,
+                album_artists=_listed(row.album_artists),
+                artist=row.artist,
+                artists=_listed(row.artists),
             )
-            tracks[key].append(AlbumTrack(path, disc, album, album_artist_name(names), year))
+            tracks[row.album_key].append(
+                AlbumTrack(
+                    row.path,
+                    row.disc,
+                    row.album,
+                    album_artist_name(names),
+                    row.year,
+                    row.album_comment,
+                )
+            )
         albums = {
             album.key: album
             for album in (
@@ -199,6 +209,7 @@ async def _refresh_albums(session: AsyncSession, keys: Iterable[str]) -> None:
                 summary.album_artist,
                 summary.year,
             )
+            album.album_comment = summary.album_comment
             album.track_count = summary.track_count
             album.scattered = summary.scattered_folders is not None
             album.scattered_folders = (

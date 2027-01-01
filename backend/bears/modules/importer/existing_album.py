@@ -1,7 +1,8 @@
 """Existing album resolution: whether the Library already has the album a Candidate's tags put it
 on, grouped like Navidrome's album PID (`bears.core.library.album_key`: the MusicBrainz Album Id,
-else album artist + album), wherever that album's folder is. The layout template only decides
-where Accept puts the file (`bears.core.library_layout.layout_tags`), not which album it joins.
+else album artist + album + release comment), wherever that album's folder is. The layout
+template only decides where Accept puts the file (`bears.core.library_layout.layout_tags`),
+not which album it joins.
 
 Computed when a row is served rather than at match time, so it stays correct after a Library scan
 or after other tracks are accepted into the album.
@@ -29,6 +30,7 @@ class _AlbumTags(Protocol):
     artist: str | None
     artists: Sequence[str] | None
     album: str | None
+    album_comment: str | None
 
 
 def album_key_of(tags: _AlbumTags) -> str | None:
@@ -91,6 +93,7 @@ async def annotate_existing_album(
         candidate.fits_existing_album = tracks is not None
         candidate.existing_album_track_count = len(tracks) if tracks is not None else None
         candidate.existing_album_tracks = tracks
+        candidate.existing_album_comment = album.album_comment if album is not None else None
         candidate.track_number_taken = tracks is not None and track_number_taken(tags, tracks)
         folder_cover = find_folder_cover(album.folder) if album is not None else None
         candidate.folder_cover = folder_cover.name if folder_cover is not None else None

@@ -128,6 +128,25 @@ async def test_candidate_adding_to_a_library_album_is_flagged(
     assert candidates[1]["existing_album_track_count"] == 2
 
 
+async def test_an_existing_album_carries_the_release_comment_it_shows(
+    client, maker, tmp_path, library_track
+):
+    # Two editions without an album id: the Candidate with the comment joins the one with it.
+    await _doolittle(library_track)
+    await library_track(
+        "Pixies/Doolittle (streaming)/01 - Debaser.flac",
+        **PIXIES, title="Debaser", track=1, album_comment="Streaming release",
+    )  # fmt: skip
+    await _seed(maker, tmp_path, [DOOLITTLE, {**DOOLITTLE, "album_comment": "Streaming release"}])
+
+    candidates = (await client.get("/api/importer/pending/p1")).json()["candidates"]
+
+    assert [(c["existing_album_track_count"], c["existing_album_comment"]) for c in candidates] == [
+        (2, None),
+        (1, "Streaming release"),
+    ]
+
+
 async def test_album_in_a_folder_the_layout_template_would_not_give_is_found(
     client, maker, tmp_path, library_track
 ):

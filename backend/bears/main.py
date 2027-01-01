@@ -17,6 +17,7 @@ from bears.core.db import init_models
 from bears.core.jobs import JobQueue
 from bears.core.library import register_scan_job, scan_on_schedule
 from bears.core.library.download_requests import DOWNLOAD_JOB, register_download_requests
+from bears.core.library.regroup import regroup_if_pending
 from bears.core.request_guard import RequestGuard
 from bears.core.settings_router import router as settings_router
 from bears.core.version import VERSION
@@ -119,6 +120,8 @@ async def lifespan(app: FastAPI):
     # container's startup check, before migrations); an unknown BEARS_* name is logged.
     enforce_environment(settings)
     await init_models()
+    # Core, whichever modules are on: a migration that changed the album grouping asks for it.
+    await regroup_if_pending()
     await job_queue.start()
     async with AsyncExitStack() as background:
         # Core, not the library module: the importer reads the Library tables even when the

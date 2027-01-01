@@ -85,6 +85,23 @@ async def test_albums_come_in_pages_sorted_by_album_artist_year_and_album(client
     assert (last["album_artist"], last["year"], last["track_count"]) == ("Alpha", 2020, 2)
 
 
+async def test_two_editions_apart_by_their_release_comment_are_two_albums(client, track) -> None:
+    track("a/1.mp3", title="Once", album="Black", album_artist="Pearl Jam")
+    track("b/1.mp3", title="Once", album="Black", album_artist="Pearl Jam",
+          album_comment="Streaming release")  # fmt: skip
+    await scan_module.scan_library()
+
+    page = await _albums(client)
+
+    assert sorted((a["album"], a["album_comment"] or "") for a in page["albums"]) == [
+        ("Black", ""),
+        ("Black", "Streaming release"),
+    ]
+    plain = next(a for a in page["albums"] if a["album_comment"] is None)
+    one = (await client.get(f"/api/library/albums/{plain['id']}")).json()
+    assert one["album_comment"] is None
+
+
 async def test_search_finds_an_album_by_one_of_its_track_titles(client, track) -> None:
     track("p/1.mp3", title="Debaser", album="Doolittle", album_artist="Pixies")
     track("p/2.mp3", title="Where Is My Mind?", album="Surfer Rosa", album_artist="Pixies")

@@ -57,6 +57,8 @@ class LibraryAlbum(Base):
     album: Mapped[str | None] = mapped_column(String, nullable=True)
     album_artist: Mapped[str | None] = mapped_column(String, nullable=True)
     year: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    # The release comment shown after its name (the most common of its tracks'); NULL: none.
+    album_comment: Mapped[str | None] = mapped_column(String, nullable=True)
     track_count: Mapped[int] = mapped_column(Integer)
     scattered: Mapped[bool] = mapped_column(Boolean, default=False)
     # JSON array of the folders its tracks sit in, when Scattered; NULL otherwise.
@@ -178,6 +180,9 @@ class LibraryScanState(Base):
     unreadable: Mapped[int] = mapped_column(Integer, default=0)
     unreadable_paths: Mapped[str] = mapped_column(Text, default="[]")  # JSON array
     first_scan_done: Mapped[bool] = mapped_column(Boolean, default=False)
+    # Set by a migration that changes how albums are grouped: the next start regroups the
+    # Library from the stored tags, then clears it (`bears.core.library.regroup`).
+    regroup_pending: Mapped[bool] = mapped_column(Boolean, default=False, server_default="0")
 
 
 class LibraryProposedRelease(Base):

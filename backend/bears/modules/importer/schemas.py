@@ -118,6 +118,8 @@ class TrackCandidate(BaseModel):
     existing_album_track_count: int | None = None
     # Both computed at serve time; None/False when the Candidate doesn't add to an Existing album.
     existing_album_tracks: list[ExistingAlbumTrack] | None = None
+    # The Existing album's release comment, shown after its name (#24); None: it has none.
+    existing_album_comment: str | None = None
     track_number_taken: bool = False
     # Computed when served (issue 39), for a Candidate joining a Library album whose disc no
     # Release track gave: `disc` is then the one it takes there (`bears.core.library.
