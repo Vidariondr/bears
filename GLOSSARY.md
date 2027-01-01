@@ -121,6 +121,17 @@ Where the downloader looks for a track: Soulseek (through slskd) or YouTube. The
 in order, and each Download request tries the next source only when the current one runs out.
 _Avoid_: downloader, provider, backend
 
+**Soulseek try**:
+Asking a Soulseek peer for a file that reached the peer and went wrong slowly (stuck or queued
+too long) or brought a file Verification didn't confirm. Soulseek runs out for a Download
+request after 5; asks that never reached the peer, or that it refused at once, aren't tries.
+_Avoid_: attempt (for the ones that count), retry
+
+**slskd trouble**:
+slskd can't be reached, or isn't logged in to Soulseek. It says nothing about any peer or file,
+so it's never counted against one; Bears waits briefly for slskd before giving up on Soulseek.
+_Avoid_: peer offline, Soulseek down
+
 **Verification**:
 Checking, by its audio (AcoustID), that a downloaded file is the track that was asked for,
 before it goes to the importer. A file the user picked by hand isn't checked.
