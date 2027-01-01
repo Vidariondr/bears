@@ -1,0 +1,30 @@
+#!/usr/bin/env bash
+# Runs one bash command line inside the dev shell, where flake.nix's tools are on PATH (gh, jq,
+# sqlite3, uv, ruff, pnpm, python3, ...). For agent shells, which start outside it: the whole
+# line goes to one `bash -c`, so pipes, quotes and `$(...)` work as written, with no zsh word
+# splitting in between and one nix start for the lot. Runs from the repo root.
+#
+#   scripts/devsh 'COMMAND LINE'
+#
+#   scripts/devsh 'gh issue view 9 --json state,labels --jq ".labels[].name"'
+#   scripts/devsh 'sqlite3 .dev-data/state/bears.db "SELECT id, state FROM downloader_requests"'
+#   scripts/devsh 'env PYTHONPATH=backend uv run python -c "import bears"'
+set -euo pipefail
+
+usage() { sed -n '2,/^set -euo/p' "$0" | sed '$d; s/^# \{0,1\}//'; }
+
+case "${1:-}" in
+  -h | --help) usage; exit 0 ;;
+  "") usage >&2; exit 2 ;;
+esac
+if [ $# -ne 1 ]; then
+  echo "devsh: takes the command line as one quoted argument" >&2
+  exit 2
+fi
+
+# This script's own checkout (the flake's), also when called from a repo nested in it.
+cd "$(dirname "$(readlink -f "$0")")/.."
+if [ -n "${BEARS_DEV_SHELL:-}" ]; then
+  exec bash -c "$1"
+fi
+exec nix develop --quiet --option warn-dirty false -c bash -c "$1"

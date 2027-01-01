@@ -39,9 +39,9 @@ from `.env`. `scripts/dev --help` has the rest. To look at a page: `scripts/scre
 README's images: `scripts/readme-screenshots` (a made-up library; rewrites `docs/images/`; needs
 a frontend build).
 
-Everything `flake.nix` provides (`python3`, `uv`, `ruff`, `sqlite`, ...) is only on PATH inside
-the dev shell, and agent shells start outside it: run them as
-`nix develop --quiet --option warn-dirty false -c <cmd>` (to import `bears`: add
+Everything `flake.nix` provides (`python3`, `uv`, `ruff`, `gh`, `jq`, `sqlite3`, ...) is only on
+PATH inside the dev shell, and agent shells start outside it: run them as
+`scripts/devsh '<command line>'` (one quoted line, pipes and all; to import `bears`:
 `env PYTHONPATH=backend uv run python`). `git commit` needs no wrapper: the pre-commit hook
 re-enters the dev shell itself.
 
@@ -98,17 +98,9 @@ reloads during a scan; the first scan's progress screen), all tested by hand 202
 (importer-backlog 53), tested by hand 2026-12-30. Four cases weren't run by hand (launch 04's
 and importer 51's Comments): the next run touching covers, AcoustID or slskd tries them.
 
-Pending work: `scripts/issues`. Built and tested by hand 2027-01-01: #9 (a pasted link listed
-at once), #26 (state folder inside a music folder refuses start), #31 (a restarted Soulseek
-attempt picks up slskd's transfer; the agent ran it, every peer timed out for the maintainer,
-evidence on #46), #43 (import folder required only while the Importer or Downloader is on); #42
-(four smoke flakes, plus an Importer watcher race that lost Accept/Reject) closes on push. Open: the old issues
-#10–#35 but #26 and #31, all `needs-triage`; all `needs-triage`: #44 the slskd folder docs (the maintainer reworks
-them by hand), #46 an offline Soulseek peer shouldn't count toward the 5 tries, #47 choose a
-track's spot on an album, #48 dismiss a Leftover folder (a Syncthing folder), #49 three more smoke
-flakes (#42's stress runs); closed wontfix 2026-12-31: #45 (the Surfshark extension's autofill
-blocked the page) and #41 Library pages (`.out-of-scope/library-pages.md`)). Next step:
-push `main` (not yet pushed), then `/triage` #46–#49.
+Pending work: `scripts/issues` (each open issue with its state label; the tracker is the
+only list). Last run: #9, #26, #31, #42, #43 built, tested and pushed 2027-01-01. Next step:
+`/triage` the `needs-triage` issues, newest first (#46–#50).
 Real-world feedback from the maintainer's install
 lands as issues and takes priority when the user reports it.
 
