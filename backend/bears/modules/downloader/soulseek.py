@@ -1,13 +1,18 @@
 """The Soulseek step: try the files the search found (`soulseek_search`), one transfer at a time,
 until one finishes and Verification confirms it (`verification`).
 
-An attempt that doesn't work out (the peer turns it down or isn't online, the transfer breaks
-off, no bytes arrive for the stuck timeout, whether queued at the peer or mid-transfer, or the
-finished file isn't confirmed and waits as an Unverified download) is recorded with its outcome
-("What was tried") and the next file is tried, up to `ATTEMPT_LIMIT` attempts per request; then
-Soulseek has run out. Each attempt gets the full stuck timeout. Files tried by an earlier request
-for the same target (Try again) are skipped. Soulseek also runs out at once when slskd isn't set
-up (no `BEARS_SLSKD_URL`): the request moves on to the next source.
+An attempt that doesn't work out is recorded with its outcome ("What was tried") and the next
+file is tried. Only a Soulseek try uses up one of the request's `ATTEMPT_LIMIT`: no bytes for the
+stuck timeout (queued at the peer or mid-transfer), a finished file Verification didn't confirm
+(it waits as an Unverified download), or one that isn't where slskd finished it. A peer that
+isn't online, didn't answer in time or can't be reached, a transfer the peer turns down or that
+breaks off: those are quick, and use no try. Every attempt counts toward `ASK_LIMIT` files asked.
+Soulseek runs out at either limit, or when no file is left. A peer that didn't answer in time is
+held back, not dropped: once every other file was asked, it's asked once more (`_held_back`).
+Both counts are read off the request's attempt rows (`outcome_kind`), so a restart keeps them.
+Each attempt gets the full stuck timeout. Files tried by an earlier request for the same target
+(Try again, which starts both counts afresh) are skipped. Soulseek also runs out at once when
+slskd isn't set up (no `BEARS_SLSKD_URL`): the request moves on to the next source.
 
 slskd trouble (slskd can't be reached, doesn't answer in time, or isn't logged in to Soulseek),
 while searching, asking for a file or following a transfer, is waited out
@@ -39,7 +44,16 @@ from bears.modules.downloader import (
     user_settings,
     verification,
 )
-from bears.modules.downloader.models import DOWNLOADING, QUEUED_REMOTE, SEARCHING, VERIFYING
+from bears.modules.downloader.models import (
+    ASKED,
+    DOWNLOADING,
+    NO_ANSWER,
+    QUEUED_REMOTE,
+    SEARCHING,
+    SOULSEEK_TRY,
+    VERIFYING,
+    DownloaderAttempt,
+)
 from bears.modules.downloader.soulseek_search import Candidate
 from bears.modules.downloader.steps import Cancelled, Downloaded, RanOut, check_cancelled
 from bears.modules.downloader.store import Target
@@ -47,7 +61,9 @@ from bears.modules.downloader.store import Target
 log = logging.getLogger(__name__)
 
 SOURCE = "soulseek"
+# Soulseek tries per request, and files asked for per request (tries or not).
 ATTEMPT_LIMIT = 5
+ASK_LIMIT = 20
 _POLL_S = 1.0
 
 # Why Soulseek ran out before trying anything, in words the user reads; the Settings page's
@@ -66,12 +82,20 @@ _FAILURES = {
 
 
 class _Failed(Exception):
-    """This attempt didn't work out; the message is its outcome, for "what was tried"."""
+    """This attempt didn't work out; the message is its outcome, for "what was tried", and
+    `kind` what it counts as (`SOULSEEK_TRY`, `NO_ANSWER` or `ASKED`)."""
+
+    def __init__(self, outcome: str, kind: str = ASKED) -> None:
+        super().__init__(outcome)
+        self.kind = kind
 
 
 class _Abandoned(_Failed):
-    """The transfer may still be running in slskd (stuck, or slskd couldn't be asked about it):
-    it's cancelled there."""
+    """The transfer got stuck and may still be running in slskd: it's cancelled there. A
+    Soulseek try."""
+
+    def __init__(self, outcome: str) -> None:
+        super().__init__(outcome, SOULSEEK_TRY)
 
 
 def _folder(attempt) -> Path:
@@ -129,6 +153,10 @@ async def _enqueue(attempt, trouble: slskd.TroubleWait) -> str:
             await trouble.wait()
             came_back = True
             continue
+        except slskd.PeerDidntAnswer as exc:
+            raise _Failed(f"{attempt.peer} didn't answer in time", NO_ANSWER) from exc
+        except slskd.PeerUnreachable as exc:
+            raise _Failed(f"slskd couldn't reach {attempt.peer}") from exc
         except slskd.EnqueueFailed as exc:
             raise _Failed(f"{attempt.peer} isn't online") from exc
         trouble.over()
@@ -223,7 +251,8 @@ async def _download(target: Target, attempt, start) -> Path:
                         raise _Failed(
                             f"slskd finished the file, but it isn't in {folder}: slskd's "
                             "downloads folder must be the same folder on the host as "
-                            f"Bears' {settings.downloads_dir}"
+                            f"Bears' {settings.downloads_dir}",
+                            SOULSEEK_TRY,
                         )
                     return path
                 log.info("slskd transfer %s ended %s: %s", transfer_id, state,
@@ -269,7 +298,7 @@ async def _try(target: Target, attempt, download=run_attempt) -> Path | None:
     try:
         path = await download(target, attempt)
     except _Failed as failed:
-        await store.update_attempt(attempt.id, outcome=str(failed))
+        await store.update_attempt(attempt.id, outcome=str(failed), outcome_kind=failed.kind)
         return None
     except slskd.OutOfReach:
         await store.drop_attempt(target.id, attempt.id)
@@ -282,6 +311,7 @@ async def _try(target: Target, attempt, download=run_attempt) -> Path | None:
         target.id,
         attempt.id,
         verdict.outcome,
+        outcome_kind=SOULSEEK_TRY,
         path=str(path),
         file_name=path.name,
         quality=attempt.quality,
@@ -294,39 +324,88 @@ async def _try(target: Target, attempt, download=run_attempt) -> Path | None:
     return None
 
 
+async def _mine(target: Target) -> list[DownloaderAttempt]:
+    """The request's Soulseek attempts, in the order they were made."""
+    return [a for a in await store.attempts(target.id) if a.source == SOURCE]
+
+
+def _spent(mine: list[DownloaderAttempt]) -> bool:
+    """Whether the request has used up its Soulseek tries or its files asked."""
+    tries = sum(a.outcome_kind == SOULSEEK_TRY for a in mine)
+    return tries >= ATTEMPT_LIMIT or len(mine) >= ASK_LIMIT
+
+
+def _held_back(mine: list[DownloaderAttempt]) -> list[DownloaderAttempt]:
+    """The attempts whose peer didn't answer in time and whose file hasn't been asked for again
+    yet, in the order they were made (the ranking's)."""
+    asked: dict[tuple[str | None, str], int] = {}
+    for a in mine:
+        asked[(a.peer, a.file)] = asked.get((a.peer, a.file), 0) + 1
+    return [a for a in mine if a.outcome_kind == NO_ANSWER and asked[(a.peer, a.file)] == 1]
+
+
+def _peers(count: int) -> str:
+    return "1 peer" if count == 1 else f"{count} peers"
+
+
 async def _ran_out(target: Target, nothing: str) -> RanOut:
     """Why Soulseek has run out for the request, from its attempts (`nothing` when it made
-    none)."""
-    made = [a for a in await store.attempts(target.id) if a.source == SOURCE and a.outcome]
+    none): the tries, and how many other files were asked for without an answer. A file asked
+    for twice (held back, then asked again) is one."""
+    made = [a for a in await _mine(target) if a.outcome]
     if not made:
         return RanOut(nothing)
     last = made[-1]
-    if len(made) == 1:
+    if len({(a.peer, a.file) for a in made}) == 1:
         return RanOut(f"The Soulseek download from {last.peer} didn't work out: {last.outcome}.")
-    return RanOut(
-        f"None of {len(made)} Soulseek downloads worked out; "
-        f"the last, from {last.peer}: {last.outcome}."
-    )
-
-
-async def try_candidates(
-    target: Target, candidates: list[Candidate], limit: int
-) -> Downloaded | None:
-    """Download the first of `candidates` that works, making at most `limit` attempts; None when
-    none did."""
-    for candidate in candidates[:limit]:
-        await check_cancelled(target)
-        attempt = await store.add_attempt(
-            target.id,
-            source=SOURCE,
-            peer=candidate.peer,
-            file=candidate.filename,
-            size=candidate.size,
-            quality=candidate.quality,
+    tries = [a for a in made if a.outcome_kind == SOULSEEK_TRY]
+    others = len({(a.peer, a.file) for a in made if a.outcome_kind != SOULSEEK_TRY})
+    if not tries:
+        return RanOut(
+            f"None of the {others} Soulseek peers asked answered; "
+            f"the last, from {last.peer}: {last.outcome}."
         )
-        path = await _try(target, attempt)
-        if path is not None:
-            return Downloaded(path)
+    last = tries[-1]
+    if len(tries) == 1:
+        said = f"The Soulseek download from {last.peer} didn't work out: {last.outcome}"
+    else:
+        said = (
+            f"None of {len(tries)} Soulseek downloads worked out; "
+            f"the last, from {last.peer}: {last.outcome}"
+        )
+    if others:
+        said += f" (and {_peers(others)} that didn't answer)"
+    return RanOut(f"{said}.")
+
+
+async def _ask(target: Target, peer: str, file: str, size, quality) -> Downloaded | None:
+    """One attempt at the peer's file; Downloaded when it worked out."""
+    await check_cancelled(target)
+    attempt = await store.add_attempt(
+        target.id, source=SOURCE, peer=peer, file=file, size=size, quality=quality
+    )
+    path = await _try(target, attempt)
+    return Downloaded(path) if path is not None else None
+
+
+async def try_candidates(target: Target, candidates: list[Candidate]) -> Downloaded | None:
+    """Download the first of `candidates` that works, then ask each peer held back (it didn't
+    answer in time) once more, until one works or the request's limits are reached; None when
+    none did."""
+    for candidate in candidates:
+        if _spent(await _mine(target)):
+            return None
+        downloaded = await _ask(
+            target, candidate.peer, candidate.filename, candidate.size, candidate.quality
+        )
+        if downloaded is not None:
+            return downloaded
+    for held in _held_back(await _mine(target)):
+        if _spent(await _mine(target)):
+            return None
+        downloaded = await _ask(target, held.peer or "", held.file, held.size, held.quality)
+        if downloaded is not None:
+            return downloaded
     return None
 
 
@@ -348,8 +427,8 @@ async def _run(target: Target) -> Downloaded | RanOut:
         path = await _try(target, running, resume_attempt)
         if path is not None:
             return Downloaded(path)
-    mine = [a for a in await store.attempts(target.id) if a.source == SOURCE]
-    if len(mine) >= ATTEMPT_LIMIT:
+    mine = await _mine(target)
+    if _spent(mine):
         return await _ran_out(target, "Nothing found on Soulseek.")
     before = await store.tried_before(target.download_request_id, SOURCE)
     tried = {(a.peer or "", a.file) for a in [*mine, *before]}
@@ -359,7 +438,7 @@ async def _run(target: Target) -> Downloaded | RanOut:
     )
     # Never the same file twice for a target, whatever the search hands back.
     candidates = [c for c in found if (c.peer, c.filename) not in tried]
-    downloaded = await try_candidates(target, candidates, ATTEMPT_LIMIT - len(mine))
+    downloaded = await try_candidates(target, candidates)
     if downloaded is not None:
         return downloaded
     nothing = "Nothing new found on Soulseek." if before else "Nothing found on Soulseek."

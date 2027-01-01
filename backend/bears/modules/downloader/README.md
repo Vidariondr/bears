@@ -25,7 +25,9 @@ Router prefix: `/api/downloader`.
   suffix) is YouTube's search text too. `quality.py`: the quality scale a file is placed on; the
   range is in `user_settings.py`, edited through `GET/PUT /api/downloader/settings/quality`.
 - `soulseek.py`: the transfer loop over those files, moving on when one fails or is stuck, up to
-  5 attempts, skipping files an earlier request for the same target tried. Each attempt finishes into its own folder,
+  5 Soulseek tries or 20 files asked (each attempt row's `outcome_kind` says whether it was a
+  try; a peer that didn't answer in time is asked once more at the end), skipping files an
+  earlier request for the same target tried. Each attempt finishes into its own folder,
   `<downloads>/bears-<request>-<attempt>/`, because slskd's replies don't give a finished file's
   local path. An attempt stopped after slskd took it but before its transfer id was stored
   resumes from what slskd has (the file in its folder, else the peer's open transfer of that

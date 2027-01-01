@@ -52,6 +52,9 @@ Seen for real, not saved as files:
   9227049 does not match expected size 9867102", after 2 minutes in `"Queued, Remotely"`.
 - Enqueueing from a user who isn't online: `404` with the body
   `"User nobodyhere-zz81731 appears to be offline"`.
+- Enqueueing from a peer slskd couldn't reach in time (issue #31's triage, #46's log): `500`
+  with the body `"The wait timed out after 5000 milliseconds"`; asked again, the same peer often
+  accepts. The fake answers it for `FakeSlskd.not_answering`.
 - `DELETE /api/v0/transfers/downloads/{username}/{id}?remove=true`: the transfer then still
   answers `GET`, with `"removed": true`. `DELETE /api/v0/searches/{id}` a second time: `404`.
 - A file's `extension` is often `""` (the file name still has one), and `bitRate`/`bitDepth`/

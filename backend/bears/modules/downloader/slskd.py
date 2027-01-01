@@ -208,7 +208,23 @@ async def delete_search(search_id: str) -> None:
 
 
 class EnqueueFailed(Exception):
-    """slskd turned the download down (the peer is offline, ...); details are in the log."""
+    """slskd turned the download down: the peer is offline (404 "User X appears to be
+    offline"), or slskd answered with no transfer; details are in the log. The subclasses are
+    the other ways a peer can't be asked."""
+
+
+class PeerDidntAnswer(EnqueueFailed):
+    """slskd couldn't reach the peer in time: 500 "The wait timed out after 5000 milliseconds"
+    (seen for real, issue #31's triage). The same peer often accepts when asked again."""
+
+
+class PeerUnreachable(EnqueueFailed):
+    """slskd answered with any other error while it's logged in: something between slskd and
+    the peer."""
+
+
+# slskd's 500 reply when the peer didn't answer it in time.
+_PEER_TIMED_OUT = "The wait timed out after"
 
 
 class AlreadyInProgress(Exception):
@@ -223,7 +239,9 @@ async def enqueue_download(username: str, filename: str, size: int, destination:
     "failures": [{"filename", "message"}]}` (recorded: `enqueue_batch.json`). slskd's transfer
     replies don't say where a finished file went, hence a folder of its own per download. Returns
     the transfer; raises `AlreadyInProgress` when slskd already has the file on its way from that
-    peer, `EnqueueFailed` when slskd turned it down any other way, and `SlskdTrouble` instead
+    peer, `PeerDidntAnswer` when slskd couldn't reach the peer in time, `PeerUnreachable` for
+    any other error reply, `EnqueueFailed` when slskd turned it down any other way (the peer is
+    offline, or no transfer), and `SlskdTrouble` instead of any of those three
     when slskd's server state then says it can't be reached or isn't logged in (slskd 0.26.2
     answers 500 "The server connection must be connected and logged in to fetch user endpoint
     (currently: Disconnected)", recorded: `enqueue_refused_logged_out.json`)."""
@@ -243,7 +261,13 @@ async def enqueue_download(username: str, filename: str, size: int, destination:
         # offline"); other troubles reaching the peer, or slskd's own: 500.
         log.info("slskd didn't queue %s from %s: %s %s", filename, username,
                  response.status_code, response.text[:200])  # fmt: skip
-        raise await _refused(username)
+        if response.status_code == 404:
+            failed = EnqueueFailed
+        elif response.status_code == 500 and _PEER_TIMED_OUT in response.text:
+            failed = PeerDidntAnswer
+        else:
+            failed = PeerUnreachable
+        raise await _refused(username, failed)
     reply = response.json()
     transfers = (reply.get("batch") or {}).get("transfers") or []
     if not transfers:
@@ -258,11 +282,11 @@ async def enqueue_download(username: str, filename: str, size: int, destination:
     return transfers[0]
 
 
-async def _refused(username: str) -> Exception:
+async def _refused(username: str, failed: type[EnqueueFailed] = EnqueueFailed) -> Exception:
     """What a turned-down enqueue raises: slskd trouble when slskd isn't logged in or can't be
-    reached now, else the peer's failure."""
+    reached now, else the peer's failure (`failed`)."""
     if await logged_in():
-        return EnqueueFailed(username)
+        return failed(username)
     return SlskdTrouble(username)
 
 

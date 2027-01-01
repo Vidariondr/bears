@@ -102,8 +102,11 @@ async def _delete_leftovers(row_id: int) -> None:
         await delete_unverified(unverified)
 
 
-async def add_unverified(row_id: int, attempt_id: int, outcome: str, **values) -> bool:
-    """Keep an attempt's file as an Unverified download and store the attempt's `outcome`, in one
+async def add_unverified(
+    row_id: int, attempt_id: int, outcome: str, outcome_kind: str | None = None, **values
+) -> bool:
+    """Keep an attempt's file as an Unverified download and store the attempt's `outcome` (and
+    what it counts as), in one
     go (a stop between the two would leave the attempt running, to be tried again after a
     restart, with a second row for the same file). One row per attempt. False when the request
     has ended meanwhile (Let through or Cancel while it was being checked): nothing is stored and
@@ -128,7 +131,7 @@ async def add_unverified(row_id: int, attempt_id: int, outcome: str, **values) -
         await session.execute(
             update(DownloaderAttempt)
             .where(DownloaderAttempt.id == attempt_id)
-            .values(outcome=outcome)
+            .values(outcome=outcome, outcome_kind=outcome_kind)
         )
         await session.commit()
     return kept is not None

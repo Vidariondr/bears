@@ -206,6 +206,20 @@ async def attempts_made(
     return await until(check)
 
 
+async def stuck(
+    client, http_wire, slskd, fake_clock, count: int, transfers: int | None = None
+) -> None:
+    """Wait for the request's `count`-th attempt and for Bears to follow its transfer (the stuck
+    timeout counts from there), then let it sit in the peer's queue for the stuck timeout (10
+    minutes): a Soulseek try used up."""
+    await attempts_made(client, slskd, count, transfers)
+    followed = f"/{latest(slskd)}"
+    await until(
+        lambda: any(r.method == "GET" and r.url.path.endswith(followed) for r in http_wire.requests)
+    )
+    fake_clock.advance(minutes=10)
+
+
 async def set_settings(client, **values) -> dict:
     response = await client.put("/api/downloader/settings", json=values)
     assert response.status_code == 200, response.text

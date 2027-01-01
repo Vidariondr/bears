@@ -102,11 +102,13 @@ Layout: variant A ("Sections") of the prototype on branch `prototype/downloader-
     another track of that album, so that an album's tracks come from one rip.
 25. As a user, I want a failed transfer, an offline peer, or a transfer stuck or queued too long
     to move on to the next Soulseek result automatically, so that one bad peer doesn't stall a
-    request.
+    request. (#46) A peer that doesn't answer or turns the file down at once costs no try, and
+    one that didn't answer in time is asked once more at the end: see "Transfers and retries".
 26. As a user, I want to set how long a stuck or queued transfer waits before it's abandoned
     (default 10 minutes), so that I can be patient or impatient as I like.
 27. As a user, I want Bears to give up on Soulseek after about 5 tries for a request and move to
-    the next source, so that a hopeless search doesn't go on forever.
+    the next source, so that a hopeless search doesn't go on forever. (#46) Only a Soulseek try
+    counts toward the 5; every file asked counts toward a second limit of 20.
 28. As a user, I want to see in Settings whether Bears can reach slskd, so that I can tell a
     broken connection from a track nobody shares. (#51) slskd trouble (slskd can't be reached,
     doesn't answer in time, or isn't logged in to Soulseek) is waited out briefly and never
@@ -238,8 +240,17 @@ type State =
 
 - The source order is one global setting, a list of `soulseek` and `youtube`; default
   `[soulseek, youtube]`. Either may be left out.
-- Soulseek runs out when the searches give no qualifying file, or after 5 attempts for the
-  request. YouTube never runs out on its own: it waits for the user.
+- Soulseek runs out for a request (#46) after **5 Soulseek tries**, after **20 files asked**
+  (every ask counts, a try or not), or when no qualifying file is left, whichever comes first.
+  Both are counted from the request's recorded attempts (each says whether it was a try), so a
+  restart keeps them. Try again is a new request: both start from 0, and every file tried by an
+  earlier request for the target is still skipped. The slow failures are bounded by 5 × the
+  stuck timeout, the free asks by 20 × slskd's enqueue wait (about 5 s each). YouTube never runs
+  out on its own: it waits for the user.
+- The ran-out message counts the tries: "None of 3 Soulseek downloads worked out; the last,
+  from X: … (and 9 peers that didn't answer)." With no tries, only asks: "None of the 12
+  Soulseek peers asked answered; the last, from X: X didn't answer in time." A file asked for
+  twice counts once. With one file asked (or no file), the message is as before.
 - slskd trouble (#51) is waited out, wherever it shows up in the Soulseek step: searching
   (slskd refuses or fails the search, answers none of the status polls, fails the responses
   fetch twice, or finds nothing while not logged in), asking a peer for a file (turned down
@@ -297,6 +308,24 @@ type State =
   no progress (bytes) for the stuck timeout, whether queued remotely or mid-transfer (setting,
   default 10 min); or Verification doesn't confirm the file. slskd trouble isn't one of these:
   it's waited out ("Source order and running out").
+- Which of those are Soulseek tries (#46), with what "What was tried" says:
+
+  | Outcome of an ask | A try | "What was tried" |
+  |---|---|---|
+  | 404 (slskd: the peer appears to be offline) | no | `<peer> isn't online` |
+  | 500 "The wait timed out after … milliseconds" | no | `<peer> didn't answer in time` |
+  | any other error reply | no | `slskd couldn't reach <peer>` |
+  | 200/201 with no transfer, or already downloading for another attempt | no | as before |
+  | rejected by the peer; the transfer broke off, errored, timed out, went missing or was cancelled outside Bears | no | as before |
+  | stuck, or waiting in the peer's queue, for the stuck timeout | **yes** | as before |
+  | finished, but Verification didn't confirm it (an Unverified download) | **yes** | as before |
+  | slskd finished it, but it isn't in the attempt's folder | **yes** | as before |
+
+- A peer that didn't answer in time (the 500 timeout) is held back, not dropped: once every
+  untried file has been asked, each held-back file is asked **once more**, in the order first
+  asked (the ranking's), and that ask counts toward the 20. A file from an offline peer isn't
+  asked again in that request. Otherwise a file is never asked twice for a target, within a
+  request or across them (Try again).
 - slskd writes into its own downloads folder, now the downloader's private downloads folder (not
   the import folder). A finished transfer's file is found by the path slskd reports.
 

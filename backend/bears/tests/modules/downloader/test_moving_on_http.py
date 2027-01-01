@@ -1,7 +1,8 @@
 """One bad peer doesn't stall or fail a request: Bears moves on to the next Soulseek file when a
 transfer fails, the peer isn't online or nothing arrives for the stuck timeout, gives up after 5
-attempts, and a failed request can be tried again (from the Downloader page or its Library row),
-skipping the files already tried. The page shows each attempt under "What was tried".
+Soulseek tries (which asks are tries: `test_soulseek_tries_http.py`), and a failed request can be
+tried again (from the Downloader page or its Library row), skipping the files already tried.
+The page shows each attempt under "What was tried".
 
 slskd is the fake in `conftest.py`; the clock stands still until a test moves it on."""
 
@@ -27,6 +28,7 @@ from bears.tests.modules.downloader.helpers import (
     missing_shows,
     sections,
     set_settings,
+    stuck,
     until,
 )
 
@@ -174,15 +176,14 @@ async def test_the_stuck_timeout_setting_is_used(
 # --- Giving up ----------------------------------------------------------------------------------
 
 
-async def test_the_fifth_failure_fails_the_request(
-    client, queue, http_wire, slskd, supervisor, soulseek_only
+async def test_the_fifth_stuck_transfer_fails_the_request(
+    client, queue, http_wire, slskd, supervisor, soulseek_only, fake_clock
 ):
     slskd.responses = many_peers(7)
     playlist_id = await discovery_request(client, queue, http_wire, slskd)
 
     for count in range(1, 6):
-        await attempts_made(client, slskd, count)
-        slskd.reject(latest(slskd))
+        await stuck(client, http_wire, slskd, fake_clock, count)
     (failed,) = await in_section(client, "finished")
 
     assert failed["state"] == "failed"
@@ -192,7 +193,7 @@ async def test_the_fifth_failure_fails_the_request(
     last_peer = failed["attempts"][-1]["peer"]
     assert failed["error"] == (
         f"None of 5 Soulseek downloads worked out; the last, from {last_peer}: "
-        "turned down by the peer. YouTube is turned off."
+        "waiting in the peer's queue for 10 minutes. YouTube is turned off."
     )
     status = await discovery_shows(client, playlist_id, "failed")
     assert status["error"] == failed["error"]
@@ -210,7 +211,11 @@ async def test_running_out_of_files_before_five_fails_the_request(
     slskd.reject(latest(slskd))
     (failed,) = await in_section(client, "finished")
 
-    assert failed["error"].startswith("None of 2 Soulseek downloads worked out")
+    # Turned down by the peer: quick, so no try used.
+    assert failed["error"] == (
+        "None of the 2 Soulseek peers asked answered; the last, from peer2: turned down by the "
+        "peer. YouTube is turned off."
+    )
 
 
 async def test_one_failed_file_and_nothing_else_names_its_peer(
@@ -232,21 +237,20 @@ async def test_one_failed_file_and_nothing_else_names_its_peer(
 # --- Trying again -------------------------------------------------------------------------------
 
 
-async def fail_five(client, slskd) -> dict:
-    """Turn down five transfers in turn; returns the failed request."""
+async def fail_five(client, http_wire, slskd, fake_clock) -> dict:
+    """Let five transfers in turn get stuck (five Soulseek tries); returns the failed request."""
     for count in range(1, 6):
-        await attempts_made(client, slskd, count)
-        slskd.reject(latest(slskd))
+        await stuck(client, http_wire, slskd, fake_clock, count)
     (failed,) = await in_section(client, "finished")
     return failed
 
 
 async def test_try_again_on_the_page_skips_the_files_already_tried(
-    client, queue, http_wire, slskd, supervisor, folders, soulseek_only
+    client, queue, http_wire, slskd, supervisor, folders, soulseek_only, fake_clock
 ):
     slskd.responses = many_peers(7)
     playlist_id = await discovery_request(client, queue, http_wire, slskd)
-    failed = await fail_five(client, slskd)
+    failed = await fail_five(client, http_wire, slskd, fake_clock)
     tried = {a["peer"] for a in failed["attempts"]}
 
     response = await client.post(f"/api/downloader/requests/{failed['id']}/try-again")
@@ -312,15 +316,17 @@ async def test_try_again_right_as_the_request_fails_makes_a_new_request(
 async def test_try_again_from_a_library_row_skips_the_files_already_tried(
     client,
     queue,
+    http_wire,
     slskd,
     supervisor,
     track,
     soulseek_only,
+    fake_clock,
 ):
     slskd.responses = many_peers(7, lengths=False)
     track_id = await library_request(client, track)
     await run_jobs(queue)
-    failed = await fail_five(client, slskd)
+    failed = await fail_five(client, http_wire, slskd, fake_clock)
     tried = {a["peer"] for a in failed["attempts"]}
     await library_shows(client, "failed")
 
@@ -335,11 +341,11 @@ async def test_try_again_from_a_library_row_skips_the_files_already_tried(
 
 
 async def test_a_request_tried_again_leaves_finished(
-    client, queue, http_wire, slskd, supervisor, soulseek_only
+    client, queue, http_wire, slskd, supervisor, soulseek_only, fake_clock
 ):
     slskd.responses = many_peers(7)
     await discovery_request(client, queue, http_wire, slskd)
-    failed = await fail_five(client, slskd)
+    failed = await fail_five(client, http_wire, slskd, fake_clock)
 
     await client.post(f"/api/downloader/requests/{failed['id']}/try-again")
     await run_jobs(queue)
@@ -352,10 +358,10 @@ async def test_a_request_tried_again_leaves_finished(
 
 
 async def test_a_missing_track_requested_again_from_the_library_leaves_finished(
-    client, queue, http_wire, slskd, supervisor, track, soulseek_only
+    client, queue, http_wire, slskd, supervisor, track, soulseek_only, fake_clock
 ):
     album_id = await missing_request(client, queue, http_wire, slskd, track, many_peers(7))
-    failed = await fail_five(client, slskd)
+    failed = await fail_five(client, http_wire, slskd, fake_clock)
     assert failed["origin"] == "missing"
     await missing_shows(client, album_id, "failed")  # the Library offers it again
 
@@ -367,11 +373,11 @@ async def test_a_missing_track_requested_again_from_the_library_leaves_finished(
 
 
 async def test_a_request_already_tried_again_cant_be_tried_again(
-    client, queue, http_wire, slskd, supervisor, soulseek_only
+    client, queue, http_wire, slskd, supervisor, soulseek_only, fake_clock
 ):
     slskd.responses = many_peers(7)
     await discovery_request(client, queue, http_wire, slskd)
-    failed = await fail_five(client, slskd)
+    failed = await fail_five(client, http_wire, slskd, fake_clock)
     await client.post(f"/api/downloader/requests/{failed['id']}/try-again")
     await run_jobs(queue)
     await in_section(client, "active", state="queued-remote")

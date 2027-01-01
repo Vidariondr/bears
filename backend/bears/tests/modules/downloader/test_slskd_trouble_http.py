@@ -207,7 +207,7 @@ async def test_an_enqueue_refused_with_500_while_slskd_is_logged_in_is_the_peers
 
     request = await attempts_made(client, slskd, 2, transfers=1)
 
-    assert request["attempts"][0]["outcome"] == "peer1 isn't online"
+    assert request["attempts"][0]["outcome"] == "slskd couldn't reach peer1"
     assert slskd.server_checks == 1
 
 

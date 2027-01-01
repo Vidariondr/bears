@@ -33,6 +33,13 @@ REDOWNLOAD, MISSING_TRACK, DISCOVERY = "redownload", "missing", "discovery"
 # ever runs the YouTube step, whatever the source order.
 PASTED = "pasted"
 
+# What an ended Soulseek attempt counts as (GLOSSARY.md "Soulseek try"): a try (a slow failure,
+# or a file that didn't pan out once it was there), a peer that didn't answer in time (asked once
+# more at the end), or another ask that used no try.
+SOULSEEK_TRY = "try"
+NO_ANSWER = "no-answer"
+ASKED = "asked"
+
 
 class DownloaderRequest(Base):
     """A Download request (`bears.core.library.download_requests`) as the downloader runs it."""
@@ -91,6 +98,9 @@ class DownloaderAttempt(Base):
     folder: Mapped[str | None] = mapped_column(String, nullable=True)
     # How it ended, in words the user reads; None while it runs.
     outcome: Mapped[str | None] = mapped_column(Text, nullable=True)
+    # What the ended Soulseek attempt counts as (`SOULSEEK_TRY`, `NO_ANSWER` or `ASKED`), for the
+    # request's limits; None while it runs, and for YouTube.
+    outcome_kind: Mapped[str | None] = mapped_column(String, nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime)
 
 

@@ -159,6 +159,9 @@ class FakeSlskd:
         self.destinations: dict[str, str] = {}
         self.cancelled: list[str] = []
         self.offline: set[str] = set()
+        # Peers slskd couldn't reach in time: peer -> how many more asks answer slskd's 500 "The
+        # wait timed out after 5000 milliseconds" (as seen for real at issue #31's triage).
+        self.not_answering: dict[str, int] = {}
         # How many times Bears asked slskd for a file (enqueue POSTs, turned down or not).
         self.asks = 0
         # Every transfer finishes as soon as it's asked about.
@@ -250,6 +253,9 @@ class FakeSlskd:
             return httpx.Response(500, json=recorded("slskd/enqueue_refused_logged_out"))
         if username in self.offline:
             return httpx.Response(404, json=f"User {username} appears to be offline")
+        if self.not_answering.get(username, 0) > 0:
+            self.not_answering[username] -= 1
+            return httpx.Response(500, json="The wait timed out after 5000 milliseconds")
         (file,) = body["files"]
         same = [
             t
