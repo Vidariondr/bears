@@ -13,6 +13,11 @@ a throwaway account), each asking one peer for one file twice with the body `enq
 sends, and written from the replies quoted in the issue: peer names are `peer`, and the parts of
 ids and timestamps the issue left out are made up.
 
+The issue #51 files were recorded on 2027-01-01 through Bears' own client against a throwaway
+`slskd/slskd:0.26.2` behind the maintainer's VPN container: first with no Soulseek account
+(never logged in), then with the throwaway account, disconnecting it (`DELETE /api/v0/server`)
+right after a search started and connecting again (`PUT /api/v0/server`).
+
 | File | Request |
 |---|---|
 | `server_logged_out.json` | `get_server_state()`: `GET /api/v0/server` |
@@ -30,6 +35,12 @@ ids and timestamps the issue left out are made up.
 | `transfer_completed_rejected.json` | another peer's transfer, turned down by the peer (`exception`: "Transfer rejected: Too many megabytes") |
 | `enqueue_already_in_progress.json` | issue #31: the enqueue `POST` again for a file whose first transfer from that peer is still open (`InProgress`): `200`, no transfers, one `"Skipped: Already in progress"` failure; the first transfer runs on unchanged |
 | `transfer_rejected_finished.json` | issue #31: the enqueue again once the first transfer had finished (`201`, a new transfer): the peer turns it down within a second (`exception`: "Transfer rejected: Finished"), and slskd marks the earlier, successful transfer `removed: true` |
+| `server_logged_in.json` | issue #51: `get_server_state()` from the slskd logged in to Soulseek |
+| `server_disconnected.json` | issue #51: `get_server_state()` right after `DELETE /api/v0/server` |
+| `search_refused_logged_out.json` | issue #51: `start_search(text)` while slskd isn't logged in: `409` with this body. The same while it's connecting again, with `(currently: Connecting)`; it took slskd about 2 s to log in again |
+| `search_disconnected_midway.json` | issue #51: `get_search(id)` for "Lovesong", disconnected right after the search started: complete at once, `Completed, Errored`, and `search_responses(id)` answers `[]` |
+| `search_complete_adele_lovesong.json` | issue #51: `get_search(id)` for "Adele Lovesong" while logged in: `Completed, TimedOut` after 15 s with no responses (`[]`), as "Adele Hello" (ticket 03); "Lovesong" found 250 right after. So the "0 of 0 files for 'Adele Lovesong'" in #50's log needn't mean slskd was logged out |
+| `enqueue_refused_logged_out.json` | issue #51: the enqueue `POST` while slskd isn't logged in: `500` with this body |
 | `peer_downloads.json` | issue #31: `GET /api/v0/transfers/downloads/{username}`, a peer's downloads, with one open transfer: grouped by the peer's folder, each transfer without a local destination. `404` with an empty body when slskd holds none from that peer |
 
 Seen for real, not saved as files:

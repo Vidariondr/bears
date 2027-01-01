@@ -20,6 +20,9 @@ import re
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
 
+import httpx
+
+from bears.core import http
 from bears.modules.downloader import clock, quality, slskd, store, user_settings
 from bears.modules.downloader.search_text import (
     clean_artist,
@@ -214,40 +217,86 @@ def _candidates(responses: list[dict]) -> list[Candidate]:
 async def search(text: str, on_poll: Poll | None = None) -> list[Candidate]:
     """Every file slskd found for `text`. The search is deleted from slskd afterwards, however
     it ended; `on_poll` runs each time slskd is asked whether it's done, and may raise to stop
-    it."""
-    started = await slskd.start_search(text)
+    it.
+
+    A poll slskd doesn't answer (in time) counts as "not done yet". Raises `slskd.SlskdTrouble`
+    when slskd can't start the search (slskd 0.26.2 answers 409 while it isn't logged in:
+    `search_refused_logged_out.json`), answers none of the polls, fails the responses fetch (a
+    timeout twice), or finds nothing while it isn't logged in (a lapse mid-search ends it at once,
+    empty: `search_disconnected_midway.json`)."""
+    try:
+        started = await slskd.start_search(text)
+    except httpx.HTTPError as exc:
+        log.warning("slskd couldn't start a search: %s", http.describe_error(exc))
+        raise slskd.SlskdTrouble from exc
     search_id = started["id"]
     try:
+        began = clock.now()
         waited = 0.0
+        answered = False
         while True:
             if on_poll is not None:
                 await on_poll()
-            if (await slskd.get_search(search_id)).get("isComplete") or waited >= _LONGEST_S:
+            try:
+                done = bool((await slskd.get_search(search_id)).get("isComplete"))
+                answered = True
+            except httpx.HTTPError as exc:
+                log.info("slskd didn't say how the search goes: %s", http.describe_error(exc))
+                done = False
+            # The polls' pauses, or the time gone by when polls took longer (timing out).
+            longest = max(waited, (clock.now() - began).total_seconds()) >= _LONGEST_S
+            if done or longest:
                 break
             await clock.sleep(_POLL_S)
             waited += _POLL_S
-        responses = await slskd.search_responses(search_id)
+        if not answered:
+            raise slskd.SlskdTrouble
+        try:
+            responses = await slskd.search_responses(search_id)
+        except httpx.HTTPError as exc:
+            log.warning("slskd couldn't hand over a search's results: %s",
+                        http.describe_error(exc))  # fmt: skip
+            raise slskd.SlskdTrouble from exc
     finally:
         try:
             await slskd.delete_search(search_id)
         except Exception:  # slskd keeps it; nothing else depends on it
             log.warning("Couldn't delete the slskd search %s", search_id, exc_info=True)
+    if not responses and not await slskd.logged_in():
+        raise slskd.SlskdTrouble
     return _candidates(responses)
+
+
+async def _search_through_trouble(
+    text: str, on_poll: Poll | None, trouble: slskd.TroubleWait
+) -> list[Candidate]:
+    """`search`, with slskd trouble waited out: once slskd is back, the same text is searched
+    again. Raises `slskd.OutOfReach` when it isn't."""
+    while True:
+        try:
+            found = await search(text, on_poll)
+        except slskd.SlskdTrouble:
+            await trouble.wait()
+            continue
+        trouble.over()
+        return found
 
 
 async def find_candidates(
     target: Target, tried: set[tuple[str, str]], on_poll: Poll | None = None
 ) -> list[Candidate]:
     """The files worth downloading for `target`, best first, leaving out the ones in `tried`
-    (peer, filename); `on_poll` as for `search`."""
+    (peer, filename); `on_poll` as for `search`. slskd trouble is waited out; raises
+    `slskd.OutOfReach` when slskd doesn't come back."""
     floor, ceiling = await user_settings.quality_range()
     quality_range = QualityRange(floor, ceiling)
     texts = [search_text(target)]
     if (title_alone := clean_title(target.title)) != texts[0]:
         texts.append(title_alone)
     usable: list[Candidate] = []
+    trouble = slskd.TroubleWait(on_poll)
     for text in texts:
-        found = await search(text, on_poll)
+        found = await _search_through_trouble(text, on_poll, trouble)
         usable = [
             c
             for c in found

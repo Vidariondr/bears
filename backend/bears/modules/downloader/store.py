@@ -197,6 +197,21 @@ async def update_attempt(attempt_id: int, **values) -> None:
         await session.commit()
 
 
+async def drop_attempt(row_id: int, attempt_id: int) -> None:
+    """Forget an attempt that said nothing about its file (slskd out of reach): it's no longer
+    the request's current one, nor in "what was tried"."""
+    async with db.async_session() as session:
+        await session.execute(
+            update(DownloaderRequest)
+            .where(
+                DownloaderRequest.id == row_id, DownloaderRequest.current_attempt_id == attempt_id
+            )
+            .values(current_attempt_id=None, updated_at=now())
+        )
+        await session.execute(delete(DownloaderAttempt).where(DownloaderAttempt.id == attempt_id))
+        await session.commit()
+
+
 async def watch_transfer(attempt_id: int, transfer_id: str) -> bool:
     """Store the slskd transfer id on the attempt unless another attempt stores it already;
     whether it was stored. One statement, so two attempts taking the same transfer at once can't

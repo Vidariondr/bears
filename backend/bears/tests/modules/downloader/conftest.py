@@ -166,26 +166,61 @@ class FakeSlskd:
         self.other = None  # a handler for any other service's requests
         # Which requests can't reach slskd: none unless a test says otherwise.
         self.unreachable: Callable[[httpx.Request], bool] = lambda request: False
+        # Whether slskd is logged in to Soulseek: while it isn't, it refuses searches and enqueues
+        # as slskd 0.26.2 does. `lapse_during_search`: the next search started logs it out
+        # (the search then ends at once with no responses, as recorded).
+        self.logged_in = True
+        self.lapse_during_search = False
+        self._lapsed: set[str] = set()  # the searches a lapse ended
+        # How many times Bears asked for slskd's server state; `on_server_check` runs on each ask
+        # (a test moves its fake clock on there, or ends the trouble).
+        self.server_checks = 0
+        self.on_server_check: Callable[[], None] | None = None
+        # Runs first on every request; a reply it returns (or an error it raises) stands in for
+        # slskd's own.
+        self.intercept: Callable[[httpx.Request], httpx.Response | None] = lambda request: None
 
     def handle(self, request: httpx.Request) -> httpx.Response:
         if not str(request.url).startswith(FAKE_SLSKD_URL):
             assert self.other is not None, f"unexpected request {request.url}"
             return self.other(request)
         path, method = request.url.path, request.method
+        if path == "/api/v0/server":
+            self.server_checks += 1
+            if self.on_server_check is not None:
+                self.on_server_check()
+        if (intercepted := self.intercept(request)) is not None:
+            return intercepted
         if self.unreachable(request):
             raise httpx.ConnectError("slskd isn't there", request=request)
+        if path == "/api/v0/server":
+            state = "server_logged_in" if self.logged_in else "server_disconnected"
+            return httpx.Response(200, json=recorded(f"slskd/{state}"))
         if path == "/api/v0/searches" and method == "POST":
+            if not self.logged_in:
+                return httpx.Response(409, json=recorded("slskd/search_refused_logged_out"))
             self.searches.append(json.loads(request.content)["searchText"])
             # Each search its own id (the n-th search's index), as slskd gives.
-            started = recorded("slskd/search_started") | {"id": str(len(self.searches) - 1)}
+            search_id = str(len(self.searches) - 1)
+            if self.lapse_during_search:
+                self.lapse_during_search, self.logged_in = False, False
+                self._lapsed.add(search_id)
+            started = recorded("slskd/search_started") | {"id": search_id}
             return httpx.Response(200, json=started)
         if match := re.fullmatch(r"/api/v0/searches/([^/]+)", path):
             if method == "DELETE":
                 self.deleted_searches += 1
                 return httpx.Response(204)
-            reply = recorded("slskd/search_started" if self.searching else "slskd/search_complete")
+            if match.group(1) in self._lapsed:
+                reply = recorded("slskd/search_disconnected_midway")
+            elif self.searching:
+                reply = recorded("slskd/search_started")
+            else:
+                reply = recorded("slskd/search_complete")
             return httpx.Response(200, json=reply | {"id": match.group(1)})
         if match := re.fullmatch(r"/api/v0/searches/([^/]+)/responses", path):
+            if match.group(1) in self._lapsed:
+                return httpx.Response(200, json=[])
             text = self.searches[int(match.group(1))]
             return httpx.Response(200, json=self.responses_for.get(text, self.responses))
         if path == "/api/v0/transfers/downloads/batches" and method == "POST":
@@ -211,6 +246,8 @@ class FakeSlskd:
     def _enqueue(self, request: httpx.Request) -> httpx.Response:
         body = json.loads(request.content)
         username = body["username"]
+        if not self.logged_in:
+            return httpx.Response(500, json=recorded("slskd/enqueue_refused_logged_out"))
         if username in self.offline:
             return httpx.Response(404, json=f"User {username} appears to be offline")
         (file,) = body["files"]

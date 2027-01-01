@@ -288,15 +288,22 @@ def set_transport(transport: httpx.AsyncBaseTransport | None) -> None:
 
 
 def describe_error(exc: BaseException) -> str:
-    """A failed call for a log line: the error's type, the status for an HTTP error answer, and
-    the message when there is one (an httpx timeout has none), e.g. `HTTPStatusError 503 from
-    musicbrainz.org/ws/2/release`, `ReadTimeout`."""
+    """A failed call for a log line: the error's type, the status for an HTTP error answer, the
+    host and path it was sent to (not the query: it can hold a key), and the message when there
+    is one (an httpx timeout has none), e.g. `HTTPStatusError 503 from
+    musicbrainz.org/ws/2/release`, `ReadTimeout from slskd/api/v0/searches/<id>/responses`."""
+    described = type(exc).__name__
     if isinstance(exc, httpx.HTTPStatusError):
-        # Host and path only: a query can hold a key.
-        url = exc.request.url
-        return f"{type(exc).__name__} {exc.response.status_code} from {url.host}{url.path}"
-    message = str(exc)
-    return f"{type(exc).__name__}: {message}" if message else type(exc).__name__
+        described += f" {exc.response.status_code}"
+    if isinstance(exc, httpx.HTTPError):
+        try:
+            url = exc.request.url
+        except RuntimeError:  # an error raised without its request
+            pass
+        else:
+            described += f" from {url.host}{url.path}"
+    message = "" if isinstance(exc, httpx.HTTPStatusError) else str(exc)
+    return f"{described}: {message}" if message else described
 
 
 class PrivateAddressError(httpx.RequestError):

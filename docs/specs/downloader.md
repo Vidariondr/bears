@@ -108,7 +108,9 @@ Layout: variant A ("Sections") of the prototype on branch `prototype/downloader-
 27. As a user, I want Bears to give up on Soulseek after about 5 tries for a request and move to
     the next source, so that a hopeless search doesn't go on forever.
 28. As a user, I want to see in Settings whether Bears can reach slskd, so that I can tell a
-    broken connection from a track nobody shares.
+    broken connection from a track nobody shares. (#51) slskd trouble (slskd can't be reached,
+    doesn't answer in time, or isn't logged in to Soulseek) is waited out briefly and never
+    counted against a peer: see "Source order and running out".
 
 ### Verification
 
@@ -238,6 +240,22 @@ type State =
   `[soulseek, youtube]`. Either may be left out.
 - Soulseek runs out when the searches give no qualifying file, or after 5 attempts for the
   request. YouTube never runs out on its own: it waits for the user.
+- slskd trouble (#51) is waited out, wherever it shows up in the Soulseek step: searching
+  (slskd refuses or fails the search, answers none of the status polls, fails the responses
+  fetch twice, or finds nothing while not logged in), asking a peer for a file (turned down
+  while slskd's server state says it isn't logged in or can't be reached), or following a
+  transfer. Bears checks slskd's server state (`GET /api/v0/server`, as the Settings check does)
+  every 5 s for up to about 60 s per stretch of trouble. The request keeps its state meanwhile.
+  - slskd back: the step carries on where it was (the same text searched again, the same file
+    asked for again, the same transfer followed). Nothing is counted against the peer or the
+    attempt limit, the stuck timeout doesn't run during the wait, and the wait isn't in "What
+    was tried". A file turned down the same way again right after slskd came back is the
+    peer's failure, as any other turn-down, so it can't loop.
+  - slskd still in trouble: Soulseek is out of reach ("Couldn't reach Soulseek (see
+    Settings).") and the request moves on to the next source. A transfer being followed is
+    cancelled in slskd, and its attempt is dropped: it isn't a try.
+  - A status poll that times out only means "not done yet", and the responses fetch (about 250
+    peers' file lists) gets the slow timeout and a second go after a timeout.
 - If every source runs out and the request has no Unverified downloads, it's failed
   (`record_failure` with a reason the user reads, e.g. "Nothing found on Soulseek, and YouTube is
   turned off"). If it has Unverified downloads and no YouTube, it stays under Needs you until the
@@ -277,7 +295,8 @@ type State =
 
 - Move to the next qualifying file when: the transfer fails or is rejected; the peer is offline;
   no progress (bytes) for the stuck timeout, whether queued remotely or mid-transfer (setting,
-  default 10 min); or Verification doesn't confirm the file.
+  default 10 min); or Verification doesn't confirm the file. slskd trouble isn't one of these:
+  it's waited out ("Source order and running out").
 - slskd writes into its own downloads folder, now the downloader's private downloads folder (not
   the import folder). A finished transfer's file is found by the path slskd reports.
 
